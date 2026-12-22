@@ -226,7 +226,15 @@ export class ChildRuns {
       throw error;
     }
     const ahead = isExplorer ? Promise.resolve() : this.writers.get(root) ?? Promise.resolve();
-    const run = (): Promise<void> => child.executeAsync(this.registry, request);
+    const run = async (): Promise<void> => {
+      const leaveScratch = await this.context.scratchActivity.enterAsync(turn.message.chatId, child.signal);
+      try {
+        await child.executeAsync(this.registry, request);
+      }
+      finally {
+        leaveScratch();
+      }
+    };
     const done = ahead.then(run, run);
     if (!isExplorer)
       this.writers.set(root, done);

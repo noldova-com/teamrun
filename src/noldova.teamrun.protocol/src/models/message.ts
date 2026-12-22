@@ -119,6 +119,11 @@ export class Message {
     this.isChatStarted = isChatStarted;
   }
 
+  public get isReadElsewhere(): boolean {
+    return this.author === MessageAuthor.Provider && this.details.some(t => Object.isObject(t.payload) && !Array.isArray(t.payload)
+      && Object.isString((t.payload as JsonObject)[Resources.readByField]));
+  }
+
   public static fromJson(value: unknown, path?: string): Message {
     return Message.fromReader(JsonReader.fromValue(value, path));
   }

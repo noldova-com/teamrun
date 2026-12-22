@@ -271,7 +271,10 @@ export class KeptSessions {
   }
 
   private async countShownAsync(going: readonly Message[], params: ChatRewindParams): Promise<number> {
-    const replies = going.filter(t => t.author === MessageAuthor.Provider);
+    const replies: Message[] = [];
+    for (const reply of going.filter(t => t.author === MessageAuthor.Provider))
+      if (reply.status !== MessageStatus.Completed || !Object.isNull(reply.startedAt) || !(await this.requireMessageAsync(reply.id)).isReadElsewhere)
+        replies.push(reply);
     if (Object.isNull(params.emptyTexts))
       return replies.length;
     const emptyTexts = new Set(params.emptyTexts);

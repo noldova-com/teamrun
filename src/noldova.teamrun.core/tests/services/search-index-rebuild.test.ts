@@ -10,6 +10,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SearchIndexRebuild, StepPace } from "@noldova/teamrun.core";
 
+import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { SearchIndexHost } from "../fixtures/search-index-host.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { WorkingRests } from "../fixtures/working-rests.fixture.js";
@@ -61,7 +62,7 @@ export class SearchIndexRebuildTests {
         stop.abort();
         return t;
       });
-      const rebuild = new SearchIndexRebuild(host.connection);
+      const rebuild = new SearchIndexRebuild(host.connection, RecordedRests.pace());
       isDone = await rebuild.runAsync(stop.signal);
       stopped = await host.readPositionAsync();
       Assert.isTrue(await rebuild.runAsync(new AbortController().signal));
@@ -87,7 +88,7 @@ export class SearchIndexRebuildTests {
           ends.push(Number(t.parameters[1]));
         return t;
       });
-      Assert.isTrue(await new SearchIndexRebuild(host.connection).runAsync(new AbortController().signal));
+      Assert.isTrue(await new SearchIndexRebuild(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal));
     }
 
     Assert.areEqual("1,2,3", ends.join(","));
@@ -99,7 +100,7 @@ export class SearchIndexRebuildTests {
     await using host = await SearchIndexHost.createAsync();
     using trap = new StatementTrap(host.connection);
 
-    Assert.isTrue(await new SearchIndexRebuild(host.connection).runAsync(new AbortController().signal));
+    Assert.isTrue(await new SearchIndexRebuild(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal));
     Assert.areEqual(0, trap.count(Resources.clearMessageTextRange));
     Assert.isFalse(await host.connection.runInTransactionAsync(t => SearchIndexRebuild.isOwedAsync(t)));
   }

@@ -27,7 +27,7 @@ export class SharedMcpServersMigrationTests {
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"id\")") ?? false);
     Assert.isTrue(statements[1]?.includes("UNIQUE") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     const insert = async (id: string): Promise<void> => {
       await context.database.connection.executeAsync(
         new SqlQuery("INSERT INTO sharedMcpServers (id, name, json, createdAt, updatedAt) VALUES (?, 'search', '{}', 't', 't')", [id]));

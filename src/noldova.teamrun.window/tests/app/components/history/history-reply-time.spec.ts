@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
@@ -44,6 +46,14 @@ describe("HistoryComponent with a later reply's time", () => {
     await feed.view.settleAsync();
   };
   const tops = (): readonly number[] => feed.all(".nol-message-content, .nol-message-header").map(t => Math.round(t.getBoundingClientRect().top));
+
+  const capOf = (element: HTMLElement): number => {
+    const measure = element.appendChild(document.createElement("i"));
+    measure.style.cssText = "position: absolute; width: 1px; height: 1cap;";
+    const { height } = measure.getBoundingClientRect();
+    measure.remove();
+    return height;
+  };
 
   afterEach(() => feed.release());
 
@@ -89,6 +99,41 @@ describe("HistoryComponent with a later reply's time", () => {
     const time = timeOf("m2").getBoundingClientRect();
 
     expect([time.top >= start.top - 2, time.bottom <= start.top + 40]).toEqual([true, true]);
+  });
+
+  describe.each([
+    ["goes on under a text", false, [OrderedSteps.said(0, "I check the pictures next.", 3)], ".nol-markdown-paragraph"],
+    ["ended with its earlier text and step folded away", true, [OrderedSteps.said(0, "I check the pictures next.", 3), ...OrderedSteps.ran(1, "Open the page", 3),
+      OrderedSteps.said(3, "They all load.", 6)], null],
+    ["got the message before its first text", false, [OrderedSteps.said(0, "They all load.", 6)], ".nol-markdown-paragraph"],
+    ["got the message before its first step", false, [...OrderedSteps.ran(0, "Open the page", 5), OrderedSteps.said(2, "They all load.", 6)], ".run-toggle"]
+  ] as const)("beside a reply that %s", (_, isLastTextOnly, details, firstLine) => {
+    it.each([[true, ThemeMode.Light], [true, ThemeMode.Dark], [false, ThemeMode.Light], [false, ThemeMode.Dark]] as const)(
+      "shows level with the reply's own first line, with a steered message %s: %s", async (isSteered, mode) => {
+        feed = new OtherChatsFeed("1200px").set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).reply("They are right.", 1)
+          .replyWith(details, 3);
+        if (isSteered)
+          feed.steer("Skip the large ones.", 4, "m2");
+        AppearanceFixture.apply(FixtureTheme.theme, mode);
+        await feed.openAsync();
+        await Wait.until(() => expect(rowOf("m2").textContent).toContain(Required.of(details.at(-1)).text), MarkdownWait.coldImport);
+        await Wait.until(() => expect(rowOf("m2").querySelectorAll(".steered-message .nol-markdown-paragraph")).toHaveLength(isSteered ? 1 : 0));
+        await feed.view.settleAsync();
+        const own = Required.of([...rowOf("m2").querySelectorAll<HTMLElement>(".nol-message-part")]
+          .find(t => t.closest(".steered-message") === null && t.querySelector(".steered-message") === null && t.getBoundingClientRect().height > 0));
+        await userEvent.hover(own);
+        await Wait.until(() => expect(shown()).toHaveLength(1));
+        const line = (Object.isNull(firstLine) ? own : PartReads.one(own, firstLine)).getBoundingClientRect();
+        const time = timeOf("m2").getBoundingClientRect();
+        const named = [...rowOf("m2").querySelectorAll(".nol-message-part")].filter(t => t.querySelector(".steered-message") !== null)
+          .flatMap(t => [t, ...t.querySelectorAll("*")]).filter(t => getComputedStyle(t).getPropertyValue("anchor-name").includes("--nol-teamrun-"));
+
+        const middle = (line.top + line.bottom - time.top - time.bottom) / 2;
+        const baseline = own.getBoundingClientRect().top + capOf(own) - time.bottom;
+
+        expect(Math.abs(firstLine === ".run-toggle" ? middle : baseline)).toBeLessThan(0.15);
+        expect(named).toEqual([]);
+      });
   });
 
   it("shows for a reply still being written and for one under a line from another chat, and never beside a name row or a line that has its time", async () => {

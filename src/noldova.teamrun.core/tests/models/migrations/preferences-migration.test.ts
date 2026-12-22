@@ -27,7 +27,7 @@ export class PreferencesMigrationTests {
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"name\")") ?? false);
     Assert.isTrue(statements[0]?.includes("\"json\" TEXT NOT NULL") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await context.database.connection.executeAsync(new SqlQuery("INSERT INTO preferences (name, json, updatedAt) VALUES ('a', '{}', 't')"));
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery("INSERT INTO preferences (name, json, updatedAt) VALUES ('a', '{}', 't')")), Error);
   }

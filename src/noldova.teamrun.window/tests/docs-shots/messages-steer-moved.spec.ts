@@ -57,6 +57,11 @@ describe("the messages page's docs shot of a command a steered message moved to 
   let shown: WritableSignal<boolean>;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const isWhole = (row: HTMLElement): boolean => {
+    const box = row.getBoundingClientRect();
+    const view = Required.of(row.closest<HTMLElement>(".nol-virtual-list-viewport")).getBoundingClientRect();
+    return box.height > 0 && box.top >= view.top && box.bottom <= view.bottom;
+  };
 
   beforeEach(() => {
     DocsShot.showColumn();
@@ -76,7 +81,7 @@ describe("the messages page's docs shot of a command a steered message moved to 
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
     element().style.width = "426px";
-    element().style.height = "420px";
+    element().style.height = "600px";
     element().style.zoom = "2";
     element().style.backgroundColor = "var(--nol-panel)";
     fixture.detectChanges();
@@ -102,6 +107,8 @@ describe("the messages page's docs shot of a command a steered message moved to 
     Required.of(reply()?.querySelector<HTMLButtonElement>(".activity-toggle")).click();
     await Wait.until(() => expect(reply()?.textContent).toContain(Resources.stepDetachedNote));
     expect(reply()?.querySelector(".steered-message")?.textContent).toContain("Leave out the archived notes.");
-    await DocsShot.takeAsync("messages-steer-moved", DocsShot.rowOf(Required.of(reply())), true);
+    const row = DocsShot.rowOf(Required.of(reply()));
+    await DocsShot.takeAsync("messages-steer-moved", row, true,
+      () => expect.poll(() => isWhole(row), { message: "the reply's whole row shows, with its name, right before the picture" }).toBe(true));
   });
 });
