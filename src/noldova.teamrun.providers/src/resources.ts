@@ -2936,6 +2936,7 @@ export class Resources {
   public static readonly unknownAssistantError: string = "unknown";
   public static readonly unauthorizedStatus: number = 401;
   public static readonly apiRetrySubtype: "api_retry" = "api_retry";
+  public static readonly codexSignInRefused: string = "Codex isn't signed in. Choose Providers to connect one.";
   public static readonly claudeSignInRefused: string = "Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.";
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";

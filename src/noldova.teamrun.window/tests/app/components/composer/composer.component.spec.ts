@@ -4592,7 +4592,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "SignedOut", "Empty"]);
     });
   });
 
@@ -8946,6 +8946,58 @@ describe("ComposerComponent", () => {
       expect(hinted()).toBeNull();
     });
 
+    it("keeps a message to a signed-out provider in the box, looks again as the window comes back, and sends it once the provider is signed in", async () => {
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson()).answer(MethodName.MessageSend, () => null);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+      await type("hello");
+      await key("Enter");
+      const held = [holds(), sendButton()?.disabled, box().value, sent().length];
+
+      context.answer(MethodName.ProviderCheck, () => SampleData.provider.toJson());
+      globalThis.dispatchEvent(new Event("focus"));
+      await Wait.until(() => expect(hinted()).toBeNull());
+      const back = [holds(), sendButton()?.disabled, box().value];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([held, back, sent()[0]?.text]).toEqual([[SendHold.SignedOut, true, "hello", 0], ["", false, "hello"], "hello"]);
+    });
+
+    it("holds a message that names only signed-out teammates, and sends one that also names a teammate who can reply", async () => {
+      const [bob, zoe] = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t"),
+        new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t")];
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson(), providerOf("claude").toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.TeammateList, () => [bob.toJson(), zoe.toJson()]);
+      await prepare();
+      remember(new ComposerSettings("claude", null, null, "claude-1"));
+      await render();
+      await ready();
+      const before = hint();
+      await type("@Bob hello");
+      const named = [holds(), hint()];
+      await type("@Bob @Zoe hello");
+      await ready();
+
+      expect([before, named, holds(), hinted()]).toEqual([undefined, [SendHold.SignedOut, Resources.formatProviderNotSignedIn("Codex")], "", null]);
+    });
+
+    it("still takes /reset while the provider is signed out", async () => {
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson());
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await type("hello");
+      const held = holds();
+      await type("/reset");
+
+      expect([held, holds()]).toEqual([SendHold.SignedOut, ""]);
+    });
+
     it("says the chosen provider can't list its models, and clears once they load", async () => {
       context.fail(MethodName.ProviderModelCatalog, "not signed in");
       await prepare();
@@ -9068,7 +9120,7 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.ProviderModelCatalog)).toBe(loads + 1);
     });
 
-    it("keeps Send enabled and the settings idle while a focus reload of a signed-out model list runs", async () => {
+    it("keeps the settings idle while a focus reload of a signed-out model list runs, with Send off until it says signed in", async () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
         .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
@@ -9085,7 +9137,7 @@ describe("ComposerComponent", () => {
       globalThis.dispatchEvent(new Event("focus"));
       await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBe(loads + 1));
       await fixture.whenStable();
-      expect(sendButton()?.disabled).toBe(false);
+      expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.SignedOut]);
       expect(loading().textContent).toBe("");
 
       reload.resolve(SampleData.catalog(models, true));

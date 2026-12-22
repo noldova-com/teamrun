@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
+import { AuthStatus, type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
   MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
   type Provider, type RequestedSettings, Resources as ProtocolResources, type Teammate, TeammateFallback, TeammateMention, UrgentDelivery } from "@noldova/teamrun.protocol";
 
@@ -419,8 +419,11 @@ export class SendPlanner {
     const providerId = Object.isNull(choice) ? params.providerId : choice.providerId;
     if (Object.isNull(sender) && Object.isNull(providerId) && !Object.isNull(defaultReply))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderRequired(defaultReply.kind), [defaultReply.kind]);
-    if (Object.isNull(sender))
-      await this.refuseDisabledAsync(Object.isNull(defaultReply) ? participants : [...participants, null], providerId, transaction);
+    if (Object.isNull(sender)) {
+      const responders = Object.isNull(defaultReply) ? participants : [...participants, null];
+      await this.refuseDisabledAsync(responders, providerId, transaction);
+      await this.refuseSignedOutAsync(responders, providerId, transaction);
+    }
     const hop = Object.isNull(origin) ? 0 : origin.hop + 1;
     const turns = Object.isNull(origin) ? 1 : origin.turns + 1;
     const limit = Object.isNull(sender) ? Number.POSITIVE_INFINITY : this.readHopLimit();
@@ -539,6 +542,25 @@ export class SendPlanner {
         ? new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id])
         : new ServiceException(ErrorCode.Unavailable, Resources.formatTeammateProviderDisabled(participant.name, provider.label), [participant.id, provider.id]);
     }
+  }
+
+  private async refuseSignedOutAsync(responders: readonly (Teammate | null)[], providerId: string | null, transaction?: SqlTransaction): Promise<void> {
+    const signedOut: Provider[] = [];
+    for (const responder of responders) {
+      const provider = await this.findProviderAsync(responder?.providerId ?? providerId, transaction);
+      if (Object.isNull(provider) || provider.authStatus !== AuthStatus.LoggedOut || !this.registry.has(provider.kind))
+        continue;
+      if (Object.isNull(responder))
+        throw this.signedOutRefusalOf(provider);
+      signedOut.push(provider);
+    }
+    const first = signedOut.at(0);
+    if (!Object.isUndefined(first) && signedOut.length === responders.length)
+      throw this.signedOutRefusalOf(first);
+  }
+
+  private signedOutRefusalOf(provider: Provider): ServiceException {
+    return new ServiceException(ErrorCode.Unavailable, Resources.formatProviderNotSignedIn(this.registry.get(provider.kind).descriptor.displayName), [provider.id]);
   }
 
   private async refuseUnrestrictedAsync(requested: RequestedSettings, mode: string, providerId: string | null): Promise<void> {

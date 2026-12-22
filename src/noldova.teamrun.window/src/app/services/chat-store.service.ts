@@ -2188,6 +2188,15 @@ export class ChatStoreService {
     }, report);
   }
 
+  public async recheckSignIn(providerId: string): Promise<void> {
+    if (this.signingIn().has(providerId) || this.terminalSignIns().has(providerId))
+      return;
+    await this.attempt(async () => {
+      const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    }, () => undefined);
+  }
+
   public startingProviderOf(kind: string): string | null {
     const enabled = this.enabledProviders().filter(t => t.kind === kind);
     const usual = this.usualProviderOf(kind);

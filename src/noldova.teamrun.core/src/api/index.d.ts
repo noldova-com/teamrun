@@ -2723,6 +2723,15 @@ export interface IProvidersService {
   checkAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
+   * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
+   * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
+   * @param params The provider id.
+   * @returns The provider as recorded.
+   * @throws ServiceException as `checkAsync` does.
+   */
+  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
    * Lists a provider's own MCP servers by name and state, through its adapter, for the MCP servers panel.
    * @param params The provider id.
    * @returns The servers; `servers` is `null` for a kind that offers no list.
@@ -8780,6 +8789,11 @@ export declare class Resources {
   public static formatProviderDisabled(label: string): string;
 
   /**
+   * Composes the message refusing the person's send to a provider that is signed out, in the words the message box uses.
+   */
+  public static formatProviderNotSignedIn(kind: string): string;
+
+  /**
    * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
    */
   public static formatStillSignedIn(label: string): string;
@@ -8934,7 +8948,8 @@ export declare class Resources {
   public static formatRootPathNotAbsolute(rootPath: string): string;
 
   /**
-   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` shows its own error alone.
+   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` or `ReplyAction.SignIn`
+   * shows its own error alone.
    */
   public static formatTurnFailed(error: string): string;
   /**
@@ -13711,6 +13726,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
    * @inheritdoc

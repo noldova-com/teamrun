@@ -17,7 +17,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTim
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
-  ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
+  ProviderAbility, ReplyAction, RequestedSettings, RoleApplication, SenderEnvironment,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
   type IProcessStarter, ProviderAbilityTable, ProviderRefusedException, ProviderTimings, Resources, SharedMcpLaunch, SignInException, SignOutException }
@@ -1742,6 +1742,23 @@ export class CodexAdapterTests {
       await adapter.runTurn(host.createRequest("interrupts", keyed), counted, new AbortController().signal);
 
       Assert.areEqual(`${TurnOutcome.Failed} OpenAI refused the API key label-k1. Check the key in Settings, API keys.`, `${result.outcome} ${result.error}`);
+      Assert.areEqual("1", counted.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async offersTheSignInAtCodexsFirstRefusalOfATurnWithoutAKeyAndInterruptsItsRetriesAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const counted = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("keyRefused", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.runTurn(host.createRequest("interrupts", host.createProvider()), counted, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${ReplyAction.SignIn} ${Resources.codexSignInRefused}`, `${result.outcome} ${result.action} ${result.error}`);
       Assert.areEqual("1", counted.details.find(t => t.kind === DetailKind.Text)?.text);
     }
     finally {

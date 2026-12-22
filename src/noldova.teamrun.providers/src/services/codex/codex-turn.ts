@@ -11,7 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnOutcome, TurnResult, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, DetailKind, ObservedSettings, PlanStepStatus,
-  HiddenRequest, type QuestionAnswer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+  HiddenRequest, type QuestionAnswer, ReplyAction, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { UnsupportedServerRequestException } from "../../exceptions/unsupported-server-request.exception.js";
@@ -45,6 +45,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private currentTurnId: string | null = null;
   private currentOutcome: TurnOutcome | null = null;
   private currentError: string | null = null;
+  private currentAction: ReplyAction | null = null;
   private streamFailure: string | null = null;
   private full: boolean = false;
   private limited: boolean = false;
@@ -156,7 +157,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
     const outcome = aborted && this.currentOutcome !== TurnOutcome.Completed ? TurnOutcome.Interrupted : this.currentOutcome;
     const failed = outcome === TurnOutcome.Failed;
-    return new TurnResult(outcome, this.threadId, this.currentObserved, failed ? this.currentError : null, this.currentTurnId, null,
+    return new TurnResult(outcome, this.threadId, this.currentObserved, failed ? this.currentError : null, this.currentTurnId, failed ? this.currentAction : null,
       failed && this.limited ? new UsageLimit(null) : null);
   }
 
@@ -333,9 +334,9 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   private async handleErrorAsync(params: JsonReader): Promise<void> {
     const error = params.readObject(Resources.errorField);
-    if (!Object.isNull(this.keyLabel) && CodexTurn.isUnauthorized(error)) {
+    if (CodexTurn.isUnauthorized(error)) {
       this.stopping = true;
-      this.settle(TurnOutcome.Failed, Resources.formatCodexKeyRefused(this.keyLabel));
+      this.refuse();
       return;
     }
     this.full ||= CodexTurn.isContextFull(error);
@@ -369,10 +370,17 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       this.settle(TurnOutcome.Failed, Resources.formatContextFull(Resources.codexDisplayName));
     else if (Object.isNull(error))
       this.settle(TurnOutcome.Failed, Resources.formatTurnStatus(status));
-    else if (Object.isNull(this.keyLabel))
-      this.settle(TurnOutcome.Failed, error.readString(Resources.messageField));
+    else if (CodexTurn.isUnauthorized(error))
+      this.refuse();
     else
-      this.settle(TurnOutcome.Failed, CodexTurn.isUnauthorized(error) ? Resources.formatCodexKeyRefused(this.keyLabel) : CodexTurn.keyedTextOf(error));
+      this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? error.readString(Resources.messageField) : CodexTurn.keyedTextOf(error));
+  }
+
+  private refuse(): void {
+    if (Object.isNull(this.keyLabel))
+      this.settle(TurnOutcome.Failed, Resources.codexSignInRefused, ReplyAction.SignIn);
+    else
+      this.settle(TurnOutcome.Failed, Resources.formatCodexKeyRefused(this.keyLabel));
   }
 
   private static keyedTextOf(error: JsonReader): string {
@@ -412,11 +420,12 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return error.hasField(Resources.codexErrorInfoField) && error.readValue(Resources.codexErrorInfoField) === Resources.codexContextWindowExceeded;
   }
 
-  private settle(outcome: TurnOutcome, error: string | null): void {
+  private settle(outcome: TurnOutcome, error: string | null, action: ReplyAction | null = null): void {
     if (this.isComplete)
       return;
 
     this.currentOutcome = outcome;
+    this.currentAction = action;
     this.currentError = error;
     this.completion.resolve();
     this.letGo();

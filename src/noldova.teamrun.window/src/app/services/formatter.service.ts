@@ -362,6 +362,10 @@ export class FormatterService {
     return FormatterService.offers(detail, ReplyAction.NewSession);
   }
 
+  public offersSignIn(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.SignIn);
+  }
+
   public failedSessionOf(detail: MessageDetail): string | null {
     const session = FormatterService.payloadOf(detail)?.[ProtocolResources.nativeSessionIdField];
     return Object.isString(session) ? session : null;

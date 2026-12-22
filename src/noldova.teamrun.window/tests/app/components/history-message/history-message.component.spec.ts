@@ -26,6 +26,7 @@ import {
   ApprovalStatus,
   AttachmentContent,
   AttachmentReadParams,
+  AuthStatus,
   BackgroundTask,
   BackgroundTaskStatus,
   ContentClip,
@@ -2803,6 +2804,23 @@ describe("HistoryMessageComponent", () => {
 
     expect([textOf(".reply-error-text"), element().querySelectorAll(".reply-error").length, element().querySelector(".reply-error button"),
       element().querySelector(".nol-message-header .nol-chip")]).toEqual(["Grok doesn't offer the model grok-4.7.", 1, null, null]);
+  });
+
+  it("offers Providers under the error of a reply whose provider needs a sign-in, until the provider is signed in", async () => {
+    const refused = detail(1, DetailKind.Error, "Codex isn't signed in. Choose Providers to connect one.", { action: ReplyAction.SignIn });
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [refused]));
+    expect(element().querySelector(".show-providers")).toBeNull();
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await Wait.until(() => expect(textOf(".show-providers")).toBe(Resources.providersTitle));
+    expect(box(".show-providers").left).toBeCloseTo(box(".reply-error-text").left, 1);
+    expect(box(".show-providers").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
+
+    await click(element().querySelector(".show-providers"));
+    expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.providersDocumentName, instance: Resources.providersDocumentInstance });
+
+    context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+    await Wait.until(() => expect(element().querySelector(".show-providers")).toBeNull());
   });
 
   it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {

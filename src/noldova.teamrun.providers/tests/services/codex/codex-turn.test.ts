@@ -10,7 +10,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyPlan } from "@noldova/teamrun.protocol";
+import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyAction, ReplyPlan } from "@noldova/teamrun.protocol";
 import { CodexItemReader, CodexTurn, DeltaStream, InvalidOperationException, Resources, UnsupportedServerRequestException } from "@noldova/teamrun.providers";
 
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -137,6 +137,23 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  @TestData("unauthorized")
+  @TestData({ responseStreamDisconnected: { httpStatusCode: 401 } })
+  public async saysOnceThatCodexIsNotSignedInAtTheFirstRefusalOfATurnWithoutAKeyAndOffersTheSignIn(info: JsonValue): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const retried = CodexTurnTests.createTurn(listener, "t-1");
+    const completed = CodexTurnTests.createTurn(listener, "t-2");
+    const error = { message: "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header", codexErrorInfo: info };
+
+    await retried.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
+    await completed.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-2", turn: { id: "turn-2", status: "failed", error } }));
+
+    Assert.areEqual(JSON.stringify([[Resources.codexSignInRefused, ReplyAction.SignIn], [Resources.codexSignInRefused, ReplyAction.SignIn]]),
+      JSON.stringify([retried, completed].map(t => t.toResult(false)).map(t => [t.error, t.action])));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
   public async showsOnlyTheKnownKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
     const listener = new RecordingTurnListener();
     const keyed = CodexTurnTests.createTurn(listener, "t-1", "Work key");
@@ -150,7 +167,7 @@ export class CodexTurnTests {
 
     for (const error of errors)
       await keyed.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
-    await signedIn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-2", error: { message: "f", codexErrorInfo: "unauthorized" },
+    await signedIn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-2", error: { message: "f", codexErrorInfo: "usageLimitExceeded" },
       willRetry: true }));
 
     Assert.areEqual([Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure("usageLimitExceeded", null),

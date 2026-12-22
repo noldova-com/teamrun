@@ -244,6 +244,16 @@ export class ProvidersService implements IProvidersService {
     return checked;
   }
 
+  public async noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider> {
+    const checked = await this.checkAsync(params);
+    if (checked.authStatus !== AuthStatus.LoggedIn)
+      return checked;
+    const noted = await this.changeAsync(checked.id, t => t.authStatus !== AuthStatus.LoggedIn || t.lastCheckedAt !== checked.lastCheckedAt ? t
+      : t.withCheck(AuthStatus.Expired, t.identity, t.harnessVersion, t.lastCheckedAt, null));
+    this.events.publish(new Event(EventName.ProviderUpdated, noted.toJson()));
+    return noted;
+  }
+
   public async signInAsync(params: ProviderIdParams, signal?: AbortSignal): Promise<Provider> {
     const provider = await this.requireEnabledAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);

@@ -18251,7 +18251,11 @@ export declare enum ReplyAction {
    * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
    * error detail's text says so itself.
    */
-  RaiseStepLimit = "RaiseStepLimit"
+  RaiseStepLimit = "RaiseStepLimit",
+  /**
+   * The provider isn't signed in, or its service refused the sign-in: sign in on the Providers page. The error detail's text says so itself.
+   */
+  SignIn = "SignIn"
 }
 
 /**

@@ -6308,7 +6308,11 @@ export declare class Resources {
    */
   public static readonly apiRetrySubtype: "api_retry";
   /**
-   * The turn error when Anthropic refuses Claude Code's own sign-in.
+   * The turn error when OpenAI refuses Codex's own sign-in, or Codex has none; it comes with `ReplyAction.SignIn`.
+   */
+  public static readonly codexSignInRefused: string;
+  /**
+   * The turn error when Anthropic refuses Claude Code's own sign-in; it comes with `ReplyAction.SignIn`.
    */
   public static readonly claudeSignInRefused: string;
   public static readonly imageGenerationItemType: string;

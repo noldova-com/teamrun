@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
 import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
-  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, ProviderIdParams, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -83,6 +83,7 @@ export class ReplyTurns {
   private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
+  private readonly track: IEngineCallbacks["track"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
@@ -116,6 +117,7 @@ export class ReplyTurns {
     this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
+    this.track = callbacks.track;
     this.releaseAdopted = turns.releaseAdopted;
   }
 
@@ -224,6 +226,8 @@ export class ReplyTurns {
         try {
           this.releaseAdopted(item);
           await this.replySustain.noteLimitAsync(item.provider, run);
+          if (run.isSignInRefused && !Object.isNull(item.provider))
+            this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
           if (!compacts)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
@@ -250,6 +254,10 @@ export class ReplyTurns {
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
+  }
+
+  private async noteSignInRefusedAsync(providerId: string): Promise<void> {
+    await this.providers.noteSignInRefusedAsync(new ProviderIdParams(providerId));
   }
 
   public async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {
