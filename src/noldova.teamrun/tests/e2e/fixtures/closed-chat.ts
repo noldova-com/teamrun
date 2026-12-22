@@ -58,6 +58,10 @@ export class ClosedChat {
   }
 
   public async cancelWhileRefreshingAsync(): Promise<void> {
+    await this.panel.getByRole("button", { name: "Add chat member", exact: true }).click();
+    await this.page.locator("button[nol-menu-item]").filter({ hasText: "Codex" }).click();
+    await expect(this.panel.locator(".nol-teamrun-member").filter({ visible: true })).toHaveCount(1);
+    await this.app.composer.fill("@Codex ");
     await this.panel.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
     await this.page.locator(".nol-teamrun-edit-teammate").click();
     const form = this.page.locator("#nol-teamrun-teammate-form");
@@ -65,8 +69,9 @@ export class ClosedChat {
     await expect(refresh).toBeEnabled();
     ClosedChat.writeScene(this.app, [ClosedChat.MODEL_LIST]);
     await expect.poll(() => this.isRefreshWithheldAsync(refresh), { message: "the dialog's model list is withheld", ...TeamRunApp.pollOf(30_000) }).toBe(true);
-    await this.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await this.page.locator(".nol-teamrun-cancel").filter({ visible: true }).click();
     await expect(form).toHaveCount(0);
+    await this.app.composer.clear();
   }
 
   public async closeAsync(): Promise<void> {
