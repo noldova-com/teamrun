@@ -407,6 +407,11 @@ describe("HistoryComponent", () => {
       const box = Required.of(steering.steered()?.querySelector<HTMLElement>(":scope > .nol-message-main"));
       const colors = [box, Required.of(steering.partOf("Second part."))].map(t => getComputedStyle(t).backgroundColor);
       expect(colors[0]).not.toBe(colors[1]);
+      const placeOf = (selector: string): DOMRect => Required.of(box.querySelector<HTMLElement>(selector)).getBoundingClientRect();
+      const [author, time, sender, chip, copy] = [".nol-message-author", ".nol-message-time", ".sender-place", ".urgent-chip", ".nol-message-copy"].map(placeOf);
+      expect(Math.abs((Required.of(sender).left - Required.of(time).right) - (Required.of(time).left - Required.of(author).right))).toBeLessThanOrEqual(4.5);
+      expect(Required.of(copy).left).toBeGreaterThanOrEqual(Required.of(chip).right);
+      expect(Math.abs((Required.of(copy).top + Required.of(copy).bottom) / 2 - (Required.of(chip).top + Required.of(chip).bottom) / 2)).toBeLessThanOrEqual(1);
       expect(feed.element().querySelector('nol-teamrun-history-message[data-message-id="s3"]')).toBeNull();
       expect(feed.element().textContent).not.toContain("The running reply read this message.");
 
