@@ -57,7 +57,7 @@ export class StepsPointer {
   public async closeAsync(selector: string): Promise<void> {
     const reached = new DeferredResponse();
     const note = (event: KeyboardEvent): void => {
-      if (event.key === "Escape")
+      if (StepsPointer.isPressedEscape(event))
         reached.resolve(null);
     };
     document.addEventListener("keydown", note, true);
@@ -75,6 +75,11 @@ export class StepsPointer {
   public async confirmAsync(): Promise<void> {
     await Promise.all(this.confirmations.splice(0));
     expect(this.refusals.splice(0)).toEqual([]);
+  }
+
+  private static isPressedEscape(event: KeyboardEvent): boolean {
+    const isPlain = !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    return event.isTrusted && isPlain && event.key === "Escape" && event.code === "Escape";
   }
 
   private follow(command: Promise<unknown>): Promise<unknown> {

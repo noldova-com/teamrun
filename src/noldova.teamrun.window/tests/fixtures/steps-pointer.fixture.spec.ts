@@ -6,10 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {} from "@vitest/browser-playwright";
+import { cdp } from "vitest/browser";
+
+import { DeferredResponse } from "./deferred-response.fixture";
 import { HistoryView } from "./history-view.fixture";
 import { StepsPointer } from "./steps-pointer.fixture";
 
 describe("StepsPointer", () => {
+  const escape = { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 } as const;
   const stops: (() => void)[] = [];
   let popup: HTMLElement;
   let pointer: StepsPointer;
@@ -57,13 +62,29 @@ describe("StepsPointer", () => {
     await expect(pointer.closeAsync(".escape-popup")).rejects.toThrow("to have a length of +0 but got 1");
   });
 
-  it("fails with the key's name, not the popup's, when Escape never reaches the page", async () => {
-    onEscape(event => event.stopImmediatePropagation());
+  it.each([
+    ["one a script dispatches", (): unknown => document.dispatchEvent(new KeyboardEvent("keydown", { ...escape, bubbles: true })), [false, false, false]],
+    ["a repeated one", (): unknown => cdp().send("Input.dispatchKeyEvent", { ...escape, autoRepeat: true }), [true, true, false]],
+    ["one with Shift", (): unknown => cdp().send("Input.dispatchKeyEvent", { ...escape, modifiers: 8 }), [true, false, true]]
+  ])("fails with the key's name when its own Escape never reaches the page, though %s does and the popup goes", async (_, sendAsync, other) => {
+    const stopped = new DeferredResponse();
+    const heard: KeyboardEvent[] = [];
+    onEscape(event => {
+      heard.push(event);
+      if (heard.length > 1)
+        return;
+      event.stopImmediatePropagation();
+      stopped.resolve(null);
+    });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     const closing = expect(pointer.closeAsync(".escape-popup")).rejects.toThrow("Escape reaching the page did not happen within 10000 ms.");
+    await stopped.promise;
+    await sendAsync();
+    popup.remove();
     await vi.advanceTimersByTimeAsync(10_000);
 
     await closing;
+    expect(heard.map(t => [t.isTrusted, t.repeat, t.shiftKey])).toEqual([[true, false, false], other]);
   });
 });
