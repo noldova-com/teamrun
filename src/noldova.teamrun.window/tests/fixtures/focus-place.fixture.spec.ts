@@ -7,6 +7,7 @@
  */
 
 import { FocusPlace } from "./focus-place.fixture";
+import { Required } from "./required.fixture";
 
 describe("FocusPlace", () => {
   let button: HTMLButtonElement;
@@ -28,7 +29,7 @@ describe("FocusPlace", () => {
   it("says the spec's document lost the page's focus once the runner's document took it", () => {
     button.focus();
     button.blur();
-    (window.frameElement as HTMLElement).blur();
+    Required.of([...window.parent.document.querySelectorAll("iframe")].find(t => t.contentWindow === window)).blur();
 
     expect(FocusPlace.read()).toBe("the spec's document didn't have the page's focus, with body as its active element; "
       + "the runner's document around it had the page's focus, with body as its active element");
