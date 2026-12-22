@@ -140,6 +140,7 @@ export class StoredKeyHiderTests {
   @TestData("a routed request with another title")
   @TestData("a routed request with a name")
   @TestData("a routed request with a field too many")
+  @TestData("a routed request with keys in a list")
   @TestData("a wrapped request with metadata")
   @TestData("a wrapped request with a field too many")
   @TestData("a wrapped request whose copy differs")

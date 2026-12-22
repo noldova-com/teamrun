@@ -223,6 +223,30 @@ export class StoredKeyCleanupTests {
   }
 
   @TestMethod
+  @TestData("whose other text would change", "copy", true, 1)
+  @TestData("without a list of steps", "list", false, 1)
+  @TestData("without typed keys", "plain", false, 0)
+  public async leavesACopyOfAMessage(_: string, kind: string, spoils: boolean, kept: number): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const copy = kind === "copy" ? StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.keyStepOf("ok")])
+      : kind === "plain" ? StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.stepOf({ output: `terminal ${StoredKeyCleanupTests.KEYS}` })])
+      : JSON.stringify({ ...StoredKeyCleanupTests.jsonOf("m1"), details: `terminal ${StoredKeyCleanupTests.KEYS}` });
+    await host.saveAsync("m1", 1);
+    await host.copyAsync("m1", undefined, copy);
+    await StoredKeyCleanupTests.oweAsync(host);
+    const owed = await host.readOwedAsync();
+    const cleanup = StoredKeyCleanupTests.cleanupOf(host, new FakeKeyHider(spoils));
+
+    await cleanup.runAsync(new AbortController().signal);
+
+    Assert.areEqual(Resources.storedKeyPlaces.map(t => t.work).toSorted().join(), owed);
+    Assert.areEqual(copy, (await StoredKeyCleanupTests.readAsync(host, "SELECT payload AS json FROM __changes")).join("\n"));
+    Assert.areEqual(0, cleanup.changedCount);
+    Assert.areEqual(kept, cleanup.keptCount);
+    Assert.areEqual(String.empty, await host.readOwedAsync());
+  }
+
+  @TestMethod
   public async storesAMessageWholeOnceItsOnlyLongTextIsHidden(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const json = StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.stepOf({ keys: StoredKeyCleanupTests.KEYS, paste: StoredKeyCleanupTests.LONG })]);

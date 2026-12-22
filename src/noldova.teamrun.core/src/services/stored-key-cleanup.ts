@@ -9,8 +9,7 @@
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Approval, JsonDepth, MessageDetail, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../enums/change-entity.js";
@@ -171,10 +170,8 @@ export class StoredKeyCleanup extends SteppedWork {
       const record = read();
       return !(record instanceof MessageDetail && record.isUnreadable);
     }
-    catch (error) {
-      if (error instanceof JsonException || error instanceof ArgumentException)
-        return false;
-      throw error;
+    catch {
+      return false;
     }
   }
 
@@ -182,10 +179,8 @@ export class StoredKeyCleanup extends SteppedWork {
     try {
       return JsonDepth.parseValue(json);
     }
-    catch (error) {
-      if (error instanceof JsonException || error instanceof ArgumentException || error instanceof SyntaxError)
-        return undefined;
-      throw error;
+    catch {
+      return undefined;
     }
   }
 

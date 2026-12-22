@@ -168,6 +168,8 @@ export class StoredKeyRecords {
     ["a routed request with a name", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t, { name: "dispatch" }))],
     ["a routed request with a field too many", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t,
       { rawInput: { tool_name: "teamrun__terminal_write", tool_input: StoredKeyRecords.input(t), server: "other" } }))],
+    ["a routed request with keys in a list", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t,
+      { rawInput: { tool_name: "teamrun__terminal_write", tool_input: { terminal_id: "t1", keys: [t] } } }))],
     ["a wrapped request with metadata", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ name: "call_mcp_tool", rawInput: StoredKeyRecords.wrapped(t),
       _meta: { "gemini-cli": { mcp: { server_name: "other", tool_name: "terminal_write" } } } }))],
     ["a wrapped request with a field too many", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ name: "call_mcp_tool", rawInput: { ...StoredKeyRecords.wrapped(t), server: "other" } }))],

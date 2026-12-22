@@ -87,8 +87,7 @@ export class StoredValues {
     await StoredValues.moveUsesAsync(messageId, before.filter((_, index) => steps.has(index)), details, transaction);
     if (!details.some(t => StoredValues.isShortened(t)))
       return new CompactMessage(JSON.stringify(short));
-    const grown = [...steps].reduce((sum, [index, step]) => sum + StoredValues.bytesOf(step) - StoredValues.bytesOf(whole[index] ?? null), 0);
-    return new CompactMessage(StoredValues.remarkedOf(short, message, changed), storedLength + grown);
+    return new CompactMessage(StoredValues.remarkedOf(short, message, changed), storedLength + StoredValues.bytesOf(changed) - StoredValues.bytesOf(whole));
   }
 
   public async expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
