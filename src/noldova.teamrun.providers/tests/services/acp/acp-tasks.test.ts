@@ -384,11 +384,29 @@ export class AcpTasksTests {
     Assert.isTrue(moved);
     Assert.areEqual(command.toolUseId, JsonReader.fromValue(step?.payload ?? null).readString("toolCallId"));
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(JSON.stringify([["TASK"], 0]), JSON.stringify(during));
+    Assert.areEqual(JSON.stringify([["CALL"], 0]), JSON.stringify(during));
     Assert.areEqual(command.toolUseId, listener.settledCommands.join(","));
     Assert.areEqual(JSON.stringify(methods.map(t => `${t} ${JSON.stringify({ sessionId: "grok-session", terminalId: command.toolUseId })}`)),
       JSON.stringify(readFileSync(host.directory.resolve("command-moves.txt"), "utf8").trimEnd().split("\n")));
-    Assert.areEqual(JSON.stringify([["TASK", BackgroundTaskStatus.Completed, 0]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
+    Assert.areEqual(JSON.stringify([["CALL", BackgroundTaskStatus.Completed, 0]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
+  }
+
+  @TestMethod
+  public async stopsACommandGrokMovedToTheBackground(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const turn = AcpTasksTests.adapter(host).runTurn(host.request("movable"), listener, new AbortController().signal);
+    await Wait.until(() => listener.movables.length === 1, "Grok's command was not offered.");
+    const moved = await listener.movables[0]?.move();
+    await turn;
+    const tree = await AcpTasksTests.tree(host);
+    await listener.taskStarts[0]?.stop();
+    await host.programs.endedAt(1);
+    await Wait.until(() => tree.every(t => !AcpTasksTests.runs(t)), `On the moved command's stop, its tree ${tree.join(", ")} still ran.`,
+      Resources.processListTimeout + host.timings.killWait);
+
+    Assert.isTrue(moved === true);
+    Assert.areEqual(JSON.stringify([["CALL", BackgroundTaskStatus.Stopped, null]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
   }
 
   @TestMethod

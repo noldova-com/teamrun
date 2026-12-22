@@ -21,6 +21,7 @@ import { CopilotBackgroundSubAgentsRecording } from "./copilot-background-sub-ag
 import { CopilotSubAgentsTogetherRecording } from "./copilot-sub-agents-together.recording.js";
 import { CursorModelOptionRecording } from "./cursor-model-option.recording.js";
 import { GrokBackgroundTaskRecording } from "./grok-background-task.recording.js";
+import { GrokMovedCommandRecording } from "./grok-moved-command.recording.js";
 import { GrokQuestionRecording } from "./grok-question.recording.js";
 import { GrokSubAgentRecording } from "./grok-sub-agent.recording.js";
 import { OpencodeModelListRecording } from "./opencode-model-list.recording.js";
@@ -119,6 +120,7 @@ export class FakeAcpAgent {
   private prompts: number = 0;
   private trees: number = 0;
   private wakeHeld: string | null = null;
+  private taskId: string = "TASK";
   private lateModeRefusal: number | null = null;
   private options: JsonObject[] | null = FakeAcpAgent.objects(process.env["TEAMRUN_FAKE_ACP_OPTIONS"]) ?? (COPILOT ? COPILOT_OPTIONS : OPENCODE ? OPENCODE_OPTIONS : FX ? FX_OPTIONS : CURSOR
     ? FakeAcpAgent.launchedWith(process.env["TEAMRUN_FAKE_CURSOR_MODELS"] === "live" ? CURSOR_LIVE_OPTIONS : CURSOR_OPTIONS) : null);
@@ -599,9 +601,7 @@ export class FakeAcpAgent {
         return;
       }
       if (prompt === "movable") {
-        this.replay(GrokBackgroundTaskRecording.turn.slice(0, FakeAcpAgent.backgrounded()));
-        this.update({ sessionUpdate: "tool_call_update", toolCallId: "CALL", status: "in_progress", content: [{ type: "content", content: { type: "text", text: "" } }],
-          rawOutput: { type: "Bash", output: [], output_for_prompt: "", exit_code: 0 } });
+        this.replay(GrokMovedCommandRecording.running);
         this.held = id;
         return;
       }
@@ -1033,7 +1033,7 @@ export class FakeAcpAgent {
       task.off("exit", exited);
       const processId = task.pid;
       if (Object.isUndefined(processId)) throw new Error("The background task has no process id");
-      this.replay(GrokBackgroundTaskRecording.turn.slice(prompt === "movable" ? FakeAcpAgent.backgrounded() : 0).map(t => FakeAcpAgent.withProcess(t, processId)));
+      this.replay((prompt === "movable" ? GrokMovedCommandRecording.moved : GrokBackgroundTaskRecording.turn).map(t => FakeAcpAgent.withProcess(t, processId)));
       if (prompt === "background-and-sub-agent") {
         this.replay(GrokSubAgentRecording.background.filter(t => t["method"] !== "session/request_permission"));
         this.subAgentRunning = true;
@@ -1041,6 +1041,7 @@ export class FakeAcpAgent {
       }
       if (prompt !== "background-held") this.respond(id, { stopReason: "end_turn" });
       else this.held = id;
+      this.taskId = prompt === "movable" ? "CALL" : "TASK";
       this.endTaskOnSignal(task);
       this.sendLateCommands();
     }, 10);
@@ -1076,11 +1077,12 @@ export class FakeAcpAgent {
     const woken = end.hasField("woken") ? end.readBoolean("woken") : willWake;
     const reason = end.readOptionalString("wakeReason") ?? "end_turn";
     this.wakeHeld = reason === "hold" || reason === "approve" ? reason : null;
-    const waking = (message: JsonObject): boolean => JSON.stringify(message).includes("\"task-completed-TASK\"");
+    const waking = (message: JsonObject): boolean => JSON.stringify(message).includes(`"task-completed-${this.taskId}"`);
     const update = (message: JsonObject): JsonObject => FakeAcpAgent.field(FakeAcpAgent.field(message, "params"), "update");
     const changed = (message: JsonObject, changes: JsonObject): JsonObject =>
       ({ ...message, params: { ...FakeAcpAgent.field(message, "params"), update: { ...update(message), ...changes } } });
-    const messages = GrokBackgroundTaskRecording.afterTurn.filter(t => woken || !waking(t)).map(t => t["method"] !== "_x.ai/task_completed" ? t
+    const recorded = GrokBackgroundTaskRecording.afterTurn.map(t => JsonReader.parse(JSON.stringify(t).replaceAll("TASK", this.taskId)).toJson());
+    const messages = recorded.filter(t => woken || !waking(t)).map(t => t["method"] !== "_x.ai/task_completed" ? t
       : changed(t, { will_wake: willWake, task_snapshot: { ...FakeAcpAgent.field(update(t), "task_snapshot"),
         exit_code: end.hasField("exitCode") ? end.readNullableInteger("exitCode") : 0, explicitly_killed: end.hasField("killed") && end.readBoolean("killed") } }));
     const completed = messages.at(-1);
@@ -1162,10 +1164,6 @@ export class FakeAcpAgent {
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The sub-agent answered: The capture's first line." } },
       _meta: { promptId: "subagent-completed-grok-child" } } });
     this.xaiUpdate({ sessionUpdate: "turn_completed", prompt_id: "subagent-completed-grok-child", stop_reason: "end_turn" });
-  }
-
-  private static backgrounded(): number {
-    return GrokBackgroundTaskRecording.turn.findIndex(t => t["method"] === "_x.ai/task_backgrounded");
   }
 
   private static withProcess(message: JsonObject, processId: number): JsonObject {
