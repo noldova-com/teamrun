@@ -880,6 +880,7 @@ export class Resources {
   public static readonly storedMarkers: readonly string[] = Resources.storedFields.map(t => `"${t}":`);
   public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
   public static readonly unblankPattern: RegExp = /[^ ]/;
+  public static readonly movedSequencePattern: RegExp = /("sequence":\d+)\.0(?=[,}])/;
   public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
   public static readonly surrogatePairPattern: RegExp = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
   public static readonly searchedTexts: readonly SearchedText[] = [

@@ -102,6 +102,21 @@ export class MessageShorteningTests {
   }
 
   @TestMethod
+  public async shortensAMessageWhoseNumberAnEarlierMoveStoredWithAFraction(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET sequence = ?, json = json_set(json, '$.sequence', ?)", [3, 3]));
+    const before = await MessageShorteningTests.readWholeAsync(host);
+
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer());
+
+    Assert.isTrue(before.includes("\"sequence\":3.0,"));
+    Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 3).toJson()), await MessageShorteningTests.readWholeAsync(host));
+    Assert.areEqual(0, await MessageShorteningTests.countMarksAsync(host));
+  }
+
+  @TestMethod
   public async keepsAMessageWholeWhoseWorkFailedAndTheNextStartShortensItWithoutReadingTheOthers(): Promise<void> {
     const log = new RecordingLog();
     await using host = await MessageChangeHost.createAsync();

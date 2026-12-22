@@ -181,7 +181,8 @@ export class StoredValues {
 
   private static readsBack(compact: string, json: string, contents: readonly PreparedContent[]): boolean {
     const unpacked = StoredValues.unpacked(new Map(contents.map(t => [t.hash, t.data])));
-    return JSON.stringify(StoredValues.expanded(JsonDepth.parseValue(compact), unpacked)) === json;
+    const text = JSON.stringify(StoredValues.expanded(JsonDepth.parseValue(compact), unpacked));
+    return text === json || text === json.replace(Resources.movedSequencePattern, "$1");
   }
 
   private static markedOf(message: JsonObject, json: string): string {

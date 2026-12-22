@@ -5009,6 +5009,8 @@ export declare class Resources {
   public static readonly storedMarkers: readonly string[];
   /** Finds a character other than a space, as SQLite's `trim` does. */
   public static readonly unblankPattern: RegExp;
+  /** Finds a message number that a move stored with a fraction, such as `3.0`, and captures it without the fraction. */
+  public static readonly movedSequencePattern: RegExp;
   /** Finds the first half of a surrogate pair at a text's end. */
   public static readonly halfPairPattern: RegExp;
   /** Finds each surrogate pair, which SQLite's `length` counts as one character. */
