@@ -200,6 +200,20 @@ export class SendToolTests {
   }
 
   @TestMethod
+  public async sendsAnUrgentMessageOnlyWhenUrgentIsTrueAndSaysWhatItIsFor(): Promise<void> {
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo"));
+    const tool = SendToolTests.toolOf(sends);
+
+    for (const urgent of [true, false, "yes"])
+      await tool.handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Stop, use the other branch", urgent }, SendToolTests.allowing()));
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(sends.sent.map(t => t.params.urgent)));
+    for (const schema of [TeamRunChanges.send, TeamRunChanges.messageReport].map(t => JSON.stringify(t.inputSchema)))
+      for (const words of ["\"urgent\":{\"type\":\"boolean\"", "only to stop or correct work that is running", "an ordinary message is right"])
+        Assert.isTrue(schema.includes(words), schema);
+  }
+
+  @TestMethod
   public async refusesASessionWhoseTurnHasEndedAndPassesOnCoresFailureAskingNothingForASendCoreWouldRefuse(): Promise<void> {
     const sends = new ScriptedSends(null);
     sends.failure = new ServiceException(ErrorCode.NotFound, "No such chat.", ["c99"]);

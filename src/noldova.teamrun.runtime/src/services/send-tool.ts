@@ -47,17 +47,18 @@ export class SendTool implements IToolHandler {
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const input = JsonReader.fromValue(call.arguments);
     const result = await this.sendToAsync(call, ToolArguments.readNonBlank(input, Resources.chatIdArgument),
-      ToolArguments.readNonBlank(input, Resources.textArgument), Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true);
+      ToolArguments.readNonBlank(input, Resources.textArgument), Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true,
+      call.arguments[Resources.urgentArgument] === true);
 
     return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.sendMessageTool))]);
   }
 
-  public async sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject> {
+  public async sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean, isUrgent: boolean): Promise<JsonObject> {
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.noRunningTurn));
     const mentioned = MentionResolver.resolveTeammateText(text, (await this.teammates.listAsync()).map(t => new TeammateMention(t.id, t.name))).map(t => t.teammateId);
-    const params = new MessageSendParams(chatId, text, null, null, [], mentioned, null, token, isWaking);
+    const params = new MessageSendParams(chatId, text, null, null, [], mentioned, null, token, isWaking, [], isUrgent);
     const sendId = this.sends.announceSend(params);
     try {
       return await this.sendAsync(call, params, tool);

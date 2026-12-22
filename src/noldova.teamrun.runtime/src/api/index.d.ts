@@ -1192,6 +1192,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly wakeWhenDoneArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly urgentArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly contextWindowArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly orderArgument: string;
@@ -1267,6 +1269,8 @@ export declare class Resources {
   public static readonly messageTextDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly wakeWhenDoneDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly urgentDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly teammateNameDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -2450,12 +2454,14 @@ export declare class TeamRunChanges {
   /**
    * `teamrun_send_message`: sends `text` to `chat_id` as from the calling teammate's turn, without waiting for its replies; it asks nothing.
    * With `wake_when_done`, the turn is woken with a new turn once the replies, and their hand-offs in that chat, have ended.
+   * With `urgent`, the message goes into the reply its teammate is writing, when the provider takes one there.
    */
   public static readonly send: IToolDescriptor;
   /**
    * `teamrun_message_report`: sends `text` to the Organization chat of `teammate_id`, a direct report of the calling teammate, in
    * `organization_id` or the first organization where it reports to the caller, making the chat when there is none; it asks as `send` does,
    * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
+   * It takes `urgent` as `send` does.
    */
   public static readonly messageReport: IToolDescriptor;
   /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
@@ -2663,10 +2669,11 @@ export declare class SendTool implements IToolHandler {
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
+   * @param isUrgent Whether the message goes into the reply its teammate is writing: the call's `urgent`.
    * @returns The send's result.
    * @throws ToolFailureException as `handleAsync` does.
    */
-  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject>;
+  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean, isUrgent: boolean): Promise<JsonObject>;
 }
 
 /**

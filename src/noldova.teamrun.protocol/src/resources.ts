@@ -93,6 +93,8 @@ export class Resources {
   public static readonly answeredFlagIdsField: string = "answeredFlagIds";
   public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
+  public static readonly urgentField: string = "urgent";
+  public static readonly urgentFromTokenOnly: string = "Only a teammate's turn, by its sender token, sends an urgent message; the person's goes in by itself.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";

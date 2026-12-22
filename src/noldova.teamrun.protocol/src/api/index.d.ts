@@ -1937,6 +1937,10 @@ export declare class Resources {
   /** The refusal of a send by a teammate's turn that answers flags. */
   public static readonly answersFromPersonOnly: string;
   public static readonly wakeFromTokenOnly: string;
+  /** Name of the field that says a teammate's message is urgent: `urgent`. */
+  public static readonly urgentField: string;
+  /** The refusal of an urgent send that comes from no teammate's turn. */
+  public static readonly urgentFromTokenOnly: string;
   public static readonly deliveryField: string;
   /** The refusal of a waiting message with a teammate's sender token. */
   public static readonly waitingFromPersonOnly: string;
@@ -12813,6 +12817,11 @@ export declare class MessageSendParams {
    */
   public readonly answeredFlagIds: readonly string[];
   /**
+   * Whether a teammate's message goes into the reply its receiver is writing, as the person's steered message does, instead of
+   * waiting for that reply's end. Only a send with `senderToken` may ask; omitted from JSON when `false`.
+   */
+  public readonly urgent: boolean;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -12830,9 +12839,10 @@ export declare class MessageSendParams {
    * @param senderToken The token of the sending teammate's turn, or `null` for the person; defaults to `null`.
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
+   * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
-   * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
+   * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or when an answered flag's id is blank or
    * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
@@ -12841,7 +12851,8 @@ export declare class MessageSendParams {
     responderTeammateId?: string | null,
     senderToken?: string | null,
     wakeWhenDone?: boolean,
-    answeredFlagIds?: readonly string[]);
+    answeredFlagIds?: readonly string[],
+    urgent?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.

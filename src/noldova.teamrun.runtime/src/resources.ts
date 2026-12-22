@@ -528,6 +528,7 @@ export class Resources {
   public static readonly speedArgument: string = "speed";
   public static readonly clearArgument: string = "clear";
   public static readonly wakeWhenDoneArgument: string = "wake_when_done";
+  public static readonly urgentArgument: string = "urgent";
   public static readonly contextWindowArgument: string = "context_window";
   public static readonly orderArgument: string = "order";
   public static readonly typeIdArgument: string = "type_id";
@@ -616,6 +617,9 @@ export class Resources {
     + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
+  public static readonly urgentDescription: string = "Whether the message goes into the reply its teammate is writing now, instead of waiting for that reply's end. "
+    + "Use it only to stop or correct work that is running; leave it out for new work, answers, reports and thanks, for which an ordinary message is right. "
+    + "When it can't go in, it waits before the other teammates' messages.";
   public static readonly teammateNameDescription: string = "The teammate's name.";
   public static readonly roleDescription: string = "The teammate's role, which its instructions start with.";
   public static readonly teammateProviderDescription: string = "The id of the provider the teammate answers with.";
