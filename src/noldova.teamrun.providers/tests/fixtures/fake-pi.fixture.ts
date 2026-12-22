@@ -255,7 +255,7 @@ export class FakePi {
       return;
     }
     if (!Object.isNull(this.sessionFile) && this.scenario !== "handled")
-      writeFileSync(this.sessionFile, JSON.stringify([...this.entries(), `entry-${String(this.entries().length + 1)}`]));
+      writeFileSync(resolve(this.program.directory, this.sessionFile), JSON.stringify([...this.entries(), `entry-${String(this.entries().length + 1)}`]));
     answer({ disposition: this.scenario === "handled" ? "handled" : "started" });
     if (this.scenario === "handled")
       return;
@@ -359,7 +359,8 @@ export class FakePi {
   }
 
   private entries(): string[] {
-    return !Object.isNull(this.sessionFile) && existsSync(this.sessionFile) ? JSON.parse(readFileSync(this.sessionFile, "utf8")) as string[] : [];
+    const file = Object.isNull(this.sessionFile) ? null : resolve(this.program.directory, this.sessionFile);
+    return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as string[] : [];
   }
 
   private auth(): Json {
@@ -375,7 +376,7 @@ export class FakePi {
       return null;
     try {
       const shell = process.platform === "win32" ? "C:\\Program Files\\Git\\bin\\bash.exe" : undefined;
-      return execSync(key.slice(1), { encoding: "utf8", shell, stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return execSync(key.slice(1), { encoding: "utf8", shell, cwd: this.program.directory, env: this.environment, stdio: ["ignore", "pipe", "ignore"] }).trim();
     }
     catch {
       return null;
