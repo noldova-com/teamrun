@@ -327,7 +327,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
 
       it("says that there are more replies than TeamRun reads at once, and counts and copies only the first ones", async () => {
         const count = Resources.historyHeldRows + 200;
-        await jumpAsync(count, all => all);
+        await jumpAsync(count, all => all.tallRows());
         await openStatsAsync();
         await Wait.until(() => expect(notes()).toContain(Resources.tooManyRepliesNote));
         Required.of(buttonOf(copy)).click();
