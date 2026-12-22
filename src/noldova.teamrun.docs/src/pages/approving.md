@@ -307,6 +307,7 @@ If you allow it, the tool gets all of it, so deny it when you want to know first
 ![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+Open, the details grow to at most 24 lines, or half the window's height when that is less, and scroll beyond that.
 A provider's card shows every input the tool gets, each with its name, such as the text to type into a terminal or the contents of a file to write.
 It also shows the folder a command runs in, Claude's description of its command, the provider's reason, and the files Codex or an ACP agent is about to change with their diffs, whenever the provider gives them.
 An ACP agent's diff is left out only when one edit in its inputs already shows the same file, old text and new text.
