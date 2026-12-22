@@ -23,7 +23,7 @@ export class ScratchRulesRunParamsTests {
   @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
     Assert.throws(() => new ScratchRulesRunParams(["c1", " "]), ArgumentException);
-    for (const [field, value, path] of [["chatIds", "c1", "$.chatIds"], ["chatIds", [1], "$.chatIds[0]"]] as const)
+    for (const [field, value, path] of [["chatIds", "c1", "$.chatIds"], ["chatIds", [1], "$.chatIds.0"]] as const)
       Assert.areEqual(path, Assert.throws(() => ScratchRulesRunParams.fromJson({ ...ScratchRulesRunParamsTests.json, [field]: value }), JsonException).path);
   }
 }

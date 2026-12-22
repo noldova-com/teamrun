@@ -66,9 +66,9 @@ describe("ScratchRulesComponent", () => {
     await createAsync();
     await Wait.until(() => expect(planText()).toBe(Resources.scratchNoRuleText));
 
-    expect([...element().querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map(t => t.checked)).toEqual([false, false]);
+    expect([...element().querySelectorAll<HTMLInputElement>("input[type=checkbox]:not([role=switch])")].map(t => t.checked)).toEqual([false, false]);
     expect([numberOf("unused").value, numberOf("limit").value]).toEqual(["30", "30"]);
-    expect(part("automatic", "[role=switch]").getAttribute("aria-checked")).toBe("false");
+    expect(PartReads.inputOf(part("automatic", "[role=switch]")).checked).toBe(false);
     expect(cleanNow().disabled).toBe(true);
   });
 

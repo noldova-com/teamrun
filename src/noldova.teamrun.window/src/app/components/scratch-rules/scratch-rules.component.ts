@@ -7,7 +7,7 @@
  */
 
 
-import { Component, DestroyRef, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, computed, effect, inject, input, output,
+import { ChangeDetectorRef, Component, DestroyRef, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, computed, effect, inject, input, output,
   signal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -41,6 +41,7 @@ export class ScratchRulesComponent {
   private readonly plan: WritableSignal<readonly ChatScratchSize[] | null> = signal(null);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly announcer: Announcer = inject(Announcer);
   private readonly folders: ScratchFolders = new ScratchFolders(this.context);
   private readonly leaving: AbortController = new AbortController();
@@ -110,6 +111,7 @@ export class ScratchRulesComponent {
       return;
     const next = change(rules);
     this.rules.set(next);
+    this.changes.detectChanges();
     this.plan.set(null);
     this.planning.abort();
     this.saving = this.saving.then(() => this.saveAsync(next));
