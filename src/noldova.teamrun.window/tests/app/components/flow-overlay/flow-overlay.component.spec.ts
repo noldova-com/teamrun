@@ -79,18 +79,14 @@ describe("FlowOverlayComponent", () => {
     await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
     onTestFinished(() => EmulatedMediaFixture.resetAsync().then(() => undefined));
     const canvas = PartReads.one(PartReads.elementOf(fixture.nativeElement), ".canvas");
-    const probe = canvas.appendChild(document.createElement("span"));
-    probe.style.color = "Highlight";
-    const highlight = getComputedStyle(probe).color;
-    probe.remove();
-    const without = await PaintedPixels.countAsync(canvas, highlight);
+    const without = await PaintedPixels.countAsync(canvas, "Highlight");
 
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
     await Wait.until(() => expect(overlay.querySelector(".dots")).not.toBeNull());
     PartReads.one(overlay, ".dots").getAnimations().forEach(t => t.pause());
 
     expect([matchMedia("(forced-colors: active)").matches, without]).toEqual([true, 0]);
-    expect(await PaintedPixels.countAsync(canvas, highlight)).toBeGreaterThanOrEqual(2);
+    expect(await PaintedPixels.countAsync(canvas, "Highlight")).toBeGreaterThanOrEqual(2);
   });
 
   it("sends a pulse in the receiver's color, with no sender's color, along a sent message's route and says it arrived when the pulse ends", async () => {
