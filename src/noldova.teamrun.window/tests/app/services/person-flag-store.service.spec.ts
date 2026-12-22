@@ -247,7 +247,19 @@ describe("PersonFlagStoreService", () => {
     const added = ids(store.flags());
     SampleFlags.emitIn(context, "c1");
 
-    expect([added, ids(store.flags())]).toEqual([["f3", "f1", "f2"], ["f3"]]);
+    expect([added, ids(store.flags())]).toEqual([["f1", "f3", "f2"], ["f3"]]);
+  });
+
+  it("keeps flags raised at the same moment in the order they came when one of them ends, whichever chat it was in", async () => {
+    const [first, second, ended] = [SampleFlags.of("f7", "First"), SampleFlags.of("f8", "Second", "alice", "c2"), SampleFlags.of("f9", "Third")];
+    const store = await listen(first, second, ended);
+
+    SampleFlags.emitIn(context, "c1", first);
+    const left = ids(store.flags());
+    SampleFlags.emitIn(context, "c1", first, SampleFlags.of("f10", "Fourth"));
+
+    expect([left, ids(store.elsewhereOf("c3", ["alice"])), ids(store.ofTeammate("alice"))])
+      .toEqual([["f7", "f8"], ["f7", "f8", "f10"], ["f7", "f8", "f10"]]);
   });
 
   it("ends a flag at once when the person is done with it, and keeps it when that fails", async () => {

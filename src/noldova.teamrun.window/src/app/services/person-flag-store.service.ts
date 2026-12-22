@@ -181,7 +181,9 @@ export class PersonFlagStoreService {
 
   private onChanged(payload: PersonFlagsPayload): void {
     this.version++;
-    this.show([...this.flags().filter(t => t.chatId !== payload.chatId), ...payload.flags]);
+    const shown = this.flags();
+    this.show([...shown.flatMap(t => t.chatId === payload.chatId ? payload.flags.filter(u => u.id === t.id) : [t]),
+      ...payload.flags.filter(t => !shown.some(u => u.id === t.id))]);
   }
 
   private show(flags: readonly PersonFlag[]): void {
