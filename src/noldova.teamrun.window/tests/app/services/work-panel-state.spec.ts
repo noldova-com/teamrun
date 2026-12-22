@@ -17,5 +17,6 @@ describe("WorkPanelState", () => {
 
     expect(WorkPanelState.of(context).scope()).toBe(WorkScope.AllChats);
     expect(WorkPanelState.of(new FakeWindowPartContext()).scope()).toBe(WorkScope.ThisChat);
+    expect(Object.values(WorkScope)).toEqual(["ThisChat", "AllChats"]);
   });
 });
