@@ -34,7 +34,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
   };
 
   beforeEach(async () => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(`$ ls\n${lines}`, lines.length + 5, true).toJson());
     for (let index = 0; index < 8; index++)
       feed.own("Go.", index).replyWith([stepOf(0, index === 0 ? lines : large), answerOf(index)], index);
@@ -53,7 +53,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     const before = placeOf("m49");
 
     await goOver(2);
-    await Wait.until(() => expect(shortened()).toEqual([1, 3, 5]), patience);
+    await Wait.until(() => expect(shortened()).toEqual([1, 3, 5, 7, 9]), patience);
     await feed.view.settleAsync();
     const after = placeOf("m49");
     const reads = feed.context.count(MethodName.MessageContentRead);
@@ -74,7 +74,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     await feed.scrollToEndAsync();
 
     await goOver(2);
-    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7]), patience);
+    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9]), patience);
     await feed.scrollToAsync("m49", -100_000);
 
     expect(feed.all("[data-message-id=m1] .nol-tool-call-output")[0]?.textContent).toContain("line 99 of the output");
@@ -98,7 +98,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     getSelection()?.removeAllRanges();
     await feed.appendAsync(15, stepOf(4, "done"));
 
-    await Wait.until(() => expect(shortened()).toEqual([1, 3, 5]), patience);
+    await Wait.until(() => expect(shortened()).toEqual([1, 3, 5, 7, 9]), patience);
     expect(selected).toEqual([]);
   });
 });
