@@ -105,16 +105,16 @@ export class WorkLines {
   private readonly followerIds: Signal<ReadonlySet<string>> = computed(() =>
     new Set([...this.found().followers].filter(([run]) => WorkLines.drawsHead(run)).map(([, follower]) => follower.id)));
 
-  private readonly direct: Signal<Message | null> = computed(() => {
+  private readonly directId: Signal<string | null> = computed(() => {
     this.source.revision();
-    let direct: Message | null = null;
+    let direct: string | null = null;
     for (const message of this.source.held)
       if (message.author === MessageAuthor.Provider && this.formatter.isActive(message) && !this.formatter.isWaitingForTurn(message) && Object.isNull(this.runOf(message)))
-        direct = message;
+        direct = message.id;
     return direct;
   });
-  private readonly lastDirect: Signal<Message | null> = linkedSignal<Message | null, Message | null>({
-    source: () => this.direct(),
+  private readonly lastDirectId: Signal<string | null> = linkedSignal<string | null, string | null>({
+    source: () => this.directId(),
     computation: (direct, previous) => direct ?? previous?.value ?? null
   });
   private readonly isDirectOpen: Signal<boolean> = computed(() => {
@@ -327,6 +327,19 @@ export class WorkLines {
     if (entry.steps.length < 2)
       controls.chooseStep(step, this.isEntryOpen(entry));
     this.store.rememberMessageControls(message.id, controls, message.chatId);
+  }
+
+  private direct(): Message | null {
+    return this.heldBy(this.directId());
+  }
+
+  private lastDirect(): Message | null {
+    return this.heldBy(this.lastDirectId());
+  }
+
+  private heldBy(id: string | null): Message | null {
+    this.source.revision();
+    return Object.isNull(id) ? null : this.source.find(id);
   }
 
   private startsOnReplyAbove(run: WorkRun): boolean {

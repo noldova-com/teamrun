@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Resources } from "../resources.js";
+import { Resources } from "@noldova/teamrun.protocol";
 
 export class StepString {
   public readonly clipLength: number;
@@ -23,7 +23,7 @@ export class StepString {
 
   public savedAt(preview: number): number {
     const kept = Math.max(preview, this.least);
-    return this.length <= Math.max(kept, Resources.wireStepWholeLength) ? 0
+    return this.length <= Math.max(kept, Resources.contentShortPreviewLength) ? 0
       : Math.floor((this.length - kept) * this.wireLength / this.length) - this.clipLength;
   }
 }

@@ -25,6 +25,16 @@ describe("SourceChoices", () => {
     expect(seen).toEqual([[null, null, null], ["q1", "q1", "q2"], [null, null, "q2"], [null, null, null]]);
   });
 
+  it("opens a message while one of its entries or parts is open, and no other message", () => {
+    const choices = new SourceChoices();
+    choices.expansionFor("m1:files");
+    const closed = choices.opens("m1");
+    choices.expansionFor("m1:files").fileList.set(true);
+    choices.entries.set(new Set(["m22:steps"]));
+
+    expect([closed, ...["m1", "m2", "m22"].map(t => choices.opens(t))]).toEqual([false, true, false, true]);
+  });
+
   it("keeps one expansion for each entry", () => {
     const choices = new SourceChoices();
     const first = choices.expansionFor("m1:files");

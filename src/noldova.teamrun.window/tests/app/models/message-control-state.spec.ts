@@ -30,6 +30,16 @@ describe("MessageControlState", () => {
     expect(wrapped.hasChanges).toBe(true);
   });
 
+  it("opens steps while a run is open, by hand or by itself, and not once it is closed", () => {
+    const states = [RunChoice.Opened, RunChoice.OpenedItself, RunChoice.Closed].map(t => {
+      const state = new MessageControlState();
+      state.chooseRun(0, t);
+      return state.opensSteps;
+    });
+
+    expect([...states, new MessageControlState().opensSteps]).toEqual([true, true, false, false]);
+  });
+
   it("has changes once a wake line, a sent line or a message from another chat is folded or opened by hand, or a compaction's summary is open", () => {
     const woken = new MessageControlState();
     woken.wakeChoice.set(true);

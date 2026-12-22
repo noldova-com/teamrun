@@ -49,6 +49,11 @@ export class SourceChoices {
     return expansion;
   }
 
+  public opens(messageId: string): boolean {
+    const opened = [...this.expansions].filter(([, expansion]) => expansion.hasChanges).map(([key]) => key);
+    return [...this.entries(), ...opened].some(t => t.startsWith(`${messageId}:`));
+  }
+
   public static lineKeyOf(messageId: string, index: number): string {
     return `${messageId}:${index}`;
   }

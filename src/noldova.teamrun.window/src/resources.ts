@@ -111,6 +111,9 @@ export class Resources {
   public static readonly historyReadsAtOnce: number = 1;
   public static readonly historyReadPatienceMilliseconds: number = 200;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly stepTextLimit: number = 32 * 1024 * 1024;
+  public static readonly stepTextTarget: number = 24 * 1024 * 1024;
+  public static readonly stepTextDelayMilliseconds: number = 1_000;
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;

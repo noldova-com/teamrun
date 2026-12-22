@@ -161,7 +161,7 @@ export class HistoryComponent implements IRowReveal {
       const history = this.store.historyOf(this.chatId());
       if (Object.isNull(history))
         return;
-      onCleanup(history.keepAround(() => this.drawnRows()));
+      onCleanup(history.keepAround(() => this.drawnRows(), () => this.hasSelection()));
       untracked(() => this.start(history));
     });
     effect(() => {
@@ -385,6 +385,11 @@ export class HistoryComponent implements IRowReveal {
     const view = this.host.querySelector(Resources.listViewportSelector);
     return [...this.host.querySelectorAll(Resources.listRowSelector)].filter(t => t.closest(Resources.listViewportSelector) === view)
       .map(t => Number(t.getAttribute(Resources.listRowAttribute)));
+  }
+
+  private hasSelection(): boolean {
+    const selection = this.host.ownerDocument.getSelection();
+    return !Object.isNull(selection) && !selection.isCollapsed && selection.containsNode(this.host, true);
   }
 
   private start(source: ConversationHistorySource): void {
