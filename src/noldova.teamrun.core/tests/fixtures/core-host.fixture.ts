@@ -17,6 +17,7 @@ import {
   BackgroundTasksService,
   AttachmentStore,
   ChatEngine,
+  ChatScratchService,
   ChatsService,
   DatabaseContext,
   DraftsService,
@@ -65,6 +66,7 @@ import { FakeCheckpoints } from "./fake-checkpoints.fixture.js";
 import { FakeProviderAdapter } from "./fake-provider-adapter.fixture.js";
 import { FakeAppDescriptions } from "./fake-app-descriptions.fixture.js";
 import { FakeRememberedAppGrants } from "./fake-remembered-app-grants.fixture.js";
+import { FakeScratchTrash } from "./fake-scratch-trash.fixture.js";
 import { FakeSharedMcpSecrets } from "./fake-shared-mcp-secrets.fixture.js";
 import { FakeSharedMcpAccounts } from "./fake-shared-mcp-accounts.fixture.js";
 import { FakeSharedMcpSignIn } from "./fake-shared-mcp-sign-in.fixture.js";
@@ -114,6 +116,8 @@ export class CoreHost implements AsyncDisposable {
   public readonly rememberedGrants: FakeRememberedAppGrants = new FakeRememberedAppGrants();
   public readonly appDescriptions: FakeAppDescriptions = new FakeAppDescriptions();
   public readonly computerUseGrants: ComputerUseGrantsService;
+  public readonly trash: FakeScratchTrash;
+  public readonly scratch: ChatScratchService;
   public allowsSends: boolean = true;
   public allowsCommands: boolean = true;
   public readonly commandCards: Approval[] = [];
@@ -162,10 +166,12 @@ export class CoreHost implements AsyncDisposable {
       this.providers, this.teammates, this.registry, this.events, this.attachments, readHopLimit, this.log, readCommand, this.tasks, this.planUsage, tools,
       this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit,
       readMemoryFollowsTeammate);
+    this.trash = new FakeScratchTrash(this.directory.path);
+    this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,
-      new BranchPushesService(this.context, this.events));
+      new BranchPushesService(this.context, this.events), this.scratch);
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,

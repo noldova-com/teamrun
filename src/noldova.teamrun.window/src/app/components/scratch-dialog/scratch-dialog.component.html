@@ -1,0 +1,66 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="resources.scratchFolderTitle" [size]="medium" (dismissed)="closed.emit()">
+  <div class="nol-teamrun-scratch">
+    <span class="nol-teamrun-scratch-muted" nolDialogDescription>{{ resources.scratchExplanation }}</span>
+    @if (scratch(); as folder) {
+      <div class="nol-teamrun-scratch-place">
+        <span class="nol-teamrun-scratch-path" [nolTooltip]="folder.path" [nolTooltipTruncated]="true">{{ folder.path }}</span>
+        <button type="button" nol-button class="nol-teamrun-scratch-show" [variant]="secondary" [disabled]="!folder.exists" (click)="show(folder.path)">{{ showLabel }}</button>
+      </div>
+    }
+    @if (runningNote(); as message) {
+      <nol-field-message class="nol-teamrun-scratch-running" [kind]="note">{{ message }}</nol-field-message>
+    }
+    @if (error(); as message) {
+      <nol-field-message class="nol-teamrun-scratch-error">{{ message }}</nol-field-message>
+    }
+    @if (scratch() !== null) {
+      @if (rows().length === 0) {
+        <p class="nol-teamrun-scratch-empty">{{ resources.scratchEmpty }}</p>
+      } @else {
+        <div class="nol-teamrun-scratch-list" role="group" [attr.aria-label]="resources.scratchFolderTitle">
+          <div class="nol-teamrun-scratch-row nol-teamrun-scratch-head">
+            <nol-checkbox class="nol-teamrun-scratch-all" [checked]="chosen().length === rows().length" [disabled]="isBusy()" [label]="resources.scratchChooseAllLabel"
+              (checkedChange)="pickAll($event)" />
+            <span class="nol-teamrun-scratch-summary">{{ summary() }}</span>
+            <span class="nol-teamrun-scratch-size">{{ resources.scratchSizeColumn }}</span>
+            <span class="nol-teamrun-scratch-changed">{{ resources.scratchChangedColumn }}</span>
+          </div>
+          @for (row of shown(); track row.name) {
+            <div class="nol-teamrun-scratch-row nol-teamrun-scratch-item">
+              <nol-checkbox [checked]="isPicked(row)" [disabled]="isBusy()" [label]="row.label" (checkedChange)="pick(row, $event)" />
+              <span class="nol-teamrun-scratch-name">
+                <nol-file-badge [fileName]="row.name" [isFolder]="row.isFolder" />
+                <span class="nol-teamrun-scratch-text">
+                  <span class="nol-teamrun-scratch-label" [nolTooltip]="row.label" [nolTooltipTruncated]="true">{{ row.label }}</span>
+                  @if (row.isLink) {
+                    <span class="nol-teamrun-scratch-line">{{ resources.scratchLinkNote }}</span>
+                  }
+                  @if (refused().has(row.name)) {
+                    <span class="nol-teamrun-scratch-line nol-teamrun-scratch-refused">{{ resources.scratchItemRefused }}</span>
+                  }
+                </span>
+              </span>
+              <span class="nol-teamrun-scratch-size" [class.nol-teamrun-scratch-muted]="row.isLink || row.size === null">{{ sizeOf(row) }}</span>
+              <span class="nol-teamrun-scratch-changed">{{ changeOf(row) }}</span>
+            </div>
+          }
+        </div>
+        @if (rows().length > shown().length) {
+          <button type="button" nol-button class="nol-teamrun-scratch-more" [variant]="text" (click)="showMore()">{{ resources.formatShowMore(rows().length - shown().length) }}</button>
+        }
+      }
+    }
+  </div>
+  <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" (click)="closed.emit()">{{ resources.closeLabel }}</button>
+  <button type="button" nol-button nolDialogAction class="nol-teamrun-scratch-move-all" [variant]="secondary" [disabled]="isBusy() || rows().length === 0"
+    (click)="move(rows())">{{ resources.scratchMoveAllLabel }}</button>
+  <button type="button" nol-button nolDialogAction class="nol-teamrun-scratch-move" [disabled]="isBusy() || chosen().length === 0" (click)="move(chosen())">{{ moveLabel() }}</button>
+</nol-dialog>

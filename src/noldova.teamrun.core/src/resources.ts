@@ -1629,6 +1629,7 @@ export class Resources {
   public static readonly startedAtColumn: string = "startedAt";
   public static readonly teammateIdColumn: string = "teammateId";
   public static readonly updatedAtColumn: string = "updatedAt";
+  public static readonly usedAtColumn: string = "usedAt";
   public static readonly usageColumn: string = "usage";
 
   public static readonly deleteProject: string = "DELETE FROM projects WHERE id = ?";
@@ -1694,6 +1695,10 @@ export class Resources {
     + `sum(${Resources.storedStepSize}) OVER (ORDER BY d.key DESC) - ${Resources.storedStepSize} AS later `
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) WHERE later < ?)`)} AS json, `
     + `(SELECT count(*) FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) AS count FROM messages m WHERE m.id = ?`;
+  public static readonly selectLastUseByChat: string = "SELECT max(used) AS usedAt FROM (SELECT * FROM (SELECT updatedAt AS used FROM messages WHERE chatId = ? "
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') IS NOT '${MessageAuthor.TeamRun}' ORDER BY updatedAt DESC LIMIT 1) `
+    + `UNION ALL SELECT coalesce(json_extract(${Resources.formatStoredJson(null)}, '$.endedAt'), json_extract(${Resources.formatStoredJson(null)}, '$.startedAt')) `
+    + "FROM backgroundTasks WHERE chatId = ?)";
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = `SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL`;
@@ -1969,6 +1974,12 @@ export class Resources {
   public static readonly chatMoveChange: string = "move to a project";
   public static readonly chatAttachChange: string = "attach a folder";
   public static readonly chatDetachChange: string = "detach its folder";
+  public static readonly chatScratchCleanChange: string = "move its scratch files to the Trash";
+  public static readonly scratchInUse: string = "A reply is using this chat's scratch folder. Wait for it to end or stop it, then try again.";
+  public static readonly scratchTrashUnavailable: string = "This app can't move files to the Trash.";
+  public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
+  public static readonly scratchReadsAtOnce: number = 8;
+  public static readonly scratchSizeKeptTime: number = 60_000;
   public static readonly existsErrorCode: string = "EEXIST";
   public static readonly maximumDiffLines: number = ProtocolResources.maximumDiffLines;
   public static readonly checkpointPathSeparator: string = "/";
@@ -3037,6 +3048,10 @@ export class Resources {
 
   public static formatScratchFoldersNotSwept(reason: string): string {
     return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
+  }
+
+  public static formatScratchItemNotMoved(chatId: string, reason: string): string {
+    return `An item of the scratch folder of chat "${chatId}" wasn't moved to the Trash: ${reason}.`;
   }
 
   public static formatScratchFolderKept(chatId: string, reason: string): string {

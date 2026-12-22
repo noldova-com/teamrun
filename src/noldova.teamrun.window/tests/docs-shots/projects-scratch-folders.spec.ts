@@ -1,0 +1,110 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+import { page } from "vitest/browser";
+
+import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
+import { DocsShot } from "../fixtures/docs-shot.fixture";
+import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../fixtures/part-reads.fixture";
+import { SampleData } from "../fixtures/sample-data.fixture";
+import { ScratchChat } from "../fixtures/scratch-chat.fixture";
+import { ScratchDialogPart } from "../fixtures/scratch-dialog-part.fixture";
+import { Wait } from "../fixtures/wait.fixture";
+import { ConversationMembersComponent } from "../../src/app/components/conversation-members/conversation-members.component";
+import { ScratchDialogComponent } from "../../src/app/components/scratch-dialog/scratch-dialog.component";
+import { ScratchFoldersPageComponent } from "../../src/app/components/scratch-folders-page/scratch-folders-page.component";
+import { ChatStoreService } from "../../src/app/services/chat-store.service";
+
+describe("the scratch folder docs shots of the projects and settings pages", () => {
+  const gigabyte = 1024 * ScratchChat.megabyte;
+  const used = "2026-03-05T10:00:00";
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  let context: FakeWindowPartContext;
+  let store: ChatStoreService;
+  let chat: ScratchChat;
+
+  const prepareAsync = async (configure: () => void): Promise<void> => {
+    chat = new ScratchChat();
+    chat.items = [ScratchChat.folder("map-builds"), ScratchChat.folder("photos-full-size"), ScratchChat.file("trail-map.zip", Math.round(1.2 * gigabyte)),
+      ScratchChat.file("visitors.csv", 212 * ScratchChat.megabyte), ScratchChat.file("probe.log", 38 * ScratchChat.megabyte),
+      ScratchChat.file("notes.md", 12 * 1024), ScratchChat.link("website")];
+    chat.folderSizes = new Map([["map-builds", Math.round(14.8 * gigabyte)], ["photos-full-size", Math.round(6.1 * gigabyte)]]);
+    context = SampleData.createContext();
+    chat.answerOn(context);
+    configure();
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-03-06T12:00:00"));
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    await page.viewport(1100, 820);
+  });
+
+  afterEach(async () => {
+    ChatStoreService.release(context);
+    AppearanceFixture.reset();
+    vi.useRealTimers();
+    await page.viewport(width, height);
+  });
+
+  it("shows the folder menu with the scratch folder's size and place, in light and dark", async () => {
+    await prepareAsync(() => undefined);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
+    const fixture = TestBed.createComponent(ConversationMembersComponent);
+    fixture.componentRef.setInput("conversationId", SampleData.conversation.id);
+    fixture.autoDetectChanges();
+    await store.selectConversation(SampleData.conversation.id);
+    await fixture.whenStable();
+    PartReads.one(document, ".nol-teamrun-folders").click();
+    await Wait.until(() => expect(PartReads.text(document, ".nol-teamrun-scratch-folder .nol-teamrun-folder-name")).toBe("22.3 GB in 7 items"));
+
+    await DocsShot.takeAsync("projects-scratch-menu", PartReads.one(document, "nol-menu.nol-teamrun-folders-menu"));
+  });
+
+  it("shows what the folder holds with two items chosen, in light and dark", async () => {
+    await prepareAsync(() => undefined);
+    const dialog = TestBed.inject(DialogService).open(ScratchDialogComponent, ".nol-teamrun-cancel");
+    dialog.componentRef?.setInput("context", context);
+    dialog.componentRef?.setInput("store", store);
+    dialog.componentRef?.setInput("conversationId", "c1");
+    await ScratchDialogPart.countedAsync();
+    await ScratchDialogPart.pickAsync("map-builds", "photos-full-size");
+
+    await DocsShot.takeAsync("projects-scratch-contents", PartReads.one(ScratchDialogPart.element(), "nol-dialog"));
+    dialog.close();
+  });
+
+  it("shows every chat's scratch folder and their total on Settings' page, in light and dark", async () => {
+    const chats = ["Trail notes", "Resize the photo archive", "Try the new map tiles", "Visitor numbers for the council", "Newsletter for spring"]
+      .map((t, index) => new Chat(`n${index}`, index % 3 === 2 ? null : SampleData.project.id, t, used, used));
+    const sizes = [22.3 * gigabyte, 6.8 * gigabyte, 1.4 * gigabyte, 212 * ScratchChat.megabyte, 12 * 1024];
+    await prepareAsync(() => {
+      chat.chats = new Map(chats.map((t, index) => [t.id, Math.round(sizes[index] ?? 0)]));
+      context.answer(MethodName.ChatList, t => chats.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()));
+    });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const fixture = TestBed.createComponent(ScratchFoldersPageComponent);
+    fixture.autoDetectChanges();
+    const element = PartReads.elementOf(fixture.nativeElement);
+    Object.assign(element.style, { display: "block", width: "46rem", padding: "1rem", background: "Canvas" });
+    await Wait.until(() => expect(PartReads.text(element, ".nol-teamrun-scratch-total")).toMatch(/^[0-9.]+ GB in 5 chats$/u));
+
+    await DocsShot.takeAsync("settings-scratch-folders", element);
+  });
+});

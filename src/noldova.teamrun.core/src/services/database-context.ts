@@ -23,6 +23,7 @@ import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
 import { ChatFolders } from "./chats/chat-folders.js";
 import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
+import { ScratchActivity } from "./chats/scratch-activity.js";
 import { DiskRoom } from "./disk-room.js";
 import { InstructionEditStore } from "./instructions/instruction-edit-store.js";
 import { MessageTable } from "./messages/message-table.js";
@@ -40,6 +41,7 @@ import { StepPace } from "./step-pace.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
+  public readonly scratchActivity: ScratchActivity = new ScratchActivity();
   public readonly dataDirectory: string;
   public readonly chatFolders: ChatFolders;
   public readonly chatScratch: ChatScratchFolders;

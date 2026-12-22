@@ -158,6 +158,13 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatRewindParams);
     Assert.isDefined(api.ChatRewindResult);
     Assert.isDefined(api.ChatRewindScope);
+    Assert.isDefined(api.ChatScratch);
+    Assert.isDefined(api.ChatScratchCleanParams);
+    Assert.isDefined(api.ChatScratchCleanResult);
+    Assert.isDefined(api.ChatScratchMeasureParams);
+    Assert.isDefined(api.ChatScratchSize);
+    Assert.isDefined(api.ScratchItem);
+    Assert.isDefined(api.ScratchItemKind);
     Assert.isDefined(api.ChatSearchHit);
     Assert.isDefined(api.ChatSearchParams);
     Assert.isDefined(api.ChatSearchResult);

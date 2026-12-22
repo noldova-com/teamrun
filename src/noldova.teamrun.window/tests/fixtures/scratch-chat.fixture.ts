@@ -1,0 +1,68 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchItem,
+  ScratchItemKind } from "@noldova/teamrun.protocol";
+
+import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+
+export class ScratchChat {
+  public static readonly megabyte: number = 1024 * 1024;
+  public static readonly usedAt: string = "2026-03-05T10:00:00";
+  public static readonly path: string = "/home/ada/.noldova/scratch/c1";
+
+  public readonly refused: Set<string> = new Set();
+  public readonly counted: string[] = [];
+  public items: readonly ScratchItem[] = [];
+  public folderSizes: ReadonlyMap<string, number> = new Map();
+  public chats: ReadonlyMap<string, number> = new Map();
+  public uses: ReadonlyMap<string, string> = new Map();
+  public holdAsync: (name: string) => Promise<void> = () => Promise.resolve();
+
+  public static file(name: string, size: number, changedAt: string = "2026-03-02T09:12:00"): ScratchItem {
+    return new ScratchItem(name, ScratchItemKind.File, size, changedAt);
+  }
+
+  public static folder(name: string): ScratchItem {
+    return new ScratchItem(name, ScratchItemKind.Folder, null, "2026-03-01T16:40:00");
+  }
+
+  public static link(name: string): ScratchItem {
+    return new ScratchItem(name, ScratchItemKind.Link, 12, "2026-02-12T10:05:00");
+  }
+
+  public answerOn(context: FakeWindowPartContext): this {
+    context.answer(MethodName.ChatScratchRead, t => new ChatScratch(ScratchChat.pathOf(ChatIdParams.fromJson(t).chatId), true, this.items, null).toJson())
+      .answer(MethodName.ChatScratchList, () => [...this.chats.keys()].map(t => new ChatScratchSize(t, null, this.uses.get(t) ?? ScratchChat.usedAt).toJson()))
+      .answer(MethodName.ChatScratchMeasure, t => this.measureAsync(ChatScratchMeasureParams.fromJson(t)))
+      .answer(MethodName.ChatScratchClean, t => this.clean(ChatScratchCleanParams.fromJson(t)));
+    return this;
+  }
+
+  private static pathOf(chatId: string): string {
+    return chatId === "c1" ? ScratchChat.path : `/home/ada/.noldova/scratch/${chatId}`;
+  }
+
+  private async measureAsync(params: ChatScratchMeasureParams): Promise<JsonValue> {
+    const what = params.name ?? params.chatId;
+    this.counted.push(what);
+    await this.holdAsync(what);
+    if (!Object.isNull(params.name))
+      return this.folderSizes.get(params.name) ?? 0;
+    return this.chats.get(params.chatId) ?? this.items.reduce((sum, t) => sum + (t.size ?? this.folderSizes.get(t.name) ?? 0), 0);
+  }
+
+  private clean(params: ChatScratchCleanParams): JsonValue {
+    const refused = params.names.filter(t => this.refused.has(t));
+    const moved = params.names.filter(t => !this.refused.has(t));
+    this.items = this.items.filter(t => !moved.includes(t.name));
+    return new ChatScratchCleanResult(moved, refused).toJson();
+  }
+}
