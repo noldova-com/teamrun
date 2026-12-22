@@ -16,6 +16,7 @@ import { MessageChangeHost } from "../../fixtures/message-change-host.fixture.js
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
+import { WorkerWatch } from "../../fixtures/worker-watch.fixture.js";
 
 @TestClass
 export class MessageShorteningTests {
@@ -48,16 +49,13 @@ export class MessageShorteningTests {
     await using host = await MessageChangeHost.createAsync();
     const length = Resources.directPreparationLength + extra - LongReply.jsonOf("m1", String.empty).length;
     const reply = LongReply.of("m1", 1, "x".repeat(length));
-    let started = 0;
-    const count = (): number => ++started;
-    process.on("worker", count);
+    using watch = new WorkerWatch();
 
     await new MessagesService(host.context).insertAsync(reply);
     await host.context.messageShortening.whenEndedAsync();
-    process.off("worker", count);
 
     Assert.areEqual(Resources.directPreparationLength + extra, JSON.stringify(reply.toJson()).length);
-    Assert.areEqual(workers, started);
+    Assert.areEqual(workers, watch.count);
     Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
     Assert.areEqual(JSON.stringify(reply.toJson()), await MessageShorteningTests.readWholeAsync(host));
   }
@@ -111,7 +109,7 @@ export class MessageShorteningTests {
     await using host = await MessageChangeHost.createAsync();
     await MessageShorteningTests.saveAsync(host, "m1", 1);
     await MessageShorteningTests.saveAsync(host, "m2", 2);
-    process.once("worker", t => void t.terminate());
+    using _ = new WorkerWatch(t => void t.terminate());
 
     await MessageShorteningTests.runAsync(host, new WorkerMessagePreparer(Resources.storedValueLength), log);
 

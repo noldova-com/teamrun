@@ -28,8 +28,8 @@ export class WorkerMessagePreparer implements IMessagePreparer {
     const module = new URL(Resources.storedValuesModule, import.meta.url).href;
     const answer = Promise.withResolvers<unknown>();
     const stop = (): void => answer.reject(signal.reason);
-    signal.addEventListener(Resources.abortEvent, stop);
     const worker = new Worker(Resources.storedValuesWorkerScript, { eval: true, workerData: { module, json, threshold: this.threshold } });
+    signal.addEventListener(Resources.abortEvent, stop);
     worker.on(Resources.messageEvent, answer.resolve);
     worker.on(Resources.errorEvent, answer.reject);
     worker.on(Resources.exitEvent, () => answer.reject(new MessageWorkerException(Resources.workerEndedUnanswered)));

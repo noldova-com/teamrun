@@ -33,6 +33,26 @@ export class MessagePreparerTests {
   }
 
   @TestMethod
+  public async countsAMessagesBytesNotItsCharacters(): Promise<void> {
+    const worker = new ControlledPreparer();
+    const preparer = new MessagePreparer(new StoredValues(), worker);
+    const signal = new AbortController().signal;
+    const left = Resources.directPreparationLength - Buffer.byteLength(LongReply.jsonOf("m1", String.empty));
+    const text = "\u6587".repeat(Math.floor(left / 3)) + "x".repeat(left % 3);
+    const longest = LongReply.jsonOf("m1", text);
+    const longer = LongReply.jsonOf("m1", `${text}x`);
+
+    await preparer.prepareAsync(longest, signal);
+    const before = worker.count;
+    await preparer.prepareAsync(longer, signal);
+
+    Assert.areEqual(Resources.directPreparationLength, Buffer.byteLength(longest));
+    Assert.isTrue(longer.length < Resources.directPreparationLength / 2);
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, worker.count);
+  }
+
+  @TestMethod
   public async rejectsForAMessageThatIsNoJsonAndOnceItIsStopped(): Promise<void> {
     const worker = new ControlledPreparer();
     const preparer = new MessagePreparer(new StoredValues(), worker);

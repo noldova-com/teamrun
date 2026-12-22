@@ -22,6 +22,6 @@ export class MessagePreparer implements IMessagePreparer {
 
   public async prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage> {
     signal.throwIfAborted();
-    return json.length > Resources.directPreparationLength ? await this.worker.prepareAsync(json, signal) : this.stored.prepare(json);
+    return Buffer.byteLength(json) > Resources.directPreparationLength ? await this.worker.prepareAsync(json, signal) : this.stored.prepare(json);
   }
 }

@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { getEventListeners } from "node:events";
+
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MessageWorkerException, Resources, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
+import { FailingWorkerStart } from "../../fixtures/failing-worker-start.fixture.js";
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
+import { WorkerWatch } from "../../fixtures/worker-watch.fixture.js";
 
 @TestClass
 export class WorkerMessagePreparerTests {
@@ -54,9 +58,29 @@ export class WorkerMessagePreparerTests {
   }
 
   @TestMethod
+  public async leavesNothingOnTheSignalWhenItsWorkerCannotStart(): Promise<void> {
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+    const signal = new AbortController().signal;
+    const failures: string[] = [];
+    {
+      using _ = new FailingWorkerStart("no more threads");
+      for (let i = 0; i < 2; i++)
+        failures.push((await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), signal), Error)).message);
+    }
+
+    const left = getEventListeners(signal, "abort").length;
+    const next = await preparer.prepareAsync(LongReply.jsonOf("m1"), signal);
+
+    Assert.areEqual("no more threads,no more threads", failures.join());
+    Assert.areEqual(0, left);
+    Assert.areEqual(1, next.contents.length);
+    Assert.areEqual(0, getEventListeners(signal, "abort").length);
+  }
+
+  @TestMethod
   public async failsWhenTheWorkerEndsWithoutAnAnswer(): Promise<void> {
     const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
-    process.once("worker", t => void t.terminate());
+    using _ = new WorkerWatch(t => void t.terminate());
 
     const failure = await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), new AbortController().signal), MessageWorkerException);
 
@@ -67,7 +91,7 @@ export class WorkerMessagePreparerTests {
   @TestMethod
   public async refusesAnAnswerThatIsNoPreparedMessage(): Promise<void> {
     const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
-    process.once("worker", t => t.emit("message", { json: "{}", storedLength: null, contents: [{ hash: "a", length: "1", data: "" }] }));
+    using _ = new WorkerWatch(t => void t.emit("message", { json: "{}", storedLength: null, contents: [{ hash: "a", length: "1", data: "" }] }));
 
     const failure = await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), new AbortController().signal), JsonException);
 

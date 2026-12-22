@@ -4843,7 +4843,7 @@ export declare class Resources {
   public static readonly dataColumn: string;
   /** The fewest characters a string, or the JSON of a list of strings or of objects, needs to be kept in `messageContents`. */
   public static readonly storedValueLength: number;
-  /** The most characters of JSON a message may have for `MessagePreparer` to prepare it on the calling thread. */
+  /** The most bytes of JSON a message may have for `MessagePreparer` to prepare it on the calling thread. */
   public static readonly directPreparationLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
@@ -10687,7 +10687,7 @@ export declare class WorkerMessagePreparer implements IMessagePreparer {
 }
 
 /**
- * Prepares a message of up to `Resources.directPreparationLength` characters on the calling thread, which takes less than starting a worker does, and
+ * Prepares a message of up to `Resources.directPreparationLength` bytes of JSON on the calling thread, which takes less than starting a worker does, and
  * hands a longer one on.
  */
 export declare class MessagePreparer implements IMessagePreparer {
