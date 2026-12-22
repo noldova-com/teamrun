@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import type { CDPSession } from "playwright/test";
+import type { Page } from "playwright/test";
 
 export class HeapTexts {
   private static readonly COLLECTIONS: number = 3;
@@ -21,7 +21,8 @@ export class HeapTexts {
     this.held = held;
   }
 
-  public static async readAsync(session: CDPSession, name: RegExp): Promise<HeapTexts> {
+  public static async readAsync(page: Page, name: RegExp): Promise<HeapTexts> {
+    const session = await page.context().newCDPSession(page);
     for (let index = 0; index < HeapTexts.COLLECTIONS; index++)
       await session.send("HeapProfiler.collectGarbage");
     const chunks: string[] = [];
@@ -29,7 +30,7 @@ export class HeapTexts {
       chunks.push(t.chunk);
     });
     await session.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
-    session.removeAllListeners("HeapProfiler.addHeapSnapshotChunk");
+    await session.detach();
     return HeapTexts.of(JsonReader.parse(chunks.join("")), name);
   }
 

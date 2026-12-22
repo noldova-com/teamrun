@@ -9,7 +9,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { type CDPSession, type Locator, type Page, expect } from "playwright/test";
+import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./codex-double.ts";
 import { HeapTexts } from "./heap-texts.ts";
@@ -26,12 +26,10 @@ export class BusyChats {
   private static readonly TITLES: readonly string[] = ["Busy one", "Busy two", "Busy three"];
 
   private readonly page: Page;
-  private readonly session: CDPSession;
   private round: number = 0;
 
-  private constructor(page: Page, session: CDPSession) {
+  private constructor(page: Page) {
     this.page = page;
-    this.session = session;
   }
 
   public static async openAsync(app: TeamRunApp): Promise<BusyChats> {
@@ -39,7 +37,7 @@ export class BusyChats {
     writeFileSync(scene, JSON.stringify({ turns: BusyChats.turnsOf() }));
     const page = await app.openChatAsync({ [CodexDouble.SCENE_VARIABLE]: scene });
     BusyChats.TITLES.forEach(t => app.run(["teamrun", "new-chat", "--title", t, "--json"]));
-    return new BusyChats(page, await page.context().newCDPSession(page));
+    return new BusyChats(page);
   }
 
   public get steps(): readonly string[] {
@@ -70,7 +68,7 @@ export class BusyChats {
   }
 
   public readTextsAsync(): Promise<HeapTexts> {
-    return HeapTexts.readAsync(this.session, BusyChats.STEP_NAME);
+    return HeapTexts.readAsync(this.page, BusyChats.STEP_NAME);
   }
 
   private static turnsOf(): readonly unknown[] {
