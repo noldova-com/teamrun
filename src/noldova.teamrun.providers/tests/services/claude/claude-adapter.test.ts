@@ -3181,7 +3181,9 @@ export class ClaudeAdapterTests {
     const long = await listed("claude-opus-5[1m]", { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5" });
     const both = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" },
       { value: "claude-opus-5", displayName: "Opus 5", description: "" });
+    const unread = await listed("vendor.claude-next-v9");
 
+    Assert.areEqual("default:Default (recommended)", unread);
     Assert.areEqual("default:Opus 5|claude-opus-5:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)", base);
     Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", long);
     Assert.areEqual("default:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", both);

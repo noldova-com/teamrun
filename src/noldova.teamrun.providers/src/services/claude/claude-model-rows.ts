@@ -133,9 +133,8 @@ export class ClaudeModelRows {
     return Object.isNull(version) ? model.displayName : `${family} ${version}${model.displayName.slice(family.length)}`;
   }
 
-  private static versionOf(id: string | null): ClaudeModelVersion | null {
-    const match = Object.isNull(id) ? null : Resources.claudeModelId.exec(id);
-    const [, family, major, minor] = match ?? [];
+  private static versionOf(id: string): ClaudeModelVersion | null {
+    const [, family, major, minor] = Resources.claudeModelId.exec(id) ?? [];
     if (Object.isUndefined(family) || Object.isUndefined(major))
       return null;
     return new ClaudeModelVersion(family, Object.isUndefined(minor) ? major : `${major}.${minor}`);
