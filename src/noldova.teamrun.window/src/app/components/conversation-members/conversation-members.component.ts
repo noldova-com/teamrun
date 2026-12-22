@@ -167,8 +167,10 @@ export class ConversationMembersComponent {
   private mainFolderOf(chat: Chat): MainFolder | null {
     if (!Object.isNull(chat.attachedFolder))
       return this.namedFolderOf(chat.attachedFolder, this.store.isAttachedFolderMissing(chat));
-    if (!Object.isNull(chat.projectId))
-      return this.namedFolderOf(this.store.projects().find(t => t.id === chat.projectId)?.rootPath ?? null, this.store.isFolderMissing(chat.projectId));
+    if (!Object.isNull(chat.projectId)) {
+      const project = this.store.projects().find(t => t.id === chat.projectId);
+      return Object.isUndefined(project) ? null : this.namedFolderOf(project.rootPath, this.store.isFolderMissing(project.id));
+    }
     if (this.isFolderUnread(chat))
       return null;
     const shared = this.organizationOf(chat)?.folder ?? null;
@@ -177,8 +179,8 @@ export class ConversationMembersComponent {
     return Object.isNull(chat.ownFolder) ? null : new MainFolder(chat.ownFolder, Resources.ownFolderLabel, false);
   }
 
-  private namedFolderOf(path: string | null, isMissing: boolean): MainFolder | null {
-    return Object.isNull(path) ? null : new MainFolder(path, this.folderNameOf(path), isMissing);
+  private namedFolderOf(path: string, isMissing: boolean): MainFolder {
+    return new MainFolder(path, this.folderNameOf(path), isMissing);
   }
 
   protected isFolderUnread(chat: Chat): boolean {

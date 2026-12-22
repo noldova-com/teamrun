@@ -1023,6 +1023,14 @@ describe("ConversationMembersComponent", () => {
       expect(FolderMenuEntry.listIn(await folders.openAsync()).map(t => t.text)).toEqual([Resources.addFolderLabel]);
     });
 
+    it("lists no main folder for a chat in a project the window hasn't listed", async () => {
+      await create(t => listed(t, chatOf(null, own)).answer(MethodName.ChatRename, () => chatOf("unlisted", null).toJson()));
+      await store.renameConversation(SampleData.conversation.id, "First");
+
+      expect([store.conversation(SampleData.conversation.id)?.projectId, FolderMenuEntry.listIn(await folders.openAsync()).map(t => t.text)])
+        .toEqual(["unlisted", [Resources.addFolderLabel]]);
+    });
+
     it("lists no main folder, and describes the menu by none, for a chat the window doesn't have", async () => {
       await create();
       fixture.componentRef.setInput("conversationId", "gone");

@@ -1778,7 +1778,7 @@ export class ChatsServiceTests {
     const site = ChatsServiceTests.folder(join(host.directory.path, "site"), {});
     const organization = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Context", shared));
     const created = await host.chats.createAsync(new ChatCreateParams(null, null, null,
-      isPlaced ? new ChatPlace(organization.id, OrganizationParent.person) : null));
+      isPlaced ? new ChatPlace(organization.id, OrganizationParent.department("design")) : null));
     const own = join(host.directory.path, "chats", created.id);
     const project = await host.openProjectAsync("repo");
 
