@@ -160,7 +160,8 @@ export class LocalTurn {
       this.history.push(LocalChatMessage.system(split.fixed));
     const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
     const ended = this.takeEnds(this.room.charactersFor(this.history, this.id));
-    const prompt = [...Object.isNull(ended) ? [] : [ended], ...asked.length === 0 ? [] : [asked], ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
+    const prompt = [...Object.isNull(ended) ? [] : [ended], ...!Object.isNull(ended) && asked === LocalResources.commandsEnded ? [] : [asked],
+      ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
     const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
     const files = request.attachments.filter(t => !t.isImage);
     const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));

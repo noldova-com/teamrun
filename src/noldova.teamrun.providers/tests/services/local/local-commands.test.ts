@@ -604,15 +604,17 @@ export class LocalCommandsTests {
   public async forgetsTheOldestToldCommandsAndNeverUsesAnIdAgainAsync(): Promise<void> {
     const count = 25;
     const start = { name: "run_command", arguments: { command: "echo done", background: true } };
-    await using chat = await SharedChat.startAsync({ calls: Array.from({ length: count }, () => start) }, SharedChat.call("read_command", { command_id: "1" }),
+    await using chat = await SharedChat.startAsync({ calls: Array.from({ length: count }, () => start) }, { text: "Waiting." }, SharedChat.call("read_command", { command_id: "1" }),
       SharedChat.call("read_command", { command_id: String(count) }), { calls: [start] }, { text: "Done." });
     chat.starter.endsCommands = true;
 
-    await chat.runAsync([], { mode: "allow-all" });
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    await chat.listener.untilAsync(() => chat.listener.taskEnds.length === count);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
-    Assert.isTrue(chat.toldAt(2).startsWith("There's no background command 1 in this chat."), chat.toldAt(2));
-    Assert.isTrue(chat.toldAt(3).startsWith("[exit code 0]"), chat.toldAt(3));
-    Assert.isTrue(chat.toldAt(4).startsWith(`Running in the background as command ${String(count + 1)}.`), chat.toldAt(4));
+    Assert.isTrue(chat.toldAt(3).startsWith("There's no background command 1 in this chat."), chat.toldAt(3));
+    Assert.isTrue(chat.toldAt(4).startsWith("[exit code 0]"), chat.toldAt(4));
+    Assert.isTrue(chat.toldAt(5).startsWith(`Running in the background as command ${String(count + 1)}.`), chat.toldAt(5));
   }
 
   private static run(first: string, last: string, options: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {

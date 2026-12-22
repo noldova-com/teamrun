@@ -66,7 +66,7 @@ export class LocalWakes {
       const requested = new RequestedSettings(asked.kind, asked.model, asked.effort, asked.speed, mode, planFirst, asked.contextWindow);
       const account = Object.isNull(reach) ? last.provider : reach.provider;
       const shared = planFirst ? SharedMcpSelection.none : await target.selectServersAsync(account, signal);
-      target.end(await this.run(new TurnRequest(account ?? last.provider, last.workingDirectory, String.empty, requested, this.sessionId, [], last.instructions, null,
+      target.end(await this.run(new TurnRequest(account ?? last.provider, last.workingDirectory, LocalResources.commandsEnded, requested, this.sessionId, [], last.instructions, null,
         { ...last.environment, ...target.environment }, last.compacts, tools, shared.servers, null, target.adoptSender.bind(target), shared.values,
         last.instructionsWithoutTools, false, null, last.compactsWhenIdle, last.scratchDirectory, last.extraDirectories, last.memory, last.delegates, edits,
         stop => target.selectServersAsync(account, stop)), target, signal));
