@@ -3238,16 +3238,19 @@ export class ClaudeAdapterTests {
       const listed = (await adapter.listModels(provider)).models;
       const known = [undated, dated].filter(t => models.some(u => [u.value, u.resolvedModel ?? ""].some(v => v.replace(mark, "") === t)));
       const marks = ["", mark].filter(t => models.map(exactOf).some(u => !Object.isNull(u) && markOf(u) === t));
-      const namesOf = (context: string): string => [...new Set(models.filter(t => t.value.startsWith("haiku")).filter(t => {
-        const exact = exactOf(t);
-        return !Object.isNull(exact) && markOf(exact) === context;
-      }).map(t => t.value))].toSorted().join();
+      const contextsOf = (name: string): readonly string[] => marks.filter(t => models.filter(u => u.value === name).map(exactOf).some(u => !Object.isNull(u) && markOf(u) === t));
+      const namesOf = (context: string): string => [...new Set(models.map(t => t.value).filter(t => t.startsWith("haiku")))]
+        .filter(t => contextsOf(t).length > 1 ? markOf(t) === context : contextsOf(t).includes(context)).toSorted().join();
       const expected = marks.map(t => `${known[0]}${t}:${known.at(-1)}${t}:${namesOf(t)}`).toSorted().join(" ");
       const actual = listed.filter(t => t.id.startsWith("claude-")).map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.toSorted().join()}`).toSorted().join(" ");
       const lost = marks.flatMap(t => known.map(u => `${u}${t}`)).filter(t => ProviderModel.exactIdIn(listed, t) !== t
         || ProviderModel.findIn(listed, t)?.id !== `${known[0]}${markOf(t)}`);
-      if (actual !== expected || lost.length > 0)
-        wrong.push(`${models.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${actual}, not ${expected}, and loses ${lost.join()}`);
+      const labels = listed.filter(t => !t.isDefault).map(t => t.displayName);
+      const chosen = listed.find(t => t.isDefault);
+      const isClear = new Set(labels).size === labels.length && labels.every(t => t.split("1M").length < 3)
+        && (Object.isUndefined(chosen) || chosen.displayName === listed.find(t => !t.isDefault && t.resolvedModel === chosen.resolvedModel)?.displayName);
+      if (actual !== expected || lost.length > 0 || !isClear)
+        wrong.push(`${models.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${actual}, not ${expected}, loses ${lost.join()} and shows ${labels.join()} and ${chosen?.displayName}`);
     };
 
     for (const mix of mixes) {
@@ -3256,7 +3259,8 @@ export class ClaudeAdapterTests {
       const own = mix.filter(t => t.value !== "default");
       const marked = [own.map(t => ({ ...t, value: `${t.value}${mark}` })), own.map(t => rowOf(t.value, t.displayName, `${t.resolvedModel ?? undated}${mark}`)),
         own.map(t => rowOf(`${t.value}${mark}`, t.displayName, `${t.resolvedModel ?? undated}${mark}`))];
-      for (const long of marked) {
+      const noted = marked.map(t => t.map(u => ({ ...u, displayName: `${u.displayName} (1M context)` })));
+      for (const long of [...marked, ...noted]) {
         await check([...mix, ...long]);
         await check([...long.toReversed(), ...mix.toReversed()]);
       }
@@ -3283,6 +3287,33 @@ export class ClaudeAdapterTests {
     Assert.areEqual(await listed(...named), await listed(...named.toReversed()));
     Assert.areEqual(`${first}:${first}:|${second}:${second}:|claude-haiku-4-5:claude-haiku-4-5:haiku`, await listed(...unnamed));
     Assert.areEqual(await listed(...unnamed), await listed(...unnamed.toReversed()));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:`, await listed(rowOf("haiku", first), rowOf("haiku", second)));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:`, await listed(rowOf("haiku", second), rowOf("haiku", first)));
+  }
+
+  @TestMethod
+  @TestData("Haiku", "Haiku", "Haiku 4.5 (1M context)")
+  @TestData("Haiku (1M context)", "Haiku (1M context)", "Haiku 4.5 (1M context)")
+  @TestData("Haiku (1M context)", "Haiku", "Haiku 4.5 (1M context)")
+  @TestData("Haiku", "Haiku (1M context)", "Haiku 4.5 (1M context)")
+  @TestData("Haiku 4.5 with 1M context", "Haiku 4.5 with 1M context", "Haiku 4.5 with 1M context")
+  @TestData("Haiku (1M)", "Haiku (1M)", "Haiku 4.5 (1M)")
+  public async tellsTwoRowsWithOneValueApartByTheirContextAndMovesTheNameToTheOneItsMarkNamesInEitherOrder(base: string, long: string,
+    shown: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const rows: ModelInfo[] = [
+      { value: "haiku", displayName: base, description: "", resolvedModel: "claude-haiku-4-5" },
+      { value: "haiku", displayName: long, description: "", resolvedModel: "claude-haiku-4-5[1m]" },
+      { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-haiku-4-5[1m]" }
+    ];
+    const listed = async (models: readonly ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [...models];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).toSorted().join("|");
+    };
+
+    const expected = `claude-haiku-4-5:Haiku 4.5:haiku|claude-haiku-4-5[1m]:${shown}:|default:${shown}:`;
+    Assert.areEqual(expected, await listed(rows));
+    Assert.areEqual(expected, await listed(rows.toReversed()));
   }
 
   @TestMethod
