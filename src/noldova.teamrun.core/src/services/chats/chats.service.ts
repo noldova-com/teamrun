@@ -647,8 +647,8 @@ export class ChatsService implements IChatsService {
     return this.changePlanFirstAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
   }
 
-  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
-    return this.changePlanFirstAsync(chatId, t => t.withPlanApproved(teammateId), transaction);
+  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent: () => boolean = () => true): Promise<Chat> {
+    return this.changePlanFirstAsync(chatId, t => isCurrent() ? t.withPlanApproved(teammateId) : t, transaction);
   }
 
   public async reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {

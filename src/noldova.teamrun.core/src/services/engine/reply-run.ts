@@ -168,6 +168,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private leaveGrant: number;
   private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
+  private readonly planDecisions: Map<string | null, number> = new Map();
+  private readonly notedServers: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
   private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
@@ -426,10 +428,18 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  public notePlanDecision(approval: Approval, planVersion: number): void {
+    const gated = this.gated;
+    if (!Object.isNull(this.gate) && !Object.isNull(gated) && this.gate.decisionPathOf(gated.kind, approval.nativeKind) === ModeGatePath.PlanExit)
+      this.planDecisions.set(this.helperApprovals.get(approval.id) ?? null, planVersion);
+  }
+
   public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
     const grant = this.ceiling.grantLeave();
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
     if (Object.isNull(verdict.refusal)) {
+      if (this.plansAgain(helper))
+        return false;
       if (Object.isNull(helper))
         this.leaveGrant = grant;
       return true;
@@ -441,12 +451,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async hasLeftPlanAsync(helper: string | null = null): Promise<boolean> {
     if (Object.isNull(helper) ? !this.leftPlan || !Object.isNull(await this.readsAsync()) : !this.helpersLeftPlan.has(helper))
       return false;
-    return Object.isNull((await this.grantVerdictAsync(ModeGatePath.Grant, helper)).refusal);
+    return Object.isNull((await this.grantVerdictAsync(ModeGatePath.Grant, helper)).refusal) && !this.plansAgain(helper);
   }
 
   public async noteServersAsync(notes: readonly string[]): Promise<void> {
-    for (const note of notes)
+    for (const note of notes.filter(t => !this.notedServers.has(t))) {
+      this.notedServers.add(note);
       await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
+    }
   }
 
   public onPlanReturned(): void {
@@ -463,6 +475,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public trackHelper(helper: ITrackedSubAgent): void {
     this.helpers.set(helper.id, helper);
+  }
+
+  private plansAgain(helper: string | null): boolean {
+    const decided = this.planDecisions.get(helper);
+    return !Object.isNull(this.gate) && !Object.isUndefined(decided) && this.gate.plansAgainSince(this.message.chatId, decided);
   }
 
   private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
@@ -1669,7 +1686,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (!approved)
       return;
-    await chats.approvePlanAsync(this.message.chatId, this.message.teammateId);
+    await chats.approvePlanAsync(this.message.chatId, this.message.teammateId, undefined, () => !this.plansAgain(null));
     this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 

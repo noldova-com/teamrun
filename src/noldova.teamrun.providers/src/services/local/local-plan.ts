@@ -88,7 +88,7 @@ export class LocalPlan {
     this.track(chosen);
     const approved = chosen && await this.listener.onPlanLeavingAsync?.() === true && !this.replans;
     await this.decideAsync(text, approved);
-    const left = approved && !this.replans;
+    const left = approved && await this.listener.onPlanLeavingAsync?.() === true && !this.replans;
     this.track(false);
     if (left)
       leave();

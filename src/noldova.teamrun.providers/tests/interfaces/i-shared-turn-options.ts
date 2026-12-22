@@ -22,4 +22,5 @@ export interface ISharedTurnOptions {
   readonly listener?: ITurnListener;
   readonly tools?: TurnTools;
   readonly plannedServers?: readonly SharedMcpServerDefinition[];
+  readonly onSelecting?: () => Promise<void>;
 }

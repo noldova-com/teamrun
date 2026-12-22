@@ -185,8 +185,16 @@ export class ChildRuns {
       const teammateId = Object.isNull(now) ? turn.message.teammateId : now.teammate.id;
       const reads = Object.isNull(now) ? readOnly : ReadOnlyLaunch.isReadOnly(runs, this.registry.get(runs.kind));
       const chosen = Object.isNull(now) ? turn.provider : now.provider;
-      const selectAsync = (launched: Provider | null): Promise<SharedMcpSelection> =>
-        this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal]));
+      const running = AbortSignal.any([turn.run.signal, child.signal]);
+      const selectAsync = (launched: Provider | null, signal: AbortSignal = running): Promise<SharedMcpSelection> =>
+        this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, signal);
+      const selectPlannedAsync = async (signal: AbortSignal): Promise<SharedMcpSelection> => {
+        const selection = await parent.hasLeftPlanAsync(child.id) ? await selectAsync(chosen, AbortSignal.any([running, signal])) : SharedMcpSelection.none;
+        if (signal.aborted || !await parent.hasLeftPlanAsync(child.id))
+          return SharedMcpSelection.none;
+        await parent.noteServersAsync(selection.notes);
+        return selection;
+      };
       const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, chosen, selectAsync);
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
@@ -206,7 +214,7 @@ export class ChildRuns {
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
         Resources.formatSubAgentInstructions(instructions, scratch, extras, edits),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits,
-        isExplorer ? undefined : async () => await parent.hasLeftPlanAsync(child.id) ? await selectAsync(chosen) : SharedMcpSelection.none);
+        isExplorer ? undefined : selectPlannedAsync);
     };
     this.subAgents.set(child.id, child);
     this.watchUntilReleased(child, turn);

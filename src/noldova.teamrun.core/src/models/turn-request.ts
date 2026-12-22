@@ -41,7 +41,7 @@ export class TurnRequest {
   public readonly delegates: boolean;
   public readonly instructionEdits: ReadonlyMap<string, string>;
   private readonly senderAdopter: (token: string) => boolean;
-  private readonly serverSelector: () => Promise<SharedMcpSelection>;
+  private readonly serverSelector: (signal: AbortSignal) => Promise<SharedMcpSelection>;
 
   public constructor(
     provider: Provider | null,
@@ -68,7 +68,7 @@ export class TurnRequest {
     memory: TurnMemory | null = null,
     delegates: boolean = true,
     instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
-    selectServers: () => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none)) {
+    selectServers: (signal: AbortSignal) => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none)) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
     if (!Object.isNull(resumeNativeSessionId))
@@ -117,8 +117,8 @@ export class TurnRequest {
     return this.senderAdopter(token);
   }
 
-  public selectServersAsync(): Promise<SharedMcpSelection> {
-    return this.serverSelector();
+  public selectServersAsync(signal: AbortSignal = AbortSignal.any([])): Promise<SharedMcpSelection> {
+    return this.serverSelector(signal);
   }
 
   public withServers(selection: SharedMcpSelection): TurnRequest {

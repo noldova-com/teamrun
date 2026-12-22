@@ -3299,24 +3299,41 @@ export class ChildRunsTests {
     const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
     const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, dana.providerId, true));
+    const unset = await host.sharedServers.createAsync(new SharedMcpServerDefinition("unset", SharedMcpTransport.Stdio, "npx", [], ["UNSET_KEY"], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(unset.id, dana.providerId, true));
     const provider = await host.providerOfAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     await host.chats.approvePlanAsync(chat.id, bob.id);
     ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const stop = new AbortController();
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    let stops = true;
+    host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      const selected = await select(chosen, teammateId, folder, consent);
+      if (stops)
+        stop.abort();
+      return selected;
+    };
     const seen: string[] = [];
     other.holdTurn = async request => {
-      const names = async (): Promise<string> => (await request.selectServersAsync()).servers.map(t => t.name).join();
+      const names = async (signal?: AbortSignal): Promise<string> => (await request.selectServersAsync(signal)).servers.map(t => t.name).join();
       seen.push(request.sharedServers.map(t => t.name).join(), await names());
       other.lastListener?.onPlanLeft?.();
-      seen.push(await names());
+      seen.push(await names(stop.signal));
+      stops = false;
+      seen.push(await names(), await names());
     };
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]));
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
-    Assert.areEqual(JSON.stringify(["", "", "search"]), JSON.stringify(seen));
+    Assert.isTrue(stop.signal.aborted);
+    Assert.areEqual(JSON.stringify(["", "", "", "search", "search"]), JSON.stringify(seen));
+    const left = Resources.formatSharedMcpServerLeftOut("unset", Resources.formatSharedMcpVariableUnset("UNSET_KEY"));
+    Assert.areEqual(1, (await host.messages.findAsync(reply.id))?.details.filter(t => t.text === left).length);
   }
 
   @TestMethod

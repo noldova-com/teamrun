@@ -970,6 +970,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.modeGate.changed(teammateId, chatId);
   }
 
+  public planFirstRequested(chatId: string): void {
+    this.modeGate.planFirst(chatId);
+  }
+
   public async regateAsync(teammateId: string, chatId: string | null): Promise<void> {
     this.modeGate.changed(teammateId, chatId);
     for (const [item, run] of [...this.state.replyRuns])
@@ -1065,7 +1069,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public decideAsync(params: ApprovalDecideParams): Promise<Approval> {
-    return this.permissions.decideAsync(params);
+    return this.permissions.decideAsync(params, this.modeGate.planVersion);
   }
 
   public async stopAgentsAsync(): Promise<void> {

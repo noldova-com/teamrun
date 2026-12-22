@@ -62,7 +62,7 @@ export class LocalTurn {
   private readonly file: string;
   private readonly thinking: JsonObject;
   private readonly host: IMcpToolHost | null;
-  private readonly serveAsync: () => Promise<readonly LocalMcpTool[]>;
+  private readonly serveAsync: (signal: AbortSignal) => Promise<readonly LocalMcpTool[]>;
   private readonly stream: DeltaStream;
   private readonly usage: LocalTurnUsage;
   private readonly room: LocalRoom;
@@ -72,6 +72,7 @@ export class LocalTurn {
   private mode: string;
   private shared: readonly LocalMcpTool[];
   private serves: boolean;
+  private serving: AbortController | null = null;
   private listed: readonly LocalHostTool[] = [];
   private modeNote: string | null = null;
   private own: readonly LocalChatTool[] = [];
@@ -83,7 +84,7 @@ export class LocalTurn {
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
     window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
-    serveAsync: () => Promise<readonly LocalMcpTool[]>) {
+    serveAsync: (signal: AbortSignal) => Promise<readonly LocalMcpTool[]>) {
     this.request = request;
     this.listener = listener;
     this.signal = signal;
@@ -134,6 +135,8 @@ export class LocalTurn {
       this.plan.planAgain();
       return;
     }
+    this.serving?.abort();
+    this.serves = this.serves && this.shared.length > 0;
     this.mode = LocalResources.planMode;
     this.modeNote = LocalResources.planNote;
     this.offerTools();
@@ -312,12 +315,27 @@ export class LocalTurn {
     if (!approved)
       return LocalToolResult.denied(LocalResources.planKept);
     await this.listener.onPlanLeftAsync(this.workingMode);
-    if (!this.serves && this.mode !== LocalResources.planMode) {
-      this.shared = await this.serveAsync();
-      this.serves = true;
-    }
+    if (!this.serves && this.mode !== LocalResources.planMode)
+      await this.serveOnceAsync();
     await this.listToolsAsync();
     return LocalToolResult.ok(LocalResources.planApproved);
+  }
+
+  private async serveOnceAsync(): Promise<void> {
+    const serving = new AbortController();
+    this.serving = serving;
+    try {
+      this.shared = await this.serveAsync(AbortSignal.any([this.signal, serving.signal]));
+      this.serves = !serving.signal.aborted;
+    }
+    catch (error) {
+      this.signal.throwIfAborted();
+      if (!serving.signal.aborted)
+        throw error;
+    }
+    finally {
+      this.serving = null;
+    }
   }
 
   private leavePlan(): void {

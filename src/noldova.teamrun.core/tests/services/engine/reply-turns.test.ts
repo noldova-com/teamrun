@@ -10,11 +10,11 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, SharedMcpSelection, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
-import { AbilityCell, AbilitySource, AttachmentInput, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
+import { ApprovalAsk, Resources, SharedMcpSelection, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
   ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
-  Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
-  ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyPlan, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
+  Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, MethodName, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
+  ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyPlan, Request, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
   SharedMcpServerDefinition, SharedMcpTransport, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -424,6 +424,56 @@ export class ReplyTurnsTests {
     Assert.areEqual(JSON.stringify([new LaunchSeen("ask", true, false, "")]), JSON.stringify(ReplyTurnsTests.launchesOf(host.adapter.requests)));
     Assert.areEqual(JSON.stringify(["", "", "search", ""]), JSON.stringify(seen));
     Assert.areEqual(1, reply.details.filter(t => t.text === "One was left out.").length);
+  }
+
+  @TestMethod
+  public async givesNoSharedServersAndNoNotesOnceTheirSelectionEndedOrPlanFirstWasTurnedOnMeanwhileAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    host.adapter.planExitKind = "ExitPlan";
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const stop = new AbortController();
+    let duringAsync: () => Promise<void> = () => Promise.resolve();
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      const selected = await select(chosen, teammateId, folder, consent);
+      await duringAsync();
+      return new SharedMcpSelection(selected.servers, ["One was left out."], selected.values);
+    };
+    const seen: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const listener = host.adapter.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onApprovalRequested(new ApprovalAsk("Plan", ApprovalKind.Tool, "ExitPlan", "Plan", null,
+        [new ApprovalOption("yes", "Approve", ApprovalOutcome.Approved, ApprovalScope.Once)]));
+      Assert.isTrue(await listener.onPlanLeavingAsync?.() === true);
+      listener.onPlanLeft?.();
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy", false, true).toJson(), "plan-text"));
+      const look = async (signal?: AbortSignal): Promise<void> => {
+        seen.push((await request.selectServersAsync(signal)).servers.map(t => t.name).join());
+      };
+      duringAsync = () => {
+        stop.abort();
+        return Promise.resolve();
+      };
+      await look(stop.signal);
+      duringAsync = async () => {
+        await host.dispatcher.dispatch(new Request("again", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, true).toJson()));
+      };
+      await look();
+    };
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    const replyId = Listed.at(sent.replies, 0).id;
+    await host.until("the plan's approval", async () => (await host.approvals.listPendingAsync(replyId)).length === 1, host.runs());
+    await host.engine.decideAsync(new ApprovalDecideParams(Listed.at(await host.approvals.listPendingAsync(replyId), 0).id, "yes"));
+    await host.engine.waitForIdle();
+
+    const reply = await ReplyTurnsTests.messageAsync(host, replyId);
+    Assert.areEqual(MessageStatus.Completed, reply.status);
+    Assert.areEqual(JSON.stringify(["", ""]), JSON.stringify(seen));
+    Assert.isFalse(reply.details.some(t => t.text === "One was left out."));
   }
 
   @TestMethod
