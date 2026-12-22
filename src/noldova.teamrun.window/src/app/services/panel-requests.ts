@@ -35,6 +35,7 @@ export class PanelRequests {
     [PanelName.Projects, Resources.projectsViewName],
     [PanelName.Activity, Resources.activityViewName],
     [PanelName.Changes, Resources.chatChangesViewName],
+    [PanelName.Work, Resources.chatChangesViewName],
     [PanelName.EditedFiles, Resources.changesViewName],
     [PanelName.Plan, Resources.planViewName],
     [PanelName.SubAgents, Resources.subAgentsViewName],
