@@ -607,8 +607,12 @@ export class ClaudeChat {
       await this.endTurnlessWakeAsync();
     if (this.waking && !Object.isNull(this.pending))
       this.pending.isOwnTurn = false;
+    if (this.waking && !wasWaking && !Object.isNull(this.pending) && message.type === Resources.resultMessageType && ClaudeChat.isEmpty(message)) {
+      await this.skipOwnTurnAsync(message, query);
+      return;
+    }
     if (this.waking && !wasWaking)
-      await this.startWake(query);
+      await this.startWake(query, message.type === Resources.resultMessageType);
     else if (!Object.isNull(bound) && this.applied !== bound.turn)
       await this.resume(query, bound);
     else
@@ -643,6 +647,18 @@ export class ClaudeChat {
       await this.endWakeAsync(null);
     else if (!Object.isNull(turn) && this.pending?.turn === turn)
       await this.settleAsync(null);
+    await this.afterTurnAsync(query);
+  }
+
+  private static isEmpty(result: SDKResultMessage): boolean {
+    return result.subtype === Resources.successSubtype && result.result.length === 0;
+  }
+
+  private async skipOwnTurnAsync(result: SDKResultMessage, query: IClaudeQuery): Promise<void> {
+    this.currentSessionId = result.session_id;
+    this.early = [];
+    this.notified = false;
+    this.dropEnded();
     await this.afterTurnAsync(query);
   }
 
@@ -880,8 +896,8 @@ export class ClaudeChat {
     catch { }
   }
 
-  private async startWake(query: IClaudeQuery): Promise<void> {
-    await this.openStartedWake(query);
+  private async startWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
+    await this.openStartedWake(query, hasEnded);
     this.deniesUnowned = !this.admitted;
     this.changeToolGate();
   }
@@ -902,13 +918,13 @@ export class ClaudeChat {
     gate.resolve();
   }
 
-  private async openStartedWake(query: IClaudeQuery): Promise<void> {
+  private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
       cause.endedTaskIds, this.hasStopped);
     const isCutFirst = reason.precedesReply && reason.followsStop;
     if (isCutFirst)
-      this.interruptQuery();
+      this.interruptOwnTurn(hasEnded);
     if (!Object.isNull(this.stopping))
       this.dropEnded();
     const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
@@ -919,7 +935,7 @@ export class ClaudeChat {
       if (!Object.isNull(wake))
         await this.endUnsentWakeAsync(wake);
       if (!isCutFirst)
-        this.interruptQuery();
+        this.interruptOwnTurn(hasEnded);
       return;
     }
     const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);
@@ -927,8 +943,13 @@ export class ClaudeChat {
       await this.endExceededWakeAsync(wake, stop);
       return;
     }
-    if (!await this.openWakeAsync(wake, query))
+    if (!await this.openWakeAsync(wake, query) && !hasEnded)
       this.endUnstartedWake(null);
+  }
+
+  private interruptOwnTurn(hasEnded: boolean): void {
+    if (!hasEnded)
+      this.interruptQuery();
   }
 
   private static causeOf(ended: readonly EndedClaudeTask[]): TurnWake {
