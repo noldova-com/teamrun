@@ -887,12 +887,18 @@ describe("ConversationMembersComponent", () => {
       expect([described, folders.requested(MethodName.ChatFolderAttach)]).toEqual([[Resources.ownFolderLabel, own], [attached]]);
     });
 
-    it.each([
+    const organizationChats = [
       { chat: "a teammate's organization chat", record: new Chat("c1", null, "First", "t", "t", false, null, null, false, own, false, [], false, false, null, new OrganizationChat("my-organization", "bob")) },
       { chat: "a chat placed in the organization", record: chatOf(null, own).withPlace(new ChatPlace("my-organization", OrganizationParent.department("d1")), SampleData.timestamp) }
-    ])("shows the organization's folder for $chat, and TeamRun's own once the organization has none", async ({ record }) => {
-      const organization = SampleData.organizationOf([], []);
-      const withFolder = (folder: string | null): Organization => new Organization(organization.id, organization.name, folder, 0, "t", "t", [], [], []);
+    ];
+    const organization = SampleData.organizationOf([], []);
+    const withFolder = (folder: string | null): Organization => new Organization(organization.id, organization.name, folder, 0, "t", "t", [], [], []);
+    const mainSection = (): FolderMenuEntry[] => {
+      const entries = FolderMenuEntry.listIn(PartReads.one(document.body, "nol-menu"));
+      return entries.slice(0, entries.findIndex(t => t === FolderMenuEntry.separator));
+    };
+
+    it.each(organizationChats)("shows the organization's folder for $chat, and TeamRun's own once the organization has none", async ({ record }) => {
       await create(t => listed(t, record).answer(MethodName.OrganizationList, () => [withFolder(shared).toJson()]));
       const catalog = OrganizationCatalog.of(context);
       await Wait.until(() => expect(catalog.organizations().map(t => t.folder)).toEqual([shared]));
@@ -906,10 +912,87 @@ describe("ConversationMembersComponent", () => {
       expect(FolderMenuEntry.listIn(await folders.openAsync())[1]).toEqual(FolderMenuEntry.folder(Resources.ownFolderLabel, own));
     });
 
+    it.each(organizationChats)("shows the organization's folder for $chat after a detach, and its own once the organization has none", async ({ record }) => {
+      let isDetached = false;
+      await create(t => listed(t, record).answer(MethodName.ChatList, u => !Object.isNull(ChatListParams.fromJson(u).projectId) ? []
+        : [(isDetached ? record : record.withAttachedFolder(attached, SampleData.timestamp).withFolder(attached)).toJson()])
+        .answer(MethodName.OrganizationList, () => [withFolder(shared).toJson()])
+        .answer(MethodName.ChatFolderDetach, () => {
+          isDetached = true;
+          return record.withFolder(shared).toJson();
+        }));
+      await folders.openAsync();
+      const before = mainSection();
+      menuItem(Resources.detachFolderLabel).click();
+      await Wait.until(() => expect(store.conversation(record.id)?.folder).toBe(own));
+      await folders.openAsync();
+      const after = mainSection();
+      context.emit(EventName.OrganizationChanged, withFolder(null).toJson());
+      await Wait.until(() => expect(mainSection()[1]).toEqual(FolderMenuEntry.folder(Resources.ownFolderLabel, own)));
+
+      expect([before, after]).toEqual([[FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site", attached), ...replace],
+        [FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("company", shared), ...attach]]);
+    });
+
+    it("reads its chats no second time after a detach in a chat of no organization", async () => {
+      await create(t => listed(t, chatOf(null, attached).withAttachedFolder(attached, SampleData.timestamp))
+        .answer(MethodName.ChatFolderDetach, () => chatOf(null, own).toJson()));
+      const reads = context.count(MethodName.ChatList);
+      await store.detachFolder(SampleData.conversation.id);
+
+      expect([store.conversation(SampleData.conversation.id)?.folder, context.count(MethodName.ChatList)]).toEqual([own, reads]);
+    });
+
+    it.each(organizationChats)("names no folder for $chat until the organizations are read, then the organization's in the open menu", async ({ record }) => {
+      const read = new DeferredResponse();
+      await create(t => listed(t, record).answer(MethodName.OrganizationList, () => read.promise));
+      const menu = await folders.openAsync();
+      const pending = mainSection();
+      const described = [menu.getAttribute("aria-describedby"), menuItem(Resources.attachFolderLabel).getAttribute("aria-describedby")];
+      read.resolve([withFolder(shared).toJson()]);
+      await Wait.until(() => expect(mainSection().length).toBe(3));
+
+      expect([pending, described]).toEqual([[FolderMenuEntry.caption(Resources.mainFolderLabel), ...attach], [null, null]]);
+      expect(mainSection()).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("company", shared), ...attach]);
+    });
+
+    it.each(organizationChats)("shows why the organizations can't be read for $chat, and the folder once they are, in the open menu", async ({ record }) => {
+      await create(t => listed(t, record).fail(MethodName.OrganizationList, "The organizations can't be read."));
+      const catalog = OrganizationCatalog.of(context);
+      await Wait.until(() => expect(catalog.loadError()).not.toBeNull());
+      const menu = await folders.openAsync();
+      const failed = [menu.querySelector(".nol-teamrun-folder-refusal")?.textContent?.trim(), document.querySelector(".nol-teamrun-folder"),
+        labelOf(menuItem(Resources.attachFolderLabel))];
+      context.answer(MethodName.OrganizationList, () => [withFolder(shared).toJson()]);
+      await catalog.reload();
+      await Wait.until(() => expect(menu.querySelector(".nol-teamrun-folder-refusal")).toBeNull());
+
+      expect(failed).toEqual(["The organizations can't be read.", null, Resources.attachFolderLabel]);
+      expect(mainSection()).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("company", shared), ...attach]);
+    });
+
+    it.each([0, 1].flatMap(count => [false, true].map(isMissing => ({ count, isMissing }))))(
+      "describes the menu by a project's folder and path, missing ($isMissing), with $count extra folders", async ({ count, isMissing }) => {
+        await create(t => listed(t, chatOf(SampleData.project.id, null).withExtraFolders(extras.slice(0, count), SampleData.timestamp))
+          .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project, isMissing)]));
+        await Wait.until(() => expect(store.isFolderMissing(SampleData.project.id)).toBe(isMissing));
+
+        expect(FoldersMenu.describedTexts(await folders.openAsync())).toEqual([isMissing ? "repo (missing)" : "repo", "D:\\repo"]);
+      });
+
     it("lists no main folder for a chat whose folder TeamRun doesn't know", async () => {
       await create(t => listed(t, chatOf(null, null)));
 
       expect(FolderMenuEntry.listIn(await folders.openAsync()).map(t => t.text)).toEqual([Resources.addFolderLabel]);
+    });
+
+    it("lists no main folder, and describes the menu by none, for a chat the window doesn't have", async () => {
+      await create();
+      fixture.componentRef.setInput("conversationId", "gone");
+      await settle();
+      const menu = await folders.openAsync();
+
+      expect([FolderMenuEntry.listIn(menu).map(t => t.text), menu.getAttribute("aria-describedby")]).toEqual([[Resources.addFolderLabel], null]);
     });
 
     it("marks a project's missing folder", async () => {

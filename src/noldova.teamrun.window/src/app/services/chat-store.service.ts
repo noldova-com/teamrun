@@ -1565,6 +1565,8 @@ export class ChatStoreService {
     return this.perform(async () => {
       const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatIdParams(conversationId).toJson()));
       this.storeConversation(conversation);
+      if (!Object.isNull(conversation.organizationChat ?? conversation.place))
+        await this.reloadCatalog();
     }, this.actionFailed(ChatAction.DetachFolder, conversationId, conversationId));
   }
 

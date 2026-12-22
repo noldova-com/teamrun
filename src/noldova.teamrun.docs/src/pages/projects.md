@@ -73,7 +73,8 @@ A chat in a project works in the project's folder, so its button shows just the 
 Its menu lists:
 
 - **Main folder**, the folder the chat's teammates start in, with its full path;
-  for an attached folder, **Replace the folder…** and **Detach the folder** are under it, and for a chat with no project and no attached folder, which shows "TeamRun's own folder for this chat", **Attach a folder…**;
+  for an attached folder, **Replace the folder…** and **Detach the folder** are under it, and for a chat with no project and no attached folder, **Attach a folder…**.
+  Without a project or an attached folder, a chat in an organization that has a folder shows the organization's folder, and any other shows "TeamRun's own folder for this chat";
 - **Extra folders**, each with its full path and a button to remove it, such as **Remove clone from chat**;
 - **Add a folder…**.
 

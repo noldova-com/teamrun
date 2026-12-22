@@ -12,7 +12,7 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, ChatMemberSettings, NameOrder, ProviderAbility, type ProviderModel, type Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, ChatMemberSettings, NameOrder, type Organization, ProviderAbility, type ProviderModel, type Teammate } from "@noldova/teamrun.protocol";
 import {
   DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
   MenuTriggerDirective, TooltipDirective
@@ -59,7 +59,7 @@ export class ConversationMembersComponent {
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, inject(DialogService));
-  private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
+  protected readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly folderIdPrefix: string = `nol-teamrun-folder-${ConversationMembersComponent.nextId++}`;
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
@@ -67,6 +67,10 @@ export class ConversationMembersComponent {
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly mainFolder: Signal<MainFolder | null> = computed(() => {
+    const chat = this.conversation();
+    return Object.isNull(chat) ? null : this.mainFolderOf(chat);
+  });
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
@@ -160,21 +164,32 @@ export class ConversationMembersComponent {
     });
   }
 
-  protected mainFolderOf(chat: Chat): MainFolder | null {
-    const path = chat.attachedFolder ?? this.organizationFolderOf(chat) ?? this.store.folderOf(chat.id);
+  private mainFolderOf(chat: Chat): MainFolder | null {
+    if (this.isOrganizationUnread(chat))
+      return null;
+    const inherited = chat.attachedFolder ?? this.organizationOf(chat)?.folder ?? null;
+    const path = inherited ?? this.store.folderOf(chat.id);
     if (Object.isNull(path))
       return null;
-    const isOwn = Object.isNull(chat.projectId) && Object.isNull(chat.attachedFolder) && path === chat.folder;
+    const isOwn = Object.isNull(inherited) && Object.isNull(chat.projectId);
     const isMissing = Object.isNull(chat.attachedFolder) && !Object.isNull(chat.projectId) ? this.store.isFolderMissing(chat.projectId)
       : this.store.isAttachedFolderMissing(chat);
 
     return new MainFolder(path, isOwn ? Resources.ownFolderLabel : this.folderNameOf(path), isMissing);
   }
 
-  private organizationFolderOf(chat: Chat): string | null {
-    const organizationId = chat.organizationChat?.organizationId ?? chat.place?.organizationId;
-    return !Object.isNull(chat.projectId) ? null
-      : this.organizations.organizations().find(t => t.id === organizationId)?.folder ?? null;
+  protected isOrganizationUnread(chat: Chat): boolean {
+    return Object.isNull(chat.attachedFolder) && !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed()
+      && Object.isNull(this.organizationOf(chat));
+  }
+
+  private organizationOf(chat: Chat): Organization | null {
+    const organizationId = ConversationMembersComponent.organizationIdOf(chat);
+    return this.organizations.organizations().find(t => t.id === organizationId) ?? null;
+  }
+
+  private static organizationIdOf(chat: Chat): string | null {
+    return !Object.isNull(chat.projectId) ? null : chat.organizationChat?.organizationId ?? chat.place?.organizationId ?? null;
   }
 
   protected isMissing(folder: string): boolean {
