@@ -22,6 +22,7 @@ import { Guid } from "../../models/guid.js";
 import { LocatedAttachment } from "../../models/located-attachment.js";
 import { Resources } from "../../resources.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
+import { OwnFiles } from "../removals/own-files.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 
 export class AttachmentStore {
@@ -92,18 +93,15 @@ export class AttachmentStore {
     return this.saveInto(this.waitingDirectory(chatId, waitingId), inputs);
   }
 
-  public remove(name: string): boolean {
-    const names = name.split(Resources.attachmentNameSeparator).map(t => AttachmentStore.folderName(t));
-    const path = resolve(this.directory, ...names);
-    if (this.leadsAway(path))
-      return false;
-    if (!existsSync(path))
-      return true;
+  public remove(name: string): void {
+    const names = name.split(Resources.attachmentNameSeparator);
+    const path = OwnFiles.find(this.data, [Resources.attachmentsDirectoryName, ...names]);
+    if (Object.isNull(path))
+      return;
     rmSync(path, { recursive: names.length > 1, force: true });
     const folder = dirname(path);
     if (names.length > 2 && readdirSync(folder).length === 0)
       rmdirSync(folder);
-    return true;
   }
 
   public exists(attachment: MessageAttachment): boolean {

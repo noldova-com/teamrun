@@ -18,6 +18,8 @@ export interface IPagesHost {
 
   authorOf(call: ToolCall): PageAuthor;
 
+  hasChatAsync(chatId: string): Promise<boolean>;
+
   deletedChatsAsync(): Promise<readonly string[]>;
 
   pagesRemovedAsync(chatId: string): Promise<void>;

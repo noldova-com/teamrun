@@ -53,6 +53,15 @@ export class TeamRunPagesHostTests {
   }
 
   @TestMethod
+  public async tellsWhetherAChatIsStillThere(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    await using context = await DatabaseContext.openAsync(directory.path);
+    const host = TeamRunPagesHostTests.hostOf(context);
+
+    Assert.areEqual("true,false", [await host.hasChatAsync("c1"), await host.hasChatAsync("gone")].join());
+  }
+
+  @TestMethod
   public async namesTheDeletedChatsWhosePagesAreOwedUntilTheyAreGone(): Promise<void> {
     using directory = new TemporaryDirectory();
     await using context = await DatabaseContext.openAsync(directory.path);

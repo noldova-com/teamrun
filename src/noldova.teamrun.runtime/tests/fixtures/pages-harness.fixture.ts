@@ -23,6 +23,7 @@ import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class FakePagesHost implements IPagesHost {
   public deleted: readonly string[] = [];
+  public chats: readonly string[] = [];
   public failure: unknown = null;
   public chatFailure: unknown = null;
   public extras: readonly string[] = [];
@@ -49,6 +50,10 @@ export class FakePagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor {
     const name = String(call.bindings["agentName"]);
     return new PageAuthor(`t-${name.toLowerCase()}`, name);
+  }
+
+  public hasChatAsync(chatId: string): Promise<boolean> {
+    return Promise.resolve(this.chats.includes(chatId));
   }
 
   public async deletedChatsAsync(): Promise<readonly string[]> {

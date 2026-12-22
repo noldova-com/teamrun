@@ -38,6 +38,11 @@ export class AttachmentNames {
     return AttachmentNames.sent(paths).map(t => AttachmentNames.join(AttachmentNames.waitingFolder(chatId, waitingId), t));
   }
 
+  public static withFolders(name: string): readonly string[] {
+    const parts = name.split(Resources.attachmentNameSeparator);
+    return parts.map((_, index) => parts.slice(0, index + 1).join(Resources.attachmentNameSeparator));
+  }
+
   public static isName(name: string): boolean {
     return basename(name) === name && !String.isNullOrWhitespace(name) && name !== Resources.currentDirectory && name !== Resources.parentDirectory;
   }

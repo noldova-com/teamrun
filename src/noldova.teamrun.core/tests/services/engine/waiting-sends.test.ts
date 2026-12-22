@@ -1551,7 +1551,7 @@ export class WaitingSendsTests {
     const edited = await addAsync(await WaitingSendsTests.withFileAsync(host, chat.id, "Edited", prepared));
     const removed = await addAsync(await WaitingSendsTests.withFileAsync(host, chat.id, "Removed", prepared));
     host.engine.discardAttachment(prepared);
-    host.drafts.removeFiles(chat.id);
+    host.attachments.remove(AttachmentNames.draftFolder(chat.id));
     const held = [sent, edited, removed].map(t => readdirSync(folder(chat.id, t.id)).length).join();
     await host.engine.editWaitingAsync(new WaitingMessageEditParams(edited.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Edited, no file")));
     await host.engine.removeWaitingAsync(new WaitingMessageIdParams(removed.id));

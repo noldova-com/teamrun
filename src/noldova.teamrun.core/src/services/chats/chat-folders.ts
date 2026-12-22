@@ -16,6 +16,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChatFolderEntry } from "../../models/chat-folder-entry.js";
 import { Resources } from "../../resources.js";
+import { OwnFiles } from "../removals/own-files.js";
 
 export class ChatFolders {
   private readonly root: string;
@@ -30,6 +31,10 @@ export class ChatFolders {
 
   public exists(chatId: string): boolean {
     return existsSync(this.pathOf(chatId));
+  }
+
+  public find(chatId: string): string | null {
+    return OwnFiles.find(dirname(this.root), [Resources.chatsDirectoryName, chatId]);
   }
 
   public prepare(chatId: string): string {
@@ -90,7 +95,9 @@ export class ChatFolders {
   }
 
   public remove(chatId: string): void {
-    rmSync(this.pathOf(chatId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    const folder = this.find(chatId);
+    if (!Object.isNull(folder))
+      rmSync(folder, { recursive: true, force: true, maxRetries: Resources.removeRetries });
   }
 
   private async entriesOfAsync(chatId: string): Promise<readonly ChatFolderEntry[]> {

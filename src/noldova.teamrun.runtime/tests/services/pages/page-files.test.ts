@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -59,6 +59,37 @@ export class PageFilesTests {
     Assert.isTrue(existsSync(join(pages.data, "pages", "unknown", "x.html")));
     Assert.isTrue(existsSync(join(pages.data, "pages", "loose.html")));
     Assert.areEqual(0, pages.lines.length + pages.host.deleted.length);
+  }
+
+  @TestMethod
+  public async keepsThePagesOfAChatThatIsThereAgainAndForgetsItsRemoval(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.html", "<p>a</p>");
+    const page = await pages.showAsync("a.html", "c1");
+    pages.host.deleted = ["c1"];
+    pages.host.chats = ["c1"];
+
+    await pages.pages.sweepAsync();
+
+    Assert.isTrue(existsSync(pages.copyOf("c1", page)));
+    Assert.areEqual(0, pages.lines.length + pages.host.deleted.length);
+  }
+
+  @TestMethod
+  public async leavesAloneAndLogsAFolderOutsideItsOwnAndStillRemovesTheOthers(): Promise<void> {
+    using pages = new PagesHarness();
+    for (const folder of [join("pages", "gone"), "outside"])
+      mkdirSync(join(pages.data, folder), { recursive: true });
+    writeFileSync(join(pages.data, "outside", "keep.txt"), "a");
+    symlinkSync(join(pages.data, "outside"), join(pages.data, "pages", "linked"), "junction");
+    pages.host.deleted = ["../outside", "linked", "gone"];
+
+    await pages.pages.sweepAsync();
+
+    Assert.isTrue(existsSync(join(pages.data, "outside", "keep.txt")));
+    Assert.isFalse(existsSync(join(pages.data, "pages", "gone")));
+    Assert.areEqual("../outside,linked", pages.host.deleted.join());
+    Assert.areEqual(["../outside", "linked"].map(t => `The pages of chat ${t} could not be swept (OutsideDataFolderException).`).join("\n"), pages.lines.join("\n"));
   }
 
   @TestMethod

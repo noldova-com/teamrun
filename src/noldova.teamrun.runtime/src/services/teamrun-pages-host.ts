@@ -44,6 +44,10 @@ export class TeamRunPagesHost implements IPagesHost {
       JsonReader.fromValue(call.bindings).readNonBlankString(Resources.browserAgentBinding));
   }
 
+  public async hasChatAsync(chatId: string): Promise<boolean> {
+    return !Object.isNull(await this.chats.findAsync(chatId));
+  }
+
   public async deletedChatsAsync(): Promise<readonly string[]> {
     return (await this.removals.listAsync(OwedRemovalKind.Pages)).map(t => t.name);
   }

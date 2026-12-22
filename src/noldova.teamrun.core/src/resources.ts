@@ -813,6 +813,7 @@ export class Resources {
   public static readonly selectOwedRemovals: string = "SELECT name, path FROM owedRemovals WHERE kind = ? ORDER BY rowid";
   public static readonly settleRemovals: string = "DELETE FROM owedRemovals WHERE kind = ? AND name IN (SELECT value FROM json_each(?))";
   public static readonly attachmentNameSeparator: string = "/";
+  public static readonly outsideDataFolder: string = "It isn't a plain place in TeamRun's data folder, so it was left alone.";
   public static readonly owedReclaimsMigrationId: string = "20261213100000_OwedReclaims";
   public static readonly owedReclaimsTable: string = "owedReclaims";
   public static readonly workColumn: string = "work";
@@ -1045,6 +1046,15 @@ export class Resources {
   public static readonly partialFileSuffix: string = ".partial";
   public static readonly selectChatAttachmentPaths: string =
     `SELECT ${Resources.formatStoredPath("a")} AS path FROM messages m, ${Resources.formatStoredAttachments("m")} a WHERE m.chatId = ? AND typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly selectAttachmentPaths: string =
+    `SELECT ${Resources.formatStoredPath("a")} AS path FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId `
+    + `CROSS JOIN ${Resources.formatStoredAttachments("m")} a WHERE f.hasAttachments = 1 AND typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly selectDraftPaths: string =
+    `SELECT d.chatId AS chatId, ${Resources.formatStoredPath("a")} AS path FROM json_each(?) c CROSS JOIN drafts d ON d.chatId = c.value `
+    + `CROSS JOIN ${Resources.formatStoredAttachments("d")} a WHERE typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly selectWaitingPaths: string =
+    `SELECT w.chatId AS chatId, w.id AS id, ${Resources.formatStoredPath("a")} AS path FROM json_each(?) c CROSS JOIN waitingMessages w ON w.chatId = c.value `
+    + `CROSS JOIN json_each(${Resources.formatStoredJson("w")}, '$.message.attachments') a WHERE typeof(${Resources.formatStoredPath("a")}) = 'text'`;
   public static readonly selectMessageAttachment: string =
     `SELECT a.value AS json FROM messages m, ${Resources.formatStoredAttachments("m")} a `
     + `WHERE m.chatId = ? AND ${Resources.formatStoredPath("a")} = ? LIMIT 1`;

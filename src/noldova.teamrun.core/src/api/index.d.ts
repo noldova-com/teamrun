@@ -623,6 +623,21 @@ export declare class GuidFormatException extends CoreException {
 }
 
 /**
+ * A place to remove files from isn't a plain one in TeamRun's data folder: a name leads out of it, or a link stands on the way.
+ */
+export declare class OutsideDataFolderException extends CoreException {
+  /**
+   * The exception's name, `"OutsideDataFolderException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception, with `Resources.outsideDataFolder` as its message.
+   */
+  public constructor();
+}
+
+/**
  * A wait ran out of time, such as a request an agent did not answer in time.
  */
 export declare class TimeoutException extends CoreException {
@@ -4711,6 +4726,14 @@ export declare class Resources {
   public static readonly settleRemovals: string;
   /** Separates the parts of an attachment's name in `owedRemovals`, on every system. */
   public static readonly attachmentNameSeparator: string;
+  /** The message of `OutsideDataFolderException`. */
+  public static readonly outsideDataFolder: string;
+  /** Reads the path of every message's attachments, leaving out a message or an entry it can't read. */
+  public static readonly selectAttachmentPaths: string;
+  /** Reads the paths the drafts of chats name, with each one's chat: the chats' ids as a JSON array. */
+  public static readonly selectDraftPaths: string;
+  /** Reads the paths the waiting messages of chats name, with each one's chat and id: the chats' ids as a JSON array. */
+  public static readonly selectWaitingPaths: string;
   /** The owed reclaims migration's fixed id: `20261213100000_OwedReclaims`. */
   public static readonly owedReclaimsMigrationId: string;
   /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
@@ -11815,6 +11838,13 @@ export declare class ChatFolders {
   public exists(chatId: string): boolean;
 
   /**
+   * @param chatId The conversation id.
+   * @returns The folder's path; `null` when it is missing.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder or the `chats` folder is a link.
+   */
+  public find(chatId: string): string | null;
+
+  /**
    * Makes the folder and its Git root when either is missing, keeping what the folder holds; the Git root's `HEAD`, which tells
    * whether the root is made, is written beside it as `Resources.chatGitHeadDraftFileName` and renamed, so a write cut short is
    * made again by the next call.
@@ -11854,6 +11884,7 @@ export declare class ChatFolders {
   /**
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param chatId The conversation id.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder or the `chats` folder is a link.
    * @throws {Error} When the system refuses, after retrying a few times.
    */
   public remove(chatId: string): void;
@@ -11899,6 +11930,7 @@ export declare class ChatScratchFolders {
   /**
    * Removes the folder and what it holds, if it exists.
    * @param chatId The conversation id.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder or the `scratch` folder is a link.
    * @throws {Error} When the system refuses to remove it.
    */
   public remove(chatId: string): void;
@@ -16020,11 +16052,10 @@ export declare class AttachmentStore {
    * Removes a file or folder of the store by its name, as `AttachmentNames` gives it, and the draft or waiting message's folder a removed file
    * leaves empty. One that is gone already counts as removed.
    * @param name The name, its parts separated by `Resources.attachmentNameSeparator`.
-   * @returns Whether it is gone; `false` when it is reached through a link the store refuses, and it is left alone.
-   * @throws ServiceException `InvalidParams` when a part isn't a plain name.
+   * @throws {OutsideDataFolderException} When a part isn't a plain name, or a link stands on the way; it is left alone.
    * @throws Error on filesystem failure.
    */
-  public remove(name: string): boolean;
+  public remove(name: string): void;
 
   /**
    * Reads a saved attachment's bytes, after checking that its file is still the one saved.
@@ -18382,8 +18413,24 @@ export declare class AttachmentNames {
   public static waitingFolder(chatId: string, waitingId?: string | null): string;
   /** Names files of a waiting message. */
   public static waiting(chatId: string, waitingId: string, paths: readonly string[]): readonly string[];
+  /** Lists a name with the names of the folders it is in, the outermost first. */
+  public static withFolders(name: string): readonly string[];
   /** Whether a text is a plain file or folder name: not blank, not a dot folder, and with no separator. */
   public static isName(name: string): boolean;
+}
+
+/**
+ * Finds files TeamRun may remove: only plain places in its data folder, reached by no link.
+ */
+export declare class OwnFiles {
+  /** Refuses a text that isn't a plain file or folder name with an `OutsideDataFolderException`. */
+  public static requireName(name: string): void;
+  /**
+   * Finds a file or folder by its names below the data directory, without following a link.
+   * @returns Its path; `null` when it is missing.
+   * @throws {OutsideDataFolderException} When a name isn't plain, or it or a folder on the way is a link.
+   */
+  public static find(dataDirectory: string, names: readonly string[]): string | null;
 }
 
 /**
@@ -18392,7 +18439,8 @@ export declare class AttachmentNames {
 export declare class AttachmentRemovals {
   public constructor(context: DatabaseContext, attachments: AttachmentStore, log: ILog | null);
   /**
-   * Tries every name, forgets those that are gone, and writes one log line when any failed; the rest stay owed. Never rejects.
+   * Tries every name in one transaction, which first reads what messages, drafts and waiting messages name: a file in use again stays and is
+   * forgotten, as is one that is gone. Writes one log line when any failed; those stay owed. Never rejects.
    * @param describe Composes the line from the first failure.
    */
   public finishAsync(names: readonly string[], describe: (error: unknown) => string): Promise<void>;

@@ -16,6 +16,7 @@ export { SessionCarry } from "../enums/session-carry.js";
 export { SteerOutcome } from "../enums/steer-outcome.js";
 export { SharedMcpFailureKind } from "../enums/shared-mcp-failure-kind.js";
 export { CoreException } from "../exceptions/core.exception.js";
+export { OutsideDataFolderException } from "../exceptions/outside-data-folder.exception.js";
 export { TimeoutException } from "../exceptions/timeout.exception.js";
 export { DiskRoomException } from "../exceptions/disk-room.exception.js";
 export { ApprovalNotDeniableException } from "../exceptions/approval-not-deniable.exception.js";
@@ -338,6 +339,7 @@ export { InstructionsService } from "../services/instructions/instructions.servi
 export { AttachmentNames } from "../services/removals/attachment-names.js";
 export { AttachmentRemovals } from "../services/removals/attachment-removals.js";
 export { OwedRemovalStore } from "../services/removals/owed-removal-store.js";
+export { OwnFiles } from "../services/removals/own-files.js";
 export { PersonFlagStore } from "../services/person-flags/person-flag-store.js";
 export { PersonFlagsService } from "../services/person-flags/person-flags.service.js";
 export { BranchPushStore } from "../services/pushes/branch-push-store.js";

@@ -98,7 +98,8 @@ export class Pages {
   }
 
   public async removeChatAsync(chatId: string): Promise<void> {
-    await this.store.removeChatAsync(chatId);
+    if (!await this.host.hasChatAsync(chatId))
+      await this.store.removeChatAsync(chatId);
     await this.host.pagesRemovedAsync(chatId);
   }
 

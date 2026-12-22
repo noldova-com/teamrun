@@ -7,7 +7,10 @@
  */
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+import "@noldova/context.core";
+import { OwnFiles } from "@noldova/teamrun.core";
 
 import { PagesResources } from "./pages-resources.js";
 
@@ -28,6 +31,8 @@ export class PageFiles {
   }
 
   public remove(chatId: string): void {
-    rmSync(join(this.root, chatId), { recursive: true, force: true, maxRetries: PagesResources.removeRetries });
+    const folder = OwnFiles.find(dirname(this.root), [PagesResources.directoryName, chatId]);
+    if (!Object.isNull(folder))
+      rmSync(folder, { recursive: true, force: true, maxRetries: PagesResources.removeRetries });
   }
 }

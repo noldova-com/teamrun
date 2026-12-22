@@ -44,7 +44,6 @@ export class ChatFoldersTests {
     const folders = new ChatFolders(directory.path);
 
     Assert.isFalse(folders.exists("c1"));
-    Assert.areEqual(0, folders.list().length);
     const path = folders.prepare("c1");
     writeFileSync(join(path, "notes.md"), "kept");
     writeFileSync(join(path, ".git", "HEAD"), "ref: refs/heads/other\n");
@@ -53,7 +52,7 @@ export class ChatFoldersTests {
     Assert.areEqual(join(directory.path, "chats", "c1"), path);
     Assert.areEqual(path, folders.pathOf("c1"));
     Assert.isTrue(folders.exists("c1"));
-    Assert.areEqual("c1", folders.list().join(","));
+    Assert.areEqual("c1", readdirSync(join(directory.path, "chats")).join(","));
     Assert.areEqual("kept", readFileSync(join(path, "notes.md"), "utf8"));
     Assert.areEqual("ref: refs/heads/other\n", readFileSync(join(path, ".git", "HEAD"), "utf8"));
     Assert.areEqual(Resources.chatGitConfig, readFileSync(join(path, ".git", "config"), "utf8"));
@@ -406,16 +405,6 @@ export class ChatFoldersTests {
     folders.remove("c2");
 
     Assert.isFalse(existsSync(folders.pathOf("c1")));
-    Assert.areEqual(0, folders.list().length);
-  }
-
-  @TestMethod
-  public listsOnlyTheFoldersUnderChats(): void {
-    using directory = new TemporaryDataDirectory();
-    const folders = new ChatFolders(directory.path);
-    folders.prepare("c1");
-    writeFileSync(join(directory.path, "chats", "stray.txt"), "x");
-
-    Assert.areEqual("c1", folders.list().join(","));
+    Assert.areEqual(0, readdirSync(join(directory.path, "chats")).length);
   }
 }

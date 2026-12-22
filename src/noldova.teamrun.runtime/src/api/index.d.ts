@@ -3472,6 +3472,9 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
+  public hasChatAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
   public deletedChatsAsync(): Promise<readonly string[]>;
 
   /** @inheritdoc */
@@ -4560,6 +4563,12 @@ export interface IPagesHost {
    * @returns The author.
    */
   authorOf(call: ToolCall): PageAuthor;
+
+  /**
+   * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.
+   * @param chatId The chat's id.
+   */
+  hasChatAsync(chatId: string): Promise<boolean>;
 
   /**
    * The chats deleted whose pages may still be there, as each delete wrote them down; Pages removes only these when it sweeps.
