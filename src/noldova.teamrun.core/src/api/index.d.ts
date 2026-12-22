@@ -10479,8 +10479,8 @@ export declare class SearchedText {
  * Keeps each long value of a settled message's details once, compressed with zstd, in `messageContents`, and puts the values back when a message
  * is read. A message names each value by the SHA-256 of its text, and a step's short JSON has a hash of its own, both checked on every read, so
  * a step never gets another value. Text details stay whole, so search reads them as before. A message keeps the first characters of each long
- * string and, of a long list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what reads back is the
- * text that was written; any other stays whole.
+ * string and, of a long list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what
+ * reads back is the text that was written; any other stays whole.
  */
 export declare class StoredValues {
   /** @param threshold The fewest characters a value needs to be stored; by default `Resources.storedValueLength`. */
