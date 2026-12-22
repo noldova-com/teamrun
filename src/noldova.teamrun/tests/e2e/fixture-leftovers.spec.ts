@@ -13,13 +13,14 @@ import { ProcessControl } from "./fixtures/process-control.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const RUNTIME_LIMIT = 1_000;
+const HELD_TEXT = "Renaming the parser's methods.";
 
 test.use({ runtimeLimit: RUNTIME_LIMIT });
 
 const sendHeldAsync = async (app: TeamRunApp): Promise<void> => {
   const page = await app.openChatAsync();
-  await app.sendAsync(`${CodexDouble.HOLD_PREFIX}Renaming the parser's methods.`);
-  await expect(page.locator(".nol-teamrun-composer-stop")).toBeVisible({ timeout: 60_000 });
+  await app.sendAsync(`${CodexDouble.HOLD_PREFIX}${HELD_TEXT}`);
+  await expect(page.locator("nol-teamrun-history-message").filter({ has: page.getByText(HELD_TEXT, { exact: true }) })).toHaveCount(1, { timeout: 60_000 });
 };
 
 test("ends and names the programs of an app that left a reply running", async () => {
