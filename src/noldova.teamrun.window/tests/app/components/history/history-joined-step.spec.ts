@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 import { ChatSearchHit, DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import type {} from "@vitest/browser-playwright";
+import { cdp } from "vitest/browser";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
@@ -57,6 +59,10 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     viewport.scrollTop = top;
     viewport.dispatchEvent(new Event("scroll"));
   };
+  const scrollBy = (viewport: HTMLElement, distance: number): void => {
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop += distance;
+  };
   const inGapAsync = async (act: () => void): Promise<void> => {
     const gap = new MutationObserver(() => {
       gap.disconnect();
@@ -64,6 +70,29 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     });
     gap.observe(Required.of(feed.all(".work-body").at(-1)), { childList: true, subtree: true });
     await joinAsync(command, ...second);
+  };
+  const joinAtScrollAsync = async (first: readonly MessageDetail[], distance: number, count: number, isFrameLater: boolean): Promise<number> => {
+    const viewport = Required.of(feed.view.viewport());
+    let scrolls = 0;
+    let top = 0;
+    const joined = new Promise<void>(resolve => {
+      const join = (): void => resolve(joinAsync(first, ...second));
+      const onScroll = (): void => {
+        scrolls++;
+        if (scrolls < count)
+          return;
+        viewport.removeEventListener("scroll", onScroll);
+        top = textTop("All 12 pass.");
+        if (isFrameLater)
+          requestAnimationFrame(join);
+        else
+          join();
+      };
+      viewport.addEventListener("scroll", onScroll);
+    });
+    scrollBy(viewport, distance);
+    await joined;
+    return top;
   };
   const openAsync = async (first: readonly MessageDetail[], before: number, after: number, isFollowed: boolean = false): Promise<void> => {
     for (let index = 0; index < before; index++)
@@ -172,6 +201,40 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     expect(sidesMoved(start, readBox())).toBeLessThan(1);
   });
 
+  it.each([
+    { name: "a command's output", first: command },
+    { name: "a thought", first: thought }
+  ].flatMap(t => [500, 300, -300, -500].map(distance => ({ ...t, distance }))))("keeps $name where a scroll by $distance px brought it as a step joins", async ({ first, distance }) => {
+    await openAsync(first, 16, 8);
+    for (let round = 0; round < 2; round++)
+      await feed.scrollByAsync(textTop("All 12 pass.") - viewTop() - 300 - distance);
+    const brought = await joinAtScrollAsync(first, distance, 1, false);
+
+    expect(Math.abs(brought - viewTop() - 300)).toBeLessThan(1);
+    expect(Math.abs(textTop("All 12 pass.") - brought)).toBeLessThan(1);
+  });
+
+  describe("on a slowed page", () => {
+    beforeEach(async () => {
+      await cdp().send("Emulation.setCPUThrottlingRate", { rate: 8 });
+    });
+
+    afterEach(async () => {
+      await cdp().send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    });
+
+    it.each([
+      { name: "a command's output", first: command },
+      { name: "a thought", first: thought }
+    ].flatMap(t => [1, 2].map(count => ({ ...t, count }))))("keeps $name in place as a step joins a frame after scroll event $count of one scroll", async ({ first, count }) => {
+      await openAsync(first, 8, 8);
+      const brought = await joinAtScrollAsync(first, textTop("All 12 pass.") - viewTop() - 200, count, true);
+
+      expect(Math.abs(brought - viewTop() - 200)).toBeLessThan(1);
+      expect(Math.abs(textTop("All 12 pass.") - brought)).toBeLessThan(1);
+    });
+  });
+
   it("leaves a scroll the reader makes just after a step joins where it went", async () => {
     await openAsync(command, 8, 8);
     await feed.scrollByAsync(textTop("All 12 pass.") - viewTop() - 200);
@@ -252,9 +315,9 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(1);
   });
 
-  it("keeps the words below in place when the open step is above the view", async () => {
+  it.each([2, 40])("keeps the words below in place when the open step is %s px above the view", async distance => {
     await openAsync(command, 8, 8);
-    await feed.scrollByAsync(Required.of(feed.all(".work-body").at(-1)).getBoundingClientRect().bottom - viewTop() + 2);
+    await feed.scrollByAsync(Required.of(feed.all(".work-body").at(-1)).getBoundingClientRect().bottom - viewTop() + distance);
     const before = textTop("Later question 0.");
     await joinAsync(command, ...second);
 
