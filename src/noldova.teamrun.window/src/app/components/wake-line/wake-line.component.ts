@@ -198,6 +198,6 @@ export class WakeLineComponent {
   }
 
   protected headingOf(reply: WakeReply): string {
-    return Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text);
+    return Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text, reply.ending);
   }
 }

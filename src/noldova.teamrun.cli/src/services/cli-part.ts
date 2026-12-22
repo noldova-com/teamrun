@@ -72,7 +72,7 @@ export class CliPart implements ICliPart {
       new ReadContentCommand(client),
       sender,
       new ChatCommand(client, sender, this.powerShell),
-      new CancelCommand(client),
+      new CancelCommand(client, this.environment),
       new RewindCommand(client),
       new ApprovalsCommand(client),
       new ProvidersCommand(client),

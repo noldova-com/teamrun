@@ -86,6 +86,14 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, details, minute, null, new MessageSender("c2", name.toLowerCase(), name));
   }
 
+  public count(): number {
+    return this.messages.length;
+  }
+
+  public fromProgram(name: string, text: string, minute: number): this {
+    return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, new MessageSender("c1", null, name, true));
+  }
+
   public fromWithNote(name: string, text: string, note: string, minute: number): this {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text), SampleData.detail(1, DetailKind.Note, note)], minute, null,
       new MessageSender("c2", name.toLowerCase(), name));
@@ -103,13 +111,14 @@ export class OtherChatsFeed {
     return this.taskEnded(ProtocolResources.wakeCommandTask, minute, origin, [...steps, SampleData.detail(steps.length + 1, DetailKind.Text, text)]);
   }
 
-  public taskEnded(kind: string, minute: number, origin: string, details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): this {
+  public taskEnded(kind: string, minute: number, origin: string, details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed,
+    name: string = "Lead"): this {
     const at = OtherChatsFeed.at(minute);
     const wake = { wakeTask: { kind, name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
       { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
       .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at), ...details], minute,
-        "Lead", null, status);
+        name, null, status);
   }
 
   public tasksEnded(tasks: readonly JsonObject[], minute: number, origin: string, details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): this {

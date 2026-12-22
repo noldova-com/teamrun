@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AttachmentStore, QuestionAsk, RequestDispatcher, Resources, type TurnSteer } from "@noldova/teamrun.core";
+import { AttachmentStore, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -46,7 +46,8 @@ import {
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
-  WaitingMessageIdParams
+  WaitingMessageIdParams,
+  SteerHold
 } from "@noldova/teamrun.protocol";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -125,6 +126,48 @@ export class WaitingSendsTests {
     Assert.areEqual("First,Mine,From outside", await WaitingSendsTests.sentAsync(host, chat.id));
     const prompt = String(host.adapter.requests.map(t => t.prompt).at(-1));
     Assert.isTrue(prompt.includes(Resources.commandLineSenderPrefix), prompt);
+  }
+
+  @TestMethod
+  public async keepsAHeldSteerInItsPlaceWithWhyItWaitsAndHandsBothInOrderOnceTheReplyTakesThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const steers: string[] = [];
+    const release = WaitingSendsTests.holdFirst(host);
+    WaitingSendsTests.notifyOnEvents(host);
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const listAsync = async (): Promise<string> => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages
+      .map(t => `${t.message.text}:${t.delivery}:${String(t.hold)}`).join();
+
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "One"), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Two"), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Later"), MessageDelivery.Queue));
+    const waiting = await listAsync();
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Question);
+    const asking = await listAsync();
+    let isHeld = true;
+    host.adapter.lastListener?.onSteerable?.(t => {
+      steers.push(`${t.text}:${isHeld}`);
+      return Promise.resolve(isHeld ? SteerOutcome.Held : true);
+    });
+    await host.until("the held try", () => steers.length > 0);
+    await host.until("the held message back", async () => await listAsync() === "One:Steer:null,Two:Steer:null,Later:Queue:null");
+    isHeld = false;
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
+    host.adapter.lastListener?.onSteerable?.(t => {
+      steers.push(t.text);
+      return Promise.resolve(true);
+    });
+    await host.until("both steers", async () => await listAsync() === "Later:Queue:null");
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("One:Steer:Tool,Two:Steer:Tool,Later:Queue:null", waiting);
+    Assert.areEqual("One:Steer:Question,Two:Steer:Question,Later:Queue:null", asking);
+    Assert.areEqual("One,Two", steers.filter(t => !t.includes(":")).join());
+    Assert.areEqual("First,One,Two,Later", await WaitingSendsTests.sentAsync(host, chat.id));
   }
 
   @TestMethod

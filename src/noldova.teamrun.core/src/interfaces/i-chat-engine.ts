@@ -78,7 +78,7 @@ export interface IChatEngine {
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
-  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
@@ -91,6 +91,7 @@ export interface IChatEngine {
   cancelCommandLaunches(chatId: string | null): void;
   cancelTeammateLaunches(teammateId: string): void;
   modeChanged(teammateId: string | null, chatId: string | null): void;
+  planFirstRequested(chatId: string): void;
   regateAsync(teammateId: string, chatId: string | null): Promise<void>;
   restrict(chatId: string | null): void;
   restrictionEpochOf(chatId: string): number;

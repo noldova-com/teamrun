@@ -34,9 +34,9 @@ export class ClaudeTestHost implements Disposable {
   public readonly idleTimer: ManualTimer = new ManualTimer();
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command, timings: ProviderTimings = this.timings,
-    homeDirectory?: string, log: ILog | null = null): ClaudeAdapter {
+    homeDirectory?: string, log: ILog | null = null, readStepLimit?: () => number | null): ClaudeAdapter {
     return new ClaudeAdapter(command, environment, "0.0.1-test", this.factory, this.runner, this.versionReader, timings, this.timer, undefined, undefined, homeDirectory,
-      log, this.idleTimer);
+      log, this.idleTimer, undefined, undefined, undefined, readStepLimit);
   }
 
   public createProvider(id: string = "acc-1", directoryName: string = "profile"): Provider {

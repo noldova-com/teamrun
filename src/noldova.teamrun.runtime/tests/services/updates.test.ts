@@ -16,6 +16,7 @@ import { ProductInfo } from "@noldova/desktop.runtime";
 
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { ResumedContents } from "../fixtures/resumed-contents.fixture.js";
+import { SampleCheckpoints } from "../fixtures/sample-checkpoints.fixture.js";
 import { SavedSettings } from "../fixtures/saved-settings.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 import { SampleClock } from "../fixtures/updates/sample-clock.fixture.js";
@@ -98,7 +99,7 @@ export class UpdatesTests {
   @TestMethod
   public async endsTheWaitForAnEmptyChatAndNamesTheReleaseAndChatOfAnUnfinishedMessageAtTheTestsDeadlineThoughOtherWorkKeepsEnding(): Promise<void> {
     using directory = new TemporaryDirectory();
-    await using run = await SampleRun.startAsync(directory.path.replaceAll("\\", "/"));
+    await using run = await SampleRun.startAsync(directory.path.replaceAll("\\", "/"), undefined, undefined, SampleCheckpoints.services());
     const chatId = (await run.methods.readAsync("chatCreate", { projectId: null, title: "Empty" })).readString("id");
     await run.methods.settleAsync(chatId);
 
@@ -131,7 +132,7 @@ export class UpdatesTests {
   private static async readAsync(version: string, data: UpdateData, testStarted: number): Promise<JsonObject> {
     const saved = UpdatesTests.settingsOf(data.contents);
     const settings = SavedSettings.loadOf(saved);
-    await using run = await SampleRun.startAsync(data.root, settings, testStarted);
+    await using run = await SampleRun.startAsync(data.root, settings, testStarted, SampleCheckpoints.services());
     await UpdatesTests.settleAsync(version, run.methods);
     Assert.areEqual(String.empty, SavedSettings.changedOf(saved, settings).join(), `settings of ${version} after the start`);
     return await new SampleContents(run.methods).readAsync();

@@ -6,18 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, signal, type WritableSignal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 
+import type { FollowedBranch } from "./followed-branch";
 import type { PullRequestBranch } from "./pull-request-branch";
-import type { PullRequestRead } from "./pull-request-read";
+import type { SourceFailure } from "./source-failure";
 
 export class ChatPullRequestsEntry {
   public readonly chatId: string;
-  public readonly branches: WritableSignal<readonly PullRequestBranch[]> = signal([]);
-  public readonly reads: WritableSignal<readonly Signal<PullRequestRead | null>[]> = signal([]);
+  public readonly followed: WritableSignal<readonly FollowedBranch[]> = signal([]);
   public readonly repositories: WritableSignal<readonly string[]> = signal([]);
   public readonly sourced: WritableSignal<boolean> = signal(false);
-  public readonly failures: WritableSignal<readonly string[]> = signal([]);
+  public readonly failures: WritableSignal<readonly SourceFailure[]> = signal([]);
+  public readonly heads: Map<string, PullRequestBranch | null> = new Map();
   public written: readonly string[] | null = null;
   public folderKey: string | null = null;
   public holders: number = 0;

@@ -30,12 +30,13 @@ export class ProviderModel {
   public readonly unavailableReason: string | null;
   public readonly configuredEffort: string | null;
   public readonly effortNotes: Readonly<Record<string, string>>;
+  public readonly movingIds: readonly string[];
 
   public constructor(id: string, displayName: string, description: string, effortLevels: readonly string[] | null,
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort: string | null = null,
     effortNames: Readonly<Record<string, string>> = {}, speeds: readonly ProviderSpeed[] = [], defaultSpeed: string | null = null,
     contextWindows: ProviderContextWindows | null = null, unavailableReason: string | null = null, configuredEffort: string | null = null,
-    effortNotes: Readonly<Record<string, string>> = {}) {
+    effortNotes: Readonly<Record<string, string>> = {}, movingIds: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(displayName, Resources.displayNameField);
     for (const effort of effortLevels ?? [])
@@ -61,6 +62,9 @@ export class ProviderModel {
     if (!Object.isNull(configuredEffort))
       ArgumentException.throwIfNullOrWhitespace(configuredEffort, Resources.configuredEffortField);
 
+    for (const movingId of movingIds)
+      ArgumentException.throwIfNullOrWhitespace(movingId, Resources.movingIdsField);
+
     this.id = id;
     this.displayName = displayName;
     this.description = description;
@@ -76,6 +80,7 @@ export class ProviderModel {
     this.unavailableReason = unavailableReason;
     this.configuredEffort = configuredEffort;
     this.effortNotes = { ...effortNotes };
+    this.movingIds = [...movingIds];
   }
 
   public static fromJson(value: unknown, path?: string): ProviderModel {
@@ -95,7 +100,7 @@ export class ProviderModel {
       ProviderModel.windowsFromJson(reader),
       reader.hasField(Resources.unavailableReasonField) ? reader.readNullableString(Resources.unavailableReasonField) : null,
       reader.hasField(Resources.configuredEffortField) ? reader.readNullableString(Resources.configuredEffortField) : null,
-      ProviderModel.notesFromJson(reader));
+      ProviderModel.notesFromJson(reader), reader.hasField(Resources.movingIdsField) ? reader.readStringArray(Resources.movingIdsField) : []);
   }
 
   private static notesFromJson(reader: JsonReader): Record<string, string> {
@@ -132,8 +137,17 @@ export class ProviderModel {
     return Object.isUndefined(extension) ? file : file.slice(0, -extension.length);
   }
 
+  public static findIn(models: readonly ProviderModel[], id: string | null): ProviderModel | undefined {
+    const matching = models.filter(t => t.matches(id));
+    return matching.find(t => t.id === id) ?? (Object.isNull(id) ? undefined : matching.find(t => !t.isDefault)) ?? matching[0];
+  }
+
+  public static exactIdIn(models: readonly ProviderModel[], id: string | null): string | null {
+    return models.find(t => !Object.isNull(id) && t.movingIds.includes(id))?.id ?? id;
+  }
+
   public matches(id: string | null): boolean {
-    return Object.isNull(id) ? this.isDefault : id === this.id || id === this.resolvedModel;
+    return Object.isNull(id) ? this.isDefault : id === this.id || id === this.resolvedModel || this.movingIds.includes(id);
   }
 
   public toJson(): JsonObject {
@@ -152,7 +166,8 @@ export class ProviderModel {
       ...Object.isNull(this.contextWindows) ? {} : { [Resources.contextWindowsField]: this.contextWindows.toJson() },
       ...Object.isNull(this.unavailableReason) ? {} : { [Resources.unavailableReasonField]: this.unavailableReason },
       ...Object.isNull(this.configuredEffort) ? {} : { [Resources.configuredEffortField]: this.configuredEffort },
-      ...Object.keys(this.effortNotes).length === 0 ? {} : { [Resources.effortNotesField]: { ...this.effortNotes } }
+      ...Object.keys(this.effortNotes).length === 0 ? {} : { [Resources.effortNotesField]: { ...this.effortNotes } },
+      ...this.movingIds.length === 0 ? {} : { [Resources.movingIdsField]: [...this.movingIds] }
     };
   }
 }

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { LocalResources } from "../services/local/local-resources.js";
 import { LocalChatTool } from "./local-chat-tool.js";
@@ -25,7 +25,7 @@ export class LocalHostTool {
     return this.tool.name;
   }
 
-  public static fromJson(value: JsonObject): LocalHostTool {
+  public static fromJson(value: unknown): LocalHostTool {
     const reader = JsonReader.fromValue(value);
     const description = reader.hasField(LocalResources.descriptionField) ? reader.readValue(LocalResources.descriptionField) : null;
     const schema = reader.hasField(LocalResources.inputSchemaField) ? reader.readValue(LocalResources.inputSchemaField) : null;

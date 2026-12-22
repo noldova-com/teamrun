@@ -16,6 +16,9 @@ LICENSE file in the root directory of this source tree.
         [nolTooltipTruncated]="true">{{ item().item.reference.repository }}</span>
       <span class="number">{{ resources.formatTeammatePullRequestNumber(item().item.reference.number) }}</span>
     </span>
+    @if (lines(); as lines) {
+      <span class="lines">{{ lines }}</span>
+    }
   </div>
   <div class="state">
     @if (item().failedChecks.length > 0 || item().isChecking || hasPassed()) {

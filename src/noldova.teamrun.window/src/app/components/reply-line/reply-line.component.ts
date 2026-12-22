@@ -81,12 +81,12 @@ export class ReplyLineComponent {
   protected readonly outcome: Signal<string | null> = computed(() => {
     const reply = this.reply();
     return reply.status === MessageStatus.Completed && !Object.isNull(reply.text) ? null
-      : Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text);
+      : Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text, reply.ending);
   });
   protected readonly texts: Signal<readonly (MessageDetail | MessageText)[]> = computed(() => {
     const message = this.shown();
     if (FormatterService.wakeReceivedOf(message)?.isChatReply() === true) {
-      const text = this.reply().text;
+      const text = this.reply().body;
       return Object.isNull(text) ? [] : [new MessageText(text)];
     }
     return message.details.filter(t => t.kind === DetailKind.Text);
