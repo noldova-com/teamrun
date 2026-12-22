@@ -165,6 +165,7 @@ export class ChatScratchServiceTests {
     const running = await ChatScratchServiceTests.usedAtAsync(host);
     host.adapter.holdTurn = null;
     host.commands.started[0]?.end(0);
+    await host.adapter.requested(2);
     await host.runsEndAsync();
     await host.engine.waitForIdle();
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET updatedAt = ? WHERE chatId = ?", [ChatScratchServiceTests.longAgo, id]));
