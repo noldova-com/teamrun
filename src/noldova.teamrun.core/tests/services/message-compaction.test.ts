@@ -9,7 +9,7 @@
 import { DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
+import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
@@ -132,12 +132,13 @@ export class MessageCompactionTests {
     await MessageCompactionTests.oweAsync(host);
     const signal = new AbortController().signal;
 
-    const exception = await Assert.throwsAsync(() => MessageCompactionTests.compactionOf(host, Number.MAX_SAFE_INTEGER).runAsync(signal), DataException);
+    const exception = await Assert.throwsAsync(() => MessageCompactionTests.compactionOf(host, Number.MAX_SAFE_INTEGER).runAsync(signal), DiskRoomException);
     const between = (await host.readMessagesAsync()).join("\n");
     const owed = await host.readOwedAsync();
     const isDone = await MessageCompactionTests.compactionOf(host, 0).runAsync(signal);
 
-    Assert.isTrue(/^the disk has \d+ MB free, and storing them needs \d+ MB left free$/.test(exception.message), exception.message);
+    const reason = Resources.formatDatabaseFailure(exception);
+    Assert.isTrue(/^the disk has \d+ MB free, and storing them needs \d+ MB left free$/.test(reason), reason);
     Assert.areEqual(whole.join("\n"), between);
     Assert.areEqual(Resources.compactWork, owed);
     Assert.isTrue(isDone);

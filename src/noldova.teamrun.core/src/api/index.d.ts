@@ -513,6 +513,21 @@ export declare abstract class CoreException extends Exception {
 }
 
 /**
+ * The disk has less free space than background work must leave on it, so the work's next step wasn't taken.
+ */
+export declare class DiskRoomException extends CoreException {
+  /**
+   * The exception's name, `"DiskRoomException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param message The space the disk has and the space the work needs, for the middle of a sentence.
+   */
+  public constructor(message: string);
+}
+
+/**
  * An approval came to a turn that must deny it, such as an explorer's or a title or summary request, with no option that denies it.
  */
 export declare class ApprovalNotDeniableException extends CoreException {
@@ -8349,7 +8364,7 @@ export declare class Resources {
   /**
    * Names a failed database write for a log line as `formatFailureReason` does, with SQLite's own fixed text for its result code when there
    * is one, such as "database or disk is full". A `SuppressedError`, which a transaction throws when its rollback fails too, as after SQLite
-   * rolled it back itself on a full disk, is named by the failure it suppressed.
+   * rolled it back itself on a full disk, is named by the failure it suppressed. A `DiskRoomException` gives its message, which holds only sizes.
    */
   public static formatDatabaseFailure(error: unknown): string;
   /** What a remote's `HEAD` file holds before the name of the default branch. */
@@ -10334,7 +10349,7 @@ export declare class DiskRoom {
 
   /**
    * Refuses to go on when the disk has less free space than the reserve.
-   * @throws {DataException} The disk has less.
+   * @throws {DiskRoomException} The disk has less.
    */
   public require(): void;
 
@@ -10366,7 +10381,7 @@ export declare class MessageCompaction extends SteppedWork {
 
   /**
    * Takes the next step while the disk keeps its reserve.
-   * @throws {DataException} The disk has less free space than the reserve; the work stays owed.
+   * @throws {DiskRoomException} The disk has less free space than the reserve; the work stays owed.
    */
   protected override takeStepAsync(budget: number): Promise<boolean>;
 

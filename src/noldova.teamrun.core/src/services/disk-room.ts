@@ -8,8 +8,7 @@
 
 import { statfsSync } from "node:fs";
 
-import { DataException } from "@noldova/context.data";
-
+import { DiskRoomException } from "../exceptions/disk-room.exception.js";
 import { Resources } from "../resources.js";
 
 export class DiskRoom {
@@ -24,7 +23,7 @@ export class DiskRoom {
   public require(): void {
     const free = DiskRoom.measureFreeBytes(this.folder);
     if (free < this.reserve)
-      throw new DataException(Resources.formatDiskRoomShort(this.reserve, free));
+      throw new DiskRoomException(Resources.formatDiskRoomShort(this.reserve, free));
   }
 
   public static measureFreeBytes(folder: string): number {

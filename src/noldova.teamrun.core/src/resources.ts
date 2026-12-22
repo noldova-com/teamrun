@@ -16,6 +16,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalS
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
+import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
@@ -2652,6 +2653,8 @@ export class Resources {
 
   public static formatDatabaseFailure(error: unknown): string {
     const failure: unknown = error instanceof SuppressedError ? error.suppressed : error;
+    if (failure instanceof DiskRoomException)
+      return failure.message;
     const reason = Resources.formatFailureReason(failure);
     return failure instanceof Error && "errstr" in failure && Object.isString(failure.errstr) ? `${reason}, ${failure.errstr}` : reason;
   }
