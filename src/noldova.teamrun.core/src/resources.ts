@@ -2195,6 +2195,10 @@ export class Resources {
     return `${name} still has providers. Remove them first.`;
   }
 
+  public static formatAcpAgentRemoving(id: string): string {
+    return `${id} is still being removed. Try again once that has ended.`;
+  }
+
   public static formatAcpAgentInstalling(name: string): string {
     return `${name} is installing. Wait for it to end or cancel it first.`;
   }
