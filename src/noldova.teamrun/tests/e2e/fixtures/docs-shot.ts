@@ -22,6 +22,7 @@ export class DocsShot {
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
   private static readonly ABOVE: number = 12;
+  private static readonly AROUND: number = 4;
 
   public static get folder(): string | null {
     const folder = process.env[DocsShot.FOLDER_VARIABLE];
@@ -49,6 +50,11 @@ export class DocsShot {
       async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }));
   }
 
+  public static async takeSpanAsync(page: Page, name: string, first: Locator, last: Locator): Promise<void> {
+    await DocsShot.shootAsync(page, name, null,
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.spanAsync(first, last) }));
+  }
+
   private static async insideAsync(target: Locator): Promise<IDocsFrame> {
     await target.scrollIntoViewIfNeeded();
     return target.evaluate(t => {
@@ -67,6 +73,16 @@ export class DocsShot {
       throw new Error("The docs shot's frame or the element it starts at isn't shown.");
     const top = Math.max(box.y, start.y - DocsShot.ABOVE);
     return { x: box.x, y: top, width: box.width, height: box.y + box.height - top };
+  }
+
+  private static async spanAsync(first: Locator, last: Locator): Promise<IDocsFrame> {
+    const start = await first.boundingBox();
+    const end = await last.boundingBox();
+    if (Object.isNull(start) || Object.isNull(end))
+      throw new Error("The docs shot's first or last element isn't shown.");
+    const top = Math.min(start.y, end.y) - DocsShot.AROUND;
+    const bottom = Math.max(start.y + start.height, end.y + end.height) + DocsShot.AROUND;
+    return { x: start.x - DocsShot.AROUND, y: top, width: end.x + end.width - start.x + 2 * DocsShot.AROUND, height: bottom - top };
   }
 
   private static async rowOfAsync(message: Locator): Promise<IDocsFrame> {

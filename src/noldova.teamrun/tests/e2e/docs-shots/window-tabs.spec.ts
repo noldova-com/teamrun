@@ -43,6 +43,7 @@ test("the window page's shot of three chats' tabs, one working, one waiting and 
     const scene = new DocsScene().tools(Tabs.ASKED, [new DocsTool("teamrun_flag_for_person", { line: "Which version should the notes name?" })], "The notes are drafted.");
     const variables = scene.variablesIn(app.work);
     const page = await app.openChatAsync(variables, [], DocsScene.SCALE_SWITCHES);
+    await ChatDocks.collapseDockAsync(page, "Right");
     const folder = path.join(app.work, "trail-notes");
     mkdirSync(folder, { recursive: true });
     const projectId = app.openFolder(folder);
@@ -59,11 +60,11 @@ test("the window page's shot of three chats' tabs, one working, one waiting and 
     await expect(noted).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
     await expect(Tabs.of(page, Tabs.WORKING)).toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
     await expect(Tabs.of(page, Tabs.WAITING)).toHaveAttribute("aria-label", Tabs.WAITS, { timeout: 60_000 });
-    await DocsShot.takeAsync(page, "window-tabs", page.locator(".nol-tab-group-strip").filter({ has: page.locator("nol-tab").filter({ hasText: Tabs.NOTED }) }));
+    await DocsShot.takeSpanAsync(page, "window-tabs", Tabs.of(page, Tabs.WORKING), noted);
 
     await app.sendAsync("ask: npm run build");
     await expect(noted).toHaveAttribute("aria-label", Tabs.WAITS, { timeout: 60_000 });
-    await panel.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true }).click();
+    await panel.locator("nol-permission-card").getByRole("button", { name: "Allow", exact: true }).click();
     await expect(noted).toHaveAttribute("aria-label", Tabs.NOTE, { timeout: 60_000 });
     await app.sendAsync("hold: I add the pictures.");
     await expect(noted).toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
