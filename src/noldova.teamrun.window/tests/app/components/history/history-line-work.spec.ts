@@ -386,6 +386,34 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(outline()).toContain("1 message from Bob · 1 sent · worked for 2s · 12:01–12:02 PM");
   });
 
+  it.each([false, true].flatMap(isOther => [0, 1].flatMap(cut => [{ isOther, cut, text: String.empty, status: MessageStatus.Running },
+    { isOther, cut, text: "Passed.", status: MessageStatus.Completed }])))(
+    "puts a task's reply in the same place before and after the earlier page with its start comes: another group between them $isOther, cut $cut, $status",
+    async ({ isOther, cut, text, status }) => {
+      feed.holdEarlier();
+      const size = Resources.messagePageSize;
+      const first = size - (isOther ? 3 : 2) - cut;
+      for (let index = 0; index < first; index++)
+        feed.own("Before.", 0);
+      feed.from("Bob", "First.", 1).replyWith(at([...LineSteps.all, SampleData.detail(5, DetailKind.Text, "I started it.")], 1), 1);
+      if (isOther)
+        feed.from("Alice", "Second.", 2).replyWith(at(LineSteps.ran, 2), 2);
+      feed.taskEnded("command", 3, `m${first + 1}`, [...at(LineSteps.ran, 3), SampleData.detail(5, DetailKind.Text, text)], status);
+      const reply = `m${feed.count() - 1}`;
+      while (feed.count() < 2 * size)
+        feed.own("After.", 5);
+      feed.view.element().style.height = "12000px";
+      await feed.openAsync();
+      const isRunning = status === MessageStatus.Running;
+      const readPlace = (): readonly unknown[] => [feed.messageIds().includes(`m${first + 1}`), feed.messageIds().includes(reply), feed.all(stop).length,
+        outline().filter(t => !/Before\.|After\./.test(t)).at(-1)?.endsWith(isRunning ? "12:03 PM" : "Passed.")];
+      const before = readPlace();
+      await feed.readEarlierAsync();
+
+      expect(before).toEqual([false, !isRunning, isRunning ? 1 : 0, true]);
+      expect(readPlace()).toEqual([true, !isRunning, isRunning ? 1 : 0, true]);
+    });
+
   it("keeps a task's reply on the newer line before it when the one that started the task isn't loaded, also once that one is", async () => {
     feed.holdEarlier().from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1);
     for (let index = 0; index < Resources.messagePageSize; index++)

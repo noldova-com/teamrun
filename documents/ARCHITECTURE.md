@@ -1841,7 +1841,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core stores `Message.isChatStarted` with each reply that another chat's message started, also through background tasks: a task's reply takes it from the reply that started the task, so a page that starts between a message and its reply, or a reply that arrives while the one before it isn't loaded, needs no further read.
   Replies stored before that field, whose start isn't loaded, have rows of their own until it is.
   A line holds only messages in a row: the person's message or a reply with rows of its own ends it, and what comes after starts the next line, so no line shows or stops another group's work.
-  A reply whose start isn't loaded can be only in a line that begins at the page's start.
+  A task's reply goes by what it holds itself and by the row above it, never by where the reply that started the task is, so it's in the same place before and after the earlier page is read; only what the line above it says can change then.
   The line counts the messages it folds, or the commands and steps of a line with none, and " · N sent" counts the messages its replies sent (`WorkRun.sent`), the same while it is open; `WorkLines.isOpen` keeps the line open when any of the lines that joined it was opened.
   `WorkLineComponent` draws a `WorkRun` as its closed line and, opened, one row for each `WorkEntry` that `WorkLines` builds: a message, a reply's steps, a sent message, a note or a command.
   An empty reply's entry counts for the line's check and gets no row while the line has any other entry (`WorkRun.listed`); a jump to such a reply marks the row above it.
