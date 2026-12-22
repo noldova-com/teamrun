@@ -755,10 +755,27 @@ describe("PullRequestWatch", () => {
     expect([PullRequestBatches.sizes(context).length, timer.pending]).toEqual([5, 1]);
   });
 
+  it("tries a live pull request again as soon as any other when a read of it fails, and reads it rarely once one succeeds", async () => {
+    const seven = new HostReferenceList([new HostReference("git-github", "noldova-com", "app", 7)]).toJson();
+    context.activeDependencies.add("git-github");
+    context.answerModule("git-github.followPullRequests", () => seven);
+    PullRequestBatches.serve(context);
+    watch.follow(new PullRequestBranch("github.com", "noldova-com/app", "feature"));
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 180_000]));
+
+    failure = PullRequestSamples.failure("offline");
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(2)).toEqual([360_000]));
+    failure = null;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(3)).toEqual([1_800_000]));
+  });
+
   it("follows the open pull requests on github.com it shows, those with running checks first, then the newest, and none while hidden", async () => {
     const items = new Map([["a", PullRequestSamples.item("app", 1, ReferenceState.Open)], ["b", PullRequestSamples.item("app", 2, ReferenceState.Draft)],
       ["c", PullRequestSamples.item("app", 3, ReferenceState.Merged)], ["d", PullRequestSamples.item("app", 4, ReferenceState.Open)]]);
-    const cloud = ["a", "b", "c", "d", "none"].map(t => new PullRequestBranch("github.com", "noldova-com/app", t));
+    const newest = new PullRequestBranch("github.com", "noldova-com/app", "d");
+    const cloud = [...["a", "b", "c", "none"].map(t => new PullRequestBranch("github.com", "noldova-com/app", t)), newest];
     const followed = (): string | undefined => context.requests.filter(t => t.method === "git-github.followPullRequests")
       .map(t => PullRequestFollow.fromJson(t.parameters).references.map(u => u.number).join(" ")).at(-1);
     context.activeDependencies.add("git-github");
@@ -775,7 +792,7 @@ describe("PullRequestWatch", () => {
       watch.follow(branch);
     await Wait.until(() => expect(followed()).toBe("2 4 1"));
 
-    watch.unfollow(cloud[3] as PullRequestBranch);
+    watch.unfollow(newest);
     await Wait.until(() => expect(followed()).toBe("2 1"));
     timer.hide();
     await Wait.until(() => expect(followed()).toBe(""));

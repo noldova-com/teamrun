@@ -2491,6 +2491,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `LivePullRequests` sends the GitHub module the open pull requests on github.com the window shows, with `git-github.followPullRequests`: those with running checks first, then the newest, and none while the window is hidden.
   The module follows them with GitHub's events and says which are live, and a pull request it names in `git-github.pullRequestsChanged` is read at once.
   The next read after that one keeps the usual pace, since a check that starts brings no event; then a live pull request is read every 5 minutes while its checks run and every 30 minutes otherwise.
+  One whose last read failed is tried again as soon as one that isn't live.
   One that is live already when it is added is read once, since its events went only to those who followed it.
   The list is sent again when the runtime comes back or the GitHub module starts, and until the module answers none counts as live.
   A pull request that isn't live, such as for an account without GitHub's preview, and a branch with none keep the pace above.

@@ -394,7 +394,7 @@ export class PullRequestWatch {
 
   private isLive(entry: PullRequestWatchEntry): boolean {
     const open = PullRequestWatch.openOf(entry);
-    return !entry.isUnsettled && open.length > 0 && open.every(t => this.live.isLive(t.item.reference));
+    return !entry.isUnsettled && !entry.hasFailure && open.length > 0 && open.every(t => this.live.isLive(t.item.reference));
   }
 
   private static openOf(entry: PullRequestWatchEntry): readonly ChatPullRequest[] {
