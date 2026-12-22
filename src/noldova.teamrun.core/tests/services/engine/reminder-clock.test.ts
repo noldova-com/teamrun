@@ -853,6 +853,33 @@ export class ReminderClockTests {
     await host.engine.shutdown();
   }
 
+  @TestMethod
+  public async keepsNoReminderOfTheOldSessionAndGoesOnInTheNewOneWhenTheOldOneReportsAndStartsAReminderAfterAReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once());
+    const old = host.adapter.lastListener;
+    Assert.isNotNull(old);
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
+    const fresh = await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once("fresh"));
+
+    await old.onRemindersAsync?.(new ReminderReport("session-1", 0, host.timer.now(), [ReminderClockTests.once("left")]));
+    const kept = await ReminderClockTests.storedAsync(host);
+    host.timer.advance(ReminderClockTests.due);
+    const wake = await old.onWakeAsync(new TurnWake(null, null));
+    wake?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+
+    Assert.areEqual("fresh,later", kept);
+    Assert.areEqual("fresh,later", await ReminderClockTests.storedAsync(host));
+    Assert.isNotNull(wake);
+    Assert.areEqual(fresh.provenance?.nativeSessionId, member?.nativeSessionId);
+    Assert.areNotEqual("session-1", member?.nativeSessionId);
+    await host.engine.shutdown();
+  }
+
   private static once(id: string = "c0ffee01", prompt: string = "Check the runs", minutes: number = 10): TurnReminder {
     return new TurnReminder(id, "3 7 22 12 *", false, prompt, true, minutes * ReminderClockTests.minute);
   }

@@ -13,20 +13,24 @@ import { JsonReader } from "@noldova/context.json";
 import type { Message } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { Guid } from "../../models/guid.js";
 import type { ReminderReport } from "../../models/reminder-report.js";
 import { SessionReminder } from "../../models/session-reminder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { ParticipantContext } from "./participant-context.js";
 
 export class SessionReminders {
   private readonly context: DatabaseContext;
+  private readonly messages: IMessagesService;
   private readonly log: ILog | null;
   private readonly changed: () => void;
   private readonly skipped: Set<string> = new Set();
 
-  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void) {
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void) {
     this.context = context;
+    this.messages = messages;
     this.log = log;
     this.changed = changed;
   }
@@ -41,12 +45,16 @@ export class SessionReminders {
   }
 
   public async firedAsync(source: Message, now: number): Promise<SessionReminder | null> {
+    if (await ParticipantContext.isResetSinceAsync(this.messages, source))
+      return null;
     return (await this.listOfAsync(source.chatId, source.teammateId)).filter(t => !t.isMissed && t.dueAt - Resources.reminderEarliness <= now)
       .toSorted((t, u) => t.dueAt - u.dueAt).at(0) ?? null;
   }
 
   public async keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (await ParticipantContext.isResetSinceAsync(this.messages, source, Resources.maximumReplySequence, transaction))
+        return;
       const stored = await this.listOfAsync(source.chatId, source.teammateId, transaction);
       for (const reminder of report.reminders) {
         const next = new SessionReminder(Guid.createVersion7().toString(), source.chatId, source.teammateId, kind, report.sessionId, source.id, source.id, hop,

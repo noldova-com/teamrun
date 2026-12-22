@@ -454,7 +454,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, this.places, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
-    this.reminders = new SessionReminders(context, log, () => this.reminderClock.start());
+    this.reminders = new SessionReminders(context, messages, log, () => this.reminderClock.start());
     this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.replyHops, timer, {
       openSessionAsync: (item, folder, requested, reminder) => this.replyTurns.openSessionAsync(item, folder, requested, reminder),
       showAsync: async (wake, text) => {

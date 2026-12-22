@@ -15042,10 +15042,11 @@ export declare class SessionReminders {
   /**
    * Initializes the store.
    * @param context The database.
+   * @param messages The messages, whose dividers tell whether a session was reset.
    * @param log Where a reminder that can't be read is noted once.
    * @param changed Called after reminders were reported.
    */
-  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void);
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void);
 
   public listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
@@ -20504,8 +20505,9 @@ export declare class ParticipantContext {
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
    * @param before Only dividers before this sequence count; every later one by default.
+   * @param transaction The transaction to read in; none by default.
    */
-  public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
+  public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.

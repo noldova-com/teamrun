@@ -1841,6 +1841,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A session opened after that limit doesn't bring the reminder back, so TeamRun starts the last run itself, also when it is the first one.
   Claude Code runs a due reminder only between turns and a repeating one up to 30 minutes late, so a report from after its time keeps that time until the run starts, for up to 35 minutes; after that the next time counts.
   A reminder goes with its chat, a session reset or its teammate leaving the chat.
+  What a session from before the reset still reports or starts afterwards brings none back: TeamRun keeps no reminder of it, and a turn it starts itself counts as part of the old session, so none of its session is saved.
 - **Stop and pause win over a reminder.**
   Stopping a teammate's reply holds its reminders until its next turn reports them again, and a provider that is off holds them while it is.
   A held one-time reminder shows in the chat at its time, with its time, its words and why it started no reply, and is then done; a held repeating one moves to its next run without a word.
