@@ -7127,7 +7127,7 @@ export class ClaudeAdapterTests {
     model.answer = (tools, messages) => {
       if (!tools.includes("Read"))
         return [{ type: "text", text: "Title" }];
-      stall.extend();
+      stall.start();
       answered += 1;
       conversation = messages;
       return answered < 406 ? [model.toolUse("Read", { file_path: file })] : [{ type: "text", text: "Read it all." }];
@@ -7139,7 +7139,6 @@ export class ClaudeAdapterTests {
       new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, () => limit);
 
-    stall.start();
     const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
       new RecordingTurnListener(), stalled.signal);
     stall.end();
