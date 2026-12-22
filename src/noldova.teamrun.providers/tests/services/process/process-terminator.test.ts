@@ -7,11 +7,13 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProcessTerminator } from "@noldova/teamrun.providers";
+import { InvalidOperationException, ProcessTerminator, Resources } from "@noldova/teamrun.providers";
 
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 
 @TestClass
 export class ProcessTerminatorTests {
@@ -84,16 +86,45 @@ export class ProcessTerminatorTests {
   public async killsAChildThatOutlastsItsGraceOrWhoseTerminationFails(): Promise<void> {
     const outlasting = ProcessTerminatorTests.spawnSleeper();
     const failing = ProcessTerminatorTests.spawnSleeper();
-    const ignoring = new ControlledProcessTerminator(process.platform, 200);
-    ignoring.ignores = true;
-    const throwing = new ControlledProcessTerminator(process.platform, 200);
-    throwing.ignores = true;
+    const ignoring = ProcessTerminatorTests.terminatorOf(1);
+    const throwing = ProcessTerminatorTests.terminatorOf(1);
     throwing.failures = 1;
 
     await Promise.all([ignoring.stopAsync(outlasting), throwing.stopAsync(failing)]);
 
     Assert.areEqual("SIGKILL|SIGKILL", `${outlasting.signalCode}|${failing.signalCode}`);
     Assert.areEqual(2, ignoring.calls + throwing.calls);
+  }
+
+  @TestMethod
+  public async failsWhenAKilledChildStillRunsAtTheLimit(): Promise<void> {
+    const child = ProcessTerminatorTests.spawnSleeper();
+    const terminator = ProcessTerminatorTests.terminatorOf(1, 2);
+    terminator.resists = true;
+    const exited = once(child, "exit");
+
+    const error = await Assert.throwsAsync(() => terminator.stopAsync(child), InvalidOperationException);
+    const isRunning = Object.isNull(child.exitCode) && Object.isNull(child.signalCode);
+    process.kill(Number(child.pid), "SIGKILL");
+    await exited;
+
+    Assert.areEqual(Resources.formatProcessOutlivedKill(Number(child.pid), Resources.processStopGrace), error.message);
+    Assert.isTrue(isRunning);
+    Assert.areEqual(0, child.listenerCount("exit") + child.listenerCount("error"));
+  }
+
+  @TestMethod
+  public async waitsForTheExitOfAChildWhoseKillReportsAnError(): Promise<void> {
+    const child = ProcessTerminatorTests.spawnSleeper();
+    const kill = child.kill.bind(child);
+    child.kill = signal => {
+      child.emit("error", new Error("kill EPERM"));
+      return kill(signal);
+    };
+
+    await ProcessTerminatorTests.terminatorOf(1).stopAsync(child);
+
+    Assert.areEqual("SIGKILL", child.signalCode);
   }
 
   @TestMethod
@@ -104,6 +135,13 @@ export class ProcessTerminatorTests {
     await new Promise(resolve => child.once("close", resolve));
 
     Assert.areEqual("undefined", seen);
+  }
+
+  private static terminatorOf(...elapsed: number[]): ControlledProcessTerminator {
+    const grace = Resources.processStopGrace;
+    const terminator = new ControlledProcessTerminator(process.platform, grace, new ElapsedTurnsDelayTimer(grace, [], ...elapsed));
+    terminator.ignores = true;
+    return terminator;
   }
 
   private static spawnSleeper(): ChildProcess {
