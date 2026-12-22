@@ -182,9 +182,11 @@ export class MessageTable {
     await this.joinAsync(MessageReach.ofMessage(message.id), transaction);
     const stored = await transaction.queryAsync(new SqlQuery(Resources.selectMessageById, [message.id]));
     const [record] = stored;
-    const [expanded] = await this.stored.expandAsync(stored, transaction, undefined, true);
-    return Object.isUndefined(record) || Object.isUndefined(expanded) ? json
-      : new UnreadableSteps(record.readString(Resources.jsonColumn), expanded.readString(Resources.jsonColumn)).putBack(message);
+    const isKnown = !Object.isUndefined(record)
+      && new UnreadableSteps(record.readString(Resources.jsonColumn), record.readString(Resources.jsonColumn)).knows(message);
+    const [read] = isKnown ? stored : await this.stored.expandAsync(stored, transaction);
+    return Object.isUndefined(record) || Object.isUndefined(read) ? json
+      : new UnreadableSteps(record.readString(Resources.jsonColumn), read.readString(Resources.jsonColumn)).putBack(message);
   }
 
   private async markAsync(message: Message, json: string, transaction: SqlTransaction, hasUnreadable: boolean = false): Promise<void> {

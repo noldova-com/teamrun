@@ -29,6 +29,10 @@ export class UnreadableSteps {
     this.steps = steps;
   }
 
+  public knows(message: Message): boolean {
+    return message.details.map(t => UnreadableSteps.storedJsonOf(t)).every(t => Object.isNull(t) || t === this.expanded || this.steps.has(t));
+  }
+
   public putBack(message: Message): string | null {
     const notes = message.details.map(t => UnreadableSteps.storedJsonOf(t));
     if (notes.includes(this.expanded))

@@ -11009,6 +11009,12 @@ export declare class UnreadableSteps {
   public constructor(stored: string, expanded: string);
 
   /**
+   * Tells whether every note of a message that stands for something unreadable is one of these steps, or the whole message.
+   * @param message The message to save.
+   */
+  public knows(message: Message): boolean;
+
+  /**
    * Writes a message with each step it couldn't read as it is stored.
    * @param message The message to save.
    * @returns Its JSON, or null when the message stands for a row that can't be read at all.
