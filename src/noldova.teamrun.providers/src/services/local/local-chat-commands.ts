@@ -17,6 +17,7 @@ import { LocalToolResult } from "../../models/local-tool-result.js";
 import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalCommand } from "./local-command.js";
+import type { LocalModuleSearch } from "./local-module-search.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSources } from "./local-sources.js";
 import { LocalTools } from "./local-tools.js";
@@ -24,6 +25,7 @@ import type { LocalWakes } from "./local-wakes.js";
 
 export class LocalChatCommands {
   private readonly sources: LocalSources;
+  private readonly search: LocalModuleSearch;
   private readonly wakes: LocalWakes;
   private readonly commands: Map<string, LocalCommand> = new Map<string, LocalCommand>();
   private ends: readonly LocalCommand[] = [];
@@ -36,8 +38,9 @@ export class LocalChatCommands {
   private isBusy: boolean = false;
   private isWaking: boolean = false;
 
-  public constructor(sources: LocalSources, wakes: LocalWakes, request: TurnRequest, listener: ITurnListener) {
+  public constructor(sources: LocalSources, search: LocalModuleSearch, wakes: LocalWakes, request: TurnRequest, listener: ITurnListener) {
     this.sources = sources;
+    this.search = search;
     this.wakes = wakes;
     this.request = request;
     this.listener = listener;
@@ -137,8 +140,9 @@ export class LocalChatCommands {
     const text = input.readString(LocalTools.commandField);
     const isBackground = input.hasField(LocalTools.backgroundField) && input.readValue(LocalTools.backgroundField) === true;
     const limit = LocalChatCommands.waitOf(input, this.sources.commandTimeout);
-    const command = new LocalCommand(text, this.sources, { ...this.sources.environment, ...this.request.environment }, this.request.workingDirectory,
-      this.listener);
+    const environment = { ...this.sources.environment, ...this.request.environment };
+    const command = new LocalCommand(text, this.sources, environment, this.request.workingDirectory, this.listener);
+    this.search.startOnce(environment);
     void command.ended.then(() => this.noteExit(command));
     try {
       if (isBackground)

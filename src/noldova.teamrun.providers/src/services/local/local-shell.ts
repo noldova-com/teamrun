@@ -17,6 +17,8 @@ export class LocalShell {
   public static readonly modules: string = "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { 'Utility', 'Management' | ForEach-Object { "
     + "try { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $_) -ErrorAction Ignore } catch { } }; $Error.Clear() }; "
     + " ".repeat(LocalShell.quotedLength);
+  public static readonly moduleSearch: string = "try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch { }; $from = [datetime]::Now; "
+    + "$null = Get-Command TeamRun-NoSuchCommand -ErrorAction Ignore; if (([datetime]::Now - $from).TotalSeconds -ge 2) { Start-Sleep -Seconds 15 }";
   public static readonly powershellArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
   private static readonly firstWords: ReadonlyMap<string, string> = new Map<string, string>([
     ["using", String.empty], ["param", "("], ["begin", "{"], ["process", "{"], ["end", "{"], ["dynamicparam", "{"]
