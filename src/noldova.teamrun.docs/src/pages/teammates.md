@@ -58,6 +58,11 @@ Each teammate gets an avatar colour of its own, given in turn in the order you m
 - **Delete:** choose **Delete teammate** on its row and confirm.
   It leaves every chat and every organization; its earlier messages keep its name.
 
+A chat can keep its own permission mode, model, effort or speed for a teammate, chosen under its message box.
+A change here doesn't reach that chat, so Edit teammate names it under the setting, with what it uses there.
+
+![Permission mode in Edit teammate for Reviewer, with a note that the chat Trail notes keeps its own choice: Read Only](/screenshots/teammates-chat-choice.png)
+
 You rename a teammate here only, not in the Organization view.
 
 ## The default teammate

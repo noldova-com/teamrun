@@ -18,6 +18,7 @@ import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import { ExpandedStates } from "../../../fixtures/expanded-states.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RelativePathCase } from "../../../fixtures/relative-path-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -77,6 +78,19 @@ describe("EditedFilesComponent", () => {
 
     expect([files.element.querySelector("header.header") === null, files.element.querySelector("button.header, .chevron"), files.all(".files > li").length])
       .toEqual([false, null, 1]);
+  });
+
+  it("keeps a long diff's tracks inside the card's rounded corners", async () => {
+    onTestFinished(() => AppearanceFixture.reset());
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    const lines = Array.from({ length: 60 }, (_, index) => new DiffLine(DiffLineKind.Added, `const shelf${index} = "${"plank ".repeat(30)}";`));
+    const files = EditedFilesFixture.render([EditedFilesFixture.edit("shed.ts", lines)]);
+    const row = Required.of(files.all("li")[0]);
+    await files.clickAsync(PartReads.one(row, "button.name"));
+    const diff = PartReads.one(row, ".diff");
+
+    expect([diff.scrollHeight > diff.clientHeight, diff.scrollWidth > diff.clientWidth]).toEqual([true, true]);
+    expect([OwnCorners.roundedEndsOf(diff, true), OwnCorners.roundedEndsOf(diff, false)]).toEqual([1, 2]);
   });
 
   it("wraps each file on its own, keeps the choice while the diff is closed, and remembers it in the reply's expansion", async () => {
@@ -207,6 +221,17 @@ describe("EditedFilesComponent", () => {
       ["Added 1 file, edited 1 file, deleted 1 file +2 -3", "a.ts Added +1 -0", "b.ts Edited +1 -1", "c.ts Deleted +0 -2"],
       ["Edited 1 file, moved 1 file +2 -1", "a.ts Edited +1 -1", "b.ts Moved +1 -0"]
     ]);
+  });
+
+  it("counts and colors changed lines whose text starts like a file header", async () => {
+    const diff = "--- a/query.sql\n+++ b/query.sql\n@@ -1,3 +1,3 @@\n keep\n--- total\n---count;\n+++ total\n+++count;";
+    const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits([{ path: "query.sql", kind: "update", diff }]), null, new ReplyExpansion(), true);
+    await files.clickAsync(files.button("button.header"));
+    await files.clickAsync(EditedFilesFixture.expandButton(files.one(".files > li")));
+
+    expect(files.rowsShown()).toEqual(["Edited 1 file +2 -2", "query.sql Edited +2 -2"]);
+    expect(files.all(".diff .added-line").map(t => t.textContent.trim())).toEqual(["+++ total", "+++count;"]);
+    expect(files.all(".diff .removed-line").map(t => t.textContent.trim())).toEqual(["--- total", "---count;"]);
   });
 
   it.each(["edit move", "move edit", "move move", "edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit", "move move move"])(

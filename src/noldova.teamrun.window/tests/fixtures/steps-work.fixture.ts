@@ -38,7 +38,8 @@ export class StepsWork {
 
   public static wordsOf(works: readonly StepsWork[], now: number): string {
     const live = works.filter(t => t.isLive);
-    const worked = Resources.formatDuration(StepsWork.sum(works, t => t.isLive ? (now - t.minute) * 60 : t.seconds) * 1_000);
+    const seconds = live.length === 0 ? StepsWork.sum(works, t => t.seconds) : (now - Math.min(...works.map(t => t.minute))) * 60;
+    const worked = Resources.formatDuration(seconds * 1_000);
     return live.length === 0 ? `Worked for ${worked}` : live.some(t => t.isEmpty) ? `Thinking\u2026 ${worked}` : `Working for ${worked}`;
   }
 

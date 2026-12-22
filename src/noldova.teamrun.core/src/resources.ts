@@ -196,6 +196,9 @@ export class Resources {
   public static readonly deleteTeammate: string = "DELETE FROM teammates WHERE id = ?";
   public static readonly selectMembersByChat: string = "SELECT json FROM chatTeammates WHERE chatId = ? ORDER BY joinedAt, rowid";
   public static readonly selectMembersByTeammate: string = "SELECT json FROM chatTeammates WHERE teammateId = ? ORDER BY joinedAt, rowid";
+  public static readonly selectChatSettingsByTeammate: string =
+    "SELECT m.json AS json, json_extract(c.json, '$.title') AS title FROM chatTeammates m JOIN chats c ON c.id = m.chatId WHERE m.teammateId = ? "
+    + "AND (json_extract(m.json, '$.mode') IS NOT NULL OR json_extract(m.json, '$.settings') IS NOT NULL) ORDER BY c.updatedAt DESC, c.rowid DESC";
   public static readonly selectMember: string = "SELECT json FROM chatTeammates WHERE chatId = ? AND teammateId = ?";
   public static readonly selectMembersWithSessionsByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
@@ -320,7 +323,10 @@ export class Resources {
   public static readonly deleteOtherPushes: string =
     "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
   public static readonly selectPushedRepositories: string =
-    "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+    "SELECT host, path, max(pushedAt) AS pushedAt FROM (SELECT host, path, pushedAt FROM branchPushes UNION ALL "
+    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM teammatePullRequests) GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+  public static readonly selectTeammateRepositories: string =
+    "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes WHERE teammateId = ? GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectBranchPushers: string =
     "SELECT id, branch, chatId, teammateId, commitId FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";

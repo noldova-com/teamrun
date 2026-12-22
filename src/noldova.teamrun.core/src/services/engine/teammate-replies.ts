@@ -81,10 +81,7 @@ export class TeammateReplies {
     transaction?: SqlTransaction): Promise<RequestedSettings> {
     const own = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.settings ?? null;
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside, transaction);
-    if (Object.isNull(own))
-      return new RequestedSettings(kind, teammate.model, teammate.effort, teammate.speed, mode, false, teammate.contextWindow);
-    const model = own.model ?? teammate.model;
-    const contextWindow = model === teammate.model ? teammate.contextWindow : null;
-    return new RequestedSettings(kind, model, own.effort ?? teammate.effort, own.speed ?? teammate.speed, mode, false, contextWindow);
+    const { model, effort, speed } = teammate.settingsWith(own);
+    return new RequestedSettings(kind, model, effort, speed, mode, false, model === teammate.model ? teammate.contextWindow : null);
   }
 }

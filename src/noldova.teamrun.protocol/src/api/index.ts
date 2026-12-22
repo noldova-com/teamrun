@@ -84,6 +84,7 @@ export { CreatedPullRequestList } from "../models/methods/created-pull-request-l
 export { PullRequestsMatch } from "../models/methods/pull-requests-match.js";
 export { PullRequestsMatchParams } from "../models/methods/pull-requests-match-params.js";
 export { PushedRepositoryList } from "../models/methods/pushed-repository-list.js";
+export { TeammatePullRequestList } from "../models/methods/teammate-pull-request-list.js";
 export { ChatSearchHit } from "../models/methods/chat-search-hit.js";
 export { ChatSearchParams } from "../models/methods/chat-search-params.js";
 export { ChatSearchResult } from "../models/methods/chat-search-result.js";
@@ -237,6 +238,7 @@ export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";
 export { Teammate } from "../models/teammate.js";
 export { TeammateFallback } from "../models/teammate-fallback.js";
+export { TeammateChatSettings } from "../models/teammate-chat-settings.js";
 export { TeammateLastReply } from "../models/teammate-last-reply.js";
 export { TeammateUsage } from "../models/teammate-usage.js";
 export { TeammateDocument } from "../models/teammate-document.js";

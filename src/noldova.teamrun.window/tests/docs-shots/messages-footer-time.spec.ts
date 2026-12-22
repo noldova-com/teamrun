@@ -113,7 +113,12 @@ describe("the messages page's docs shot of joined replies' one time on their nam
     const name = Required.of(shot.row().querySelector(".name-work")).getBoundingClientRect();
     const time = shot.time().getBoundingClientRect();
     expect(Math.abs(time.top + time.height / 2 - (name.top + name.height / 2))).toBeLessThan(1);
+    Required.of(shot.row().querySelector<HTMLButtonElement>(".activity-toggle")).click();
     const second = Required.of(shot.rows().find(t => t.getAttribute("data-message-id") === "r2"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(second.querySelectorAll(".run-toggle")).toHaveLength(1);
+    }, MarkdownWait.coldImport);
     await Wait.until(() => expect(second.querySelectorAll(".nol-markdown-paragraph a")).toHaveLength(1), MarkdownWait.coldImport);
     Required.of(second.querySelector<HTMLElement>(".nol-markdown-paragraph a")).focus({ preventScroll: true });
     const own = Required.of(second.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));

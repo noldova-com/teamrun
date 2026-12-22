@@ -20,6 +20,7 @@ export class SourceChoices {
   public readonly names: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly runs: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   public readonly entries: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  public readonly answered: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly waiting: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
   public requestOf(lineId: string): string | null {

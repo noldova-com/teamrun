@@ -97,6 +97,7 @@ The docks around the chat show its **Background tasks**, **Pages**, **Git**, **P
 ## Follow a reply
 
 While a teammate works, its latest step shows under its newest text or step, and **Working for** on its name row counts the time.
+It keeps counting while a background command or task that the reply started still runs, and says **Worked for** with the reply's time once all of them ended.
 While a step runs, it stands in place of the row of steps it belongs to.
 Once that row holds more than one step, select the running step to open the row's list; a single step opens its own details.
 The latest step stays there until the reply writes a text or ends, and then the row's summary, such as **Ran 2 commands**, takes its place at the same height.
@@ -107,6 +108,7 @@ If the provider shares thoughts, you can also see the first sentence of the late
 
 ![A reply's name row says Working for 12s, and its running step stands in its row of steps and says Running a command](/screenshots/chats-activity-live.png)
 
+With **Show only a reply's last text** on, as it is unless you turned it off, open the reply's name row to show the summary of its steps.
 When the steps fold into a summary, open it to see the steps in order.
 
 ![A folded summary reports two commands and one thought](/screenshots/chats-activity-folded.png)

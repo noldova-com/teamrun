@@ -20,6 +20,7 @@ export class ShellCommandReaderTests {
   @TestData("pwsh -Command 'try{[System.Console]::OutputEncoding=[System.Text.UTF8Encoding]::new()}catch{}\nGet-Date'", "Get-Date")
   @TestData("powershell -Command '  TRY { [console]::outputencoding=[Text.Encoding]::UTF8; } CATCH { }\r\nGet-Date'", "Get-Date")
   @TestData("pwsh -Command '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Date'", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Date")
+  @TestData(`pwsh -Command '[Console]::OutputEncoding =${" ".repeat(700)}{'`, `[Console]::OutputEncoding =${" ".repeat(700)}{`)
   @TestData("bash -c '[Console]::OutputEncoding=x\nls'", "[Console]::OutputEncoding=x\nls")
   @TestData("pwsh -Command \"Get-Content 'a b' | % { \"'$_ }'", "Get-Content 'a b' | % { $_ }")
   @TestData("cmd.exe /d /s /c 'dir /b'", "dir /b")

@@ -1154,7 +1154,7 @@ export declare enum MethodName {
    */
   CreatedPullRequestList = "CreatedPullRequestList",
   /**
-   * Lists the repositories teammates pushed branches to, the one with the latest push first. Parameters: none. Result:
+   * Lists the repositories teammates pushed branches to or have pull requests in, the latest first. Parameters: none. Result:
    * `PushedRepositoryList`.
    */
   PushedRepositoryList = "PushedRepositoryList",
@@ -1164,6 +1164,11 @@ export declare enum MethodName {
    * `PullRequestsMatchParams`. Result: `PullRequestsMatch`.
    */
   PullRequestsMatch = "PullRequestsMatch",
+  /**
+   * Lists a teammate's recorded pull requests, the newest first, with the repositories it pushed to and what isn't known yet. Parameters:
+   * `TeammateIdParams`. Result: `TeammatePullRequestList`.
+   */
+  TeammatePullRequestList = "TeammatePullRequestList",
   /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
@@ -1467,7 +1472,12 @@ export declare enum MethodName {
    * Reads what a teammate worked on: the folder of the chat it last answered in, every folder of a chat it answered in, and the Markdown and
    * text files its replies created or changed. Parameters: `TeammateIdParams`. Result: `TeammateWork`.
    */
-  TeammateWorkRead = "TeammateWorkRead"
+  TeammateWorkRead = "TeammateWorkRead",
+  /**
+   * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
+   * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
+   */
+  TeammateChatSettingsList = "TeammateChatSettingsList"
 }
 
 /**
@@ -1588,6 +1598,11 @@ export declare enum EventName {
    * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
    */
   BranchPushed = "BranchPushed",
+  /**
+   * A `TeammatePullRequestList` answer changed: a teammate got a pull request or pushed, or a log of pushes couldn't be read or could
+   * again. Payload: none.
+   */
+  TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -1733,6 +1748,8 @@ export declare class Resources {
   public static readonly lineField: string;
   /** The wire name of a flag's id in the parameters that name one. */
   public static readonly flagIdField: string;
+  /** The line a provider puts before a PowerShell script to have its output in UTF-8, matched in time that grows in step with the script's length. */
+  public static readonly powerShellEncodingLinePattern: RegExp;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;
@@ -2435,6 +2452,17 @@ export declare class Resources {
    * The diffHunkPrefix protocol value.
    */
   public static readonly diffHunkPrefix: string;
+
+  /**
+   * The diffHunkPattern protocol value, whose groups are the marks of a hunk's header, its old ranges and its new line count.
+   * A merge's combined diff has one mark more than it has parents, and one old range for each parent.
+   */
+  public static readonly diffHunkPattern: RegExp;
+
+  /**
+   * The diffOldRangePattern protocol value, which finds each old range of a hunk's header, with its line count as the group.
+   */
+  public static readonly diffOldRangePattern: RegExp;
   /**
    * The diffRemovedFilePrefix protocol value.
    */
@@ -3274,6 +3302,10 @@ export declare class Resources {
   public static readonly commitIdsField: string;
   /** JSON field: `isWhole`. */
   public static readonly isWholeField: string;
+  /**
+   * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
+   */
+  public static readonly unreadFoldersField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -15051,6 +15083,12 @@ export declare class Teammate {
    * `resetsSoonestFirst` when false.
    */
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject;
+  /**
+   * Returns the model, effort and speed the teammate's replies in a chat run with.
+   * @param chosen The chat's own settings for the teammate, or `null` when it has none.
+   * @returns The chat's settings with each one left out filled from the teammate's own, where `null` is the provider's or the model's default.
+   */
+  public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
   public toJson(): JsonObject;
 }
@@ -16092,11 +16130,11 @@ export declare class ChatMemberModeParams {
 
 /** A teammate's own model, effort and speed in one chat. */
 export declare class ChatMemberSettings {
-  /** The model id, or `null` for the provider's default model. */
+  /** The model id, or `null` for the teammate's own model. */
   public readonly model: string | null;
-  /** The effort level, or `null` for the model's default. */
+  /** The effort level, or `null` for the teammate's own effort. */
   public readonly effort: string | null;
-  /** The speed id, or `null` for the model's default speed; `null` by default. */
+  /** The speed id, or `null` for the teammate's own speed; `null` by default. */
   public readonly speed: string | null;
   /**
    * Creates a validated immutable value.
@@ -16106,6 +16144,8 @@ export declare class ChatMemberSettings {
 
   /** Reads a wire value, one without `speed` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
+  /** Returns the settings replies in the chat run with: these, with each `null` filled from the teammate's own. */
+  public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -17351,6 +17391,47 @@ export declare class ContextUsage {
 }
 
 /**
+ * What a teammate uses in one chat instead of its own settings, as `TeammateChatSettingsList` returns it.
+ */
+export declare class TeammateChatSettings {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * The chat's title.
+   */
+  public readonly title: string;
+  /**
+   * The permission mode chosen in the chat, or null when the teammate's own applies there.
+   */
+  public readonly mode: string | null;
+  /**
+   * The model, effort and speed chosen in the chat, or null when the teammate's own apply there.
+   */
+  public readonly settings: ChatMemberSettings | null;
+
+  /**
+   * Initializes what the teammate uses in the chat.
+   * @throws ArgumentException when the id, the title or a given mode is blank.
+   */
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null);
+
+  /**
+   * Reads what the teammate uses in the chat from untrusted JSON.
+   * @param value The untrusted value, with `chatId`, `title`, `mode` and `settings`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or has another type.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateChatSettings;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * What a teammate last said: its latest completed reply that has text, in any chat, as `TeammateLastReplyList` returns it.
  */
 export declare class TeammateLastReply {
@@ -18125,6 +18206,40 @@ export declare class PushedRepositoryList {
    * @throws JsonException when a field is missing or invalid.
    */
   public static fromJson(value: unknown, path?: string): PushedRepositoryList;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `TeammatePullRequestList`: the pull requests TeamRun recorded for a teammate, open or not any more, and what isn't known.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammatePullRequestList {
+  /** The pull requests, the newest first. */
+  public readonly pullRequests: readonly TeammatePullRequest[];
+  /** The repositories the teammate pushed to, the one with the latest push first. */
+  public readonly repositories: readonly PushedRepository[];
+  /** The checkouts whose log of pushes couldn't be read since the app started, so pull requests may be missing. */
+  public readonly unreadFolders: readonly string[];
+
+  /**
+   * Initializes it.
+   * @param pullRequests The pull requests, the newest first.
+   * @param repositories The repositories the teammate pushed to, the one with the latest push first.
+   * @param unreadFolders The checkouts whose log of pushes couldn't be read since the app started.
+   */
+  public constructor(pullRequests: readonly TeammatePullRequest[], repositories: readonly PushedRepository[], unreadFolders: readonly string[]);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): TeammatePullRequestList;
 
   /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;

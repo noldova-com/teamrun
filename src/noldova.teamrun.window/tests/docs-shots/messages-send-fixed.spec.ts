@@ -92,9 +92,12 @@ describe("the messages page's docs shot of a reply whose failed send a later ste
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(row()?.querySelector(".activity-toggle, .run-toggle")).toBeTruthy(), MarkdownWait.coldImport);
+    await Wait.until(() => expect(row()?.querySelector(".activity-toggle")).toBeTruthy(), MarkdownWait.coldImport);
     const framed = Required.of(row());
-    Required.of(framed.querySelector<HTMLElement>(".activity-toggle, .run-toggle")).click();
+    Required.of(framed.querySelector<HTMLElement>(".activity-toggle")).click();
+    fixture.detectChanges();
+    await Wait.until(() => expect(framed.querySelector(".run-toggle")).toBeTruthy(), MarkdownWait.coldImport);
+    Required.of(framed.querySelector<HTMLElement>(".run-toggle")).click();
     fixture.detectChanges();
     await Wait.until(() => expect([...framed.querySelectorAll(".call-title")].map(t => t.textContent).join(" ")).toContain("Couldn't send a message"),
       MarkdownWait.coldImport);

@@ -39,6 +39,7 @@ import {
   MessageSender,
   MessageStatus,
   MethodName,
+  TeammatePullRequestList,
   ObservedSettings,
   NodeType,
   Organization,
@@ -178,6 +179,7 @@ export class SampleData {
       .answer(MethodName.ReadingPositionSave, () => null)
       .answer(MethodName.RunOutputList, () => [])
       .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())
       .answer(MethodName.RunOutputSave, () => null)
       .answerModule("teamrun.pageList", () => [])
       .answer(MethodName.AttachmentPrepare, t => {
@@ -213,6 +215,7 @@ export class SampleData {
       .answer(MethodName.PlanUsageList, () => [])
       .answer(MethodName.PlanUsageRead, () => null)
       .answer(MethodName.TeammateUsageList, () => [])
+      .answer(MethodName.TeammateChatSettingsList, () => [])
       .answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()])
       .answerModule("terminal.sessions", () => ({ sessions: [] }))
       .answerModule("terminal.closeOwner", () => null)

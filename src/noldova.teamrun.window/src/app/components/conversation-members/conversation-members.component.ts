@@ -32,11 +32,12 @@ import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
+import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammate-pull-requests.component";
 
 @Component({
   selector: "nol-teamrun-conversation-members",
   imports: [IconButtonComponent, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
-    TeammateAvatarComponent, TooltipDirective],
+    TeammateAvatarComponent, TeammatePullRequestsComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
@@ -245,10 +246,7 @@ export class ConversationMembersComponent {
   }
 
   private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
-    const chosen = this.memberSettingsOf(teammate);
-    if (Object.isNull(chosen))
-      return new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
-    return new ChatMemberSettings(chosen.model ?? teammate.model, chosen.effort ?? teammate.effort, chosen.speed ?? teammate.speed);
+    return teammate.settingsWith(this.memberSettingsOf(teammate));
   }
 
   private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {
