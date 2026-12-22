@@ -623,6 +623,28 @@ export declare class GuidFormatException extends CoreException {
 }
 
 /**
+ * The reason a reply's signal aborts with once the reply ended by itself, which tells that end from a stop.
+ */
+export declare class ReplyEndedException extends CoreException {
+  /**
+   * The exception's name, `"ReplyEndedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception.
+   */
+  public constructor();
+
+  /**
+   * Whether a reply was stopped, rather than ended by itself.
+   * @param signal The reply's signal.
+   * @returns True once the signal aborted for any reason but the reply's own end.
+   */
+  public static hasStopped(signal: AbortSignal): boolean;
+}
+
+/**
  * A wait ran out of time, such as a request an agent did not answer in time.
  */
 export declare class TimeoutException extends CoreException {
@@ -4865,6 +4887,8 @@ export declare class Resources {
   public static readonly contentField: string;
   /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
   public static readonly unreadableField: string;
+  /** The field that holds a step whose stored values can't be found or read though its short form is whole, so the step says that data is missing. */
+  public static readonly missingField: string;
   /** A stored value's field that holds its path in its detail, as names and indexes. */
   public static readonly pathField: string;
   /** The `messageContents` column that holds the SHA-256 of a value's text. */
@@ -5014,6 +5038,7 @@ export declare class Resources {
   public static formatAcpAgentAlreadyAdded(id: string): string;
   public static formatAcpAgentNotListed(id: string): string;
   public static formatAcpAgentInUse(name: string): string;
+  public static formatAcpAgentRemoving(id: string): string;
   public static formatAcpAgentInstalling(name: string): string;
   public static formatAcpAgentSecretKept(kind: string, reason: string): string;
   public static readonly chatWakesTable: string;
@@ -6255,6 +6280,10 @@ export declare class Resources {
   public static readonly storedWithoutId: string;
   /** What a saved step TeamRun can't read says instead. */
   public static readonly storedStepUnreadable: string;
+  /** What a saved step says instead when a value it was stored without can't be found or read. */
+  public static readonly storedStepIncomplete: string;
+  /** What stands in the place of a message that is on a damaged part of the database. */
+  public static readonly storedMessageDamaged: string;
   /** What a saved message TeamRun can't read says instead. */
   public static readonly storedMessageUnreadable: string;
   /**
@@ -6284,6 +6313,20 @@ export declare class Resources {
    * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
+  /** How many codes SQLite's primary result codes take: an extended code's rest by it is its primary code. */
+  public static readonly sqlitePrimaryCodes: number;
+  /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
+  public static readonly sqliteDamageCodes: readonly number[];
+  /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
+  public static readonly timedIdPattern: RegExp;
+  /** Selects one message of a chat: `chatId`, `sequence`. */
+  public static readonly selectMessageBySequence: string;
+  /** Selects the sequences of a chat's messages before one, newest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesBefore: string;
+  /** Selects the sequences of a chat's messages after one, oldest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesAfter: string;
+  /** Selects the ids and sequences of a chat's messages without the messages table: `chatId`. */
+  public static readonly selectMessageFactIds: string;
   /** Selects the ids of a chat's messages in sequence order, for its delete, which reads nothing else of them: `chatId`. */
   public static readonly selectMessageIdsByChat: string;
   /**
@@ -6792,6 +6835,10 @@ export declare class Resources {
    * How long a count of a project's checkpoints may take, in milliseconds: 10 seconds.
    */
   public static readonly checkpointListDeadline: number;
+  /**
+   * The message of the `ReplyEndedException` a reply's signal aborts with once the reply ended.
+   */
+  public static readonly replyEnded: string;
   /**
    * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
    */
@@ -8371,6 +8418,14 @@ export declare class Resources {
   public static formatMessagePageQuery(condition: string, direction: string): string;
 
   /**
+   * Composes the id of a message whose own id can't be read.
+   * @param chatId The chat.
+   * @param sequence The message's sequence in it.
+   * @returns The id.
+   */
+  public static formatMessagePlace(chatId: string, sequence: number): string;
+
+  /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
    * @param panel The panel whose replies to select.
    * @param ascending Whether to read toward newer replies from an after-sequence cursor.
@@ -9499,7 +9554,7 @@ export declare class ActiveRun {
   public cancelAfterTurn(): Promise<void>;
 
   /**
-   * Closes the turn: aborts the signal and, unless {@link keepOpen} came first, closes the decisions as {@link release} does.
+   * Closes the turn: aborts the signal, with a `ReplyEndedException` as its reason unless {@link cancel} came first, and, unless {@link keepOpen} came first, closes the decisions as {@link release} does.
    * Does not mark a completed run as user-cancelled; safe to call repeatedly.
    */
   public close(): void;
@@ -10816,15 +10871,17 @@ export declare class StoredValues {
   public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
 
   /**
-   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged, or whose
-   * short JSON isn't the one its `Resources.storedHashField` was made of, comes in `Resources.unreadableField`, so the message's reader shows
-   * it as unreadable, and a row that isn't JSON comes as it is.
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged comes in
+   * `Resources.missingField`, and one whose short JSON isn't the one its `Resources.storedHashField` was made of in `Resources.unreadableField`,
+   * so the message's reader says which. A row that isn't JSON comes as it is.
    * @param records The rows read.
-   * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
+   * @param source The transaction the rows were read in, so nothing writes between the two reads, or the connection.
    * @param signal Stops the read before its stored values are read, once it is aborted.
+   * @param recovers Whether the values are read one by one on a damaged database, so only those on the damaged part are missing; false by default,
+   * since an error ends a transaction.
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
-  public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  public expandAsync(records: readonly DataRecord[], source: SqlConnection | SqlTransaction, signal?: AbortSignal, recovers?: boolean): Promise<readonly DataRecord[]>;
 
   /**
    * Puts the stored values back in one detail.
@@ -11266,10 +11323,10 @@ export declare class WakeTurn implements ITurnListener {
   public adoptSender(token: string): boolean;
 
   /**
-   * Sets how the provider interrupts the turn, for a Stop on its reply.
-   * @param interrupt Interrupts the provider's turn.
+   * Sets how the provider interrupts the turn, for a Stop on its reply, and for its reply's end.
+   * @param interrupt Interrupts the provider's turn, given the reason of the reply's signal, a `ReplyEndedException` when the reply ended by itself.
    */
-  public onInterrupt(interrupt: () => void): void;
+  public onInterrupt(interrupt: (reason?: unknown) => void): void;
 
   /**
    * Hears the tools TeamRun opens for the turn once its reply follows it, or at once when they are open, so the provider can adopt
@@ -11296,8 +11353,9 @@ export declare class WakeTurn implements ITurnListener {
 
   /**
    * Interrupts the provider's turn, as for a reply stopped before it started.
+   * @param reason The reason of the reply's signal; left out for a stop.
    */
-  public cancel(): void;
+  public cancel(reason?: unknown): void;
 
   /**
    * Ends the turn with the provider's result.
@@ -15170,6 +15228,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get messageId(): string;
 
   /**
+   * The reply with every step the run gave it, also one that couldn't be saved.
+   */
+  public get latest(): Message;
+  /**
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
@@ -18192,6 +18254,8 @@ export declare class StoredMessageReader {
   public readApprovals(records: readonly DataRecord[]): readonly Approval[];
   /** Reads a row's approval, or null when it can't be read. */
   public readApproval(record: DataRecord): Approval | null;
+  /** Names a message or approval that can't be read in the log, once. */
+  public noteUnreadable(name: string, error: unknown): void;
 }
 
 /**
@@ -18225,6 +18289,12 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
+  /**
+   * Reads rows of a damaged database: the running replies within the query's reach stay as they are when they can't be written whole, and a stored
+   * value that can't be read is missing from its step.
+   * @returns The rows, with the stored values that can be read put back.
+   */
+  public queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.
@@ -18936,8 +19006,10 @@ export interface IAcpAgentCatalog {
   openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   /** The saved secrets the stored agent refers to. */
   referencesOf(stored: AcpStoredAgent): readonly string[];
-  /** Removes the stored agent's installed files as far as it can. */
+  /** Removes the stored agent's installed files: all of them leave their place in one step, or all stay when they can't be moved. */
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  /** Removes what an earlier removal left when it was cut short, as far as it can; never rejects. */
+  sweepAsync(): Promise<void>;
 }
 
 /** The API keys the person added, by vendor, and the key each provider runs on. */

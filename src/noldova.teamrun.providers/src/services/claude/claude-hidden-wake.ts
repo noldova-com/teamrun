@@ -28,7 +28,7 @@ export class ClaudeHiddenWake extends WakeTurn {
     this.#diagnostics = diagnostics;
   }
 
-  public override onInterrupt(interrupt: () => void): void {
+  public override onInterrupt(interrupt: (reason?: unknown) => void): void {
     this.#turn.onInterrupt(interrupt);
   }
 

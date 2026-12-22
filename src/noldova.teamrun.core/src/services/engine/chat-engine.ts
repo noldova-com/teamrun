@@ -220,6 +220,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly state: TurnState = new TurnState();
   private readonly completions: Map<string, Promise<void>> = new Map();
   private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
+  private readonly lastRuns: WeakMap<ReplyWork, ReplyRun> = new WeakMap();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
   private readonly reminders: SessionReminders;
   private readonly reminderClock: ReminderClock;
@@ -1717,6 +1718,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session),
       this.limitPoolOf(item.provider, requested.model), (source, report) => this.reminders.keepAsync(source, requested.kind,
         item.hop, item.turns, report));
+    this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
     run.followReads(() => this.readsLeftAsync(run, item.message, requested));
     return run;
@@ -1779,16 +1781,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async failPendingRepliesAsync(work: readonly ReplyWork[], error: unknown): Promise<void> {
+    const unsaved: unknown[] = [];
     for (const item of work) {
-      const failed = await this.context.database.connection.runInTransactionAsync(async transaction => {
-        const current = await this.messages.findAsync(item.message.id, transaction);
-        if (Object.isNull(current) || !Object.isNull(current.endedAt))
-          return null;
-        const now = new Date().toISOString();
-        const note = new MessageDetail(current.details.length, DetailKind.Error, error instanceof Error ? error.message : String(error), null, now);
-        const ended = current.withDetail(note).withStatus(item.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Failed, now);
-        await this.messages.updateAsync(ended, transaction);
-        return ended;
+      const failed = await this.saveFailedAsync(item, error).catch((failure: unknown) => {
+        unsaved.push(failure);
+        return ChatEngine.failedOf(this.lastRuns.get(item)?.latest ?? item.message, item, error);
       });
       if (Object.isNull(failed))
         continue;
@@ -1796,6 +1793,28 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (!Object.isNull(failed.provenance))
         this.log?.write(Resources.formatReplyFailed(failed.provenance.requested.kind, failed.provenance.providerId, Resources.formatFailureKind(error)));
     }
+    if (unsaved.length > 0)
+      throw unsaved[0];
+  }
+
+  private saveFailedAsync(item: ReplyWork, error: unknown): Promise<Message | null> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const current = await this.messages.findAsync(item.message.id, transaction);
+      if (Object.isNull(current) || !Object.isNull(current.endedAt))
+        return null;
+      const failed = ChatEngine.failedOf(current, item, error);
+      await this.messages.updateAsync(failed, transaction);
+      return failed;
+    });
+  }
+
+  private static failedOf(reply: Message, item: ReplyWork, error: unknown): Message {
+    const now = new Date().toISOString();
+    const text = error instanceof Error ? error.message : String(error);
+    const last = reply.details.at(-1);
+    const isTold = last?.kind === DetailKind.Error && last.text.includes(text);
+    return (isTold ? reply : reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Error, text, null, now)))
+      .withStatus(item.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Failed, now);
   }
 
   private findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null> {

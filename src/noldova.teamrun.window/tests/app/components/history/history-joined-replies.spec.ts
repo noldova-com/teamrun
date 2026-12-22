@@ -548,9 +548,9 @@ describe("HistoryComponent with replies joined under one header", () => {
   it("reads the earlier replies of a run longer than a page, so that Copy on its first reply's name row takes them all", async () => {
     const said = Array.from({ length: 120 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 2 + 1));
-    await feed.openAsync();
+    await feed.tallRows().openAsync();
     await feed.readsToAsync(1);
-    await showAsync("m1");
+    await feed.showAsync(1, "Reply 1.");
 
     expect(await copiedAsync("m1")).toEqual([said.join("\n\n")]);
   });
@@ -558,7 +558,7 @@ describe("HistoryComponent with replies joined under one header", () => {
   it("says what is counted and copied of a run longer than the rows the chat keeps, with its last reply as it changed", async () => {
     const said = Array.from({ length: Resources.historyHeldRows + 1 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
-    await feed.openAsync();
+    await feed.tallRows().openAsync();
     const first = said.length - Resources.joinedRepliesReach;
     await feed.readsToAsync(first);
     await feed.finishAsync(`m${said.length}`, "The last reply, changed.");
@@ -575,7 +575,7 @@ describe("HistoryComponent with replies joined under one header", () => {
       const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
       said.forEach((text, index) => feed.reply(text, index / 4 + 1));
       const first = said.length - Resources.joinedRepliesReach;
-      await feed.openAsync();
+      await feed.tallRows().openAsync();
       await feed.readsToAsync(first);
       const reads = feed.longReads();
       const listed = feed.listReads().map(t => t.before);
@@ -597,11 +597,11 @@ describe("HistoryComponent with replies joined under one header", () => {
   it("holds no earlier replies of a run whose last reply was scrolled away before they came, and reads them once it's back", async () => {
     const said = Array.from({ length: 3_000 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
-    await feed.holdEarlier().openAsync();
+    await feed.tallRows().holdEarlier(t => t.rows > Resources.messagePageSize).openAsync();
     const source = (): ConversationHistorySource => Required.of(feed.view.store().historyOf("c1"));
     await feed.scrollByAsync(-Required.of(feed.view.viewport()).scrollTop);
-    await feed.readEarlierAsync();
     await Wait.until(() => expect(source().heldAt(0)).not.toBeNull());
+    await feed.readEarlierAsync();
     const away = source().heldAt(2_800);
     await feed.scrollToEndAsync();
 

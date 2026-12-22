@@ -43,6 +43,13 @@ describe("AnsweredRequest", () => {
       expect(read(ask(ApprovalKind.Command, "ls").withDecision("allow", at), "ls", null, folder).folder).toBe(shown);
     });
 
+  it("says that a plan was approved or not, under the plan's title", () => {
+    const plan = ask(ApprovalKind.Plan, "Move the cache", { plan: "# Move the cache" });
+
+    expect(["allow", "never"].map(t => read(plan.withDecision(t, at))).map(t => [t.words, t.answer, t.isByYou, t.outcome]))
+      .toEqual([["Move the cache", "Approved", true, "approved"], ["Move the cache", "Not approved", true, "not approved"]]);
+  });
+
   it("says how it was answered, by whom, and in what words a run counts it", () => {
     const command = ask(ApprovalKind.Command, "ls");
     const question = ask(ApprovalKind.Question, "Which unit?");

@@ -1,0 +1,21 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (written(); as source) {
+  <p class="nol-teamrun-plan-note">{{ resources.planAsWrittenNote }}</p>
+  <pre class="nol-teamrun-plan-written">{{ source }}</pre>
+} @else {
+  <nol-markdown-view [text]="plan()" [mentions]="mentions()" [fileLinks]="true" [math]="false" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+}
+@if (steps().length > 0) {
+  <p class="nol-teamrun-plan-steps-heading" role="heading" aria-level="4">{{ resources.approvalPlanStepsField }}</p>
+  <nol-teamrun-plan-approval-steps [steps]="steps()" />
+}
+@if (further(); as further) {
+  <p class="nol-teamrun-plan-further">{{ further }}</p>
+}

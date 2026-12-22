@@ -39,6 +39,7 @@ import { Wait } from "./wait.fixture";
 export class OtherChatsFeed {
   private static readonly start: number = new Date(2026, 11, 13, 12, 0).getTime();
   private static readonly starts: ReplyStartReader = new ReplyStartReader();
+  private static readonly tallRowStyle: string = ".nol-markdown-paragraph { min-height: 300px }";
   private readonly messages: Message[] = [];
   private readonly asked: Set<string> = new Set();
   private readonly awaited: Set<string> = new Set();
@@ -260,6 +261,11 @@ export class OtherChatsFeed {
 
   public holdEarlier(isHeld: (read: EarlierRead) => boolean = () => true): this {
     this.context.answer(MethodName.MessagePage, t => OtherChatsFeed.isRead(t, isHeld) ? this.earlier.promise.then(() => this.pageOf(t)) : this.pageOf(t));
+    return this;
+  }
+
+  public tallRows(): this {
+    this.view.element().append(Object.assign(document.createElement("style"), { textContent: OtherChatsFeed.tallRowStyle }));
     return this;
   }
 

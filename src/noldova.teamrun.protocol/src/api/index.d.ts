@@ -174,6 +174,10 @@ export declare enum ApprovalKind {
    */
   Tool = "Tool",
   /**
+   * Going on with the plan the provider wrote in its plan mode: the summary is the plan's title, and the payload's `plan` the whole plan as Markdown.
+   */
+  Plan = "Plan",
+  /**
    * Questions for the person, answered with the chosen options or their own text.
    */
   Question = "Question",
@@ -15066,6 +15070,11 @@ export declare class MessageAttachment {
    */
   public readonly height: number | null;
   /**
+   * The size an image shows at, read from its header when it was saved, or `null` when unknown, as `width` is, and for records saved
+   * before it was stored.
+   */
+  public readonly shownSize: ShownSize | null;
+  /**
    * Initializes durable file metadata.
    * @param name Nonblank original filename.
    * @param mediaType Nonblank MIME type.
@@ -15073,17 +15082,20 @@ export declare class MessageAttachment {
    * @param path Nonblank saved file path.
    * @param width Positive safe integer width in pixels, or `null`, the default.
    * @param height Positive safe integer height in pixels, or `null`, the default; `null` exactly when `width` is.
+   * @param shownSize Size the image shows at, or `null`, the default.
    * @throws ArgumentException when a string is blank, or when only one of width and height is given or either isn't a positive safe integer.
    * @throws ArgumentOutOfRangeException when size is invalid.
    */
-  public constructor(name: string, mediaType: string, size: number, path: string, width?: number | null, height?: number | null);
+  public constructor(name: string, mediaType: string, size: number, path: string, width?: number | null, height?: number | null,
+    shownSize?: ShownSize | null);
   /**
    * Whether this is a PNG, JPEG, GIF or WebP image accepted as native provider input.
    */
   public get isImage(): boolean;
   /**
    * Decodes stored metadata.
-   * @param value Object containing name, mediaType, size and path, and optionally width and height, which older records lack.
+   * @param value Object containing name, mediaType, size and path, and optionally width, height, shownWidth and shownHeight, which older records lack.
+   * A shown width and height that aren't both usable are read as none.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns Validated metadata; does not access the filesystem.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -15092,7 +15104,7 @@ export declare class MessageAttachment {
   public static fromJson(value: unknown, path?: string): MessageAttachment;
   /**
    * Encodes metadata without file bytes.
-   * @returns The name, mediaType, size, path, width and height wire fields.
+   * @returns The name, mediaType, size, path, width and height wire fields, and shownWidth and shownHeight when the shown size is known.
    */
   public toJson(): JsonObject;
 }
@@ -15139,6 +15151,51 @@ export declare class AttachmentContent {
   /**
    * Encodes the content.
    * @returns The name, mediaType, size and data wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The size a picture shows at, in CSS pixels, stored beside the picture so its place can be kept before its file is read.
+ */
+export declare class ShownSize {
+  /**
+   * The width in CSS pixels.
+   */
+  public readonly width: number;
+  /**
+   * The height in CSS pixels.
+   */
+  public readonly height: number;
+  /**
+   * Initializes the size.
+   * @param width Width above 0 and at most 65,535.
+   * @param height Height above 0 and at most 65,535.
+   * @throws ArgumentOutOfRangeException when the width or the height is outside those limits.
+   */
+  public constructor(width: number, height: number);
+  /**
+   * Takes the size from an image's header: its real size by its density, or one CSS pixel for each of its pixels without one.
+   * @param header The header, or `null` when it couldn't be read.
+   * @returns The size, or `null` without a header or when the header gives a size outside the limits.
+   */
+  public static ofHeader(header: ImageHeader | null): ShownSize | null;
+  /**
+   * Reads the size stored in a step's payload.
+   * @param payload The payload, of any shape.
+   * @returns The size, or `null` when the payload has none or has one that can't be used; never throws.
+   */
+  public static ofPayload(payload: JsonValue): ShownSize | null;
+  /**
+   * Reads a stored size.
+   * @param width The stored width, of any type.
+   * @param height The stored height, of any type.
+   * @returns The size, or `null` unless both are numbers within the limits; never throws.
+   */
+  public static read(width: JsonValue, height: JsonValue): ShownSize | null;
+  /**
+   * Encodes the size.
+   * @returns The shownWidth and shownHeight wire fields.
    */
   public toJson(): JsonObject;
 }

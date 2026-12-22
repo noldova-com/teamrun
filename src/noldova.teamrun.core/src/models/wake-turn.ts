@@ -37,8 +37,9 @@ export class WakeTurn implements ITurnListener {
   private readonly replay: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private replaying: boolean = false;
   private target: ITurnListener | null = null;
-  private interrupt: (() => void) | null = null;
+  private interrupt: ((reason?: unknown) => void) | null = null;
   private cancelled: boolean = false;
+  private cancelReason: unknown = undefined;
   private tools: TurnTools | null = null;
   private readonly toolsHandlers: ((tools: TurnTools) => Promise<void>)[] = [];
   private readonly followHandlers: (() => void)[] = [];
@@ -76,10 +77,10 @@ export class WakeTurn implements ITurnListener {
     return this.editsReader();
   }
 
-  public onInterrupt(interrupt: () => void): void {
+  public onInterrupt(interrupt: (reason?: unknown) => void): void {
     this.interrupt = interrupt;
     if (this.cancelled)
-      interrupt();
+      interrupt(this.cancelReason);
   }
 
   public async onToolsAsync(handler: (tools: TurnTools) => Promise<void>): Promise<void> {
@@ -104,9 +105,10 @@ export class WakeTurn implements ITurnListener {
       await handler(tools);
   }
 
-  public cancel(): void {
+  public cancel(reason?: unknown): void {
     this.cancelled = true;
-    this.interrupt?.();
+    this.cancelReason = reason;
+    this.interrupt?.(reason);
   }
 
   public end(result: TurnResult): void {
@@ -120,9 +122,9 @@ export class WakeTurn implements ITurnListener {
     for (const handler of this.followHandlers.splice(0))
       handler();
     if (signal.aborted)
-      this.cancel();
+      this.cancel(signal.reason);
     else
-      signal.addEventListener(Resources.abortEvent, () => this.cancel(), { once: true });
+      signal.addEventListener(Resources.abortEvent, () => this.cancel(signal.reason), { once: true });
 
     return this.resultAfterAsync(replayed);
   }

@@ -172,6 +172,7 @@ export class Resources {
   public static readonly grantField: string = "grant";
   public static readonly shownWidthField: string = "shownWidth";
   public static readonly shownHeightField: string = "shownHeight";
+  public static readonly shownLengthLimit: number = 65_535;
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
