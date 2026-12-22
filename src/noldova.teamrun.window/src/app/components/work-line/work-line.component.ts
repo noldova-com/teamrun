@@ -131,6 +131,8 @@ export class WorkLineComponent {
     const started = this.lines().startedIn(this.run(), this.workers());
     return Object.isNull(started) ? null : Math.max(0, this.now() - started);
   });
+  protected readonly saysWorking: Signal<boolean> = computed(() => this.headerGroups()?.isUnderReply(this.run()) === true && this.showsWork()
+    && !Object.isNull(this.workingFor()));
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
   protected readonly counted: Signal<readonly Message[]> = computed(() => this.working().filter(t => this.headerGroups()?.isCounted(t) !== true));

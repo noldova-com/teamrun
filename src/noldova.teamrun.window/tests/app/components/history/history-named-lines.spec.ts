@@ -143,95 +143,92 @@ describe("HistoryComponent with a line of another teammate's work under a name",
     });
 
   describe("in a narrow chat, under its own teammate's name", () => {
-    const answered: readonly MessageDetail[] = [...steps, SampleData.detail(3, DetailKind.Text, "They're right.")];
-    const tools = (): HTMLElement => Required.of(feed.all(".work-tools")[0]);
-    const shownFixed = (): readonly HTMLElement[] => feed.all(".work-head .work-fixed").filter(t => t.checkVisibility());
-    const cutWords = (): readonly string[] => shownFixed().filter(t => textWidthOf(t) - t.getBoundingClientRect().width > 0.02).map(t => t.innerText);
+    const answered: readonly MessageDetail[] = [...steps, SampleData.detail(3, DetailKind.Text, "They're right, and each of them opens the page it names.")];
+    const asking: Readonly<Record<string, readonly MessageDetail[]>> = { "the text it writes": answered, "the command it runs": steps.slice(0, 2) };
+    const boxOf = (selector: string): DOMRect => Required.of(feed.all(selector)[0]).getBoundingClientRect();
+    const isBelow = (): boolean => boxOf(".work-live .work-stop").top >= boxOf(".work-head").bottom - 1;
+    const cutWords = (): readonly string[] => feed.all(".work-head .work-fixed")
+      .filter(t => t.checkVisibility() && textWidthOf(t) - t.getBoundingClientRect().width > 0.02)
+      .map(t => t.innerText);
     const overflow = (): number => {
       const viewport = Required.of(feed.view.viewport());
       return viewport.scrollWidth - viewport.clientWidth;
     };
-    const wordsEnd = (): number => Math.max(...shownFixed().map(t => t.getBoundingClientRect().right));
-    const openAsync = async (width: string): Promise<void> => {
-      await feed.openAsync();
-      await feed.passAsync(2 * Resources.minuteMilliseconds + 40_000);
-      await Wait.until(() => expect(feed.all(".work-open")).toHaveLength(1), MarkdownWait.coldImport);
-      feed.view.element().style.width = width;
-      await userEvent.unhover(Required.of(feed.view.viewport()));
+    const resizeAsync = async (width: number): Promise<void> => {
+      feed.view.element().style.width = `${String(width)}px`;
       await feed.view.settleAsync();
+    };
+    const openAsync = async (width: number, seconds: number): Promise<void> => {
+      await feed.openAsync();
+      await feed.passAsync(2 * Resources.minuteMilliseconds + seconds * 1000);
+      await Wait.until(() => expect(feed.all(".work-open")).toHaveLength(1), MarkdownWait.coldImport);
+      await resizeAsync(width);
+      await userEvent.unhover(Required.of(feed.view.viewport()));
     };
 
     beforeEach(() => {
       feed = new OtherChatsFeed().own("Check the notes.", 1).reply("The links work.", 1).set(Resources.showLastTextOnlySetting, false)
-        .set(Resources.emptyRepliesSetting, ["."]);
+        .from("Bob", "They're new.", 2);
     });
 
-    it("says how many messages came and the whole time worked at 300 pixels", async () => {
-      feed.from("Bob", "They're new.", 2).replyWith(answered, 2).lasted(40);
-      await openAsync("300px");
+    it.each(Object.keys(asking).flatMap(step => [{ seconds: 40, time: "40s" }, { seconds: 760, time: "12m 40s" }].flatMap(({ seconds, time }) =>
+      [300, 312, 330, 350, 390, 480, 640].map(width => ({ step, seconds, time, width })))))(
+      "says the whole time of a reply working for $time beside or above $step at $width pixels", async ({ step, seconds, time, width }) => {
+        feed.replyWith(Required.of(asking[step]), 2, MessageStatus.Running);
+        await openAsync(width, seconds);
 
-      await Wait.until(() => expect(shownWords()).toEqual(["1 message · worked for 40s"]));
-      expect([feed.all(".work-tools").length, cutWords(), overflow()]).toEqual([1, [], 0]);
+        await Wait.until(() => expect(shownWords()).toEqual([expect.stringMatching(new RegExp(`working for ${time}$`, "u"))]));
+        const words = Required.of(feed.all(".work-live .work-words")[0]);
+        const [box, stop, head] = [words.getBoundingClientRect(), boxOf(".work-live .work-stop"), boxOf(".work-head .sent-toggle")];
+        expect([cutWords(), overflow(), stop.right <= feed.view.element().getBoundingClientRect().right]).toEqual([[], 0, true]);
+        expect([words.checkVisibility(), words.innerText.length > 0, box.width >= 50, box.right <= stop.left]).toEqual([true, true, true, true]);
+        expect(!isBelow() || Math.abs(boxOf(".work-live .running-dot").left - head.left) < 0.5).toBe(true);
+      });
+
+    it("puts the step below only where the time has no room beside it, back beside it in a wider chat, and leaves it below as the steps change", async () => {
+      feed.replyWith(answered.slice(0, 2), 2, MessageStatus.Running);
+      await openAsync(640, 760);
+      const places = [isBelow()];
+      await resizeAsync(300);
+      await Wait.until(() => expect(isBelow()).toBe(true));
+      await feed.putAsync(3, "m2", answered, MessageStatus.Running, 2);
+      await feed.passAsync(1000);
+      places.push(isBelow());
+      await resizeAsync(640);
+      await Wait.until(() => expect(isBelow()).toBe(false));
+
+      expect([places, shownWords()]).toEqual([[false, true], ["1 message from Bob · working for 12m 41s"]]);
     });
 
-    it("says how many messages came and the whole time worked at 300 pixels above what a running reply does now and its Stop", async () => {
-      feed.from("Bob", "They're new.", 2).replyWith(answered, 2, MessageStatus.Running);
-      await openAsync("300px");
+    it("puts the step below once the time grows past its room, and shows the finished line on one row", async () => {
+      feed.replyWith(answered, 2, MessageStatus.Running);
+      await openAsync(640, 40);
+      let width = 640;
+      while (!isBelow() && width > 280) {
+        width -= 10;
+        await resizeAsync(width);
+        await feed.view.settleAsync();
+      }
+      await resizeAsync(width + 10);
+      await Wait.until(() => expect(isBelow()).toBe(false));
+      await feed.passAsync(12 * Resources.minuteMilliseconds);
 
-      await Wait.until(() => expect(shownWords()).toEqual(["1 message · working for 40s"]));
-      const head = Required.of(feed.all(".work-head")[0]).getBoundingClientRect();
-      const stop = Required.of(feed.all(".work-live .work-stop")[0]).getBoundingClientRect();
-      const end = feed.view.element().getBoundingClientRect().right;
-      expect([cutWords(), overflow(), stop.top >= head.bottom - 1, stop.right <= end]).toEqual([[], 0, true, true]);
+      expect([isBelow(), cutWords()]).toEqual([true, []]);
+      await feed.putAsync(3, "m2", answered, MessageStatus.Completed, 2);
+      await Wait.until(() => expect(feed.all(".work-live")).toHaveLength(0));
+      expect(Required.of(feed.all("nol-teamrun-work-line")[0]).hasAttribute("data-work-below")).toBe(false);
     });
 
-    it.each([310, 314, 320, 330, 340, 350, 389])("says the whole time a running reply worked and keeps its Stop in sight at %s pixels", async width => {
-      feed.from("Bob", "They're new.", 2).replyWith(answered, 2, MessageStatus.Running);
-      await openAsync(`${String(width)}px`);
+    it("moves nothing of a finished line when the pointer comes to it", async () => {
+      feed.replyWith(answered, 2).lasted(40);
+      await openAsync(300, 40);
+      const read = (): readonly unknown[] => [shownWords(), boxOf(".work-head .sent-toggle").left,
+        boxOf(".work-head .sent-toggle").right, boxOf(".work-head .sent-chevron").left];
+      const rested = read();
+      await page.getByRole("button", { name: "worked for 40s", exact: false }).hover();
+      await Wait.until(() => expect(getComputedStyle(Required.of(feed.all(".work-tools")[0])).opacity).toBe("1"));
 
-      await Wait.until(() => expect(shownWords()).toEqual([expect.stringMatching(/working for 40s$/u)]));
-      const stop = Required.of(feed.all(".work-live .work-stop")[0]).getBoundingClientRect();
-      expect([cutWords(), overflow(), stop.right <= feed.view.element().getBoundingClientRect().right]).toEqual([[], 0, true]);
-    });
-
-    it("keeps the check of an empty reply beside the whole time worked", async () => {
-      feed.from("Carol", "Ready?", 2).reply(".", 2).from("Bob", "They're new.", 2).replyWith(answered, 2).lasted(40);
-      await openAsync("340px");
-      const check = Required.of(feed.all(".work-checks")[0]).getBoundingClientRect();
-
-      const end = feed.view.element().getBoundingClientRect().right;
-      expect([cutWords(), overflow(), check.left >= wordsEnd(), check.right <= end]).toEqual([[], 0, true, true]);
-    });
-
-    it.each(["pointer", "focus", "setting"])("makes room for the line's buttons when the %s shows them, with the time whole, and gives it back", async way => {
-      feed.from("Bob", "They're new.", 2).replyWith(answered, 2).lasted(40);
-      await openAsync("300px");
-      const open = Required.of(feed.all(".work-open")[0]);
-      const rested = [shownWords(), tools().getBoundingClientRect().width];
-      if (way === "pointer")
-        await page.getByRole("button", { name: "worked for 40s", exact: false }).hover();
-      else if (way === "focus")
-        open.focus();
-      else
-        await feed.changeAsync(Resources.messageFooterSetting, Resources.messageFooterAlways);
-      await Wait.until(() => expect(getComputedStyle(tools()).opacity).toBe("1"));
-      await feed.view.settleAsync();
-      const box = tools().getBoundingClientRect();
-      const end = feed.view.element().getBoundingClientRect().right;
-      const shown = [cutWords(), overflow(), box.width > 0, box.left >= wordsEnd(), box.right <= end];
-      const words = shownWords().join();
-      if (way === "pointer")
-        await userEvent.unhover(Required.of(feed.view.viewport()));
-      else if (way === "focus")
-        open.blur();
-      else
-        await feed.changeAsync(Resources.messageFooterSetting, null);
-      await Wait.until(() => expect(getComputedStyle(tools()).opacity).toBe("0"));
-      await feed.view.settleAsync();
-
-      expect(shown).toEqual([[], 0, true, true, true]);
-      expect(words).toMatch(/worked for 40s$/u);
-      expect([shownWords(), tools().getBoundingClientRect().width]).toEqual(rested);
+      expect([read(), rested[0], cutWords(), overflow()]).toEqual([rested, ["worked for 40s"], [], 0]);
     });
   });
 

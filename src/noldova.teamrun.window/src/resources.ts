@@ -46,11 +46,12 @@ export class Resources {
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
-  public static readonly workToolsSelector: string = ".work-tools";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
   public static readonly countLeftOutAttribute: string = "data-count-left-out";
+  public static readonly workBelowAttribute: string = "data-work-below";
+  public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";

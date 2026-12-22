@@ -51,7 +51,7 @@
 .work-words.written {
   flex: 1 1 0;
   width: 0;
-  min-width: min(8ch, var(--nol-teamrun-words-room, 8ch));
+  min-width: 8ch;
   max-width: none;
 }
 

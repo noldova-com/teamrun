@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
+import { afterNextRender, afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources";
@@ -14,30 +14,68 @@ import { Resources } from "../../resources";
 @Directive({ selector: "[nolTeamrunCutNames]" })
 export class CutNamesDirective {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly sizes: ResizeObserver = new ResizeObserver(() => this.fit());
+  private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
   public readonly beside: InputSignal<string> = input<string>(String.empty);
-  public readonly hasTools: InputSignal<boolean> = input<boolean>(false);
+  public readonly hasTime: InputSignal<boolean> = input<boolean>(false);
 
   public constructor() {
     afterRenderEffect(() => {
       this.texts();
       this.beside();
-      untracked(() => this.fit());
+      const hasTime = this.hasTime();
+      untracked(() => this.place(hasTime));
     });
-    afterRenderEffect(() => {
-      this.hasTools();
-      this.watch();
-    });
-    inject(DestroyRef).onDestroy(() => this.sizes.disconnect());
+    afterNextRender(() => this.watch());
   }
 
   private watch(): void {
-    const row = this.host.closest(Resources.cutNamesRowSelector);
-    this.sizes.disconnect();
-    for (const sized of [row, row?.querySelector(Resources.workToolsSelector)].filter(t => !Object.isNullOrUndefined(t)))
-      this.sizes.observe(sized);
+    for (const row of this.rows()) {
+      const sizes = new ResizeObserver(() => this.replace(row));
+      sizes.observe(row);
+      this.destroyRef.onDestroy(() => sizes.disconnect());
+    }
+  }
+
+  private rows(): readonly Element[] {
+    return [this.host.closest(Resources.cutNamesRowSelector)].filter(t => !Object.isNull(t));
+  }
+
+  private putBelow(isBelow: boolean): void {
+    this.rows().forEach(t => t.toggleAttribute(Resources.workBelowAttribute, isBelow));
+  }
+
+  private place(hasTime: boolean): void {
+    if (!hasTime)
+      this.putBelow(false);
+    this.fit();
+    if (!hasTime || !this.isTimeCut())
+      return;
+    this.putBelow(true);
+    this.fit();
+  }
+
+  private replace(row: Element): void {
+    const wasBelow = row.hasAttribute(Resources.workBelowAttribute);
+    row.removeAttribute(Resources.workBelowAttribute);
+    this.fit();
+    const isBelow = this.hasTime() && this.isTimeCut();
+    row.toggleAttribute(Resources.workBelowAttribute, wasBelow);
+    if (wasBelow)
+      this.fit();
+    if (isBelow === wasBelow)
+      return;
+    requestAnimationFrame(() => {
+      row.toggleAttribute(Resources.workBelowAttribute, isBelow);
+      this.fit();
+    });
+  }
+
+  private isTimeCut(): boolean {
+    return [this.host.closest(Resources.headingSelector)].filter(t => !Object.isNull(t))
+      .some(heading => [...heading.querySelectorAll(Resources.timeWordsSelector)]
+        .some(t => CutNamesDirective.isCut(t) || t.getBoundingClientRect().top > heading.getBoundingClientRect().bottom - 1));
   }
 
   private fit(): void {
