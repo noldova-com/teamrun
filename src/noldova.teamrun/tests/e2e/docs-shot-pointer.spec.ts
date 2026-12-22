@@ -8,10 +8,14 @@
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { DocsScene } from "./fixtures/docs-scene.ts";
 import { DocsShot } from "./fixtures/docs-shot.ts";
+import { DocsTool } from "./fixtures/docs-tool.ts";
+import { HeldPage } from "./fixtures/held-page.ts";
 import type { IPointerPoint } from "./fixtures/i-pointer-point.ts";
 import { PointerPlace } from "./fixtures/pointer-place.ts";
 import { test } from "./fixtures/teamrun-app.fixture.ts";
+import type { IWebViewElement } from "./interfaces/i-web-view-element.ts";
 
 async function hoverOfAsync(page: Page, point: IPointerPoint): Promise<string> {
   return page.evaluate(({ x, y }) => {
@@ -67,3 +71,79 @@ test("a docs shot leaves the pointer where the spec put it, away from any elemen
       .toEqual([corner, [hover, hover, hover]]);
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+test("a shot puts the pointer back over a web view whatever its page does, as the move goes to the window and never into the view", async ({ app }) => {
+  const held = await HeldPage.serveAsync();
+  try {
+    const ask = "Open the held page.";
+    const scene = new DocsScene().tools(ask, [new DocsTool("browser_navigate", { url: `${held.origin}/` })], "It is open.");
+    const page = await app.openChatAsync(scene.variablesIn(app.work));
+    await app.nameLocalSitesAsync(held.origin);
+    await app.submitAsync(ask);
+    await expect(page.getByRole("tab", { name: HeldPage.TITLE, exact: true })).toBeVisible({ timeout: 60_000 });
+    const view = page.locator("webview:visible");
+    await expect(view).toHaveCount(1);
+    await expect.poll(() => view.evaluate((t: IWebViewElement) => t.isLoading())).toBe(false);
+    const inside = page.context().pages().find(t => t.url() === `${held.origin}/`);
+    if (Object.isUndefined(inside))
+      throw new Error("The web view's page isn't among the app's pages.");
+    const place = await centreOfAsync(view);
+    const corner: IPointerPoint = { x: 1, y: 1 };
+    const placesAsync = async (): Promise<readonly IPointerPoint[]> => {
+      await page.locator("body").dispatchEvent("pointermove", { clientX: place.x, clientY: place.y });
+      const during = await PointerPlace.keepAsync(page, async () => {
+        await page.mouse.move(corner.x, corner.y);
+        return PointerPlace.readAsync(page);
+      });
+      return [during, await PointerPlace.readAsync(page)];
+    };
+
+    const loaded = await placesAsync();
+    const hitAsync = (): Promise<readonly [string | undefined, number]> =>
+      page.evaluate(({ x, y }): [string | undefined, number] => [document.elementFromPoint(x, y)?.tagName, document.adoptedStyleSheets.length], place);
+    const [target, sheets] = await hitAsync();
+    let shielded: readonly [string | undefined, number] | null = null;
+    const moveAsync = page.mouse.move.bind(page.mouse);
+    page.mouse.move = async () => {
+      shielded = await hitAsync();
+      throw new Error("The move failed.");
+    };
+    try {
+      await expect(PointerPlace.keepAsync(page, async () => undefined)).rejects.toThrow("The move failed.");
+    }
+    finally {
+      page.mouse.move = moveAsync;
+    }
+    const restored = await hitAsync();
+    const loads = held.loads;
+    const holding = inside.evaluate(hold => {
+      const request = new XMLHttpRequest();
+      request.open("GET", hold, false);
+      request.send();
+    }, HeldPage.HOLD_PATH).catch((error: unknown) => error);
+    await expect.poll(() => held.isHeld).toBe(true);
+    await view.evaluate((t: IWebViewElement) => t.reload());
+    await expect.poll(() => held.loads).toBe(loads + 1);
+    const replaced = await placesAsync();
+    held.release();
+    await holding;
+    await expect.poll(() => view.evaluate((t: IWebViewElement) => t.isLoading())).toBe(false);
+    await inside.evaluate(hold => {
+      location.assign(hold);
+    }, HeldPage.HOLD_PATH);
+    await expect.poll(() => held.isHeld).toBe(true);
+    const unanswered = await placesAsync();
+    await view.evaluate(t => t.remove());
+    const gone = await placesAsync();
+
+    expect([target, shielded, restored], "what is under the pointer, and how many sheets the window has, before, during and after a move that fails")
+      .toEqual(["WEBVIEW", [expect.not.stringMatching("WEBVIEW"), sheets + 1], ["WEBVIEW", sheets]]);
+    const back = [corner, place];
+    expect({ loaded, replaced, unanswered, gone }).toEqual({ loaded: back, replaced: back, unanswered: back, gone: back });
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    held.release();
+    await held.closeAsync();
+  }
+});

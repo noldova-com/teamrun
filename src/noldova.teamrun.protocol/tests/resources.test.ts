@@ -132,6 +132,25 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public findsPowerShellsEncodingLineWithManySpacesAtAnyPlace(): void {
+    const parts = ["", "try", "{", "[Console]::OutputEncoding", "=", "[Text.Encoding]::UTF8", ";", "}", "catch", "{", "}", ""];
+    for (let place = 1; place < parts.length; place++) {
+      const line = `${parts.slice(0, place).join("")}${" ".repeat(4_000)}${parts.slice(place).join("")}`;
+
+      Assert.areEqual("Get-Date", `${line}\nGet-Date`.replace(Resources.powerShellEncodingLinePattern, ""));
+      Assert.isFalse(Resources.powerShellEncodingLinePattern.test(`${line}!\nGet-Date`));
+    }
+  }
+
+  @TestMethod
+  public findsNoEncodingLineInOneThatGoesOnAfterManySpaces(): void {
+    const spaces = " ".repeat(4_000);
+
+    for (const line of [`[Console]::OutputEncoding =${spaces}{`, `[Console]::OutputEncoding=x${spaces}{`, `[Console]::OutputEncoding=x;${spaces}Get-Date`])
+      Assert.isFalse(Resources.powerShellEncodingLinePattern.test(line));
+  }
+
+  @TestMethod
   public messagesAreSentences(): void {
     const messages = [
       Resources.versionTextInvalid, Resources.resumedWithoutSession, Resources.approvalDecisionMismatch,

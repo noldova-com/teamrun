@@ -198,11 +198,20 @@ export class Resources {
   public static readonly deleteTeammate: string = "DELETE FROM teammates WHERE id = ?";
   public static readonly selectMembersByChat: string = "SELECT json FROM chatTeammates WHERE chatId = ? ORDER BY joinedAt, rowid";
   public static readonly selectMembersByTeammate: string = "SELECT json FROM chatTeammates WHERE teammateId = ? ORDER BY joinedAt, rowid";
+  public static readonly selectChatSettingsByTeammate: string =
+    "SELECT m.json AS json, json_extract(c.json, '$.title') AS title FROM chatTeammates m JOIN chats c ON c.id = m.chatId WHERE m.teammateId = ? "
+    + "AND (json_extract(m.json, '$.mode') IS NOT NULL OR json_extract(m.json, '$.settings') IS NOT NULL) ORDER BY c.updatedAt DESC, c.rowid DESC";
   public static readonly selectMember: string = "SELECT json FROM chatTeammates WHERE chatId = ? AND teammateId = ?";
   public static readonly selectMembersWithSessionsByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
     + "WHERE COALESCE(json_extract(m.json, '$.sessionProviderId'), json_extract(t.json, '$.providerId')) = ? "
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectMembersWithModelByProvider: string =
+    "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
+    + "WHERE json_extract(t.json, '$.providerId') = ? AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectChatsWithModelByProvider: string =
+    "SELECT json FROM chats WHERE (json_extract(json, '$.responder.providerId') = ? AND json_extract(json, '$.responder.requested.model') IS NOT NULL) "
+    + "OR (json_extract(json, '$.defaultResponder.providerId') = ? AND json_extract(json, '$.defaultResponder.requested.model') IS NOT NULL) ORDER BY createdAt, rowid";
   public static readonly selectChatsWithForkByProvider: string =
     "SELECT id AS chatId FROM chats WHERE json_extract(json, '$.forkedSession.providerId') = ?";
   public static readonly forgetProviderSessions: string =

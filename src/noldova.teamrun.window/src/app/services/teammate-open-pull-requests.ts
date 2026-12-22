@@ -85,6 +85,11 @@ export class TeammateOpenPullRequests {
     this.drop(entry);
   }
 
+  public readRecent(teammateId: string): void {
+    for (const { branch } of this.entries.get(teammateId)?.followed() ?? [])
+      this.watch.readRecent(branch);
+  }
+
   public stop(): void {
     this.access.stop();
     for (const release of this.releases)

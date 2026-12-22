@@ -48,7 +48,10 @@ import {
   Project,
   Provider,
   RequestedSettings,
-  RunOutput
+  Resources as ProtocolResources,
+  RunOutput,
+  TeammateChatSettings,
+  type TeammateIdParams
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -566,6 +569,13 @@ export class ChatsService implements IChatsService {
     await this.requireAsync(params.chatId, transaction);
     return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMembersByChat, [params.chatId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
+  }
+
+  public async listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]> {
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectChatSettingsByTeammate, [params.teammateId]))).map(t => {
+      const member = ChatMember.fromJson(ChatsService.parse(t));
+      return new TeammateChatSettings(member.chatId, t.readString(ProtocolResources.titleField), member.mode, member.settings);
+    });
   }
 
   public async addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember> {

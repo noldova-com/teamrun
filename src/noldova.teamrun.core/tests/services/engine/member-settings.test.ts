@@ -11,8 +11,8 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
-  MethodName, ProviderIdParams, Request, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
+  ChatMember, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
+  MethodName, ProviderIdParams, ProviderListModelsParams, Request, Resources as ProtocolResources, type Response, SenderEnvironment, Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -21,6 +21,28 @@ import { StoredEffort } from "../../fixtures/stored-effort.fixture.js";
 
 @TestClass
 export class MemberSettingsTests {
+  @TestMethod
+  public async skipsHistoryAndMessageEventsWhenTheStoredChoiceIsUnchanged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.speeds = { "fake-large": ["fast"] };
+    const chat = await host.createChatAsync();
+    const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const before = host.listener.count(EventName.MessageCreated);
+    const choices = [null, new ChatMemberSettings(null, null), new ChatMemberSettings("fake-large", null),
+      new ChatMemberSettings("fake-large", "high"), new ChatMemberSettings("fake-large", "high", "fast"), null];
+
+    for (const choice of choices) {
+      const params = new ChatMemberSettingsParams(chat.id, alice.id, choice);
+      const member = await host.engine.setMemberSettingsAsync(params);
+      const repeated = ChatMember.fromJson((await MemberSettingsTests.dispatchAsync(host, params)).payload);
+      Assert.areEqual(JSON.stringify(member.toJson()), JSON.stringify(repeated.toJson()));
+    }
+
+    Assert.areEqual(4, host.listener.count(EventName.MessageCreated) - before);
+    Assert.areEqual(4, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
+  }
+
   @TestMethod
   public async setsATeammatesModelAndEffortForTheChatPostsALineAndRunsItsNextTurnWithThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -206,6 +228,8 @@ export class MemberSettingsTests {
       if (Object.isNull(token) || request.instructions?.startsWith("Alice") !== true)
         return;
       await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null), token));
+      const repeated = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null), token));
+      Assert.areEqual("fake-large", ChatMember.fromJson(repeated.payload).settings?.model);
       for (const params of [new ChatMemberSettingsParams(other.id, bob.id, new ChatMemberSettings("fake-large", null), token),
         new ChatMemberSettingsParams(chat.id, carol.id, new ChatMemberSettings("fake-large", null), token),
         new ChatMemberSettingsParams(chat.id, "nobody", new ChatMemberSettings("fake-large", null), token)])
@@ -222,9 +246,37 @@ export class MemberSettingsTests {
     Assert.areEqual(JSON.stringify({ source: ProtocolResources.memberSettingsSource, teammateId: bob.id, teammateName: "Bob", byTeammateId: alice.id, byName: "Alice",
       settings: { model: "fake-large", effort: null, speed: null } }), JSON.stringify(line?.details[0]?.payload));
     Assert.areEqual("Alice set Bob's model fake-large for this chat.", line?.details[0]?.text);
+    Assert.areEqual(1, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound].join(","), refusals.join(","));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
     Assert.areEqual("fake-large", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.settings?.model);
+  }
+
+  @TestMethod
+  public async setsAModelGivenByAMovingNameAsItsExactIdSaysSoInTheLineAndKeepsRepliesOnItWhenTheNameMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.models = ["opus-5"];
+    host.adapter.movingIds = { "opus-5": ["opus"] };
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
+    const bob = Teammate.fromJson((await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+      JsonReader.toJsonValue(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, "opus", null).toJson())))).payload);
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob write the release notes", alice, bob);
+
+    const member = ChatMember.fromJson((await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("opus", "high")))).payload);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("opus-5", "high")));
+    Assert.areEqual(1, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
+    const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
+    host.adapter.models = ["opus-6", "opus-5"];
+    host.adapter.movingIds = { "opus-6": ["opus"] };
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    const before = host.adapter.requests.length;
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob shorten them", alice, bob);
+
+    Assert.areEqual("opus-5", member.settings?.model);
+    Assert.areEqual(Resources.formatMemberSettings("Alice", null, "opus-5", "high", null, false), line?.details[0]?.text);
+    Assert.areEqual("opus-5,opus-5", host.adapter.requests.slice(before).map(t => t.requested.model).join(","));
   }
 
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {

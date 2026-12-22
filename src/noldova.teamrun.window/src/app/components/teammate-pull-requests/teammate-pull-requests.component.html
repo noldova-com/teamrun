@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 @if (isShown()) {
   <button type="button" class="counts" [attr.aria-label]="label()" [nolPopoverTrigger]="card" [nolPopoverOpenOn]="hover" [nolPopoverSide]="side"
-    [nolPopoverAlignment]="alignment" (opened)="isOpen.set(false)" #trigger="nolPopoverTrigger">
+    [nolPopoverAlignment]="alignment" (opened)="startCard()" #trigger="nolPopoverTrigger">
     <span class="group" data-count="open">
       <span class="icon" aria-hidden="true" [style.mask-image]="openLook.mask" [style.background-color]="openLook.color"></span>
       @if (list().total > 0) {

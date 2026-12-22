@@ -92,6 +92,19 @@ describe("TeammateOpenPullRequests", () => {
       .toEqual(["five", "four", "one", "six", "three", "two"]);
   });
 
+  it("reads a teammate's open pull requests again for someone who looks, and nothing for a teammate it doesn't follow", async () => {
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 5", "lib 4", "app 3", "app 2", "app 1"]));
+    timer.time += 61_000;
+    answers.set("two", PullRequestSamples.answer(PullRequestSamples.item("app", 2, ReferenceState.Open), [CheckState.Failed]));
+
+    lists.readRecent("t2");
+    expect(context.requestCount(branchMethod)).toBe(5);
+    lists.readRecent("t1");
+    await Wait.until(() => expect(list().items.filter(t => t.isFailing).map(t => t.item.reference.number)).toEqual([5, 2]));
+    expect(context.requestCount(branchMethod)).toBe(10);
+  });
+
   it("says nothing while it knows none yet, and shows those it knows while it still reads the rest", async () => {
     record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two"), PullRequestSamples.recorded("lib", 4, "four")], [app, lib], []);
     const [appHeads, libHeads, two] = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];

@@ -17,6 +17,7 @@ export interface ITeammatesService {
   findAsync(teammateId: string, transaction?: SqlTransaction): Promise<Teammate | null>;
   createAsync(params: TeammateCreateParams): Promise<Teammate>;
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
+  keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
   clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]>;
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
   readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
