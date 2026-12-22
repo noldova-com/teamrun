@@ -39,6 +39,7 @@ import { type ChatMember,
   ReplyAction,
   ReplyPlan,
   ReplyRetryingPayload,
+  type SteerHold,
   type RequestedSettings,
   HiddenRequest,
   type QuestionAnswer,
@@ -145,12 +146,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private writes: CommandWrites | null = null;
   private turnStarted: number = 0;
   private readonly windows: ToolWindows = new ToolWindows();
-  private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
+  private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
+  private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
   private failedAgain: boolean = false;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
-  private readonly steerable: (() => Promise<void>) | null;
+  private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
   private readonly chain: string | null;
@@ -196,7 +198,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     folder: WorkFolder | null = null,
     sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures(),
     titles: ChatTitles | null = null,
-    steerable: (() => Promise<void>) | null = null,
+    steerable: ((isHoldChanged: boolean) => Promise<void>) | null = null,
     account: string | null = null,
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
@@ -246,6 +248,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get isRefused(): boolean {
     return this.refused;
+  }
+
+  public get steerHold(): SteerHold | null {
+    return this.heldFor;
   }
 
   public get isSteerable(): boolean {
@@ -730,7 +736,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async moveCommandAsync(sequence: number, by: string | null): Promise<Message> {
     const detail = this.message.details.find(t => t.sequence === sequence && t.kind === DetailKind.Command);
-    const callId = Object.isUndefined(detail) ? undefined : ReplyRun.callIdOf(detail.payload);
+    const callId = Object.isUndefined(detail) ? undefined : [...this.movableCommands.keys()].find(t => this.isStepOf(detail, t));
     const command = Object.isUndefined(callId) ? undefined : this.claim(callId);
     if (Object.isUndefined(command))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandNotMovable(this.message.id, sequence), [this.message.id]);
@@ -772,7 +778,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
       const command = this.claim(toolUseId);
       if (Object.isUndefined(command)) {
-        (this.movingCommands.has(toolUseId) || this.movedCommands.has(toolUseId) ? skipped : ended).push(name);
+        (this.movingCommands.has(toolUseId) || this.movedCommands.has(toolUseId) || this.runningTasks.has(toolUseId) ? skipped : ended).push(name);
         continue;
       }
       let isMoved: boolean;
@@ -813,30 +819,33 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.appendDetailAsync(DetailKind.Note, Resources.formatSharedMcpServerFailed(failure), { source: Resources.sharedMcpServersSource });
   }
 
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void {
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
     if (this.finished)
       return;
+    const isHoldChanged = this.heldFor !== hold;
     this.steerTo = steer;
-    if (!Object.isNull(steer) && !Object.isNull(this.steerable))
-      void this.steerable().catch((error: unknown) =>
+    this.heldFor = hold;
+    if ((!Object.isNull(steer) || isHoldChanged) && !Object.isNull(this.steerable))
+      void this.steerable(isHoldChanged).catch((error: unknown) =>
         this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
   public async steer(steer: TurnSteer): Promise<SteerOutcome> {
     const to = this.steerTo;
     if (Object.isNull(to))
-      return SteerOutcome.Refused;
+      return Object.isNull(this.heldFor) ? SteerOutcome.Refused : SteerOutcome.Held;
     const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
     if (!Object.isNull(verdict.refusal)) {
       this.stopRefused(verdict.refusal);
       return SteerOutcome.Refused;
     }
-    if (this.finished || this.run.signal.aborted || this.steerTo !== to)
-      return SteerOutcome.Refused;
+    if (this.run.signal.aborted || this.steerTo !== to)
+      return this.run.signal.aborted || (Object.isNull(this.steerTo) && Object.isNull(this.heldFor)) ? SteerOutcome.Refused : SteerOutcome.Held;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer);
     try {
-      return await to(steer) ? SteerOutcome.Accepted : SteerOutcome.Refused;
+      const answer = await to(steer);
+      return answer === SteerOutcome.Held ? answer : answer ? SteerOutcome.Accepted : SteerOutcome.Refused;
     }
     catch (error) {
       this.log?.write(Resources.formatSteerUnknown(this.message.id, Resources.formatFailureKind(error)));
@@ -1202,7 +1211,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     ];
   }
 
-  private static callIdOf(payload: JsonValue): string | undefined {
+  private isStepOf(step: MessageDetail, callId: string): boolean {
+    const named = ReplyRun.namedCallOf(step.payload);
+    return Object.isUndefined(named) ? this.detailsByItem.get(callId)?.sequence === step.sequence : named === callId;
+  }
+
+  private static namedCallOf(payload: JsonValue): string | undefined {
     if (!ReplyRun.isJsonObject(payload))
       return undefined;
     const callId = payload[ProtocolResources.toolUseIdField] ?? payload[ProtocolResources.acpToolCallIdField];
@@ -1481,6 +1495,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.toolCalls;
     this.finished = true;
     this.steerTo = null;
+    this.heldFor = null;
     if (this.runningSubAgents.size > 0 || this.runningTasks.size > 0)
       this.run.keepOpen(() => this.stopSubAgentsAsync());
     this.run.close();
@@ -1764,7 +1779,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private commandStepOf(toolUseId: string): MessageDetail | undefined {
-    return this.message.details.find(t => t.kind === DetailKind.Command && ReplyRun.callIdOf(t.payload) === toolUseId);
+    return this.message.details.find(t => t.kind === DetailKind.Command && this.isStepOf(t, toolUseId));
   }
 
   private describedStartOf(start: TaskStart): TaskStart {
@@ -1792,10 +1807,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     for (const step of this.message.details) {
       const payload = step.payload;
-      if (step.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || ReplyRun.callIdOf(payload) !== toolUseId)
+      if (step.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || !this.isStepOf(step, toolUseId))
         continue;
       const unmarked = Object.fromEntries(Object.entries(payload).filter(t => t[0] !== ProtocolResources.movableField));
-      await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, null)));
+      const itemId = this.detailsByItem.get(toolUseId)?.sequence === step.sequence ? toolUseId : null;
+      await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, itemId)));
     }
   }
 
@@ -1803,8 +1819,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const payload = detail.payload;
     if (detail.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload))
       return detail;
-    const callId = ReplyRun.callIdOf(payload);
-    if (Object.isUndefined(callId) || !this.movableCommands.has(callId))
+    const callId = ReplyRun.namedCallOf(payload) ?? detail.providerItemId;
+    if (Object.isNull(callId) || !this.movableCommands.has(callId))
       return detail;
     return new TurnDetail(detail.kind, detail.text, { ...payload, [ProtocolResources.movableField]: true }, detail.providerItemId, detail.parentItemId);
   }

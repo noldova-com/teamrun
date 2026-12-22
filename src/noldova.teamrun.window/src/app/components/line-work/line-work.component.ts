@@ -14,6 +14,7 @@ import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.an
 import { Resources } from "../../../resources";
 import { LiveState } from "../../models/live-state";
 import { MessageHeaders } from "../../models/message-headers";
+import type { WaitingEntry } from "../../models/waiting-entry";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -21,10 +22,11 @@ import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { RunningWorkComponent } from "../running-work/running-work.component";
 import { TextClickDirective } from "../text-click.directive";
+import { WaitingCountComponent } from "../waiting-count/waiting-count.component";
 
 @Component({
   selector: "nol-teamrun-line-work",
-  imports: [IconButtonComponent, RunningWorkComponent, TextClickDirective, TooltipDirective],
+  imports: [IconButtonComponent, RunningWorkComponent, TextClickDirective, TooltipDirective, WaitingCountComponent],
   templateUrl: "./line-work.component.html",
   styleUrls: ["../running-dot.css", "./line-work.component.css"]
 })
@@ -38,7 +40,7 @@ export class LineWorkComponent {
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
   public readonly counted: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
 
-  public readonly waiting: InputSignal<number> = input(0);
+  public readonly waiting: InputSignal<readonly WaitingEntry[]> = input<readonly WaitingEntry[]>([]);
   public readonly isWaitingOpen: InputSignal<boolean> = input(false);
   public readonly isListed: InputSignal<boolean> = input(false);
   public readonly line: InputSignal<HTMLElement | null> = input<HTMLElement | null>(null);

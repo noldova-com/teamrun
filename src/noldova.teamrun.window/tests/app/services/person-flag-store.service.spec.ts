@@ -216,6 +216,32 @@ describe("PersonFlagStoreService", () => {
       .toEqual([["f1", "f3"], ["f2"], [], ["f1", "f2"], ["f3"], []]);
   });
 
+  it("gives the flags a chat's teammates have in other chats, not those of teammates outside it, of the default teammate or without a chat", async () => {
+    const nobodys = SampleFlags.of("f5", "The default teammate asks.", null, "c2");
+    const store = await listen(branch, price, other, nobodys, SampleFlags.of("f6", "Bob asks.", "bob", "c3"));
+
+    expect([store.elsewhereOf("c1", ["alice", "bob"]), store.elsewhereOf("c1", ["alice"]), store.elsewhereOf("c2", ["alice"]),
+      store.elsewhereOf("c1", []), store.elsewhereOf(null, ["alice", "bob"])].map(ids)).toEqual([["f3", "f6"], ["f3"], ["f1"], [], []]);
+  });
+
+  it("drops a flag from the other chats' as soon as it ends there", async () => {
+    const store = await listen(branch, other);
+    const open = ids(store.elsewhereOf("c1", ["alice"]));
+
+    SampleFlags.emitIn(context, "c2");
+
+    expect([open, ids(store.elsewhereOf("c1", ["alice"]))]).toEqual([["f3"], []]);
+  });
+
+  it("keeps the newest flag last over all chats, whichever chat changed last", async () => {
+    const first = SampleFlags.at("2026-09-10T08:00:00.000Z", "f7");
+    const store = await listen(first, SampleFlags.at("2026-09-10T09:00:00.000Z", "f8"), SampleFlags.at("2026-09-10T10:00:00.000Z", "f9", "alice", "c2"));
+
+    SampleFlags.emitIn(context, "c1", first);
+
+    expect([ids(store.flags()), ids(store.ofTeammate("alice"))]).toEqual([["f7", "f9"], ["f7", "f9"]]);
+  });
+
   it("takes a chat's flags as each event lists them, and leaves the other chats' alone", async () => {
     const store = await listen(branch, other);
 
@@ -223,7 +249,19 @@ describe("PersonFlagStoreService", () => {
     const added = ids(store.flags());
     SampleFlags.emitIn(context, "c1");
 
-    expect([added, ids(store.flags())]).toEqual([["f3", "f1", "f2"], ["f3"]]);
+    expect([added, ids(store.flags())]).toEqual([["f1", "f3", "f2"], ["f3"]]);
+  });
+
+  it("keeps flags raised at the same moment in the order they came when one of them ends, whichever chat it was in", async () => {
+    const [first, second, ended] = [SampleFlags.of("f7", "First"), SampleFlags.of("f8", "Second", "alice", "c2"), SampleFlags.of("f9", "Third")];
+    const store = await listen(first, second, ended);
+
+    SampleFlags.emitIn(context, "c1", first);
+    const left = ids(store.flags());
+    SampleFlags.emitIn(context, "c1", first, SampleFlags.of("f10", "Fourth"));
+
+    expect([left, ids(store.elsewhereOf("c3", ["alice"])), ids(store.ofTeammate("alice"))])
+      .toEqual([["f7", "f8"], ["f7", "f8", "f10"], ["f7", "f8", "f10"]]);
   });
 
   it("notes the tab of each chat with an open flag once, from the first read until its last flag goes or the store is released", async () => {

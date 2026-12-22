@@ -13,9 +13,10 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
-import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
+import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
@@ -103,7 +104,7 @@ export class LocalAdapterTests {
 
   @TestMethod
   public namesWhatEachModeLetsTheModelDoSoAskRanksAsAskingBeforeEdits(): void {
-    const modes = new LocalAdapter({}, new TrackedProcessStarter()).modes;
+    const modes = new LocalAdapter({}, new TrackedProcessStarter(), new AppServerClientInfo("teamrun", "TeamRun", "1.0.0")).modes;
 
     Assert.areEqual(JSON.stringify([["ask", false, false, false, true], ["read-only", false, true, false, false], ["allow-all", true, false, false, false]]),
       JSON.stringify(modes.map(t => [t.id, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));
@@ -1129,8 +1130,7 @@ export class LocalAdapterTests {
     LocalAdapterTests.download(turn);
 
     const both = Promise.all([turn.runAsync({ managed: true }), turn.runAsync({ managed: true })]);
-    await Wait.until(() => turn.listener.observations.length === 2 && turn.serverStarts === 1 && existsSync(turn.record),
-      "The two turns never both reached the server's start.");
+    await Wait.untilOrSettled(() => turn.listener.observations.length === 2 && turn.serverStarts === 1 && existsSync(turn.record), both);
     writeFileSync(FakeLlamaServer.releaseOf(turn.record), String.empty);
     const results = await both;
 
@@ -1242,23 +1242,33 @@ export class LocalAdapterTests {
     const stop = new AbortController();
 
     const running = turn.runAsync({ mode: "allow-all", signal: stop.signal });
-    await Wait.until(() => turn.starter.processes.length === 1, "The command never started.");
+    await Wait.untilOrSettled(() => turn.starter.processes.length === 1, running);
     stop.abort();
     const result = await running;
-    await Wait.until(() => turn.starter.processes[0]?.hasExited === true, "The command still runs.");
+    const isKilled = turn.starter.processes[0]?.killed;
+    await Wait.forAsync(() => turn.starter.processes[0]?.hasExited === true);
 
+    Assert.isTrue(isKilled === true);
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     Assert.areEqual(turn.directory.path, turn.starter.directories[0]);
   }
 
   @TestMethod
   public async stopsACommandThatRunsPastItsLimitThroughTheStarterAndTellsTheModelAsync(): Promise<void> {
-    const command = LocalAdapterTests.shell("Write-Output begun; Start-Sleep -Seconds 60", "echo begun; exec sleep 60");
-    await using turn = await LocalTurn.startWithCommandLimitAsync(1500, { calls: [{ name: "run_command", arguments: { command } }] });
+    await using turn = await LocalTurn.startWithCommandLimitAsync(1500);
+    const printed = turn.directory.resolve("printed.txt");
+    const command = LocalAdapterTests.shell(`Write-Output begun; [IO.File]::WriteAllText('${printed}', ''); Start-Sleep -Seconds 60`,
+      `echo begun; : > '${printed}'; exec sleep 60`);
+    turn.server.answer({ calls: [{ name: "run_command", arguments: { command } }] });
 
-    const result = await turn.runAsync({ mode: "allow-all" });
+    const running = turn.runAsync({ mode: "allow-all" });
+    await Wait.untilOrSettled(() => existsSync(printed), running);
+    const early = turn.timer.pendingWithin(1499);
+    turn.timer.advance(1500);
+    const result = await running;
 
     const output = String(turn.server.messages(1).at(-1)?.["content"]);
+    Assert.areEqual(0, early);
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.isTrue(output.startsWith("begun"), output);
     Assert.isTrue(output.includes("\n[stopped after 1.5 s, the longest a command may run]\n[exit code "), output);
@@ -1629,18 +1639,32 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async sharesItsLlamaServerWaitsForItToDrainAndStopsAnyWaitTheTurnCancelsAsync(): Promise<void> {
-    await using turn = await LocalTurn.startWithFakeServerAsync();
+    await using turn = await LocalTurn.startWithFakeServerAsync(null, LocalTurn.HELD);
     LocalAdapterTests.download(turn);
     writeFileSync(turn.models.resolve("models", "mmproj-Tiny-F16.gguf"), "projector");
-    const pause = LocalAdapterTests.shell("Start-Sleep -Seconds 3", "sleep 3");
+    const resumed = turn.directory.resolve("resumed.txt");
+    const pause = LocalAdapterTests.shell(`while (-not [IO.File]::Exists('${resumed}')) { Start-Sleep -Milliseconds 50 }`,
+      `while [ ! -e '${resumed}' ]; do sleep 0.05; done`);
+    const tired = new AbortController();
+    const gone = new AbortController();
+    const impatience = new RecordingTurnListener();
+    const withdrawal = new RecordingTurnListener();
     turn.server.answer({ calls: [{ name: "run_command", arguments: { command: pause } }] });
 
     const holding = turn.runAsync({ managed: true, mode: "allow-all" });
-    const impatient = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
-    await Wait.until(() => turn.server.bodies.length === 1, "The first turn never reached the server.");
+    const leaving = turn.runAsync({ managed: true, signal: tired.signal, listener: impatience });
+    await Wait.untilOrSettled(() => impatience.observations.length === 1 && turn.serverStarts === 1, Promise.race([holding, leaving]));
+    tired.abort();
+    const impatient = await leaving;
+    writeFileSync(FakeLlamaServer.releaseOf(turn.record), String.empty);
+    await Wait.untilOrSettled(() => turn.server.bodies.length === 1, holding);
     const sharing = await turn.runAsync({ managed: true });
     const resized = turn.runAsync({ managed: true, contextWindow: 4096 });
-    const withdrawn = await turn.runAsync({ managed: true, contextWindow: 4096, signal: AbortSignal.timeout(100) });
+    const withdrawing = turn.runAsync({ managed: true, contextWindow: 4096, signal: gone.signal, listener: withdrawal });
+    await Wait.untilOrSettled(() => withdrawal.observations.length === 1, withdrawing);
+    gone.abort();
+    const withdrawn = await withdrawing;
+    writeFileSync(resumed, String.empty);
     const finished = await Promise.all([holding, resized]);
 
     const args = JsonReader.parse(readFileSync(turn.record, "utf8")).readStringArray("args");
@@ -2070,6 +2094,7 @@ class LocalTurn implements AsyncDisposable {
   public readonly serverFolder: string;
   public readonly adapter: LocalAdapter;
   public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
+  public readonly timer: ManualTimer = new ManualTimer();
 
   private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = process.env,
     fake: boolean = false, exit: number | null = null, health: string | null = null, commandTimeout: number | undefined = undefined) {
@@ -2081,7 +2106,8 @@ class LocalTurn implements AsyncDisposable {
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
     const startTimeout = Object.isNull(health) || [LocalTurn.HELD, FakeLlamaServer.REFUSES_FIRST].includes(health) ? undefined : 600;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, startTimeout, commandTimeout);
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), platform, command, startTimeout,
+      commandTimeout, undefined, this.timer);
   }
 
   public get provider(): Provider {
@@ -2121,8 +2147,8 @@ class LocalTurn implements AsyncDisposable {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, environment);
   }
 
-  public static async startWithCommandLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
-    return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, process.env, false, null, null, limit);
+  public static async startWithCommandLimitAsync(limit: number): Promise<LocalTurn> {
+    return new LocalTurn(await LocalChatServer.start(), process.platform, null, process.env, false, null, null, limit);
   }
 
   public static async startOnWindowsAsync(environment: NodeJS.ProcessEnv): Promise<LocalTurn> {

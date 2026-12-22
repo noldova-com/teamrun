@@ -365,6 +365,24 @@ export declare enum MessageDelivery {
 }
 
 /**
+ * Why a steered message still waits although the running reply's provider takes one.
+ */
+export declare enum SteerHold {
+  /**
+   * The provider takes it while it uses a tool, and it uses none now.
+   */
+  Tool = "Tool",
+  /**
+   * A permission or question waits for the person, and the message would withdraw it.
+   */
+  Question = "Question",
+  /**
+   * The provider's version takes none during a reply, so it goes once the reply ends.
+   */
+  ReplyEnd = "ReplyEnd"
+}
+
+/**
  * Where a background task stands, as its provider or the process that owns it reports it.
  */
 export declare enum BackgroundTaskStatus {
@@ -2383,6 +2401,16 @@ export declare class Resources {
    * Name of the field a provider sets to `true` on a step the person denied: `denied`.
    */
   public static readonly deniedField: string;
+  /**
+   * Name of the field a provider sets on a call's result, or on a step that carries its own result, to record that the call moved to the background: `detached`.
+   * It holds the last state the provider reported: `false` only when the call's end was recorded there, and `true` otherwise.
+   * `true` alone doesn't say that the call still runs, since its end may never have been recorded.
+   */
+  public static readonly detachedField: string;
+  /**
+   * Name of the field that says why a steered message still waits: `hold`.
+   */
+  public static readonly holdField: string;
   /**
    * The toolUseIdField protocol value.
    */
@@ -7906,8 +7934,10 @@ export declare enum InstructionKey {
   SubAgentsAcp = "SubAgentsAcp",
   /** The note on background sub-agents for Copilot, whose sub-agents keep the turn open. */
   SubAgentsCopilot = "SubAgentsCopilot",
-  /** The prompt of a Codex turn that a background sub-agent's end wakes. */
+  /** The prompt of a Codex turn that the end of a background sub-agent or command wakes. */
   CodexWake = "CodexWake",
+  /** What Codex reads when a command it waits on moves to the background. */
+  CodexMove = "CodexMove",
   /** The prompt of a Claude turn that a background task's end wakes. */
   ClaudeTaskEnded = "ClaudeTaskEnded",
   /** The role wrapper for providers that take the role inside the message. */
@@ -13548,9 +13578,13 @@ export declare enum PanelName {
    */
   Activity = "Activity",
   /**
-   * The Changes view of the chat the window shows: its pull requests and its repositories' uncommitted lines.
+   * The Work view under its earlier name; `Work` names the same view.
    */
   Changes = "Changes",
+  /**
+   * The Work view: open pull requests by teammate, of the chat the window shows or of all chats, and that chat's uncommitted lines.
+   */
+  Work = "Work",
   /**
    * The Edited files view of the chat the window shows.
    */
@@ -17010,12 +17044,14 @@ export declare class WaitingMessage {
    * keeps and sends the whole text.
    */
   public readonly clips: readonly ContentClip[];
+  /** Why a steered message still waits while a reply runs, as the engine tells it now, or `null`; never stored. */
+  public readonly hold: SteerHold | null;
   /**
    * Initializes the waiting message.
    * @throws ArgumentException when `id`, `createdAt` or a given `failure` is blank, or `message` has a sender token.
    */
   public constructor(id: string, delivery: MessageDelivery, message: MessageSendParams, createdAt: string, failure?: string | null, fromOutside?: boolean,
-    clips?: readonly ContentClip[]);
+    clips?: readonly ContentClip[], hold?: SteerHold | null);
   /** The `Chat` id, the message's. */
   public get chatId(): string;
   /** The waiting message with another delivery, keeping its failure, its clips and whether it is from outside. */
@@ -17024,9 +17060,11 @@ export declare class WaitingMessage {
   public withMessage(message: MessageSendParams, fromOutside?: boolean): WaitingMessage;
   /** The waiting message with the failure of its send, keeping its clips and whether it is from outside. */
   public withFailure(failure: string): WaitingMessage;
+  /** The waiting message with why it still waits. */
+  public withHold(hold: SteerHold | null): WaitingMessage;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): WaitingMessage;
-  /** Returns the wire representation, with `id`, `chatId`, `delivery`, `message`, `createdAt`, `failure` when it failed, `fromOutside` when it is and `clips` when any. */
+  /** Returns the wire representation, with `id`, `chatId`, `delivery`, `message`, `createdAt`, `failure` when it failed, `fromOutside` when it is, `clips` when any and `hold` when held. */
   public toJson(): JsonObject;
 }
 

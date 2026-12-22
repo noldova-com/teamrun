@@ -38,6 +38,63 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async goesOnInAnotherTurnWhenItIsHeldThroughAnInterruptionAndInterruptsTheNewestOne(): Promise<void> {
+    const turn = CodexTurnTests.createTurn(new RecordingTurnListener());
+    const completed = (id: string, status: string): Promise<void> =>
+      turn.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-1", turn: { id, status } }));
+    const early = turn.waitForId();
+    turn.begin("u-1");
+
+    const held = turn.hold();
+    await completed("u-1", "interrupted");
+    const between = [await held, turn.isComplete];
+    turn.begin("u-2");
+    const asked = await turn.requestInterrupt();
+    await completed("u-1", "completed");
+    const after = turn.isComplete;
+    await completed("u-2", "interrupted");
+
+    Assert.areEqual(JSON.stringify(["u-1", true, false, "u-2", false]), JSON.stringify([await early, ...between, asked, after]));
+    Assert.areEqual(TurnOutcome.Interrupted, turn.outcome);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsItsHoldAndSettlesAsUsualWhenItIsLetGoOrEndsAnotherWay(isLetGo: boolean): Promise<void> {
+    const turn = CodexTurnTests.createTurn(new RecordingTurnListener());
+    turn.begin("u-1");
+
+    const held = turn.hold();
+    if (isLetGo)
+      turn.letGo();
+    await turn.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-1", turn: { id: "u-1", status: isLetGo ? "interrupted" : "completed" } }));
+
+    Assert.isFalse(await held);
+    Assert.areEqual(isLetGo ? TurnOutcome.Interrupted : TurnOutcome.Completed, turn.outcome);
+  }
+
+  @TestMethod
+  public async countsEachTokenTotalOnceAndTellsWhileItAsksThePerson(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const seen: boolean[] = [];
+    turn.watchAsks(() => seen.push(turn.isAsking));
+    const counted = (totalTokens: number): Promise<void> =>
+      turn.handleNotificationAsync("thread/tokenUsage/updated", JsonReader.fromValue({ threadId: "t-1", tokenUsage: { total: { totalTokens } } }));
+
+    await counted(12);
+    await counted(12);
+    await counted(24);
+    listener.decisionFailure = new Error("The chat is gone.");
+    await Assert.throwsAsync(() => turn.handleServerRequest("item/commandExecution/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "c", command: "ls" }),
+      new AbortController().signal), Error);
+
+    Assert.areEqual(2, turn.answeredSamples);
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(seen));
+  }
+
+  @TestMethod
   public async reportsItemsReroutesAndErrorsForItsThread(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = CodexTurnTests.createTurn(listener);

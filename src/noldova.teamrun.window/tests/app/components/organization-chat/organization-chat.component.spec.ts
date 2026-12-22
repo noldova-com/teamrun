@@ -39,6 +39,7 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { ShortChat } from "../../../fixtures/short-chat.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -187,6 +188,21 @@ describe("OrganizationChatComponent", () => {
 
     await Wait.until(() => AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .flags").left,
       edges("nol-teamrun-history-message .nol-message-content").left));
+  });
+
+  it("keeps the message box and Send inside a short panel while the chat's flags give way", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await create(OrganizationTarget.teammate("alice"), () => SampleFlags.listIn(context, ...Array.from({ length: 12 }, (_, t) =>
+      SampleFlags.at(`2026-09-10T08:${t + 10}:00.000Z`, `f${t + 1}`, "alice", "org-alice"))));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-person-flags .more")).not.toBeNull());
+    Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .more")).click();
+    element().style.height = "260px";
+    await fixture.whenStable();
+
+    ShortChat.expectSendInside(element());
+    const others = Required.of(element().querySelector("nol-teamrun-person-flags .others"));
+    expect(others.scrollHeight).toBeGreaterThan(others.clientHeight);
   });
 
   it.each([false, true])("keeps the teammate Core makes a new Organization chat's responder, saving no other, the window still reading its chats: %s", async late => {
