@@ -1157,11 +1157,11 @@ export class FormatterService {
   }
 
   private static isDetached(entry: ActivityEntry): boolean {
-    return !Object.isNull(entry.result) && FormatterService.payloadOf(entry.result)?.[ProtocolResources.detachedField] === true;
+    return FormatterService.payloadOf(entry.result ?? entry.detail)?.[ProtocolResources.detachedField] === true;
   }
 
   private static hasMoved(entry: ActivityEntry): boolean {
-    return !Object.isNull(entry.result) && Object.isBoolean(FormatterService.payloadOf(entry.result)?.[ProtocolResources.detachedField]);
+    return Object.isBoolean(FormatterService.payloadOf(entry.result ?? entry.detail)?.[ProtocolResources.detachedField]);
   }
 
   private static isDenied(detail: MessageDetail): boolean {
