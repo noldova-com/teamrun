@@ -358,6 +358,24 @@ describe("HistoryComponent", () => {
   describe("a steered message", () => {
     const steering = new SteeredMessage(feed, () => context, arrived);
 
+    it.each([true, false])("starts a new name row below a person's steer with only the last text shown: %s", async isLastTextOnly => {
+      context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
+      const reply = SteeredMessage.reply(MessageStatus.Completed, [
+        SteeredMessage.command, SteeredMessage.text(2, "First part.", 8),
+        new MessageDetail(3, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, WakeChat.at(20)), SteeredMessage.text(4, "Second part.", 36)
+      ]);
+      arrived.push(SteeredMessage.asked, reply, SteeredMessage.steer());
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("Second part.")).toBeDefined());
+
+      const names = Required.of(steering.replyHost()).querySelectorAll(".nol-message-author:not(.steered-message *)");
+      expect(names).toHaveLength(2);
+      expect(SteeredMessage.isAbove(names.item(0), steering.partOf("First part."))).toBe(true);
+      expect(SteeredMessage.isAbove(steering.partOf("First part."), steering.steered())).toBe(true);
+      expect(SteeredMessage.isAbove(steering.steered(), names.item(1))).toBe(true);
+      expect(SteeredMessage.isAbove(names.item(1), steering.partOf("Second part."))).toBe(true);
+    });
+
     it("shows inside the running reply where it went in, at the reply's end and then before the part written after it, and not as its own row", async () => {
       arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, [SteeredMessage.text(0, "First part.", 2), SteeredMessage.command]));
       await steering.openAsync();
