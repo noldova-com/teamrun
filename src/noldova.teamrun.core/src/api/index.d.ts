@@ -2364,6 +2364,27 @@ export interface IMessagesService {
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
 
   /**
+   * Finds the place before a chat's waiting replies: those still `Pending`, each with the person's or another chat's message it answers
+   * while none of that message's replies has started.
+   * @param chatId The conversation id.
+   * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
+   * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
+   * @param transaction The transaction to read in.
+   * @returns The place; the chat's end when nothing waits.
+   */
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
+   * sequence in its row, its stored form, its facts and the chat's reading position, and logs an update.
+   * @param place The place `findWaitingPlaceAsync` gave in the same transaction.
+   * @param count How many messages the caller inserts at the place.
+   * @param transaction The transaction to work in.
+   * @returns What moved; empty when nothing had to.
+   */
+  makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
+
+  /**
    * Inserts a message and logs the insert.
    * @param message The message.
    * @param transaction The transaction to work in, or none for its own.
@@ -12847,6 +12868,16 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * @inheritdoc
+   */
+  public makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
+
+  /**
+   * @inheritdoc
+   */
   public insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
@@ -17930,6 +17961,51 @@ export declare class MessageReach {
   public includes(reply: SteppedReply): boolean;
 }
 
+/** A message's place in its chat. */
+export declare class MessageRow {
+  public readonly messageId: string;
+  public readonly sequence: number;
+  public constructor(messageId: string, sequence: number);
+}
+
+/** A message's move from one sequence to another. */
+export declare class MessageMove {
+  public readonly messageId: string;
+  public readonly from: number;
+  public readonly to: number;
+  public constructor(messageId: string, from: number, to: number);
+}
+
+/** The place before a chat's waiting replies, where whatever overtakes them goes. */
+export declare class WaitingPlace {
+  public readonly chatId: string;
+  /** The sequence the first message inserted at the place takes. */
+  public readonly sequence: number;
+  /**
+   * @param chatId The conversation id.
+   * @param first The sequence of the first of the rows, or the chat's next one when there are none.
+   * @param settled The rows from there on that don't wait, in the order they keep.
+   * @param waiting The rows that wait, in the order they keep.
+   */
+  public constructor(chatId: string, first: number, settled?: readonly MessageRow[], waiting?: readonly MessageRow[]);
+  /** The moves that put the waiting rows last, with room for `count` messages before them; a row that stays is left out. */
+  public movesFor(count: number): readonly MessageMove[];
+}
+
+/** What a move of a chat's waiting replies changed. */
+export declare class MovedMessages {
+  public readonly chatId: string;
+  /** The stored messages from the first changed place to the chat's end, without the ones the caller inserts. */
+  public readonly messages: readonly Message[];
+  /** Whether nothing moved. */
+  public readonly isEmpty: boolean;
+  public constructor(chatId: string, moves: readonly MessageMove[], messages: readonly Message[]);
+  /** The message at its new sequence, or the message itself when it didn't move. */
+  public placed(message: Message): Message;
+  /** A place among the messages, such as a wake's, kept behind every message it was behind before the move. */
+  public placeOf(place: number): number;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -18032,6 +18108,11 @@ export declare class MessageTable {
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
    */
   public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a chat's messages to other sequences, in their rows, their stored forms, their facts and the chat's reading position, and adds each
+   * one's `Update` to the change feed. The caller gives each sequence to one message only.
+   */
+  public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -19482,6 +19563,12 @@ export declare class ReplyWork {
    * A mention of one of them in the reply hands nothing off, since the reply reports the send.
    */
   public get sentTo(): ReadonlySet<string>;
+
+  /**
+   * Takes the new sequences of the reply, of the message it answers and of its place after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
 
   /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.

@@ -1803,7 +1803,23 @@ export class Resources {
   public static readonly selectOpenReplyByProvider: string =
     `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
-  public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ?, storedLength = ? WHERE id = ?";
+  public static readonly updateMessage: string =
+    "UPDATE messages SET status = ?, json = (SELECT iif(messages.sequence = ?, given, json_set(given, '$.sequence', messages.sequence)) FROM (SELECT ? AS given)), "
+    + "updatedAt = ?, storedLength = ? WHERE id = ?";
+  public static readonly triggerIdColumn: string = "triggerId";
+  public static readonly triggerSequenceColumn: string = "triggerSequence";
+  public static readonly selectWaitingRows: string =
+    `SELECT p.id, p.sequence, u.id AS triggerId, u.sequence AS triggerSequence FROM (SELECT id, chatId, sequence, json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS inReplyTo `
+    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND status = '${MessageStatus.Pending}') p LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId `
+    + `AND json_extract(${Resources.formatStoredJson("u")}, '$.author') = '${MessageAuthor.User}' AND EXISTS (SELECT 1 FROM messages n WHERE n.chatId = u.chatId `
+    + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
+  public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
+  public static readonly moveMessage: string =
+    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', ?), json) WHERE id = ?";
+  public static readonly placeMovedMessages: string = "UPDATE messages SET sequence = -1 - sequence WHERE chatId = ? AND sequence < 0";
+  public static readonly moveMessageFacts: string = "UPDATE messageFacts SET sequence = ? WHERE messageId = ?";
+  public static readonly moveReadingPosition: string =
+    "UPDATE readingPositions SET json = json_set(json, '$.sequence', ?) WHERE chatId = ? AND json_extract(json, '$.messageId') = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly insertApproval: string =

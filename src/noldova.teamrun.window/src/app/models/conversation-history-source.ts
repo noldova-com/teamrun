@@ -135,8 +135,9 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return item.id;
   }
 
-  public upsert(message: Message): void {
+  public upsert(changed: Message): void {
     const count = this.length();
+    const message = changed.withSequence(this.find(changed.id)?.sequence ?? changed.sequence);
     const isNew = !this.rows.has(message.sequence);
     this.rows.set(message.sequence, message);
     this.revisionSignal.update(t => t + 1);
@@ -146,6 +147,21 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       this.reportUpdated(message.sequence, 1);
     if (isNew)
       this.forget(this.landedStart, this.landedEnd);
+  }
+
+  public place(messages: readonly Message[]): void {
+    const count = this.length();
+    const start = Math.min(count, ...messages.map(t => t.sequence));
+    const added = start + messages.length - count;
+    const isShift = added > 0 && messages.slice(added).every((t, index) => (this.heldAt(start + index)?.id ?? t.id) === t.id);
+    for (const message of messages)
+      this.rows.set(message.sequence, message);
+    this.revisionSignal.update(t => t + 1);
+    if (added > 0)
+      this.reportInserted(isShift ? start : count, added);
+    if (!isShift)
+      this.reportUpdated(start, messages.length);
+    this.forget(this.landedStart, this.landedEnd);
   }
 
   public refresh(page: MessagePage): void {

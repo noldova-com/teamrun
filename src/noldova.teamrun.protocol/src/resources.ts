@@ -98,6 +98,7 @@ export class Resources {
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
+  public static readonly movedMessagesInvalid: string = "A chat's moved messages are at least one, in the order of their places without a gap.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
   public static readonly flagsField: string = "flags";

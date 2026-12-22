@@ -108,6 +108,7 @@ export { ChatFindResult } from "../models/methods/chat-find-result.js";
 export { MessageSearchHit } from "../models/methods/message-search-hit.js";
 export { MessageSearchResult } from "../models/methods/message-search-result.js";
 export { ChatRewoundPayload } from "../models/events/chat-rewound-payload.js";
+export { MessagesMovedPayload } from "../models/events/messages-moved-payload.js";
 export { SignInLinkPayload } from "../models/events/sign-in-link-payload.js";
 export { ReplyRetryingPayload } from "../models/events/reply-retrying-payload.js";
 export { PanelRequestedPayload } from "../models/events/panel-requested-payload.js";

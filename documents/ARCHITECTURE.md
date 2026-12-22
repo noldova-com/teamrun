@@ -2086,6 +2086,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While a group runs, the engine asks one place who is next before each further reply (`ChatEngine.joinEarlierAsync`, whose order is `ReplyOrder`): the person's waiting messages join the group right after the reply that ended, then messages from other chats and ready wakes follow in the order they came in (#1574).
   Four kinds of reply stay next all the same: one already started, one that continues a reply, one that stands in after a usage limit, and one to a message the person sent before.
   A message that joins so is stored only then, so it stands below the messages it passed, and a reply still Pending to one of those ends Interrupted at a restart as before.
+  The rows of a chat stand in the order things happened, with the waiting ones last: a waiting row is a reply still Pending, with the message it answers while that message's row is right before it.
+  `ReplyPlaces` keeps that order with the rows' own sequences: a row stored while others wait, such as a steered message, a divider or a delivered wake, goes before them, and a reply that starts takes its message with it below everything settled (#2076).
+  Core moves the rows, their facts, the reading position and the ready wakes' places in the transaction that stores the row, and both rows' changes join the change feed.
+  `MessagesMoved` then brings the window every row from the first changed place to the chat's end, before `MessageCreated`, and the store places them in one step, so a reader further up sees no text move.
+  Nothing else moves a row: a reply that has started never moves, and neither does anything before it, so a number kept for one, such as a summary's `throughSequence` or a flag's `messageSequence`, stays right.
+  A chat stored before keeps the order it had.
   While a reply asks the person, a waiting message goes ahead only when none of the teammates it addresses has such a reply, and one held back also holds the person's later messages to the same teammates.
   The teammates a waiting message addresses include those who raised the flags it answers, also when it names others.
   A steer still being handed to the ended reply holds the next reply until its outcome is known.

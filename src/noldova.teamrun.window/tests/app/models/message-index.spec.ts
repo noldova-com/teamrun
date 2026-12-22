@@ -47,6 +47,19 @@ describe("MessageIndex", () => {
     expect(index.entries).toHaveLength(0);
   });
 
+  it("moves the entries it knows with their controls, and adds the messages next to them, but none far from them", () => {
+    const index = new MessageIndex();
+    index.rememberPage(SampleData.page([message(2), message(3)], true, false));
+    const entry = index.find("m3");
+    index.keep(message(4), changed());
+    index.place([message(9).withSequence(3), message(3).withSequence(4), message(4).withSequence(5)]);
+    expect(index.entries.map(t => `${t.sequence}:${t.id}`)).toEqual(["2:m2", "3:m9", "4:m3", "5:m4"]);
+    expect(index.find("m3")).toBe(entry);
+    expect(index.find("m4")?.controls?.hasChanges).toBe(true);
+    index.place([message(20), message(21)]);
+    expect(index.entries).toHaveLength(4);
+  });
+
   it("starts a separate range for a distant search and removes stale records in refreshed ranges", () => {
     const index = new MessageIndex();
     index.rememberPage(SampleData.page([message(10), message(11)], true, true));

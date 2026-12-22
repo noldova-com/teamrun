@@ -22,6 +22,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { CarriedSession } from "../../models/carried-session.js";
 import { MovedSettings } from "../../models/moved-settings.js";
+import { PlacedReply } from "../../models/placed-reply.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { SustainChoice } from "../../models/sustain-choice.js";
 import { SustainedSettings } from "../../models/sustained-settings.js";
@@ -37,6 +38,7 @@ import type { SustainAttempts } from "../sustain/sustain-attempts.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { EngineServices } from "./engine-services.js";
 import { ParticipantContext } from "./participant-context.js";
+import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -48,6 +50,7 @@ export class ReplySustain {
   private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
+  private readonly places: ReplyPlaces;
   private readonly log: ILog | null;
   private readonly state: TurnState;
   private readonly timer: ITimer;
@@ -73,6 +76,7 @@ export class ReplySustain {
     this.registry = services.registry;
     this.events = services.events;
     this.log = services.log;
+    this.places = services.places;
     this.state = state;
     this.timer = timer;
     this.planUsage = planUsage;
@@ -206,16 +210,20 @@ export class ReplySustain {
       await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, account, Resources.sustainAttemptNoRoom);
       tried.add(account.key);
     }
-    const next = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const continued = await this.prepareTeammateReplyAsync(teammate, item.trigger, await this.messages.nextSequenceAsync(reply.chatId, transaction),
+    const placed = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const place = await this.places.beforeWaitingAsync(reply.chatId, transaction);
+      const continued = await this.prepareTeammateReplyAsync(teammate, item.trigger, place.sequence,
         new Date().toISOString(), item.hop, item.turns, item.chain, failed, transaction);
       if (Object.isNull(continued) || item.run.isCancelled)
         return null;
+      const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(continued.message, transaction);
-      return continued;
+      return new PlacedReply(continued, moved);
     });
-    if (Object.isNull(next))
+    if (Object.isNull(placed))
       return null;
+    const next = placed.work;
+    this.places.tell(placed.moved, [next.message]);
     this.state.runs.set(next.message.id, next.run);
     this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
     return next;

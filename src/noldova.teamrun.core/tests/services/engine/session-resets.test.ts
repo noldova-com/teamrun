@@ -205,7 +205,7 @@ export class SessionResetsTests {
   }
 
   @TestMethod
-  public async dropsTheSessionOfATurnThatRunsWhileTheResetLandsAndOfOneAskedForBeforeIt(): Promise<void> {
+  public async dropsTheSessionOfATurnThatRunsWhileTheResetLandsAndKeepsTheFreshOneOfATurnThatStartsAfterIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await SessionResetsTests.teammateAsync(host, "Alice");
@@ -223,9 +223,10 @@ export class SessionResetsTests {
       await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id))];
     await SessionResetsTests.askAsync(host, chat.id, "@Alice @Bob next", alice, bob);
 
-    Assert.areEqual("null,null", members.map(t => String(t?.nativeSessionId ?? null)).join(","));
+    Assert.areEqual("null,session-2", members.map(t => String(t?.nativeSessionId ?? null)).join(","));
     Assert.areEqual(4, host.adapter.requests.length);
-    Assert.areEqual("null,null", host.adapter.requests.slice(2).map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.isNull(host.adapter.requests[1]?.resumeNativeSessionId ?? null);
+    Assert.areEqual("null,session-2", host.adapter.requests.slice(2).map(t => String(t.resumeNativeSessionId)).join(","));
   }
 
   @TestMethod
