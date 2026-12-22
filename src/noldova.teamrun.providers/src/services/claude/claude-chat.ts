@@ -78,6 +78,7 @@ export class ClaudeChat {
   private early: SDKMessage[] = [];
   private idleReported: boolean = false;
   private hasRunEnded: boolean = false;
+  private hasStopped: boolean = false;
   private running: boolean = false;
   private discarding: boolean = false;
   private init: SDKSystemMessage | null = null;
@@ -623,6 +624,8 @@ export class ClaudeChat {
     if (message.type !== Resources.resultMessageType)
       return;
     this.currentSessionId = message.session_id;
+    if (!Object.isNull(turn))
+      this.hasStopped = turn.isInterrupted;
     this.compactable = this.compactsWhenIdle && turn?.compactsWhenIdle === true ? turn.turnListener : null;
     this.compactBy = this.timer.now() + Resources.idleCompactionDelay;
     if (this.waking)
@@ -890,18 +893,22 @@ export class ClaudeChat {
 
   private async openStartedWake(query: IClaudeQuery): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
-    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true,
-      false, cause.endedTaskIds);
+    const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
+      cause.endedTaskIds, this.hasStopped);
+    const isCutFirst = reason.precedesReply && reason.followsStop;
+    if (isCutFirst)
+      this.interruptQuery();
     if (!Object.isNull(this.stopping))
       this.dropEnded();
     const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
     this.ended = [];
     this.notified = false;
     this.keepOpen();
-    if (Object.isNull(wake) || !Object.isNull(this.stopping)) {
+    if (isCutFirst || Object.isNull(wake) || !Object.isNull(this.stopping)) {
       if (!Object.isNull(wake))
         await this.endUnsentWakeAsync(wake);
-      this.interruptQuery();
+      if (!isCutFirst)
+        this.interruptQuery();
       return;
     }
     const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);
