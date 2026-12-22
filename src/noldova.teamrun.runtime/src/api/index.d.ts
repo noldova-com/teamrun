@@ -1542,6 +1542,11 @@ export declare class Resources {
   public static readonly permissionWithdrawn: string;
   /** A change tool's answer when its method answers nothing: "Done." */
   public static readonly changeDone: string;
+  public static readonly stoppedField: string;
+  public static readonly toolTextBytes: number;
+  public static readonly toolTextPartLength: number;
+  public static readonly toolAnswerBytes: number;
+  public static readonly toolAnswerCut: string;
   public static readonly clientName: string;
   public static readonly clientTitle: string;
   /**
@@ -2227,6 +2232,65 @@ export declare class PanelTool implements IToolHandler {
 }
 
 /**
+ * Keeps a tool's answer within what Noldova Desktop takes: 256 KiB for each text and 2 MiB for the whole answer.
+ */
+export declare class FittedTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param tool The tool's own handler.
+   */
+  public constructor(tool: IToolHandler);
+
+  /**
+   * Runs the tool.
+   * @param call The call.
+   * @returns The tool's answer, with each text over 256 KiB in several texts, cut at a line's end where one is near and never inside a
+   * character; neighbouring texts of one origin that are over it together are cut as one text, each on lines of its own; an answer over the
+   * whole limit ends with a text that says the rest was left out.
+   * @throws ToolFailureException The tool's own failure.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+
+  /**
+   * Puts the texts of an answer this class gave together again where it cut them.
+   * @param content The answer's content.
+   * @returns The content with each cut text whole, with nothing added where it was cut, and every other part as it is.
+   */
+  public static join(content: readonly ToolContent[]): readonly ToolContent[];
+}
+
+/**
+ * Registers tools whose answers are kept within Noldova Desktop's limits.
+ */
+export declare class FittedTools implements IPageToolRegistry {
+  /**
+   * Initializes the registry.
+   * @param tools The registry the tools go to.
+   */
+  public constructor(tools: IPageToolRegistry);
+
+  /**
+   * Registers a tool behind a `FittedTool`.
+   * @param descriptor The tool.
+   * @param handler Its own handler.
+   * @returns The registration.
+   */
+  public register(descriptor: IToolDescriptor, handler: IToolHandler): Registration;
+}
+
+/**
+ * What `teamrun_cancel_replies` answers.
+ */
+export declare class StoppedReplies {
+  /**
+   * The short answer for the replies a cancel stopped.
+   * @param result The stopped replies' messages, as `MethodName.ChatCancel` gives them.
+   * @returns `stopped`, with each reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate.
+   */
+  public static answerOf(result: JsonValue): JsonObject;
+}
+
+/**
  * Handles a tool's calls by running its command-line command.
  */
 export declare class CommandTool implements IToolHandler {
@@ -2356,9 +2420,17 @@ export declare class TeamRunChange {
    * @param guard The change it refuses; `None` by default.
    * @param defaults The payload fields given when their arguments are left out; none by default.
    * @param asksInOwnChat Whether it asks in the caller's own chat too; true by default.
+   * @param answer Makes the tool's answer from the method's result; the result itself by default.
    */
   public constructor(descriptor: IToolDescriptor, method: MethodName, fields: ReadonlyMap<string, string>, asks?: boolean, guard?: ChangeGuard,
-    defaults?: Readonly<Record<string, JsonValue>>, asksInOwnChat?: boolean);
+    defaults?: Readonly<Record<string, JsonValue>>, asksInOwnChat?: boolean, answer?: (result: JsonValue) => JsonValue);
+
+  /**
+   * The text the tool answers with.
+   * @param result The method's result.
+   * @returns The answer as JSON, or `Done.` when the method gives none.
+   */
+  public answerOf(result: JsonValue): string;
 
   /**
    * The method's payload for a call's arguments: the defaults, then the current values, then each argument the call gives.

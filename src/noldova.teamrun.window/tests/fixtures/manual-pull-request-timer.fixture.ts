@@ -61,10 +61,18 @@ export class ManualPullRequestTimer implements IPullRequestTimer {
   }
 
   public fireFirst(): void {
-    const [first] = this.ticks;
-    if (Object.isUndefined(first))
+    this.fireOne([...this.ticks.keys()][0]);
+  }
+
+  public fireLast(): void {
+    this.fireOne([...this.ticks.keys()].at(-1));
+  }
+
+  private fireOne(id: number | undefined): void {
+    const tick = Object.isUndefined(id) ? undefined : this.ticks.get(id);
+    if (Object.isUndefined(id) || Object.isUndefined(tick))
       return;
-    this.ticks.delete(first[0]);
-    first[1]();
+    this.ticks.delete(id);
+    tick();
   }
 }

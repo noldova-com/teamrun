@@ -398,7 +398,8 @@ export class AcpAdapter implements IProviderAdapter {
       return woken;
     },
       t => client?.notify(Resources.acpSessionCancel, { sessionId: t }), (reason, session, seen) => this.wakeResult(reason, session, seen), this.descriptor.displayName,
-      (t, u) => this.endTaskTree(turnClient.client, t, u), t => this.cancelSubAgent(turnClient.client, t), commands, terminals);
+      (t, u) => this.endTaskTree(turnClient.client, t, u), t => this.cancelSubAgent(turnClient.client, t),
+      (t, u) => this.moveCommand(turnClient.client, t, u), this.timings.commandMoveWait, commands, terminals);
     const cancel = (): void => {
       if (!Object.isNull(client) && !Object.isNull(sessionId))
         client.notify(Resources.acpSessionCancel, { sessionId });
@@ -1538,6 +1539,11 @@ export class AcpAdapter implements IProviderAdapter {
   private async cancelSubAgent(client: AcpClient, subAgentId: string): Promise<boolean> {
     const answer = await this.requestFirst(client, Resources.xaiSubAgentCancelMethods, { [Resources.xaiSubAgentIdParam]: subAgentId });
     return UsageValues.fieldOf(answer, Resources.resultField, Resources.xaiCancelledField) === true;
+  }
+
+  private async moveCommand(client: AcpClient, sessionId: string, toolCallId: string): Promise<void> {
+    await this.requestFirst(client, Resources.xaiCommandMoveMethods, { [Resources.sessionIdField]: sessionId, [Resources.xaiTerminalIdParam]: toolCallId },
+      this.timings.commandMoveWait);
   }
 
   private async close(client: AcpClient): Promise<void> {

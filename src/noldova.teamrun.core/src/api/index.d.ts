@@ -1263,8 +1263,9 @@ export interface ITurnListener {
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
   /**
-   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload; absent on a
-   * listener that takes no move. The adapter withdraws it through `onCommandSettled` once the command ends or moved on its own.
+   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
+   * `toolCallId` of an Agent Client Protocol step's; absent on a listener that takes no move. The adapter withdraws it through
+   * `onCommandSettled` once the command ends or moved on its own.
    * @param command The command's tool use id and its move.
    */
   onCommandMovable?(command: MovableCommand): void;
@@ -10920,11 +10921,12 @@ export declare class TurnStart {
 }
 
 /**
- * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail.
+ * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail, or by the `toolCallId` of an
+ * Agent Client Protocol step.
  */
 export declare class MovableCommand {
   /**
-   * The `toolUseId` of the command's detail payload.
+   * The `toolUseId` of the command's detail payload, or the `toolCallId` of an Agent Client Protocol step's.
    */
   public readonly toolUseId: string;
   /**

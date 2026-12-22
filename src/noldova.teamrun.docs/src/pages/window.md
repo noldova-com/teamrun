@@ -2,7 +2,7 @@
 
 This page shows the parts of TeamRun's window, and where to find each thing.
 
-![The whole window at its default size: the Explorer with Git beside it on the left, a new chat in the middle, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Changes as icons on the collapsed bottom dock](/screenshots/window-tour.png)
+![The whole window at its default size: the Explorer with Git beside it on the left, a new chat in the middle, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Edited files as icons on the collapsed bottom dock](/screenshots/window-tour.png)
 
 ## The parts of the window
 
@@ -10,7 +10,7 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 |---|---|---|
 | **Explorer** | Left | **New chat**, **Open folder** and, when the Browser module is active, **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. **Git** is the tab beside it. |
 | **The chat** | Middle | The chat's history, the members bar and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
-| **Right dock** | Right | **Background tasks**, **Pages** and **Changes** on top; **Plans** and **Sub-agents** below. |
+| **Right dock** | Right | **Background tasks**, **Pages** and **Work** on top; **Plans** and **Sub-agents** below. |
 | **Bottom dock** | Bottom | **Activity** and **Edited files**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 

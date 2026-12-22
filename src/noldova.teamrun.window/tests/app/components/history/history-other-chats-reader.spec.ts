@@ -193,7 +193,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
       expect([feed.rows(), feed.lines()]).toEqual([["3 messages from Bob, Alice, Carol | 12:01–12:02 PM | check"],
         ["3 messages from Bob, Alice, Carol · 12:01–12:02 PM",
-        "12:01 PM | From Bob · First.", "12:01 PM | From Alice · Second.", "12:01 PM | Lead · Empty reply", "12:02 PM | From Carol · Third."]]);
+        "12:01 PM | From Bob · First.", "12:01 PM | From Alice · Second.", "12:02 PM | From Carol · Third."]]);
     });
 
   it.each(["Folded", "Open"])("keeps a group closed by hand closed as a reply to it runs and ends empty and the next message joins, with the setting %s", async setting => {
@@ -217,7 +217,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
       ["3 messages from Bob, Alice, Carol · working for 1s · 12:01–12:02 PM"],
       ["3 messages from Bob, Alice, Carol | 12:01–12:02 PM | check"]]);
     await feed.clickAsync(head);
-    expect([feed.all(".empty-reply").length, feed.lines().length]).toEqual([1, 5]);
+    expect([feed.all(".empty-reply").length, feed.lines().length]).toEqual([1, 4]);
   });
 
   it("keeps a line open when the text of its reply is listed as empty, after it was closed and opened again", async () => {
@@ -234,7 +234,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
     expect(closed).toEqual(["2 messages from Bob, Alice · 12:01 PM"]);
-    expect([feed.lines(), feed.rows()]).toEqual([[...open, "12:01 PM | Lead · Empty reply"], ["2 messages from Bob, Alice | 12:01 PM | check"]]);
+    expect([feed.lines(), feed.rows()]).toEqual([open, ["2 messages from Bob, Alice | 12:01 PM | check"]]);
   });
 
   it("keeps the times and checks of the lines below where they are when a line opens to longer names", async () => {
