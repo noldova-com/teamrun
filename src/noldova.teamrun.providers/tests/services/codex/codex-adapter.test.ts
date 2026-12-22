@@ -5968,13 +5968,13 @@ export class CodexAdapterTests {
     let atWake: readonly string[] = [];
     try {
       first = await codex.stepAsync("the first turn", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null,
-        null, {}, false, null, [definition]), listener, AbortSignal.timeout(20_000)), 25_000);
+        null, {}, false, null, [definition]), listener, AbortSignal.timeout(20_000)), 25_000, 25_000);
       Assert.areEqual(TurnOutcome.Completed, first.outcome, `${String(first.error)} ${codex.seen}`);
       firstEnded.resolve();
-      reply = await codex.stepAsync("the wake", woken, 25_000, () => ` ${JSON.stringify([docs.methods, follower.texts])}`);
+      reply = await codex.stepAsync("the wake", woken, 20_000, 25_000, () => ` ${JSON.stringify([docs.methods, follower.texts])}`);
       atWake = [...docs.methods];
       again = await codex.stepAsync("the turn after the wake", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings,
-        first.nativeSessionId, [], null, null, {}, false, null, readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000);
+        first.nativeSessionId, [], null, null, {}, false, null, readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000, 25_000);
       hasPassed = [first, reply, again].every(t => t.outcome === TurnOutcome.Completed);
     }
     finally {
@@ -6037,7 +6037,7 @@ export class CodexAdapterTests {
     let hasPassed = false;
     try {
       const result = await codex.stepAsync("the turn", adapter.runTurn(host.createRequest("Hello", provider, null, "fake-model", "max"),
-        new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000);
+        new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000, 25_000);
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome, `${String(result.error)} ${codex.seen}`);
       Assert.areEqual(JSON.stringify(["max"]), JSON.stringify(model.efforts), codex.seen);

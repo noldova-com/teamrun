@@ -27,6 +27,7 @@ export class RealCodex implements AsyncDisposable {
   private readonly marks: string[] = [];
   private readonly proxy: Server;
   private adapter: CodexAdapter | null = null;
+  private isClosing: boolean = false;
 
   private constructor() {
     this.proxy = createServer((request, response) => {
@@ -76,24 +77,31 @@ export class RealCodex implements AsyncDisposable {
     this.marks.push(`${String(this.elapsed)} ms ${what}`);
   }
 
-  public async stepAsync<T>(name: string, work: Promise<T>, by: number, detail: () => string = () => String.empty): Promise<T> {
+  public async stepAsync<T>(name: string, work: Promise<T>, limit: number, by: number, detail: () => string = () => String.empty): Promise<T> {
     this.mark(name);
     const failed = work.catch((error: unknown) => {
       throw new Error(`${name} failed: ${String(error)} ${this.seen}${detail()}`, { cause: error });
     });
-    const done = await Wait.within(failed, Math.max(1, by - this.elapsed), () => `${name} had not ended ${String(by)} ms into the test: ${this.seen}${detail()}`);
+    const time = Math.min(limit, Math.max(1, by - this.elapsed));
+    const done = await Wait.within(failed, time, () => `${name} had not ended after ${String(time)} ms: ${this.seen}${detail()}`);
     this.mark(`${name} ended`);
     return done;
   }
 
   public async closeAsync(hasPassed: boolean): Promise<void> {
-    const closed = this.stepAsync("Codex's close", this.stopAsync(), RealCodex.CLOSE_LIMIT);
+    const closed = this.stepAsync("Codex's close", this.stopAsync(), RealCodex.CLOSE_LIMIT, RealCodex.CLOSE_LIMIT);
     await (hasPassed ? closed : closed.catch(() => undefined));
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    this.proxy.closeAllConnections();
-    await new Promise<void>(resolve => this.proxy.close(() => resolve()));
+    try {
+      if (!this.isClosing)
+        await this.stopAsync();
+    }
+    finally {
+      this.proxy.closeAllConnections();
+      await new Promise<void>(resolve => this.proxy.close(() => resolve()));
+    }
   }
 
   private get elapsed(): number {
@@ -101,6 +109,7 @@ export class RealCodex implements AsyncDisposable {
   }
 
   private async stopAsync(): Promise<void> {
+    this.isClosing = true;
     try {
       await this.adapter?.shutdown();
     }
