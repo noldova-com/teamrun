@@ -1663,6 +1663,8 @@ export class Resources {
   public static readonly likeWildcard: string = "%";
   public static readonly globWildcard: string = "*";
   public static readonly globSpecials: string = "*?[";
+  public static readonly classSpecialsPattern: RegExp = /[\\\]^-]/g;
+  public static readonly classSpecialEscaped: string = "\\$&";
   public static readonly lastFoldedCodePoint: number = 0x1ffff;
   public static readonly whitespacePattern: RegExp = /\s+/g;
   public static readonly space: string = " ";
@@ -2971,8 +2973,8 @@ export class Resources {
 
   public static formatSnippet(text: string, query: string): string {
     const flat = text.replace(Resources.whitespacePattern, Resources.space).trim();
-    const found = Math.max(0, Resources.foldCase(text).indexOf(Resources.foldCase(query)));
-    const before = text.slice(0, found + query.length - query.trimStart().length);
+    const found = text.search(Resources.formatFoldPattern(query));
+    const before = found < 0 ? String.empty : text.slice(0, found + query.length - query.trimStart().length);
     const index = before.replace(Resources.whitespacePattern, Resources.space).trimStart().length;
     const start = Math.max(0, index - Resources.snippetLead);
     const end = Math.min(flat.length, start + Resources.snippetLength);
@@ -2982,11 +2984,9 @@ export class Resources {
     return `${lead}${flat.slice(start, end)}${tail}`;
   }
 
-  public static foldCase(text: string): string {
-    return [...text].map(t => {
-      const lower = t.toLowerCase();
-      return lower.length === t.length ? lower : t;
-    }).join(String.empty);
+  private static formatFoldPattern(query: string): RegExp {
+    const classes = [...query].map(t => `[${Resources.foldClassOf(t).replace(Resources.classSpecialsPattern, Resources.classSpecialEscaped)}]`);
+    return new RegExp(classes.join(String.empty), "u");
   }
 
   public static formatMoveClash(paths: readonly string[]): string {

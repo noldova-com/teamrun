@@ -88,13 +88,17 @@ export class ChatSearchTests {
   public async showsTheMatchItselfInTheSnippetWithTheWhitespaceTypedAroundAndInsideAText(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const far = "x".repeat(150);
+    const greek = "\u03ba\u03cc\u03c3\u03bc\u03bf\u03c2 \u03c4\u03ad\u03bb\u03bf\u03c2";
     const cases = [
       new SnippetCase(" AI ", `The main gate ${far} AI `, `…${"x".repeat(39)} AI`),
       new SnippetCase(" AI", ` AI starts, ${far} AI again`, `AI starts, ${"x".repeat(109)}…`),
       new SnippetCase("  AI", `one AI here ${far} two  AI there`, `…${"x".repeat(35)} two AI there`),
       new SnippetCase(" AI ", `a\tAI\nb ${far} AI b`, `…${"x".repeat(39)} AI b`),
       new SnippetCase("AI\n", `AI b ${far} AI\nc`, `…${"x".repeat(39)} AI c`),
-      new SnippetCase("big\ngate", `big gate ${far} big\ngate end`, `…${"x".repeat(39)} big gate end`)
+      new SnippetCase("big\ngate", `big gate ${far} big\ngate end`, `…${"x".repeat(39)} big gate end`),
+      new SnippetCase("\u03c3 ", `${far} ${greek}`, `…${"x".repeat(34)} ${greek}`),
+      new SnippetCase(" SAFE", `safe ${far} \u017fafe b`, `…${"x".repeat(39)} \u017fafe b`),
+      new SnippetCase("[a-\\]^", `a-b ${far} [A-\\]^ b`, `…${"x".repeat(39)} [A-\\]^ b`)
     ];
     for (const [index, { query, text, snippet }] of cases.entries()) {
       const chat = await host.createChatAsync(undefined, "Doors");
@@ -105,6 +109,12 @@ export class ChatSearchTests {
       Assert.areEqual(snippet, single.find(t => t.chatId === chat.id)?.snippet, `messages, case ${index}`);
       Assert.areEqual(snippet, grouped.find(t => t.chatId === chat.id)?.snippet, `chats, case ${index}`);
     }
+  }
+
+  @TestMethod
+  public startsTheSnippetWhereTheTextDoesWithoutAMatch(): void {
+    Assert.areEqual("one two", Resources.formatSnippet("  one\n two", `${" ".repeat(60)}three`));
+    Assert.areEqual(`one ${"x".repeat(Resources.snippetLength - 4)}…`, Resources.formatSnippet(`one ${"x".repeat(200)}`, `${" ".repeat(60)}three`));
   }
 
   @TestMethod

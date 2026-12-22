@@ -6123,6 +6123,14 @@ export declare class Resources {
    */
   public static readonly globSpecials: string;
   /**
+   * Matches the characters with a meaning of their own in a regular expression's character class: `\`, `]`, `^` and `-`.
+   */
+  public static readonly classSpecialsPattern: RegExp;
+  /**
+   * Replaces what `classSpecialsPattern` matched with itself after a backslash.
+   */
+  public static readonly classSpecialEscaped: string;
+  /**
    * The last code point the fold table reads: the end of the Supplementary Multilingual Plane, past which no character has a case.
    */
   public static readonly lastFoldedCodePoint: number;
@@ -8919,7 +8927,8 @@ export declare class Resources {
    * Renders the part of a text around the first match of a query, whitespace collapsed, with an ellipsis where the text
    * goes on.
    * @param text The text.
-   * @param query The text to find in it, whitespace as it was typed; without a match, the snippet starts where the text does.
+   * @param query The text to find in it, whitespace as it was typed and characters folded as `foldClassOf` does; without a match, the snippet
+   * starts where the text does.
    * @returns The snippet.
    */
   public static formatSnippet(text: string, query: string): string;
