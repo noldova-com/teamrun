@@ -61,6 +61,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly heldDecisions: Promise<string>[] = [];
   public heldAnswer: Promise<readonly QuestionAnswer[] | null> | null = null;
   public sharedFailureError: Error | null = null;
+  public taskStartFailure: Error | null = null;
   public heldDetail: Promise<void> | null = null;
   public heldDetailText: string | null = null;
   public refusedDetail: string | null = null;
@@ -193,7 +194,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.taskStarts.push(start);
-    return Promise.resolve();
+    return Object.isNull(this.taskStartFailure) ? Promise.resolve() : Promise.reject(this.taskStartFailure);
   }
 
   public onTaskOutput(taskId: string, text: string): void {

@@ -33,7 +33,7 @@ export class ProvidersApiTests {
       "GrokImageReader", "GrokMcpBlockReader", "GrokModelListReader", "GrokQuestionReader", "GrokPlanReader", "ImageDataReader", "SavedImageFile", "ScratchFolder", "SavedImage", "CommandOutputDecoder", "ShellCommandReader", "TaskOutputFollower", "TaskOutputReader", "CommandTitleReader",
       "ShellDialect", "CommandKind", "CommandFlags", "CommandOptions", "CmdletParameters", "CmdletCall", "ShellRedirect", "ShellToken", "ShellTokenKind", "ShellTokenReader", "WriteKind", "WriteTargetReader", "WriteTargets",
       "InstallHeldException", "InvalidOperationException", "ModelUnavailableException", "JsonRpcError", "ListedProcess", "LocatedExecutable", "NodeProcessStarter", "PendingRequest", "ProcessCommand",
-      "ProcessSecret", "SecretMask", "LaunchReach",
+      "ProcessSecret", "SecretMask", "LaunchReach", "LeftProcess",
       "PowershellSession", "ProcessExit", "ProcessOrigin", "ProcessTerminator", "ProcessTree", "ProviderAbilityTable", "ProviderTimings", "ReadOnlyMcpTools", "RequestSummary", "Resources", "ServedToolNames", "SharedMcpLaunch", "SharedMcpLauncher", "SharedMcpCommand", "StartedProcess", "TailBuffer", "ThreadStartResult", "TokenTotals", "UsageValues", "PlanDetails",
       "TerminalSecrets", "TerminalSignIn", "TerminalToolCall", "TerminalToolReader", "TerminalToolResult",
       "SendResultText", "TypedAction", "TypedBatchTool", "TypedCall", "TypedCallReader", "TypedDispatcher", "TypedTool", "TypedToolWords", "AcpTypedCall",

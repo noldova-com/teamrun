@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
+import type { ObservedSettings, PlanWindow, Provider, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
 import type { SteerOutcome } from "../enums/steer-outcome.js";
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
@@ -17,6 +17,7 @@ import type { MovableCommand } from "./movable-command.js";
 import type { QuestionAsk } from "./question-ask.js";
 import type { ReminderReport } from "./reminder-report.js";
 import type { SharedMcpFailure } from "./shared-mcp-failure.js";
+import { SharedMcpSelection } from "./shared-mcp-selection.js";
 import type { TaskEnd } from "./task-end.js";
 import type { TaskStart } from "./task-start.js";
 import type { TurnDetail } from "./turn-detail.js";
@@ -47,6 +48,7 @@ export class WakeTurn implements ITurnListener {
   private readonly reachReader: () => Promise<WakeReach | null>;
   private readonly planFirstReader: () => Promise<boolean>;
   private readonly editsReader: () => Promise<ReadonlyMap<string, string>>;
+  private serverSelector: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none);
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
     mode: string | null = null, reach: () => Promise<WakeReach | null> = WakeTurn.unknownReachAsync,
@@ -75,6 +77,14 @@ export class WakeTurn implements ITurnListener {
 
   public instructionEditsNowAsync(): Promise<ReadonlyMap<string, string>> {
     return this.editsReader();
+  }
+
+  public selectServersWith(select: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection>): void {
+    this.serverSelector = select;
+  }
+
+  public selectServersAsync(provider: Provider | null, signal: AbortSignal): Promise<SharedMcpSelection> {
+    return this.serverSelector(provider, signal);
   }
 
   public onInterrupt(interrupt: (reason?: unknown) => void): void {
