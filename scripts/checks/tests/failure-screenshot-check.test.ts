@@ -131,7 +131,7 @@ describe("FailureScreenshotCheck", () => {
     for (const files of [[], [shortName, "other.png"], [longName]]) {
       const findings = FailureScreenshotCheck.findingsOf(failed(logLine), files);
 
-      assert.equal(findings.some(t => t.startsWith("The failed test should leave one screenshot named with the start of its title and 16 hexadecimal digits")), true,
+      assert.equal(findings.some(t => t.startsWith("The failed test should leave one screenshot named with the browser's name, the start of its title and 16 hexadecimal digits")), true,
         JSON.stringify(files));
     }
   });

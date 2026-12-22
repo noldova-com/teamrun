@@ -95,7 +95,7 @@ export class FailureScreenshotCheck implements ICheck {
     const file = files.length === 1 ? files[0] : undefined;
     const findings: string[] = [];
     if (Object.isUndefined(file) || !FailureScreenshotCheck.SHORT_NAME.test(file) || Buffer.byteLength(file) > ShortScreenshotNames.NAME_LIMIT)
-      findings.push(`The failed test should leave one screenshot named with the start of its title and 16 hexadecimal digits, within ${ShortScreenshotNames.NAME_LIMIT} bytes, `
+      findings.push(`The failed test should leave one screenshot named with the browser's name, the start of its title and 16 hexadecimal digits, within ${ShortScreenshotNames.NAME_LIMIT} bytes, `
         + `but left ${JSON.stringify(files)}:\n${result.text}`);
     if (Object.isUndefined(logged?.["name"]) || Buffer.byteLength(logged["name"]) <= ShortScreenshotNames.NAME_LIMIT || path.basename(logged["path"] ?? "") !== file)
       findings.push(`The run should print "Screenshot of" the test's name, past ${ShortScreenshotNames.NAME_LIMIT} bytes, beside the saved screenshot's path:\n${result.text}`);
