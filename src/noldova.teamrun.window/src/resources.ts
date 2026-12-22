@@ -1808,6 +1808,14 @@ export class Resources {
   public static readonly loadFailedNotice: string = "teamrun.loadFailed";
   public static readonly noticeKeySeparator: string = "/";
   public static readonly messageNotSentTitle: string = "Message not sent";
+  public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
+  public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
+  public static readonly heldMessageTeammatesUnread: string =
+    "TeamRun couldn't read the chat's teammates, so the message is back in the message box. Send it again to try once more.";
+  public static readonly heldMessageModelsUnread: string =
+    "TeamRun couldn't read the models, so the message is back in the message box. Send it again to try once more.";
+  public static readonly heldMessageChanged: string =
+    "The teammate, model or permissions changed before the message went out, so it's back in the message box. Check them, then send it again.";
   public static readonly kindsLoad: string = "kinds";
   public static readonly catalogLoad: string = "catalog";
   public static readonly chatLoad: string = "chat";
