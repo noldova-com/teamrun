@@ -15,15 +15,23 @@ import { Resources } from "../../resources";
 export class CutNamesDirective {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private cutAt: DOMRect = new DOMRect();
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
   public readonly beside: InputSignal<string> = input<string>(String.empty);
 
   public constructor() {
-    afterRenderEffect(() => {
-      this.texts();
-      this.beside();
-      untracked(() => this.fit());
+    afterRenderEffect({
+      write: () => {
+        this.texts();
+        this.beside();
+        untracked(() => this.writeWhole());
+      },
+      read: () => {
+        this.texts();
+        this.beside();
+        untracked(() => this.cut());
+      }
     });
     afterNextRender(() => this.watch());
   }
@@ -32,25 +40,40 @@ export class CutNamesDirective {
     const row = this.host.closest(Resources.cutNamesRowSelector);
     if (Object.isNull(row))
       return;
-    const sizes = new ResizeObserver(() => this.fit());
+    const sizes = new ResizeObserver(() => {
+      if (CutNamesDirective.isSameSize(this.cutAt, row.getBoundingClientRect()))
+        return;
+      this.writeWhole();
+      this.cut();
+    });
     sizes.observe(row);
     this.destroyRef.onDestroy(() => sizes.disconnect());
   }
 
-  private fit(): void {
+  private writeWhole(): void {
     const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.removeAttribute(attribute);
-    const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
-    workers.forEach(t => t.style.removeProperty("max-width"));
-    for (const text of this.texts()) {
-      this.host.textContent = text;
+    heading?.querySelectorAll<HTMLElement>(Resources.workerWordsSelector).forEach(t => t.style.removeProperty("max-width"));
+    this.texts().slice(0, 1).forEach(t => this.host.textContent = t);
+  }
+
+  private cut(): void {
+    this.cutAt = this.host.closest(Resources.cutNamesRowSelector)?.getBoundingClientRect() ?? this.cutAt;
+    for (const text of this.texts().slice(1)) {
       if (!CutNamesDirective.isCut(this.host))
         break;
+      this.host.textContent = text;
     }
+    const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => CutNamesDirective.isCut(t)));
+    const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
     workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
+  }
+
+  private static isSameSize(before: DOMRect, now: DOMRect): boolean {
+    return before.width === now.width && before.height === now.height;
   }
 
   private static isCut(element: Element): boolean {
