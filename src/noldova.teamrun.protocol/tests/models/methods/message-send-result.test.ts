@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MessageSendResult } from "@noldova/teamrun.protocol";
+import { MessageSendResult, UrgentDelivery } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageSendResultTests {
@@ -82,6 +82,19 @@ export class MessageSendResultTests {
     Assert.isFalse(Object.hasOwn(none.toJson(), "addressedTeammateIds"));
     Assert.areEqual("$.addressedTeammateIds.0",
       Assert.throws(() => MessageSendResult.fromJson({ ...MessageSendResultTests.json, addressedTeammateIds: [1] }), JsonException).path);
+  }
+
+  @TestMethod
+  public saysWhereAnUrgentMessageWentAndOmitsNone(): void {
+    for (const urgentDelivery of Object.values(UrgentDelivery)) {
+      const result = MessageSendResult.fromJson({ ...MessageSendResultTests.json, urgentDelivery });
+
+      Assert.areEqual(urgentDelivery, result.urgentDelivery);
+      Assert.areEqual(JSON.stringify({ ...MessageSendResultTests.json, urgentDelivery }), JSON.stringify(result.toJson()));
+    }
+    Assert.isNull(MessageSendResult.fromJson(MessageSendResultTests.json).urgentDelivery);
+    Assert.areEqual("$.urgentDelivery",
+      Assert.throws(() => MessageSendResult.fromJson({ ...MessageSendResultTests.json, urgentDelivery: "Read" }), JsonException).path);
   }
 
   @TestMethod

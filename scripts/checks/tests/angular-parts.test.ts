@@ -30,7 +30,7 @@ describe("npm test -- angular in parts", () => {
     assert.deepEqual(AngularPartsFolder.cliArguments(root), ["test", "--configuration=part", "--output-file", path.join(root, "_build", "angular-tests.json"),
       "--include", "app/c.spec.ts"]);
     assert.equal(run.text.includes("\nFailure screenshots\n"), false, run.text);
-    assert.match(run.text, /Running part 2\/2 of the Angular tests: 1 spec files, about 90 s of tests by angular-spec-times\.json/u);
+    assert.match(run.text, /Running part 2\/2 of the Angular tests: 1 spec files, about 300 s of tests by angular-spec-times\.json/u);
     assert.match(run.text, /Angular tests: 1 discovered, 1 executed, 1 passed, 0 failed, 0 skipped, 0 unselected, 0 unreached; coverage Not measured\./u);
   });
 
@@ -42,7 +42,7 @@ describe("npm test -- angular in parts", () => {
     const screenshots = run.text.indexOf("\nFailure screenshots\n");
     assert.equal(screenshots >= 0 && run.text.indexOf("\nAngular tests and coverage\n") > screenshots, true, run.text);
     assert.deepEqual(AngularPartsFolder.cliArguments(root).slice(-4), ["--include", "app/a.spec.ts", "--include", "app/b.spec.ts"]);
-    assert.match(run.text, /Running part 1\/2 of the Angular tests: 2 spec files, about 4 s of tests by angular-spec-times\.json, 2 of them by their size\./u);
+    assert.match(run.text, /Running part 1\/2 of the Angular tests: 2 spec files, about 5 s of tests by angular-spec-times\.json, 2 of them by their size\./u);
     assert.match(run.text, /Angular tests and coverage: passed/u);
   });
 

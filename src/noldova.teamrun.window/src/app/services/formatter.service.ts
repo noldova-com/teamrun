@@ -300,6 +300,14 @@ export class FormatterService {
     return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
+  public static isUrgent(message: Message): boolean {
+    return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.urgentField] === true);
+  }
+
+  public static steeredAtOf(message: Message): number {
+    return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
