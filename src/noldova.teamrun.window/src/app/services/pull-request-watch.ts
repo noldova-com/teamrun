@@ -196,6 +196,8 @@ export class PullRequestWatch {
     let isLimited = false;
     try {
       pullRequest = await this.reads.readBranchAsync(entry.branch);
+      if (reading !== entry.reading)
+        return;
       read = await this.readNumbersAsync(entry, pullRequest, previous, limit);
       entry.failures = 0;
     }
