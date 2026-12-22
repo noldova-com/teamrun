@@ -13,6 +13,7 @@ import { type Approval, ApprovalKind, ApprovalStatus, type Message, type Questio
 import { type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, PermissionDetailsDirective } from "@noldova/ui.components.angular";
 
 import { ApprovalPermission } from "../../models/approval-permission";
+import { ApprovalPlan } from "../../models/approval-plan";
 import { MessageControlState } from "../../models/message-control-state";
 import { ReplyApproval } from "../../models/reply-approval";
 import { Resources } from "../../../resources";
@@ -54,7 +55,7 @@ export class ReplyApprovalsComponent {
       const answer = this.store.answerOf(t.id);
       const read = this.contents.withRead(t);
       return new ReplyApproval(t, answer, t.kind === ApprovalKind.Question ? null
-        : ApprovalPermission.toRequest(read, requester, answer, providerName, chatTitle), ApprovalPermission.planOf(read));
+        : ApprovalPermission.toRequest(read, requester, answer, providerName, chatTitle), ApprovalPlan.of(read));
     });
   });
 

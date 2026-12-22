@@ -250,7 +250,6 @@ describe("ApprovalPermission", () => {
       ["Approve the plan", "Claude Code · plan", `${Resources.askReasonLabel}: To go on\nallowedPrompts: ["run tests"]`, "Explorer asks"],
       ["Approve the plan", "Claude Code · plan", "Move the cache\nKind: ExitPlanMode", null]]);
     expect(requests[3]?.details).toContain("plan:");
-    expect(asked.map(t => ApprovalPermission.planOf(t))).toEqual([plan, plan, null, null]);
   });
 
   it("leaves the risk unknown, so a deny is the default, and heads each request by its kind", () => {

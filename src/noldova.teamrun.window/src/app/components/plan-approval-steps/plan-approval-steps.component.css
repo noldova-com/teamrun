@@ -1,0 +1,52 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.nol-teamrun-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-1);
+  margin: 0;
+  padding-inline-start: var(--nol-space-6);
+}
+
+.nol-teamrun-plan-step-line {
+  display: flex;
+  gap: var(--nol-space-3);
+}
+
+.nol-teamrun-plan-step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.nol-teamrun-plan-step-state {
+  max-width: 50%;
+}
+
+.nol-teamrun-plan-step-details {
+  margin: 0;
+}
+
+:is(.nol-teamrun-plan-step-text, .nol-teamrun-plan-step-details, .nol-teamrun-plan-step-state) {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  unicode-bidi: isolate;
+}
+
+:is(.nol-teamrun-plan-step-details, .nol-teamrun-plan-step-state) {
+  color: var(--nol-text-muted);
+}
+
+li > nol-teamrun-plan-approval-steps {
+  margin-block-start: var(--nol-space-1);
+}

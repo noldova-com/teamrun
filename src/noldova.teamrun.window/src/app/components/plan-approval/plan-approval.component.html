@@ -12,6 +12,10 @@ LICENSE file in the root directory of this source tree.
 } @else {
   <nol-markdown-view [text]="plan()" [mentions]="mentions()" [fileLinks]="true" [math]="false" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
 }
+@if (steps().length > 0) {
+  <p class="nol-teamrun-plan-steps-heading" role="heading" aria-level="4">{{ resources.approvalPlanStepsField }}</p>
+  <nol-teamrun-plan-approval-steps [steps]="steps()" />
+}
 @if (further(); as further) {
-  <pre class="nol-teamrun-plan-further">{{ further }}</pre>
+  <p class="nol-teamrun-plan-further">{{ further }}</p>
 }

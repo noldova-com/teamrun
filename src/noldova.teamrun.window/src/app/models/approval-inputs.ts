@@ -13,6 +13,7 @@ import { type Approval, ApprovalKind } from "@noldova/teamrun.protocol";
 import { Resources } from "../../resources";
 import { ApprovalTextForm } from "../enums/approval-text-form";
 import { ApprovalDetail } from "./approval-detail";
+import { ApprovalPlan } from "./approval-plan";
 import { ToolStepWords } from "./tool-step-words";
 
 export class ApprovalInputs {
@@ -52,9 +53,11 @@ export class ApprovalInputs {
       && key !== Resources.approvalCallContentField
       && !(key === Resources.approvalCallLocationsField && ApprovalInputs.isPlaced(value, [inputs, toolCall[Resources.approvalCallContentField] ?? null])));
     const variables = this.variablesOf(request);
+    const hasSteps = (ApprovalPlan.of(approval)?.steps ?? []).length > 0;
     const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key)
       && !(variables.length > 0 && key === Resources.approvalVariablesField)
-      && !(approval.kind === ApprovalKind.Plan && key === Resources.approvalPlanField));
+      && !(approval.kind === ApprovalKind.Plan && key === Resources.approvalPlanField)
+      && !(hasSteps && key === Resources.approvalPlanStepsField));
     this.details = [
       ...names,
       ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => this.detailOf(key, label, labelled[key] ?? null)),

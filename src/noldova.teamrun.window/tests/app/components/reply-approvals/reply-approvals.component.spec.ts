@@ -186,7 +186,7 @@ describe("ReplyApprovalsComponent", () => {
   it("shows a plan to approve formatted, folds a long one behind Show all, reads a cut one whole and hands its links and files on to open", async () => {
     const steps = Array.from({ length: 40 }, (_, index) => `1. Step ${String(index + 1)}`).join("\n");
     const whole = `# Move the cache\n\nSee [the notes](https://notes.example.com/) and [the cache](src/cache.ts).\n\n${steps}`;
-    const plan = new Approval("ap1", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", Steps: "Ship\n  Drop the old entries", input: { allowedPrompts: ["run tests"] } },
+    const plan = new Approval("ap1", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", Steps: [{ text: "Ship", details: "Drop the old entries", state: "In progress" }], input: { allowedPrompts: ["run tests"] } },
       [new ApprovalOption("allow", "Approve plan", ApprovalOutcome.Approved, ApprovalScope.Once), new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)],
       ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false, [new ContentClip("$.\"payload\".\"plan\"", 9_000)]);
     context.answer(MethodName.ApprovalList, () => [plan.toJson()]).answer(MethodName.ApprovalContentRead, () => [new ContentRange(whole, 9_000, true).toJson()]);
@@ -194,14 +194,15 @@ describe("ReplyApprovalsComponent", () => {
     const opened: string[] = [];
     fixture.componentInstance.linkOpen.subscribe(t => opened.push(t.url));
     fixture.componentInstance.fileActivate.subscribe(t => opened.push(t));
-    await Wait.until(() => expect(root().querySelectorAll("nol-teamrun-plan-approval li")).toHaveLength(40), MarkdownWait.coldImport);
+    await Wait.until(() => expect(root().querySelectorAll("nol-teamrun-plan-approval nol-markdown-view li")).toHaveLength(40), MarkdownWait.coldImport);
     await Wait.until(() => expect(textOf(".nol-permission-card-more")).toContain("Show all"));
     required("a.nol-markdown-link:not(.nol-markdown-file-link)").click();
     required("a.nol-markdown-file-link").click();
     const folded = required("nol-teamrun-plan-approval").getBoundingClientRect().bottom > required("nol-permission-card").getBoundingClientRect().bottom;
     await click(required(".nol-permission-card-more"));
 
-    expect(textOf(".nol-teamrun-plan-further")).toBe("Steps:\n│ Ship\n│   Drop the old entries\nallowedPrompts: [\"run tests\"]");
+    expect(textOf(".nol-teamrun-plan-further")).toBe("allowedPrompts: [\"run tests\"]");
+    expect([".nol-teamrun-plan-step-text", ".nol-teamrun-plan-step-state", ".nol-teamrun-plan-step-details"].map(t => textOf(t))).toEqual(["Ship", "In progress", "Drop the old entries"]);
     expect([textOf(".nol-permission-card-heading"), root().querySelector(".nol-permission-card-code"), folded, opened])
       .toEqual(["Approve the plan", null, true, ["https://notes.example.com/", "src/cache.ts"]]);
     expect([option("allow")?.textContent?.trim(), option("deny")?.textContent?.trim(), cards()[0]?.textContent.includes("ExitPlanMode")])

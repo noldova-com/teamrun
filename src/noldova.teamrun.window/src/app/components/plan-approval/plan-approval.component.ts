@@ -11,17 +11,20 @@ import type { LinkOpenEvent, MentionCandidate } from "@noldova/ui.components.ang
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import type { ApprovalPlanStep } from "../../models/approval-plan-step";
 import { PlanSource } from "../../models/plan-source";
 import { UnseenCharacters } from "../../models/unseen-characters";
+import { PlanApprovalStepsComponent } from "../plan-approval-steps/plan-approval-steps.component";
 
 @Component({
   selector: "nol-teamrun-plan-approval",
-  imports: [MarkdownViewComponent],
+  imports: [MarkdownViewComponent, PlanApprovalStepsComponent],
   templateUrl: "./plan-approval.component.html",
   styleUrl: "./plan-approval.component.css"
 })
 export class PlanApprovalComponent {
   public readonly plan: InputSignal<string> = input.required<string>();
+  public readonly steps: InputSignal<readonly ApprovalPlanStep[]> = input<readonly ApprovalPlanStep[]>([]);
   public readonly further: InputSignal<string | null> = input<string | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();

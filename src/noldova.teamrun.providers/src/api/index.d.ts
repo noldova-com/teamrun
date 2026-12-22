@@ -5989,9 +5989,9 @@ export declare class Resources {
   public static readonly cursorTodosField: string;
   /** The `cursor/create_plan` field that groups to-dos into named phases: `phases`. */
   public static readonly cursorPhasesField: string;
-  /** The fields of a Cursor to-do its line in a plan's approval says in words, or that only name it: its id, content and status. */
+  /** The fields of a Cursor to-do its step in a plan's approval says in words, or that only name it: its id, content and status. */
   public static readonly cursorToDoOwnFields: readonly string[];
-  /** The fields of a phase of Cursor's plan its lines in the plan's approval say in words: its name and to-dos. */
+  /** The fields of a phase of Cursor's plan its step in the plan's approval says in words: its name and to-dos. */
   public static readonly cursorPhaseOwnFields: readonly string[];
   /** The status of a Cursor to-do not started yet, which a plan's approval doesn't name: `pending`. */
   public static readonly cursorPendingStatus: string;
@@ -5999,8 +5999,16 @@ export declare class Resources {
   public static readonly planRequestOwnFields: readonly string[];
   /** The field of a plan approval's payload with the steps the provider sent beside the plan, and their name on the card: `Steps`. */
   public static readonly planStepsLabel: string;
-  /** What a phase's steps, and a step's further lines, start with in a plan approval's steps. */
-  public static readonly planStepIndent: string;
+  /** The field of a plan approval's step with the first line of its text: `text`. */
+  public static readonly planStepTextField: string;
+  /** The field of a plan approval's step with the further lines of its text and whatever else it holds, one line for each: `details`. */
+  public static readonly planStepDetailsField: string;
+  /** The field of a plan approval's step that says where it stands, left out for one not started: `state`. */
+  public static readonly planStepStateField: string;
+  /** The field of a plan approval's step with the steps it groups, as a phase does: `steps`. */
+  public static readonly planStepStepsField: string;
+  /** What parts the lines of a step's text. */
+  public static readonly planStepLineBreak: RegExp;
   /** The notification Cursor sends its to-do list with as it works: `cursor/update_todos`. */
   public static readonly cursorUpdateToDosMethods: readonly string[];
   /** The `cursor/update_todos` field that says whether its to-dos update the list by id rather than replace it: `merge`. */
@@ -7331,8 +7339,10 @@ export declare class Resources {
    * @param phases Its phases, from `formatListingPhases`.
    */
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string;
-  /** Where a step of a plan to approve stands, after its text, such as `(in progress)`. */
-  public static formatPlanStepStatus(status: string): string;
+  /** Where a step of a plan to approve stands, in words, such as `In progress`. */
+  public static formatPlanStepState(status: string): string;
+  /** A further field of a step of a plan to approve, as a line of its details, such as `owner: Ann`. */
+  public static formatPlanStepField(name: string, value: JsonValue): string;
 
   /**
    * The phases a listing on Windows reached, from the lines its script printed: how long a new PowerShell took to start the script, then the CIM

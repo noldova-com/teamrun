@@ -1226,17 +1226,21 @@ export class Resources {
     ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalPlanField: string = "plan";
+  public static readonly approvalPlanStepsField: string = "Steps";
   public static readonly planHiddenParts: readonly RegExp[] = [
     /^[ \t>*+\-\d.)]*\[(?:[^[\]\\]|\\[\s\S])+\]:/mu,
     /&(?!(?:amp|lt|gt|quot|apos|nbsp);)(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/iu,
     /!\[/u,
     /\[\s*\]\(/u,
     /\]\(\s*</u,
-    /\]\((?:[^()\\]|\\[\s\S]|\([^()]{0,999}\)){0,999}\s["'(]/u,
-    /\]\([^()]{0,999}\([^()]{0,999}\(/u,
     /\]\(\s*(?!(?:https?|mailto|file):)[a-z][a-z\d+.\-]+:(?!\d)/iu,
     /^[ \t>*+\-\d.)]*(?:`{3,}[ \t]*[^\s`]+[ \t]+[^\s`]|~{3,}[ \t]*[^\s~]\S*[ \t]+\S)/mu
   ];
+  public static readonly planLinkStart: string = "](";
+  public static readonly planLinkLength: number = 999;
+  public static readonly openingParenthesis: string = "(";
+  public static readonly closingParenthesis: string = ")";
+  public static readonly planLinkTitle: RegExp = /\s["'(]/u;
   public static readonly planTableDelimiter: RegExp = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/u;
   public static readonly planTableEdges: RegExp = /^[ \t>]*\|?|\|$/gu;
   public static readonly planTableCellEnd: RegExp = /(?<!\\)\|/u;

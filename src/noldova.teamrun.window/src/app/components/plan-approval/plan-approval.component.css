@@ -18,7 +18,7 @@
   line-height: var(--nol-line-label);
 }
 
-:is(.nol-teamrun-plan-written, .nol-teamrun-plan-further) {
+.nol-teamrun-plan-written {
   margin: 0;
   font-family: var(--nol-font-mono);
   font-size: var(--nol-text-label);
@@ -27,7 +27,15 @@
   white-space: pre-wrap;
 }
 
+.nol-teamrun-plan-steps-heading {
+  margin: var(--nol-space-3) 0 var(--nol-space-1);
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
 .nol-teamrun-plan-further {
-  margin-block-start: var(--nol-space-2);
+  margin: var(--nol-space-2) 0 0;
   color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

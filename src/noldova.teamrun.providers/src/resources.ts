@@ -7,7 +7,7 @@
  */
 
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
@@ -2357,7 +2357,11 @@ export class Resources {
   public static readonly cursorPendingStatus: string = "pending";
   public static readonly planRequestOwnFields: readonly string[] = [Resources.sessionIdField, Resources.acpToolCallIdField, Resources.acpMetaField, Resources.planField, Resources.xaiPlanContentField];
   public static readonly planStepsLabel: string = "Steps";
-  public static readonly planStepIndent: string = "  ";
+  public static readonly planStepTextField: string = "text";
+  public static readonly planStepDetailsField: string = "details";
+  public static readonly planStepStateField: string = "state";
+  public static readonly planStepStepsField: string = "steps";
+  public static readonly planStepLineBreak: RegExp = /\r?\n/u;
   public static readonly cursorUpdateToDosMethods: readonly string[] = ["cursor/update_todos"];
   public static readonly cursorMergeField: string = "merge";
   public static readonly cursorAcceptedOutcome: string = "accepted";
@@ -4384,8 +4388,13 @@ export class Resources {
     return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}${Object.isNull(phases) ? "" : `; ${phases}`}).`;
   }
 
-  public static formatPlanStepStatus(status: string): string {
-    return `(${status.replaceAll("_", Resources.space)})`;
+  public static formatPlanStepState(status: string): string {
+    const words = status.replaceAll("_", Resources.space);
+    return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  }
+
+  public static formatPlanStepField(name: string, value: JsonValue): string {
+    return `${name}: ${Object.isString(value) ? value : JSON.stringify(value)}`;
   }
 
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string {

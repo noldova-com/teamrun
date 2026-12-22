@@ -34,6 +34,7 @@ import { Resources } from "../../resources";
 import type { ApprovalAnswer } from "./approval-answer";
 import { ApprovalDetail } from "./approval-detail";
 import { ApprovalInputs } from "./approval-inputs";
+import { ApprovalPlan } from "./approval-plan";
 import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
 
@@ -61,7 +62,7 @@ export class ApprovalPermission {
     const summary = ApprovalPermission.shownSummaryOf(approval);
     const inputs = new ApprovalInputs(approval, summary);
     const heading = hiddenKeys ?? UnseenCharacters.escape(inputs.title);
-    const isPlan = !Object.isNull(ApprovalPermission.planOf(approval));
+    const isPlan = !Object.isNull(ApprovalPlan.of(approval));
     const lines = [...isPlan ? [] : [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading],
       ...Object.isNull(reason) ? [] : [ApprovalPermission.textOf(new PermissionDetail(Resources.askReasonLabel, PermissionDetailKind.Text, reason))],
       ...inputs.details.map(t => t.text)];
@@ -105,10 +106,6 @@ export class ApprovalPermission {
 
   public static wordsOf(approval: Approval): string {
     return UnseenCharacters.escape(approval.kind === ApprovalKind.Permission ? approval.summary : ApprovalPermission.shownSummaryOf(approval));
-  }
-
-  public static planOf(approval: Approval): string | null {
-    return approval.kind === ApprovalKind.Plan ? ApprovalPermission.payloadTextOf(approval, Resources.approvalPlanField) : null;
   }
 
   public static subAgentOf(approval: Approval): string | null {

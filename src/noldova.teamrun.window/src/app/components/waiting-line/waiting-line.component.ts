@@ -23,6 +23,7 @@ import { AnswerLineGroup } from "../../models/answer-line-group";
 import { AnswerLineRow } from "../../models/answer-line-row";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
+import { ApprovalPlan } from "../../models/approval-plan";
 import type { MessageControlState } from "../../models/message-control-state";
 import type { SourceChoices } from "../../models/source-choices";
 import { UnseenCharacters } from "../../models/unseen-characters";
@@ -100,6 +101,10 @@ export class WaitingLineComponent {
     return Object.isNull(row) || row.isQuestion ? null
       : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null,
         row.hiddenKeys);
+  });
+  protected readonly plan: Signal<ApprovalPlan | null> = computed(() => {
+    const row = this.openRow();
+    return Object.isNull(row) ? null : ApprovalPlan.of(this.contents.withRead(row.approval));
   });
   protected readonly providerName: Signal<string | null> = computed(() => {
     const teammateId = this.chat()?.organizationChat?.teammateId;
@@ -179,10 +184,6 @@ export class WaitingLineComponent {
 
   protected labelOf(label: string): string {
     return UnseenCharacters.escape(label);
-  }
-
-  protected planOf(row: AnswerLineRow): string | null {
-    return ApprovalPermission.planOf(this.contents.withRead(row.approval));
   }
 
   protected isSending(row: AnswerLineRow): boolean {
