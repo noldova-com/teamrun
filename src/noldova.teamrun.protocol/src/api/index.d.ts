@@ -13597,15 +13597,15 @@ export declare enum FileBirth {
   /**
    * The file was there before the row's first change.
    */
-  Existing = "existing",
+  Existing = "Existing",
   /**
    * The row's changes wrote the file at a path that no change they know of had used.
    */
-  Written = "written",
+  Written = "Written",
   /**
    * The row's changes deleted the file and wrote it again.
    */
-  Recreated = "recreated",
+  Recreated = "Recreated",
 }
 
 /**

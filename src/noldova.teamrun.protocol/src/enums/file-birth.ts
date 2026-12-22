@@ -7,7 +7,7 @@
  */
 
 export enum FileBirth {
-  Existing = "existing",
-  Written = "written",
-  Recreated = "recreated"
+  Existing = "Existing",
+  Written = "Written",
+  Recreated = "Recreated"
 }

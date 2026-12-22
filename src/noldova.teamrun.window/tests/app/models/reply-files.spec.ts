@@ -31,6 +31,13 @@ describe("ReplyFiles", () => {
     expect(outlineOf(ReplyFiles.of(shortened))).toEqual(["C:\\repo\\a.ts update +7 -4", "/repo/chart.png add +0 -0"]);
   });
 
+  it("has changes only while a file isn't back in place", () => {
+    const back = new FileChangeSummary("/repo/back.ts", "update", 0, 0, true);
+    const changesOf = (...files: readonly FileChangeSummary[]): boolean => ReplyFiles.of(reply.withFiles(files)).hasChanges;
+
+    expect([ReplyFiles.of(reply).hasChanges, ReplyFiles.of(shortened).hasChanges, changesOf(back), changesOf()]).toEqual([true, true, false, false]);
+  });
+
   it("finds a file whichever way its Windows path is written, and no other", () => {
     for (const files of [ReplyFiles.of(reply), ReplyFiles.of(shortened)]) {
       expect(["c:/Repo/a.ts", "/repo/build.log"].map(t => files.editsOf(t).map(u => u.path))).toEqual([["C:\\repo\\a.ts"], []]);
