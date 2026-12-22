@@ -3459,7 +3459,7 @@ export class RuntimePartTests {
   }
 
   private static linesWithoutCommand(context: RecordingPartContext): string {
-    return context.lines.filter(t => t !== Resources.formatCommandNotWritten("ProductFileException")).join("\n");
+    return context.lines.filter(t => t !== RuntimeResources.formatCommandNotWritten("ProductFileException")).join("\n");
   }
 
   private static filesOf(folder: string, chatId: string): readonly string[] {
