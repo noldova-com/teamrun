@@ -33,6 +33,20 @@ export class ProviderModelTests {
   }
 
   @TestMethod
+  public findsAModelByItsOwnRowBeforeTheDefaultThatRunsItAndKeepsTheExactIdOfAMovingName(): void {
+    const preset = new ProviderModel("default", "Opus 5.5", "", null, true, "claude-opus-5-5", null);
+    const opus = new ProviderModel("claude-opus-5-5", "Opus 5.5", "", null, false, "claude-opus-5-5", null, null, {}, [], null, null, null, null, {}, ["opus", "best"]);
+    const models = [preset, ProviderModel.fromJson(opus.toJson())];
+
+    Assert.areEqual("claude-opus-5-5,claude-opus-5-5,default,default,", ["claude-opus-5-5", "opus", "default", null, "sonnet"].map(t => ProviderModel.findIn(models, t)?.id ?? "").join(","));
+    Assert.areEqual("default", ProviderModel.findIn([preset], "claude-opus-5-5")?.id);
+    Assert.areEqual("claude-opus-5-5,claude-opus-5-5,claude-opus-5-5,default,null,sonnet",
+      ["opus", "best", "claude-opus-5-5", "default", null, "sonnet"].map(t => String(ProviderModel.exactIdIn(models, t))).join(","));
+    Assert.isFalse("movingIds" in preset.toJson());
+    Assert.throws(() => ProviderModel.fromJson({ ...opus.toJson(), movingIds: [" "] }), ArgumentException);
+  }
+
+  @TestMethod
   public namesAModelWhoseIdIsAnAbsoluteFilePathByItsFileNameWithoutItsExtension(): void {
     const ids = ["/models/Qwen3-4B-Q4_K_M.gguf", "C:\\models\\Qwen3-4B-Q4_K_M.gguf", "D:/models/Model.SAFETENSORS", "\\\\server\\share\\Llama", "/models/.gguf",
       "/models/Qwen2.5-7B-Instruct", "/models/Qwen2.5-7B-Instruct/", "/srv/phi-3.onnx", "/", "Qwen/Qwen3-4B", "models/Qwen3.gguf", "qwen3:4b"];

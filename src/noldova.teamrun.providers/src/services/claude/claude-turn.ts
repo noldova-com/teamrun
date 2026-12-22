@@ -29,7 +29,7 @@ import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDet
   UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow, ReplyUsage }
   from "@noldova/teamrun.protocol";
-import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionAnswer, QuestionOption,
+import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionAnswer, QuestionOption, ReplyAction,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
@@ -69,6 +69,7 @@ export class ClaudeTurn {
   private currentObserved: ObservedSettings = new ObservedSettings(Resources.claudeKindId, null, null, null);
   private currentOutcome: TurnOutcome | null = null;
   private currentError: string | null = null;
+  private currentAction: ReplyAction | null = null;
   private rejected: UsageLimit | null = null;
   private limit: UsageLimit | null = null;
   private interrupted: boolean = false;
@@ -100,6 +101,7 @@ export class ClaudeTurn {
   private readonly keyLabel: string | null;
   private readonly server: string | null;
   private readonly diagnostics: ClaudeDiagnostics;
+  private readonly stepLimit: number | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
@@ -109,7 +111,8 @@ export class ClaudeTurn {
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<string | null>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
-    keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
+    keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics(),
+    stepLimit: number | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -125,6 +128,7 @@ export class ClaudeTurn {
     this.keyLabel = keyLabel;
     this.server = server;
     this.diagnostics = diagnostics;
+    this.stepLimit = stepLimit;
   }
 
   public get turnListener(): ITurnListener {
@@ -248,7 +252,7 @@ export class ClaudeTurn {
     const outcome = this.currentOutcome ?? TurnOutcome.Failed;
     const error = outcome === TurnOutcome.Failed ? this.currentError ?? Resources.claudeNoResult : null;
 
-    return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, null,
+    return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, this.currentAction,
       outcome === TurnOutcome.Failed ? this.limit : null, null, this.sent);
   }
 
@@ -651,10 +655,15 @@ export class ClaudeTurn {
       return;
     }
 
+    if (message.subtype === Resources.claudeStepLimitSubtype && !Object.isNull(this.stepLimit)) {
+      this.settle(TurnOutcome.Failed, Resources.formatStepLimitReached(Resources.claudeDisplayName, this.stepLimit), ReplyAction.RaiseStepLimit);
+      return;
+    }
+
     this.settle(TurnOutcome.Failed, Resources.formatClaudeFailure(message.subtype, message.errors));
   }
 
-  private settle(outcome: TurnOutcome, error: string | null): void {
+  private settle(outcome: TurnOutcome, error: string | null, action: ReplyAction | null = null): void {
     this.endRetrying();
     if (!Object.isNull(this.currentOutcome))
       return;
@@ -664,6 +673,7 @@ export class ClaudeTurn {
     }
 
     this.currentOutcome = outcome;
+    this.currentAction = action;
     this.currentError = Object.isNull(error) ? error : this.diagnostics.hide(error);
   }
 

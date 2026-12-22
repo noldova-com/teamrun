@@ -43,6 +43,7 @@ export class Resources {
   public static readonly piExtensionSegments: readonly string[] = ["providers", "pi"];
   public static readonly chainHopLimitSetting: string = "teamrun.chainHopLimit";
   public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
+  public static readonly replyStepLimitSetting: string = "teamrun.replyStepLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";

@@ -12,7 +12,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  type ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, NameOrder, type ProviderModelList, RequestedSettings, Teammate, type TeammateCreateParams,
+  type ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, NameOrder, ProviderModel, type ProviderModelList, RequestedSettings, Teammate, type TeammateCreateParams,
   TeammateUpdateParams, type TeammateIdParams, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -24,18 +24,21 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { MovingModels } from "./moving-models.js";
 
 export class TeammatesService implements ITeammatesService {
   private readonly context: DatabaseContext;
   private readonly providers: IProvidersService;
   private readonly chats: IChatsService;
   private readonly organization: IOrganizationService;
+  private readonly movingModels: MovingModels;
 
   public constructor(context: DatabaseContext, providers: IProvidersService, chats: IChatsService, organization: IOrganizationService) {
     this.context = context;
     this.providers = providers;
     this.chats = chats;
     this.organization = organization;
+    this.movingModels = new MovingModels(context);
   }
 
   public async listAsync(transaction?: SqlTransaction): Promise<readonly Teammate[]> {
@@ -93,13 +96,18 @@ export class TeammatesService implements ITeammatesService {
       await this.chats.giveTitleAsync(record.readString(Resources.idColumn), title, transaction);
   }
 
+  public async keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean> {
+    return await this.movingModels.keepAsync(providerId, list);
+  }
+
   public async clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]> {
+    const isGone = (model: string | null): boolean => !Object.isNull(model) && list.models.length > 0 && Object.isUndefined(ProviderModel.findIn(list.models, model));
     const speedOf = (model: string | null, speed: string | null): string | null =>
-      list.models.find(t => t.matches(model))?.speeds.some(t => t.id === speed) === true ? speed : null;
+      ProviderModel.findIn(list.models, model)?.speeds.some(t => t.id === speed) === true ? speed : null;
     const modeOf = (mode: string | null): string | null => list.modes.length === 0 || list.modes.some(t => t.id === mode) ? mode : null;
     const unlisted = (model: string | null, speed: string | null, mode: string | null): boolean => speedOf(model, speed) !== speed || modeOf(mode) !== mode;
     const windowOf = (model: string | null, window: number | null): number | null =>
-      Object.isNull(window) || list.models.find(t => t.matches(model))?.contextWindows?.allows(window) === true ? window : null;
+      isGone(model) || Object.isNull(window) || ProviderModel.findIn(list.models, model)?.contextWindows?.allows(window) === true ? window : null;
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const chosen = await this.readDefaultAsync(transaction);
       if (!Object.isNull(chosen) && chosen.providerId === providerId && unlisted(chosen.requested.model, chosen.requested.speed, chosen.requested.mode)) {

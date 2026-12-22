@@ -117,6 +117,7 @@ export class Resources {
   public static readonly descriptionField: string = "description";
   public static readonly isDefaultField: string = "isDefault";
   public static readonly resolvedModelField: string = "resolvedModel";
+  public static readonly movingIdsField: string = "movingIds";
   public static readonly supportsImagesField: string = "supportsImages";
   public static readonly defaultEffortField: string = "defaultEffort";
   public static readonly effortNamesField: string = "effortNames";

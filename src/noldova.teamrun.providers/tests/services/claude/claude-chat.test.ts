@@ -13,7 +13,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Resources as CoreResources, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, TurnTools, WakeReach,
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
+import { BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, ReplyAction, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -290,6 +290,38 @@ export class ClaudeChatTests {
 
       Assert.areEqual(JSON.stringify([[null, null]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
       Assert.areEqual("server,tests", first.wakes.flatMap(t => t.endedTaskIds).join());
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async saysThatAReplyAndAWakeReachedTheChatsStepLimit(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => 2);
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1864", "none", null, []),
+      new StampedStep(SdkMessages.messageStart("s-1864", "11111111-1111-1111-1111-111111111111")),
+      SdkMessages.taskStarted("s-1864", "check", undefined, true, "npm run check"),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Check is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-1864", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.failure("s-1864", "error_max_turns", ["Reached maximum number of turns (2)"])),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.messageStart("s-1864", "33333333-3333-3333-3333-333333333333")),
+      new StampedStep(SdkMessages.failure("s-1864", "error_max_turns", ["Reached maximum number of turns (2)"])),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      const wake = await woken;
+
+      const reached = [TurnOutcome.Failed, Resources.formatStepLimitReached(Resources.claudeDisplayName, 2), ReplyAction.RaiseStepLimit];
+      Assert.areEqual(JSON.stringify([reached, reached]), JSON.stringify([result, wake].map(t => [t.outcome, t.error, t.action])));
     }
     finally { await adapter.shutdown(); }
   }

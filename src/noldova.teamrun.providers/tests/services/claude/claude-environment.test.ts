@@ -45,6 +45,7 @@ export class ClaudeEnvironmentTests {
       PATH: "p",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_MAX_OUTPUT_TOKENS: "9000",
+      CLAUDE_CODE_MAX_TURNS: "3",
       CLAUDE_CODE_OAUTH_TOKEN: "secret",
       CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "secret",
       CLAUDE_CODE_CLIENT_KEY: "secret",

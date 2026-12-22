@@ -14669,8 +14669,14 @@ export declare class ProviderModel {
    */
   public readonly effortNotes: Readonly<Record<string, string>>;
   /**
-   * Creates metadata and retains a copy of effort choices, names, notes and speeds.
-   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason or the configured effort is blank,
+   * The provider's names for this model that can stand for a newer one after an update, such as `opus` for a row whose `id` is
+   * `claude-opus-5-5`. A choice saved under one is saved again as `id`, so it keeps the version it showed. Empty when there is none, and the
+   * wire leaves it out then.
+   */
+  public readonly movingIds: readonly string[];
+  /**
+   * Creates metadata and retains a copy of effort choices, names, notes, speeds and moving names.
+   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason, the configured effort or a moving name is blank,
    * when the default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when a level with a note
    * isn't one of them, when two speeds share an id, or when the default speed isn't one of the speeds.
    */
@@ -14678,7 +14684,7 @@ export declare class ProviderModel {
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort?: string | null,
     effortNames?: Readonly<Record<string, string>>, speeds?: readonly ProviderSpeed[], defaultSpeed?: string | null,
     contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null,
-    effortNotes?: Readonly<Record<string, string>>);
+    effortNotes?: Readonly<Record<string, string>>, movingIds?: readonly string[]);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
   /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */
@@ -14695,7 +14701,19 @@ export declare class ProviderModel {
    * @param id The model id.
    */
   public static nameOf(id: string): string;
-  /** Matches a selected id, resolved alias, or null for the provider default. */
+  /**
+   * The model a saved choice names: the row with that id, else a row other than the default's that matches it, else the default's row.
+   * @param models The provider's listed models.
+   * @param id The saved choice, or null for the provider default.
+   */
+  public static findIn(models: readonly ProviderModel[], id: string | null): ProviderModel | undefined;
+  /**
+   * The id to save for a choice: the exact id of the row that has it among its `movingIds`, else the choice as it is.
+   * @param models The provider's listed models.
+   * @param id The choice, or null for the provider default.
+   */
+  public static exactIdIn(models: readonly ProviderModel[], id: string | null): string | null;
+  /** Matches a selected id, resolved alias, moving name, or null for the provider default. */
   public matches(id: string | null): boolean;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
@@ -17335,7 +17353,12 @@ export declare enum ReplyAction {
   /**
    * The reply failed again in the session the teammate's last reply failed in: start a new session for that teammate in the chat.
    */
-  NewSession = "NewSession"
+  NewSession = "NewSession",
+  /**
+   * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
+   * error detail's text says so itself.
+   */
+  RaiseStepLimit = "RaiseStepLimit"
 }
 
 /**

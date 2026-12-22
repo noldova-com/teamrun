@@ -56,6 +56,7 @@ export interface IProviderAdapter {
   readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
   carrySession?(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  isMovingModel?(provider: Provider, model: string): boolean;
   compactsOwnSessionAt?(windowTokens: number): boolean;
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
   releaseProviderAsync?(provider: Provider): Promise<void>;

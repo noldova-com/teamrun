@@ -852,6 +852,15 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
 
   /**
+   * Says whether a model id is a name the provider can move to another model, such as `opus`, so a choice of it is read again before it is saved.
+   * Without it, an id the provider lists never moves.
+   * @param provider The provider the model is chosen for.
+   * @param model The model's id.
+   * @returns Whether the id can come to mean another model.
+   */
+  isMovingModel?(provider: Provider, model: string): boolean;
+
+  /**
    * Says whether the tool compacts its own session in a model window of this size; where it doesn't, TeamRun compacts the session itself.
    * Without it, the provider's Compacts on its own ability decides.
    * @param windowTokens The model's context length in tokens.
@@ -2762,6 +2771,16 @@ export interface IProviderKindsService {
    * answer says it is signed in.
    */
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * The exact id to save for a chosen model: when the last catalog read has no model under that id, or the id can move, reads the provider's catalog now and takes the
+   * model that lists the name in its `movingIds`.
+   * @param providerId The provider.
+   * @param model The chosen model, or null for the provider default.
+   * @returns The exact id, or the model as given when it is null or already exact, the provider is missing, disabled or has no adapter, or its
+   * catalog can't be read, is partial or names none.
+   */
+  exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
 
   /**
    * Lists the providers TeamRun installs at once, each with where its installation stands and the versions last read, and reads each one's
@@ -8523,7 +8542,7 @@ export declare class Resources {
   public static formatRootPathNotAbsolute(rootPath: string): string;
 
   /**
-   * Composes the text of the error detail appended to a failed reply.
+   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` shows its own error alone.
    */
   public static formatTurnFailed(error: string): string;
   /**
@@ -12413,9 +12432,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * @param planUsage Where `readPlanUsageAsync` keeps what it reads; a `PlanUsageService` on `events` by default.
    * @param teammates Whose speeds `modelCatalogAsync` clears when the catalog no longer lists them; none by default.
    * @param log Where `listAsync` writes a kind whose `refreshDescriptorAsync` failed, with the kind of failure; none by default.
+   * @param keepSetting Saves the exact model in a setting that names one, given a provider's id and its catalog; none by default.
    */
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
-    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null);
+    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null,
+    keepSetting?: ((providerId: string, list: ProviderModelList) => void) | null);
 
   /**
    * Lists the registered kinds, each saying whether it can name a chat: whether its adapter has `askIsolated`.
@@ -12436,8 +12457,14 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * Returns provider-discovered models and their reported capabilities, with whether the provider's
    * answer says it is signed in; a teammate of that provider whose model the catalog lists without the teammate's speed loses its speed.
+   * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * @inheritdoc
+   */
+  public exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
 
   /**
    * @inheritdoc
@@ -15694,9 +15721,20 @@ export interface ITeammatesService {
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
   /**
+   * Saves each choice of a provider's model made under a name that can move, one of a listed model's `movingIds`, as that model's exact
+   * id: a teammate's own model and its take-over list, a chat's own model for a teammate and for the default teammate, the default
+   * teammate and the message box's last choice. A take-over entry that then repeats an earlier one is left out.
+   * @param providerId The provider whose catalog this is.
+   * @param list The provider's catalog.
+   * @returns Whether it changed a choice.
+   */
+  keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
+
+  /**
    * Clears the speed of each teammate of a provider, and of the default teammate on it, unless the provider's catalog lists the model with that
    * speed, and their permission mode unless the catalog lists that mode; a catalog that names no modes clears none. A teammate's context window
-   * is cleared too unless the catalog's model offers it.
+   * is cleared too unless the catalog's model offers it. A teammate whose model the catalog no longer lists keeps its speed and context
+   * window, since the catalog says nothing of them.
    * @param providerId The provider whose catalog this is.
    * @param list The provider's catalog.
    * @returns The teammates changed; a cleared default teammate is saved through the preference's own change.
@@ -15769,6 +15807,11 @@ export declare class TeammatesService implements ITeammatesService {
    * Organization chats whose title the person didn't choose.
    */
   public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
+
+  /**
+   * @inheritdoc
+   */
+  public keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
 
   /**
    * @inheritdoc

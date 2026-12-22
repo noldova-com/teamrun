@@ -237,6 +237,10 @@ Beside that count it says **Working for** and the time since the first of those 
 In a narrow chat the count goes to the next line, under the name.
 A line whose reply still works keeps its own **Stop**.
 A name row speaks only for its own teammate: a line that holds another teammate's reply stays in view, with that reply's time, count and **Stop**.
+Such a line says whose work it is, such as **Lead worked for 40s**, **1 message from Bob · Lead worked for 40s**, **1 message from Bob · Lead** when there was nothing to do, or **Ada and Lead worked for 1m 20s**.
+In a narrow chat it leaves out the senders first, then the count of messages, and only then the teammate's name is cut.
+
+![Ada's name row over its answer, a line that says 1 message from Bob and Lead worked for 40s, and Ada's next answer](/screenshots/messages-grouped-other.png)
 
 ![Lead's name row that says Working for and 2 tasks running, its reply, and under it a line of a message from Bob that says Running a command, with its own Stop and no count](/screenshots/messages-grouped-name.png)
 

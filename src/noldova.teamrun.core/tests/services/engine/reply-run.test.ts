@@ -456,6 +456,26 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async showsAReachedStepLimitsOwnWordsAloneAndOffersNoNewSessionWhenTheNextReplyReachesItToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = (await host.providerOfAsync()).id;
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Claude Code stopped after 400 steps.";
+    host.adapter.action = ReplyAction.RaiseStepLimit;
+    const errors: string[] = [];
+    for (const text of ["one", "two"]) {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      await host.engine.waitForIdle();
+      const error = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.details.find(t => t.kind === DetailKind.Error);
+      errors.push(`${error?.text}|${JSON.stringify(error?.payload)}`);
+    }
+
+    const said = `Claude Code stopped after 400 steps.|${JSON.stringify({ action: ReplyAction.RaiseStepLimit })}`;
+    Assert.areEqual([said, said].join("\n"), errors.join("\n"));
+  }
+
+  @TestMethod
   public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedInHoweverManyMessagesCameBetween(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
