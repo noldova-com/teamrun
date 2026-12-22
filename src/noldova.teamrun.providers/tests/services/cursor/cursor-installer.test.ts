@@ -33,6 +33,7 @@ import {
 
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
 import { FolderRefusal } from "../../fixtures/folder-refusal.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -74,6 +75,22 @@ export class CursorInstallerTests {
     Assert.areEqual("/agent-cli-package.tar.gz identity", server.requests.join(","));
     if (process.platform !== "win32")
       Assert.areEqual("755,755", ["cursor-agent", "node"].map(t => (statSync(join(unpacked, t)).mode & 0o777).toString(8)).join(","));
+  }
+
+  @TestMethod
+  public async installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return;
+    using directory = new TemporaryDirectory();
+    const archive = FakeTar.archive(CursorInstallerTests.posixPackage());
+    await using server = (await LocalHttpServer.start()).serve("/agent-cli-package.tar.gz", archive);
+    const installer = CursorInstallerTests.installer(CursorInstallerTests.release(server, "agent-cli-package.tar.gz", archive), directory);
+    await using left = await LeftStagingFolders.leaveAsync(directory.resolve("data", "providers", "cursor"));
+
+    const path = await installer.install(() => undefined, new AbortController().signal);
+
+    Assert.areEqual(process.execPath, path);
+    Assert.areEqual(LeftStagingFolders.held, left.names);
   }
 
   @TestMethod

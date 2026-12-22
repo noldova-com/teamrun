@@ -611,6 +611,33 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  @TestData("background", TurnOutcome.Completed, false)
+  @TestData("background-held", TurnOutcome.Interrupted, true)
+  public async saysTheTurnGrokStartsFollowsAStopAndStillShowsItInItsOwnReplyWhenItGetsOne(prompt: string, outcome: TurnOutcome, isStopped: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const stopping = new AbortController();
+    listener.wakeTurn = new WakeTurn({});
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+
+    const running = AcpTasksTests.adapter(host).runTurn(host.request(prompt), listener, stopping.signal);
+    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    if (isStopped)
+      stopping.abort();
+    const result = await running;
+    AcpTasksTests.endTask(host, {});
+    const wake = await woken;
+    await host.programs.endedAt(1);
+
+    Assert.areEqual(outcome, result.outcome);
+    Assert.areEqual(JSON.stringify([["TASK", isStopped]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.followsStop])));
+    Assert.areEqual(TurnOutcome.Completed, wake.outcome);
+    Assert.isTrue(reply.texts.some(t => t.includes("finished")));
+    Assert.isFalse(listener.texts.some(t => t.includes("finished")));
+  }
+
+  @TestMethod
   public async cancelsTheTurnGrokStartsWhenNoReplyTakesItAndShowsItNowhere(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();

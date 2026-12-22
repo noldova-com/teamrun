@@ -180,7 +180,7 @@ export class CodexInstaller implements IProviderKindInstallation {
       if (now !== release.version)
         throw new InstallFailedException(Resources.formatCodexShadowed(release.version, this.binDirectory, installed.path, now));
       void this.serverProgram?.startDownload(installed.toCommand(), this.environment);
-      InstallStaging.tidy(releases);
+      InstallStaging.sweep(releases);
       return installed.path;
     }
     catch (error) {

@@ -19,6 +19,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
   When you remove an API key, TeamRun's database keeps its length and two one-way fingerprints of the whole key, on this computer only and for good, so the key stays hidden where Claude Code quoted it; [API keys](settings.md#api-keys) says what that covers.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
+- **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
+  Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
 - **Earlier copies:** deleted data can stay in the database file's free space until it's written over, and in its backups until newer ones replace them.
 
 ### Where it's kept

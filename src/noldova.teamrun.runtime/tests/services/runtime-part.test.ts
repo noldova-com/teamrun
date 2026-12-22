@@ -420,23 +420,63 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async sweepsTheDraftFilesNoDraftHoldsAtStartUp(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async removesNoFileOfAChatAtAStartWithAnEmptyOrAnOlderDatabase(isOlder: boolean): Promise<void> {
     using directory = new TemporaryDirectory();
-    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    using current = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const stray = join(directory.path, "attachments", "draft-files", "gone");
-    mkdirSync(stray, { recursive: true });
-    writeFileSync(join(stray, "a.txt"), "a");
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const first = new RecordingPartContext(directory.path, current, directory.path, checkpoints.services);
+    await part.activateAsync(first);
+    const known = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: null, title: null }));
+    const copy = join(directory.path, "older.sqlite");
+    current.run("VACUUM INTO ?", copy);
+    const later = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: null, title: null }));
+    await part.deactivateAsync();
+    const files = [known.id, later.id].flatMap(t => RuntimePartTests.filesOf(directory.path, t));
+    for (const file of files) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "a");
+    }
+    using database = isOlder ? new MemoryModuleDatabase([], copy) : new MemoryModuleDatabase(HostedMigrations.all);
+    const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
-    await part.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+    await part.activateAsync(second);
     await part.deactivateAsync();
 
-    Assert.isFalse(existsSync(stray));
+    Assert.areEqual(isOlder ? known.id : "", database.readAll("SELECT id FROM chats").map(t => String(t["id"])).join());
+    Assert.areEqual("", files.filter(t => !existsSync(t)).join());
+    Assert.areEqual(0, second.lines.length, second.lines.join("|"));
   }
 
   @TestMethod
-  public async writesADraftItCannotReadAtStartUpToTheModuleLog(): Promise<void> {
+  public async finishesAtAStartTheRemovalsADeleteWroteDownForEachKindOfFile(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const files = RuntimePartTests.filesOf(directory.path, "gone");
+    for (const file of files) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "a");
+    }
+    const owed = [["ChatFolder", "gone"], ["Scratch", "gone"], ["Pages", "gone"], ["Attachment", "draft-files/gone"], ["Attachment", "waiting-files/gone"],
+      ["Attachment", "gone.txt"]];
+    for (const [kind, name] of owed)
+      database.run("INSERT INTO owedRemovals (kind, name) VALUES (?, ?)", kind ?? null, name ?? null);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+
+    await part.activateAsync(context);
+    await database.whenEmptyAsync("owedRemovals");
+    await part.deactivateAsync();
+
+    Assert.areEqual("", files.filter(t => existsSync(t)).join());
+    Assert.areEqual("", RuntimePartTests.linesWithoutCommand(context));
+  }
+
+  @TestMethod
+  public async writesADiscardedDraftItCannotReadToTheModuleLog(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -452,10 +492,12 @@ export class RuntimePartTests {
     const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
     await part.activateAsync(second);
+    await RuntimePartTests.callAsync(second, "teamrun.draftDiscard", { chatId: chat.id, revision: null });
     await part.deactivateAsync();
 
-    Assert.areEqual(0, first.lines.length);
-    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`, second.lines.join("\n"));
+    Assert.areEqual("", RuntimePartTests.linesWithoutCommand(first));
+    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`,
+      RuntimePartTests.linesWithoutCommand(second));
   }
 
   @TestMethod
@@ -494,7 +536,8 @@ export class RuntimePartTests {
       localOf: () => stored,
       openAsync: () => Promise.resolve(new MentioningAdapter(join(directory.path, "usual"))),
       referencesOf: () => [],
-      removeFilesAsync: () => Promise.resolve()
+      removeFilesAsync: () => Promise.resolve(),
+      sweepAsync: () => Promise.resolve()
     };
     const firstRegistry = new ProviderKindRegistry();
     const secondRegistry = new ProviderKindRegistry();
@@ -552,7 +595,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async sweepsTheSentFilesAtStartUpBeforeAnyQueuedSendResumes(): Promise<void> {
+  public async finishesTheOwedAttachmentsAtStartUpBeforeAnyQueuedSendResumes(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -3435,6 +3478,16 @@ export class RuntimePartTests {
 
   private static searchSavedAsync(context: RecordingPartContext): Promise<unknown> {
     return RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
+  }
+
+  private static linesWithoutCommand(context: RecordingPartContext): string {
+    return context.lines.filter(t => t !== RuntimeResources.formatCommandNotWritten("ProductFileException")).join("\n");
+  }
+
+  private static filesOf(folder: string, chatId: string): readonly string[] {
+    return [join(folder, "chats", chatId, "work.txt"), join(folder, "scratch", chatId, "note.txt"), join(folder, "pages", chatId, "page.html"),
+      join(folder, "attachments", "draft-files", chatId, "draft.txt"), join(folder, "attachments", "waiting-files", chatId, "w1", "waiting.txt"),
+      join(folder, "attachments", `${chatId}.txt`)];
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {

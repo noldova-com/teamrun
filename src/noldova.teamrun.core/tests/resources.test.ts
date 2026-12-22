@@ -347,7 +347,7 @@ export class ResourcesTests {
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
     Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
     Assert.areEqual("The scratch folder of the chat c1 was kept: EBUSY.", Resources.formatScratchFolderKept("c1", "EBUSY"));
-    Assert.areEqual("The chats' scratch folders weren't checked for gone chats: EACCES.", Resources.formatScratchFoldersNotSwept("EACCES"));
+    Assert.areEqual("The folders that go with an earlier delete were not read, and the next start tries again: EACCES.", Resources.formatOwedFoldersNotRead("EACCES"));
   }
 
   @TestMethod

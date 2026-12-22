@@ -8,7 +8,7 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -539,6 +539,7 @@ export class Resources {
   public static readonly speedArgument: string = "speed";
   public static readonly clearArgument: string = "clear";
   public static readonly wakeWhenDoneArgument: string = "wake_when_done";
+  public static readonly urgentArgument: string = "urgent";
   public static readonly contextWindowArgument: string = "context_window";
   public static readonly orderArgument: string = "order";
   public static readonly typeIdArgument: string = "type_id";
@@ -628,6 +629,21 @@ export class Resources {
     + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
+  public static readonly urgentNoteField: string = "urgentNote";
+  public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>> = {
+    [UrgentDelivery.Handing]: "The message is being handed to the running reply. TeamRun can't say yet that it was read.",
+    [UrgentDelivery.Waiting]: "The running reply takes no message now, because its provider can't, its version is too old, it is only starting, "
+      + "or a message from the person or an earlier urgent one goes first. "
+      + "The message waits before the other teammates' messages, and still goes in if the reply starts to take one.",
+    [UrgentDelivery.NoRunningReply]: "Its teammate writes no reply in that chat now, so the message starts one, before the other teammates' messages.",
+    [UrgentDelivery.NeedsPermission]: "Its teammate may do more than you without asking, so the message can't go into the running reply. "
+      + "It waits before the other teammates' messages, and the person is asked before it is answered.",
+    [UrgentDelivery.SeveralTeammates]: "The message addresses several teammates, so it goes into no running reply. "
+      + "Each answers it in a reply of its own, before the other teammates' messages; to reach a running reply, send it to one teammate."
+  };
+  public static readonly urgentDescription: string = "Whether the message goes into the reply its teammate is writing now, instead of waiting for that reply's end. "
+    + "Use it only to stop or correct work that is running; leave it out for new work, answers, reports and thanks, for which an ordinary message is right. "
+    + "When it can't go in, it waits before the other teammates' messages.";
   public static readonly teammateNameDescription: string = "The teammate's name.";
   public static readonly roleDescription: string = "The teammate's role, which its instructions start with.";
   public static readonly teammateProviderDescription: string = "The id of the provider the teammate answers with.";

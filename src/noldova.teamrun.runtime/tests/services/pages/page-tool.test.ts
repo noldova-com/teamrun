@@ -106,14 +106,14 @@ export class PageToolTests {
   }
 
   @TestMethod
-  public async removesAChatsPagesAndSweepsTheChatsTheHostNoLongerHas(): Promise<void> {
+  public async removesAChatsPagesAndSweepsOnlyTheDeletedChatsTheHostNames(): Promise<void> {
     using pages = new PagesHarness();
     pages.file("a.html", "<p>a</p>");
     const first = await pages.showAsync();
     await pages.showAsync("a.html", "c2");
     await pages.showAsync("a.html", "c3");
     await pages.pages.removeChatAsync("c1");
-    pages.host.chats = new Set(["c3"]);
+    pages.host.deleted = ["c2"];
 
     await pages.pages.sweepAsync();
 
@@ -128,16 +128,17 @@ export class PageToolTests {
     pages.file("a.html", "<p>a</p>");
     await pages.showAsync("a.html", "c1");
     await pages.showAsync("a.html", "c2");
-    pages.host.chats = new Set();
+    pages.host.deleted = ["c1", "c2"];
     pages.database.run("DROP TABLE pageVersions");
 
     await pages.pages.sweepAsync();
     pages.host.chatFailure = "down";
     await pages.pages.sweepAsync();
 
-    Assert.areEqual(4, pages.lines.length);
+    Assert.areEqual(3, pages.lines.length);
     Assert.isTrue(pages.lines.slice(0, 2).every(t => /^The pages of chat c[12] could not be swept \(\w+\)\.$/.test(t)));
-    Assert.areEqual("The pages of chat c1 could not be swept (string).|The pages of chat c2 could not be swept (string).", [...pages.lines.slice(2)].sort().join("|"));
+    Assert.areEqual("The chats with pages could not be listed to sweep (string).", pages.lines[2]);
+    Assert.areEqual("c1,c2", pages.host.deleted.join());
   }
 
   @TestMethod
@@ -145,14 +146,11 @@ export class PageToolTests {
     using pages = new PagesHarness();
     pages.file("a.html", "<p>a</p>");
     const id = await pages.showAsync("a.html", "c1");
-    pages.host.chats = new Set();
-    pages.database.run("DROP TABLE pageVersions");
-    pages.database.run("DROP TABLE pages");
+    pages.host.chatFailure = new TypeError("closed");
 
     await pages.pages.sweepAsync();
 
-    Assert.areEqual(1, pages.lines.length);
-    Assert.isTrue(/^The chats with pages could not be listed to sweep \(\w+\)\.$/.test(pages.lines[0] ?? ""));
+    Assert.areEqual("The chats with pages could not be listed to sweep (TypeError).", pages.lines.join("|"));
     Assert.isTrue(existsSync(pages.copyOf("c1", id)));
   }
 
