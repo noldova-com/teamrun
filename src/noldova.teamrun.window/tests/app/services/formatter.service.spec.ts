@@ -194,6 +194,50 @@ describe("FormatterService", () => {
     expect(formatter().segments(message).map(t => `${t.kind}:${t.key}`)).toEqual(shown);
   });
 
+  it("says a web call that moved to the background still runs while its reply does, then only that it moved", () => {
+    const moved = (status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Note, "Search the web", { toolUseId: "t1", tool: "WebSearch" }),
+        detail(1, DetailKind.Note, "Still running", { toolUseId: "t1", isError: false, detached: true }), detail(2, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.note)).toEqual([Resources.stepDetachedNote, Resources.stepDetachedNote]);
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded]);
+  });
+
+  it("says a command that moved to the background ended once its result says so, while its reply still runs", () => {
+    const message = reply([detail(0, DetailKind.Command, "npm test", { toolUseId: "t1", tool: "Bash", command: "npm test" }),
+      detail(1, DetailKind.Note, "Moved", { toolUseId: "t1", isError: false, detached: false }), detail(2, DetailKind.Text, "42")], MessageStatus.Running);
+
+    const call = Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+
+    expect([call.note, call.status]).toEqual([Resources.stepDetachedNote, ToolCallStatus.Succeeded]);
+  });
+
+  it.each(["terminal_run", "terminal_write"])("says a %s step that moved to the background runs until its task ends or its reply does", tool => {
+    const callOf = (detached: boolean, status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Command, "$ npm test", { toolUseId: "t1", tool, command: "npm test", status: "completed", detached }),
+        detail(1, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+    const calls = [callOf(true, MessageStatus.Running), callOf(false, MessageStatus.Running), callOf(true, MessageStatus.Completed)];
+
+    expect(calls.map(t => t.note)).toEqual(calls.map(() => Resources.stepDetachedNote));
+    expect(calls.map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded, ToolCallStatus.Succeeded]);
+  });
+
+  it("says a sub-agent moved to the background, before the mode it was capped at", () => {
+    const noteOf = (mode: string | null, isMoved: boolean): string | null | undefined => {
+      const agent = new SubAgent("t1", "Explore", "Explore the parser", null, SubAgentStatus.Running, true).toJson() as Record<string, unknown>;
+      const message = reply([detail(0, DetailKind.SubAgent, "Explore the parser", { ...agent, ...mode === null ? {} : { mode } } as never),
+        detail(1, DetailKind.Note, "Launched", { toolUseId: "t1", isError: false, ...isMoved ? { detached: true } : {} })], MessageStatus.Running);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]).note;
+    };
+
+    expect([noteOf(null, true), noteOf("Default", true), noteOf("Default", false)])
+      .toEqual([Resources.stepDetachedNote, `${Resources.stepDetachedNote}${Resources.titleSeparator}Default`, "Default"]);
+  });
+
   it("sorts a reply's steps into runs once for each version of the reply, giving a call in an earlier run its answer", () => {
     const service = formatter();
     const call = detail(0, DetailKind.Note, "Read", { tool: "Read", toolUseId: "tu-1" });

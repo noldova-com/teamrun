@@ -108,6 +108,11 @@ export class HeaderGroups {
     return this.found().get(message.id) ?? new ReplyPart([message], [message]);
   }
 
+  public earlierOf(message: Message): Message | null {
+    const before = this.groups.earlierOf(message) ?? this.runBefore(message);
+    return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
+  }
+
   private partWith(members: readonly Message[], index: number, groupEnd: number, lines: readonly WorkRun[], counted: readonly Message[]): ReplyPart {
     const first = members.reduce(earliest => earliest);
     const last = members.reduce((_, member) => member);
@@ -137,11 +142,6 @@ export class HeaderGroups {
       beyond = this.rows.source.heldAt(sequence);
     }
     return Object.isNull(beyond) && sequence >= 0 && sequence < this.rows.source.length() ? sequence : null;
-  }
-
-  private earlierOf(message: Message): Message | null {
-    const before = this.groups.earlierOf(message) ?? this.runBefore(message);
-    return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
   }
 
   private isPassed(row: Message): boolean {

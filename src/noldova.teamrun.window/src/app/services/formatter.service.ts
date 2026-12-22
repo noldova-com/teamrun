@@ -503,8 +503,8 @@ export class FormatterService {
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
       const isLive = isGrowing && t.detail.sequence === last && t.detail.kind === DetailKind.Reasoning;
-      return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped,
-        roster);
+      return this.callOf(t, isActive && (isOpen || FormatterService.isDetached(t)), rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen,
+        isAsking, asked, message.id, clipped, roster);
     });
   }
 
@@ -543,7 +543,7 @@ export class FormatterService {
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
         ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
-        ...(isAsked ? { note: Resources.stepWaitingNote } : {}), ...(detail.isNested && this.isNoteAlone(detail) ? { showsState: false } : {}) });
+        ...(isAsked ? { note: Resources.stepWaitingNote } : FormatterService.hasMoved(entry) ? { note: Resources.stepDetachedNote } : {}), ...(detail.isNested && this.isNoteAlone(detail) ? { showsState: false } : {}) });
   }
 
   public subAgentCallOf(message: Message, entry: ActivityEntry, agent: SubAgent, rootPath: string | null, isAsking: boolean = false,
@@ -563,11 +563,13 @@ export class FormatterService {
         message.id, clipped, roster);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
+    const note = [FormatterService.hasMoved(entry) ? Resources.stepDetachedNote : null,
+      Object.isNull(agent.mode) ? null : Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom)].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
     const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result), this.isCut(entry, true) ? Resources.stepCutNote : null].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
-      ...Object.isNull(agent.mode) ? {} : { note: Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom) },
+      ...note.length === 0 ? {} : { note },
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...clips.length > 0 ? { outputState: Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(message.id, detail.sequence, clips.filter(t => t !== detail.sequence)) }
         : output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
@@ -1152,6 +1154,14 @@ export class FormatterService {
   private static browserStepOf(message: Message, sequence: number): BrowserStep | null {
     const detail = message.details.find(t => t.sequence === sequence);
     return Object.isUndefined(detail) ? null : BrowserStep.of(detail.payload);
+  }
+
+  private static isDetached(entry: ActivityEntry): boolean {
+    return FormatterService.payloadOf(entry.result ?? entry.detail)?.[ProtocolResources.detachedField] === true;
+  }
+
+  private static hasMoved(entry: ActivityEntry): boolean {
+    return Object.isBoolean(FormatterService.payloadOf(entry.result ?? entry.detail)?.[ProtocolResources.detachedField]);
   }
 
   private static isDenied(detail: MessageDetail): boolean {

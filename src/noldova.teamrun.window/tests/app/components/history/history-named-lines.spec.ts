@@ -51,7 +51,7 @@ describe("HistoryComponent with a line of another teammate's work under a name",
 
   afterEach(() => feed.release());
 
-  const shownWords = (): readonly string[] => feed.all("nol-teamrun-work-line .sent-toggle").map(t => [...t.querySelectorAll<HTMLElement>(".work-fixed, .work-names, .work-joint")]
+  const shownWords = (): readonly string[] => feed.all("nol-teamrun-work-line .sent-toggle").map(t => [...t.querySelectorAll<HTMLElement>(".work-fixed, .work-names, .sent-toggle > .work-joint")]
     .filter(u => u.checkVisibility()).map(u => u.innerText).join(String.empty));
 
   const linesNamed = (name: string): number => page.getByRole("button", { name, exact: false }).elements().filter(t => t.matches("nol-teamrun-work-line .work-open")).length;

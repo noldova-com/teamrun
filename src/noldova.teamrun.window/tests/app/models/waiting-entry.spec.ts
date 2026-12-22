@@ -40,4 +40,14 @@ describe("WaitingEntry", () => {
 
     expect(new WaitingEntry(entries[0] ?? from("None", null), reply, entries.slice(1)).entries).toEqual(entries);
   });
+
+  it.each([
+    ["one sender's", [from("Bob", "Done.")], ["Bob"]],
+    ["two messages of one sender's", [from("Bob", "Done."), from("Bob", "Fixed.")], ["Bob"]],
+    ["two senders'", [from("Bob", "Done."), from("Carol", null)], ["Bob", "Carol"]],
+    ["a sender's beside a task's", [from("Bob", "Done."), task("Build")], []],
+    ["a task's", [task("Build")], []]
+  ])("names the senders of %s waiting turns only when each one has a sender", (_, entries, senders) => {
+    expect(WaitingEntry.sendersOf(entries.map(t => new WaitingEntry(t, reply)))).toEqual(senders);
+  });
 });

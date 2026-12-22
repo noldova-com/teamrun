@@ -996,6 +996,10 @@ export class Resources {
   public static readonly claudeDefaultModel: string = "default";
   public static readonly claudeStampingVersion: string = "2.1.246";
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
+  public static readonly claudeSteeringVersion: string = "2.1.286";
+  public static readonly claudeSteerSettleTime: number = 500;
+  public static readonly claudeSteerReadLimit: number = 5_000;
+  public static readonly claudeSteerUnanswered: string = "Claude Code ended before it said whether it read the message.";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelSuffix: RegExp = /\[\w+\]$/u;
@@ -2522,6 +2526,13 @@ export class Resources {
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
+  public static readonly claudeMcpToolPrefix: string = "mcp__";
+  public static readonly claudeWebTools: readonly string[] = ["WebSearch", "WebFetch"];
+  public static readonly claudeDetachedCallField: "detachedToolCall" = "detachedToolCall";
+  public static readonly claudeMovedCommandField: string = "backgroundedToDeliverMessage";
+  public static readonly claudeSteerNow: "now" = "now";
+  public static readonly claudeSteerNext: "next" = "next";
+  public static readonly claudePersonOrigin: "human" = "human";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
   public static readonly claudeOwnServersNotSet: string = "Claude couldn't set this chat's MCP servers. Its reason isn't shown, since your own servers' settings can hold tokens.";
@@ -2879,6 +2890,7 @@ export class Resources {
   public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
+  public static readonly claudeMcpTaskType: string = "mcp_task";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
     completed: BackgroundTaskStatus.Completed, failed: BackgroundTaskStatus.Failed, stopped: BackgroundTaskStatus.Stopped
@@ -2914,6 +2926,7 @@ export class Resources {
   public static readonly toolUseBlockType: "tool_use" = "tool_use";
   public static readonly streamEventType: "stream_event" = "stream_event";
   public static readonly messageStartEventType: "message_start" = "message_start";
+  public static readonly messageStopEventType: "message_stop" = "message_stop";
   public static readonly contentBlockDeltaEventType: "content_block_delta" = "content_block_delta";
   public static readonly textDeltaType: "text_delta" = "text_delta";
   public static readonly thinkingDeltaType: "thinking_delta" = "thinking_delta";
@@ -3416,7 +3429,7 @@ export class Resources {
     "it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac";
   public static readonly acpSteerTurnAbility: string = "it takes no message during a running turn in the way TeamRun connects to it, so the message waits for the turn's end";
   public static readonly fxSteerTurnAbility: string = "a message sent during a running turn should reach it, and one with an image waits for the turn's end; this hasn't been seen yet";
-  public static readonly claudeSteerTurnAbility: string = "it answers a message added to its running query in a turn of its own that TeamRun doesn't show, so the message waits for the turn's end";
+  public static readonly claudeSteerTurnAbility: string = "a message reaches it while it uses a tool, from Claude Code 2.1.286 on; while it writes or asks, the message waits";
 
   public static formatClaudeSubAgentUnasked(toolName: string): string {
     return `Asked to use ${toolName} after its reply ended, with no reply running in the chat to ask in, so TeamRun denied it.`;

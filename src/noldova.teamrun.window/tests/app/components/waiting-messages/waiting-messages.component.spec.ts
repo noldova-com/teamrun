@@ -14,6 +14,7 @@ import {
   MessageSendParams,
   MessageStatus,
   MethodName,
+  SteerHold,
   WaitingMessage,
   WaitingNotice,
   WaitingNoticeKind
@@ -148,6 +149,18 @@ describe("WaitingMessagesComponent", () => {
 
     context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
     await Wait.until(() => expect(list.states.map(t => Waiting.describedBy(t))).toEqual(["Steer", "Queue", ""]));
+  });
+
+  it("says why a Steer message still waits while the reply's provider takes one at other times, by the provider's name", async () => {
+    await list.renderAsync();
+    const steered = Waiting.waiting("w1", "look again", MessageDelivery.Steer);
+    const name = ChatStoreService.of(context).kinds().find(t => t.id === ChatStoreService.of(context).runningReplyOf("c1")?.provenance?.requested.kind)?.displayName;
+    await list.listAsync("c1", steered.withHold(SteerHold.Tool), steered.withHold(SteerHold.Question), steered.withHold(SteerHold.ReplyEnd), steered);
+
+    await Wait.until(() => expect(list.states.map(t => Waiting.describedBy(t))).toEqual([`Waits until ${name} uses a tool or the reply ends.`,
+      "Waits until the question is answered.", `Waits for the reply to end. This version of ${name} can't read a message during its reply.`, "Steer"]));
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(Waiting.describedBy(Waiting.present(list.states[0]))).toBe("Waits until the teammate uses a tool or the reply ends."));
   });
 
   it("offers Edit, Send now and then Remove past a divider, sends or removes the one asked, and offers Edit only while it may", async () => {
