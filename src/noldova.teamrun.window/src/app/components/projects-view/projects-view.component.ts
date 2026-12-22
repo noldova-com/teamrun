@@ -13,7 +13,7 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, MethodName, OrganizationChat, OrganizationParent, type PersonFlag, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { Chat, MethodName, OrganizationChat, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness,
   Announcer,
@@ -227,19 +227,11 @@ export class ProjectsViewComponent {
   }
 
   protected showFlagOf(teammateId: string): Promise<void> {
-    return this.showNewestAsync(this.flags.ofTeammate(teammateId));
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofTeammate(teammateId));
   }
 
   protected showFlagIn(chatId: string): Promise<void> {
-    return this.showNewestAsync(this.flags.ofChat(chatId));
-  }
-
-  private async showNewestAsync(flags: readonly PersonFlag[]): Promise<void> {
-    const newest = flags.at(-1);
-    if (Object.isUndefined(newest))
-      return;
-    this.store.leaveOrganization();
-    await ConversationActions.showFlagAsync(this.context, this.store, newest);
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofChat(chatId));
   }
 
   protected isChatMarked(organizationId: string, teammate: Teammate): boolean {

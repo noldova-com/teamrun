@@ -23,6 +23,7 @@ export class ClaudeSubAgents {
   private readonly endedTasks: Map<string, string> = new Map();
   private readonly ownedTasks: Set<string> = new Set();
   private readonly startedTasks: Set<string> = new Set();
+  private readonly movedCalls: Set<string> = new Set();
 
   public static isAgentTool(name: string): boolean {
     return Resources.claudeAgentTools.includes(name);
@@ -34,6 +35,10 @@ export class ClaudeSubAgents {
 
   public of(toolUseId: string): IClaudeSubAgent | undefined {
     return this.agents.get(toolUseId);
+  }
+
+  public takeMoved(toolUseId: string): boolean {
+    return this.movedCalls.delete(toolUseId);
   }
 
   public ofTask(taskId: string | undefined): IClaudeSubAgent | undefined {
@@ -96,8 +101,10 @@ export class ClaudeSubAgents {
     const entry = this.ofTask(message.task_id);
     if (Object.isUndefined(entry))
       return false;
-    if (message.patch.is_backgrounded === true && !entry.agent.isBackground)
+    if (message.patch.is_backgrounded === true && !entry.agent.isBackground) {
+      this.movedCalls.add(entry.agent.toolUseId!);
       await this.updateAsync(entry, { isBackground: true });
+    }
     return true;
   }
 

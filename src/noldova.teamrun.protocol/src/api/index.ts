@@ -14,6 +14,7 @@ export { PermissionRisk } from "../enums/permission-risk.js";
 export { ApprovalStatus } from "../enums/approval-status.js";
 export { BackgroundTaskStatus } from "../enums/background-task-status.js";
 export { MessageDelivery } from "../enums/message-delivery.js";
+export { SteerHold } from "../enums/steer-hold.js";
 export { AuthStatus } from "../enums/auth-status.js";
 export { ProviderKindInstallState } from "../enums/provider-kind-install-state.js";
 export { DetailKind } from "../enums/detail-kind.js";
