@@ -157,7 +157,7 @@ export class OwnCompactions {
     if (Object.isNull(window) || !this.compactsItself(requested.kind, window))
       return;
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
-    if (used < SessionCompaction.limitOf(window) || await ParticipantContext.isLeftByResetAsync(this.messages, done))
+    if (used < SessionCompaction.limitOf(window) || await ParticipantContext.isResetSinceAsync(this.messages, done))
       return;
     await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal,
       (text, payload, keepAsync) => this.postAsync(done, text, payload, keepAsync, signal));

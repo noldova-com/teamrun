@@ -840,6 +840,26 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async compactsNothingInAToolsOwnSessionAfterAReplyPastTheThresholdThatStillRanWhenItsContextWasReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+
+    await OwnCompactionsTests.resetWhileAReplyPastTheThresholdRunsAsync(host);
+
+    Assert.areEqual(0, compactions.length);
+  }
+
+  @TestMethod
+  public async startsNoSessionFromASummaryAfterAReplyPastTheThresholdThatStillRanWhenItsContextWasReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.works(AbilitySource.Outside));
+    host.adapter.compactsOwnSessionAt = (windowTokens: number): boolean => windowTokens > 100_000;
+    delete host.adapter.compactSessionAsync;
+
+    await OwnCompactionsTests.resetWhileAReplyPastTheThresholdRunsAsync(host);
+  }
+
+  @TestMethod
   public async postsTheNoteOfAReplacedSessionWhoseTeammateLeftTheChatWhileItsSummaryWasWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
@@ -900,6 +920,40 @@ export class OwnCompactionsTests {
     Assert.areEqual(Resources.formatOwnCompaction(null), divider[0]?.details[0]?.text);
     Assert.isTrue(JSON.stringify(divider[0]?.details[0]?.payload).includes("\"teammateId\":null"), JSON.stringify(divider[0]?.details[0]?.payload));
     Assert.areEqual(Resources.formatOwnCompaction(null), answer?.details.at(-1)?.text);
+  }
+
+  private static async resetWhileAReplyPastTheThresholdRunsAsync(host: CoreHost): Promise<void> {
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    for (const teammate of [alice, null]) {
+      const chat = await host.createChatAsync();
+      const askAsync = (text: string): Promise<void> => Object.isNull(teammate)
+        ? OwnCompactionsTests.askDefaultAsync(host, chat.id, text)
+        : OwnCompactionsTests.askAsync(host, chat.id, `@Alice ${text}`, teammate);
+      const reached = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      host.adapter.holdTurn = async request => {
+        if (request.isolated)
+          return;
+        reached.resolve();
+        await released.promise;
+      };
+      host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+      const asked = askAsync("write the release notes");
+      await reached.promise;
+      await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, teammate?.id ?? null));
+      released.resolve();
+      await asked;
+      host.adapter.usage = null;
+
+      await askAsync("plan the migration");
+
+      const next = Listed.at(host.adapter.requests.filter(t => !t.isolated), -1);
+      Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+      Assert.isNull(next.resumeNativeSessionId);
+      Assert.isTrue(next.prompt.includes("plan the migration"), next.prompt);
+      Assert.isFalse(next.prompt.includes("write the release notes"), next.prompt);
+      Assert.isFalse(next.prompt.includes(Resources.formatOwnCompactionSummary(String.empty)), next.prompt);
+    }
   }
 
   private static holdSummaries(host: CoreHost): HeldSummaries {
