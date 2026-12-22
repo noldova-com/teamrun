@@ -15,7 +15,7 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, ProjectActivity, Resources } from "@noldova/teamrun.core";
 import { ChatFindParams, ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatMemberParams, ChatPosition, Harness, ObservedSettings, Provenance, ReadingPositionSaveParams, RunOutput,
   TeammateCreateParams, TeammateIdParams, TeammateUpdateParams, type MessageSearchHit, CreatedPullRequest } from "@noldova/teamrun.protocol";
@@ -34,6 +34,7 @@ import {
   ChatIdParams,
   ChatListParams,
   ChatMoveParams,
+  ChatPlace,
   ChatRenameParams,
   ChatResponder,
   ChatResponderParams,
@@ -55,6 +56,8 @@ import {
   MessageSendParams,
   MessageStatus,
   MethodName,
+  OrganizationCreateParams,
+  OrganizationParent,
   ProjectIdParams,
   Request,
   RequestedSettings
@@ -1764,6 +1767,31 @@ export class ChatsServiceTests {
     Assert.isNull(record?.readNullableString("projectId"));
     Assert.areEqual(chat.folder, Chat.fromJson(JsonReader.parse(record?.readString("json") ?? String.empty).toJson()).folder);
     Assert.isTrue(reopened.chatFolders.exists(chat.id));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async answersTheFolderItKeepsForAChatApartFromTheOneTheChatWorksIn(isPlaced: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const shared = ChatsServiceTests.folder(join(host.directory.path, "shared"), {});
+    const site = ChatsServiceTests.folder(join(host.directory.path, "site"), {});
+    const organization = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Context", shared));
+    const created = await host.chats.createAsync(new ChatCreateParams(null, null, null,
+      isPlaced ? new ChatPlace(organization.id, OrganizationParent.department("design")) : null));
+    const own = join(host.directory.path, "chats", created.id);
+    const project = await host.openProjectAsync("repo");
+
+    const attached = await ChatsServiceTests.attachAsync(host, created.id, site);
+    const listedAttached = await host.chats.findAsync(created.id);
+    const detached = await host.chats.detachFolderAsync(new ChatIdParams(created.id));
+    const [listed] = await host.chats.listAsync(new ChatListParams(null));
+    const moved = await host.chats.moveAsync(new ChatMoveParams(created.id, project.id));
+
+    Assert.areEqual([own, own, own, own, own].join(), [created, attached, listedAttached, detached, listed].map(t => t?.ownFolder).join());
+    Assert.areEqual([own, site, site, isPlaced ? shared : own, own].join(), [created, attached, listedAttached, detached, listed].map(t => t?.folder).join());
+    Assert.isNull(moved.ownFolder);
+    Assert.isNull((await host.chats.findAsync(created.id))?.ownFolder);
   }
 
   @TestMethod

@@ -58,7 +58,7 @@ export class NodeTypesMigrationTests {
       await legacy.database.changeFeed.appendAsync(ChangeEntity.Department, "d1", ChangeOperation.Insert, NodeTypesMigrationTests.untyped);
       await legacy.database.changeFeed.appendAsync(ChangeEntity.Department, "d2", ChangeOperation.Insert, art);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const [mine, other, empty] = await new OrganizationService(current).listAsync();
     const changes = (await current.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Organization || t.entity === ChangeEntity.Department);
 

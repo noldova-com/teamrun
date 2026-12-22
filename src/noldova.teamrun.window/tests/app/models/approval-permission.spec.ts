@@ -236,6 +236,22 @@ describe("ApprovalPermission", () => {
     expect(request.options.map(t => t.label)).toEqual(["Allow\\u{200B}", "Deny\\u{202E}"]);
   });
 
+  it("heads a plan by what it asks, tells only what stands beside the plan, and gives the plan as it is", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const plan = `# Move the cache\n\n1. Move\tit${flip}.`;
+    const ask = (kind: ApprovalKind, payload: JsonValue): Approval => new Approval("ap1", "m2", kind, "ExitPlanMode", "Move the cache", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const asked = [ask(ApprovalKind.Plan, { plan }), ask(ApprovalKind.Plan, { plan, input: { allowedPrompts: ["run tests"] }, subAgent: "Explorer", askReason: "To go on" }),
+      ask(ApprovalKind.Plan, { plan: " " }), ask(ApprovalKind.Tool, { plan })];
+    const requests = asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code"));
+
+    expect(requests.slice(0, 3).map(t => [t.heading, t.kind, t.details, t.description])).toEqual([
+      ["Approve the plan", "Claude Code · plan", null, null],
+      ["Approve the plan", "Claude Code · plan", `${Resources.askReasonLabel}: To go on\nallowedPrompts: ["run tests"]`, "Explorer asks"],
+      ["Approve the plan", "Claude Code · plan", "Move the cache\nKind: ExitPlanMode", null]]);
+    expect(requests[3]?.details).toContain("plan:");
+  });
+
   it("leaves the risk unknown, so a deny is the default, and heads each request by its kind", () => {
     const requests = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool].map(t => ApprovalPermission.toRequest(ofKind(t), "Alice", null, "Codex"));
 

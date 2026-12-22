@@ -7,10 +7,11 @@
  */
 
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { DatabaseContext, Resources } from "@noldova/teamrun.core";
+import { type DatabaseContext, Resources } from "@noldova/teamrun.core";
 
 import { StoredText } from "./stored-text.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
+import { TestDatabase } from "./test-database.fixture.js";
 
 export class SearchIndexHost implements AsyncDisposable {
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
@@ -27,7 +28,7 @@ export class SearchIndexHost implements AsyncDisposable {
 
   public static async createAsync(): Promise<SearchIndexHost> {
     const directory = new TemporaryDataDirectory();
-    const host = new SearchIndexHost(directory, await DatabaseContext.openAsync(directory.path));
+    const host = new SearchIndexHost(directory, await TestDatabase.openFlushedAsync(directory.path));
     await host.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
       [SearchIndexHost.TIME, SearchIndexHost.TIME]));
     return host;

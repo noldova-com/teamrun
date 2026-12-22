@@ -22,6 +22,7 @@ export class FoldersMenu {
   private static readonly BUTTON: string = ".nol-teamrun-folders";
   private static readonly ROW: string = ".nol-teamrun-folder";
   private static readonly NAME: string = ".nol-teamrun-folder-name";
+  private static readonly SCRATCH: string = ".nol-teamrun-scratch-folder .nol-teamrun-folder-name";
   private static readonly REMOVE: string = ".nol-teamrun-folder-remove";
 
   private readonly host: () => ComponentFixture<ConversationMembersComponent>;
@@ -88,13 +89,15 @@ export class FoldersMenu {
     this.button().click();
     await this.settleAsync();
 
-    return await Wait.until(() => {
-      const menu = document.querySelector<HTMLElement>("nol-menu");
-      if (Object.isNull(menu))
+    const menu = await Wait.until(() => {
+      const found = document.querySelector<HTMLElement>("nol-menu");
+      if (Object.isNull(found))
         throw new Error("The folder menu isn't open.");
 
-      return menu;
+      return found;
     });
+    await Wait.until(() => expect(PartReads.text(menu, FoldersMenu.SCRATCH)).not.toMatch(/^Counting/u));
+    return menu;
   }
 
   public async openByKeysAsync(): Promise<void> {

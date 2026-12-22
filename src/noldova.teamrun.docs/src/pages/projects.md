@@ -60,6 +60,20 @@ Ask the teammate to save anything you want to keep in the working folder.
 A picture in the scratch folder shows in a reply that names it by its full path, until you delete the chat.
 TeamRun removes the scratch folder when you delete the chat.
 
+The folder button at the end of the chat's members row says how much its scratch folder holds.
+
+![The folder menu of a chat: Add a folder…, then its scratch folder with 22.3 GB in 7 items, its path, Show contents… and Open containing folder](/screenshots/projects-scratch-menu.png)
+
+**Show contents…** there lists what is in it, biggest first, and **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
+Choose items and then **Move to Trash…**, or **Move all to Trash…**; TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
+A link moves alone, and what it points to stays where it is.
+
+![A chat's scratch folder: seven items with their size and last change, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)
+
+While a reply, a helper or a background command may still use the folder, nothing can be moved, and a message you send during a move is answered once the move ends.
+The chat and its messages stay, but a picture a reply shows from a moved file no longer appears.
+To see the scratch folders of all chats, open [Settings › Scratch folders](settings.md#scratch-folders).
+
 ## Extra folders
 
 A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.
@@ -72,9 +86,13 @@ For a chat with an attached folder, that button shows the folder's name, and "+2
 A chat in a project works in the project's folder, so its button shows just the glyph and "+2".
 Its menu lists:
 
-- **Main folder**, for a chat with an attached folder, with its full path, **Replace the folder…** and **Detach the folder**;
+- **Main folder**, the folder the chat's teammates start in, with its full path;
+  for an attached folder, **Replace the folder…** and **Detach the folder** are under it, and for a chat with no project and no attached folder, **Attach a folder…**.
+  Without a project or an attached folder, a chat in an organization that has a folder shows the organization's folder, and any other shows "TeamRun's own folder for this chat";
 - **Extra folders**, each with its full path and a button to remove it, such as **Remove clone from chat**;
 - **Add a folder…**.
+
+![A chat's folder menu, with TeamRun's own folder for the chat as the main folder, Attach a folder… under it, and one extra folder](/screenshots/projects-folder-menu.png)
 
 A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
 A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.

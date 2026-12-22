@@ -100,7 +100,9 @@ export class PagesResources {
   public static readonly keptPicture: RegExp = /data:image\/[a-z+-]+;name=([\w%.!~-]*);base64,([A-Za-z0-9+/]*={0,2})/gu;
   public static readonly pictureMark: RegExp =
     /kept-image:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes|(?<![\w-])kept-image:[0-9a-f]{16}[^\s"'()<>\\,;#&]*/gu;
+  public static readonly elementStart: string = "<";
   public static readonly keptAddress: string = "data:";
+  public static readonly maskedAddress: RegExp = /data:[A-Za-z0-9_-]{22}/gu;
   public static readonly pictureAddress: RegExp = /^kept-image:[^\s"'()<>\\,;#&]*/iu;
   public static readonly addressBreaks: RegExp = /[\t\n\r]/gu;
   public static readonly pictureHashLength: number = 16;
