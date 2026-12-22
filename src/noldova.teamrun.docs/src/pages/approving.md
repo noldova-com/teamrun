@@ -34,7 +34,9 @@ Each step a teammate takes, such as reading a file, running a command or editing
 
 A single step between two texts, or before the first or after the last, has a row with its own title, such as `Run the tests`.
 Open the row to see the exact command and its output.
-A green dot beside the title means the step still runs, and a step that failed says so after its title.
+A green dot before the step means it still runs, and a step that failed says so after its title.
+While a step shows that dot, the reply's name row doesn't repeat it.
+While the steps are folded, or no step runs, such as while the reply thinks, the dot is on the name row.
 A row without an arrow has nothing more to show.
 A title too long for its row ends with "…"; hover over it to read it whole.
 
@@ -288,9 +290,9 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, Codex and Grok, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and can be moved.
+On Claude Code, Codex and Grok, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.
 
-![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
+![A running npm run dev step with Move to background at its end](/screenshots/approving-move.png)
 
 It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
