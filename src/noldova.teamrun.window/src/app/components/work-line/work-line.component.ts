@@ -284,8 +284,10 @@ export class WorkLineComponent {
     afterRenderEffect(onCleanup => {
       this.shown();
       const list = this.list()?.nativeElement;
-      if (Object.isUndefined(list))
+      if (Object.isUndefined(list)) {
+        this.stepPlaces = [];
         return;
+      }
       untracked(() => this.measure(list));
       const sizes = new ResizeObserver(() => {
         this.measure(list);

@@ -245,6 +245,18 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     expect(Math.abs(textTop("All 12 pass.") - before)).toBeLessThan(1);
   });
 
+  it("lets go of an opened step's elements once its line closes", async () => {
+    await openAsync(longCommand, 8, 8);
+    const body = new WeakRef(Required.of(feed.all(".work-body").at(-1)));
+    await feed.clickAsync(".work-open");
+
+    expect(feed.all(".work-body")).toHaveLength(0);
+    await expect.poll(async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return Object.isUndefined(body.deref());
+    }, { message: "whether the closed step's elements are gone from memory", timeout: 5_000 }).toBe(true);
+  });
+
   it("leaves a scroll the reader makes just after a step joins where it went", async () => {
     await openAsync(command, 8, 8);
     await feed.scrollByAsync(textTop("All 12 pass.") - viewTop() - 200);
