@@ -200,6 +200,7 @@ describe("TeammateDialogComponent", () => {
   const confirmTitle = (): string | undefined => document.querySelector("nol-teamrun-confirm-dialog .nol-dialog-title")?.textContent?.trim();
 
   afterEach(() => {
+    vi.restoreAllMocks();
     ChatStoreService.release(context);
   });
 
