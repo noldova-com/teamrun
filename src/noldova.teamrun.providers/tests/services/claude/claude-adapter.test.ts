@@ -61,6 +61,7 @@ import { SteeredTool } from "../../fixtures/steered-tool.fixture.js";
 import { StampedVersionReader } from "../../fixtures/stamped-version-reader.fixture.js";
 import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { TestSteps } from "../../fixtures/test-steps.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
@@ -6746,6 +6747,14 @@ export class ClaudeAdapterTests {
       undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
   }
 
+  private static startedAs(number: number): string {
+    return `Claude Code ${String(number)}'s start`;
+  }
+
+  private static askedBy(number: number): string {
+    return `Claude Code ${String(number)}'s model request`;
+  }
+
   private static realClaude(): string {
     const folder = dirname(createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`));
     return join(folder, process.platform === "win32" ? "claude.exe" : "claude");
@@ -6960,19 +6969,17 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @Timeout(180_000)
   @TestData(false)
   @TestData(true)
   public async keepsAWakeThatARealClaudeCodeSessionStartsOnItsOwnFromAServerItConnectedOnceTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
-    const begun = performance.now();
-    const marks: string[] = [];
-    const elapsed = (): number => Math.round(performance.now() - begun);
-    const mark = (what: string): void => {
-      marks.push(`${String(elapsed())} ms ${what}`);
-    };
     using host = new ClaudeTestHost();
     await using model = await ScriptedMessagesServer.start();
     await using docs = await CountingMcpServer.start();
     await using command = await HeldCommand.start();
+    const follower = new RecordingTurnListener();
+    follower.defaultDecision = "allow";
+    const steps = new TestSteps(() => JSON.stringify({ methods: docs.methods, details: follower.details.map(t => t.text) }));
     const tool = `mcp__docs__${CountingMcpServer.TOOL}`;
     const answer = (tools: readonly string[], conversation: string): readonly Record<string, unknown>[] => tools.length === 0
       ? [{ type: "text", text: "Title" }]
@@ -6984,7 +6991,7 @@ export class ClaudeAdapterTests {
               ? [model.toolUse("Bash", { command: command.text, description: "Serve", run_in_background: true })]
               : [{ type: "text", text: "Done." }];
     model.answer = (tools, conversation) => {
-      mark(`model request with ${String(tools.length)} tools`);
+      steps.mark(ClaudeAdapterTests.askedBy(conversation.includes("Again") ? 2 : 1), ` with ${String(tools.length)} tools`);
       return answer(tools, conversation);
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
@@ -6994,8 +7001,8 @@ export class ClaudeAdapterTests {
     const starter = new WatchingProcessStarter((_, started) => {
       processes.push(started);
       const number = processes.length;
-      mark(`Claude Code ${String(number)} started`);
-      started.once(Resources.exitEvent, () => mark(`Claude Code ${String(number)} exited`));
+      steps.mark(ClaudeAdapterTests.startedAs(number));
+      started.once(Resources.exitEvent, () => steps.mark(`Claude Code ${String(number)} exited`));
       exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent));
     });
     const factory = new AbortRecordingQueryFactory(starter);
@@ -7004,20 +7011,22 @@ export class ClaudeAdapterTests {
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
-    const follower = new RecordingTurnListener();
-    follower.defaultDecision = "allow";
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("claude", LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, false, 32768);
 
-    const seen = (): string => JSON.stringify({ marks, methods: docs.methods, details: follower.details.map(t => t.text) });
-    const step = async <T>(name: string, work: Promise<T>, by: number): Promise<T> => {
-      mark(name);
-      const failed = work.catch((error: unknown) => {
-        throw new Error(`${name} failed: ${String(error)} ${seen()}`);
-      });
-      const done = await Wait.within(failed, Math.max(1, by - elapsed()), () => `${name} had not ended ${String(by)} ms into the test: ${seen()}`);
-      mark(`${name} ended`);
-      return done;
+    const turnAsync = async (number: number, name: string, asked: TurnRequest, heard: RecordingTurnListener): Promise<TurnResult> => {
+      steps.mark(name);
+      const [started, request] = [ClaudeAdapterTests.startedAs(number), ClaudeAdapterTests.askedBy(number)];
+      const running = adapter.runTurn(asked, heard, new AbortController().signal);
+      try {
+        await steps.reachAsync(started, running, 5_000);
+        await steps.reachAsync(request, running, 30_000);
+      }
+      finally {
+        console.log(`Claude Code ${String(number)}: from TeamRun's call to its start: ${steps.between(name, started)}; `
+          + `from there to its first model request: ${steps.between(started, request)}`);
+      }
+      return await steps.withinAsync(`the rest of ${name}`, running, 25_000);
     };
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
@@ -7026,21 +7035,21 @@ export class ClaudeAdapterTests {
     let ownExit = false;
     let finished = false;
     try {
-      first = await step("the first turn", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
-        false, null, [definition]), listener, AbortSignal.timeout(20_000)), 25_000);
+      first = await turnAsync(1, "the first turn", new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
+        false, null, [definition]), listener);
       command.release();
-      reply = await step("the wake", woken, 25_000);
+      reply = await steps.withinAsync("the wake", woken, 10_000);
       aborted = factory.aborts.at(0)?.aborted === true;
       if (readOnly) {
-        await step("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 25_000);
+        await steps.withinAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 10_000);
         ownExit = true;
       }
-      again = await step("the turn after the wake", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId,
-        [], null, null), new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000);
+      again = await turnAsync(2, "the turn after the wake", new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId,
+        [], null, null), new RecordingTurnListener());
       finished = true;
     }
     finally {
-      const closed = step("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)), 28_000);
+      const closed = steps.withinAsync("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)), 10_000);
       if (finished)
         await closed;
       else
@@ -7051,14 +7060,14 @@ export class ClaudeAdapterTests {
 
     const turns = [first, reply, again].map(t => ({ outcome: t?.outcome ?? null, error: String(t?.error ?? null) }));
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
-      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), `${JSON.stringify(turns)} ${seen()}`);
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), `${JSON.stringify(turns)} ${steps.seen}`);
     Assert.areEqual(JSON.stringify([readOnly, readOnly]), JSON.stringify([aborted, ownExit]),
-      `the refused session's abort fired and its process exited before Again: ${seen()}`);
+      `the refused session's abort fired and its process exited before Again: ${steps.seen}`);
     Assert.areEqual(JSON.stringify(["initialize", "tools/list"]), JSON.stringify(connected.filter(t => t === "initialize" || t === "tools/list").slice(0, 2)),
-      seen());
-    Assert.areEqual(readOnly, docs.count("tools/call") === 0, `${JSON.stringify(notes)} ${seen()}`);
-    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), `${JSON.stringify(notes)} ${seen()}`);
-    Assert.areEqual(1, docs.count("initialize"), seen());
+      steps.seen);
+    Assert.areEqual(readOnly, docs.count("tools/call") === 0, `${JSON.stringify(notes)} ${steps.seen}`);
+    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), `${JSON.stringify(notes)} ${steps.seen}`);
+    Assert.areEqual(1, docs.count("initialize"), steps.seen);
   }
 
   @TestMethod
