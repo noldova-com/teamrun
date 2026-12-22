@@ -88,6 +88,7 @@ export class StoredKeyHiderTests {
   @TestData("a terminal that was read")
   @TestData("only Enter")
   @TestData("a call without its input")
+  @TestData("a marked call without what the agent sent")
   @TestData("an input that a new step hid whole")
   @TestData("a call with only its terminal")
   @TestData("an output that is JSON")
@@ -137,6 +138,7 @@ export class StoredKeyHiderTests {
   @TestMethod
   @TestData("a request without a payload")
   @TestData("a request for a command")
+  @TestData("an ACP request without an input")
   @TestData("a page's request")
   @TestData("Terminal's request for a command")
   @TestData("Terminal's request with its keys hidden")

@@ -99,6 +99,8 @@ export class StoredKeyRecords {
     ["only Enter", new StoredKeyRecord(() => StoredKeyRecords.localStep(StoredKeyRecords.input("\r")), "local")],
     ["a call without its input", new StoredKeyRecord(() => StoredKeyRecords.step("terminal_write",
       { toolCallId: "u", title: "terminal_write", tool: StoredKeyRecords.TOOL, input: null, servedTool: "terminal_write" }))],
+    ["a marked call without what the agent sent", new StoredKeyRecord(() => StoredKeyRecords.step("terminal_write", { toolCallId: "u",
+      tool: StoredKeyRecords.TOOL, input: StoredKeyRecords.input("\r"), servedTool: "terminal_write", servedInput: StoredKeyRecords.input("\r") }))],
     ["an input that a new step hid whole", new StoredKeyRecord(() => StoredKeyRecords.step("terminal_write",
       { tool: "terminal_write", input: "Hidden, because TeamRun can't tell what it types." }))],
     ["a call with only its terminal", new StoredKeyRecord(() => StoredKeyRecords.localStep({ terminal_id: "t1", explanation: "To go on", key: "" }), "local")],
@@ -154,6 +156,7 @@ export class StoredKeyRecords {
   public static readonly cleanRequests: ReadonlyMap<string, StoredKeyRecord> = new Map([
     ["a request without a payload", new StoredKeyRecord(() => StoredKeyRecords.request("Tool", "Bash", null))],
     ["a request for a command", new StoredKeyRecord(() => StoredKeyRecords.request("Command", "Bash", { tool: "Bash", input: { command: "ls" } }))],
+    ["an ACP request without an input", new StoredKeyRecord(() => StoredKeyRecords.acpRequest({ title: "teamrun-terminal_write" }))],
     ["a page's request", new StoredKeyRecord(() => StoredKeyRecords.request("Permission", "type",
       { module: "browser", subject: null, risk: "High", details: [{ label: "Text", kind: "Code", value: "hunter" }] }))],
     ["Terminal's request for a command", new StoredKeyRecord(() => StoredKeyRecords.request("Permission", "run",

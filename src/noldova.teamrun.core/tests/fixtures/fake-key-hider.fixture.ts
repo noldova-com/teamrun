@@ -34,6 +34,8 @@ export class FakeKeyHider implements IStoredKeyHider {
     if (!FakeKeyHider.isJsonObject(payload) || payload["keys"] !== FakeKeyHider.KEYS)
       return new StoredKeyFinding(null, isLeft);
     const hidden: JsonObject = JSON.parse(JSON.stringify(record).replaceAll(FakeKeyHider.KEYS, ProtocolResources.maskedText));
+    if (Object.isString(payload["paste"]))
+      return new StoredKeyFinding({ ...record, [ProtocolResources.payloadField]: { ...payload, keys: ProtocolResources.maskedText, paste: ProtocolResources.maskedText } }, isLeft);
     return new StoredKeyFinding(this.spoils ? { ...hidden, [ProtocolResources.textField]: "Another text" } : hidden, isLeft);
   }
 

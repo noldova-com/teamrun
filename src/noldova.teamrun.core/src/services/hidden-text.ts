@@ -32,19 +32,18 @@ export class HiddenText {
   private static isHiddenString(before: string, after: string): boolean {
     if (before === after)
       return true;
-    const kept = after.split(ProtocolResources.maskedText);
-    const first = kept.shift() ?? String.empty;
-    const last = kept.pop();
-    if (Object.isUndefined(last) || !before.startsWith(first))
+    const start = after.indexOf(ProtocolResources.maskedText);
+    if (start < 0 || !before.startsWith(after.slice(0, start)))
       return false;
-    let position = first.length;
-    for (const part of kept) {
+    const end = after.lastIndexOf(ProtocolResources.maskedText) + ProtocolResources.maskedText.length;
+    let position = start;
+    for (const part of after.slice(start, end).split(ProtocolResources.maskedText)) {
       const found = before.indexOf(part, position);
       if (found < 0)
         return false;
       position = found + part.length;
     }
-    return before.length - last.length >= position && before.endsWith(last);
+    return before.length - after.length + end >= position && before.endsWith(after.slice(end));
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {

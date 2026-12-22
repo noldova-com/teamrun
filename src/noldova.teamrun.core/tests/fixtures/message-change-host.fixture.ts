@@ -25,6 +25,9 @@ export class MessageChangeHost implements AsyncDisposable {
   private static readonly FRAME_HEADER_BYTES: number = 24;
   private static readonly PAGE_SIZE_OFFSET: number = 8;
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
+  private static readonly SAVE: string =
+    "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)";
+  private static empty: Promise<Buffer> | null = null;
   private readonly directory: TemporaryDataDirectory;
   public readonly context: DatabaseContext;
   private readonly keyHider: IStoredKeyHider | null;
@@ -36,11 +39,11 @@ export class MessageChangeHost implements AsyncDisposable {
   }
 
   public static async createAsync(log: ILog | null = null, timer: ITimer = new RecordedRests(), keyHider: IStoredKeyHider | null = null): Promise<MessageChangeHost> {
+    MessageChangeHost.empty ??= MessageChangeHost.makeEmptyAsync();
+    const empty = await MessageChangeHost.empty;
     const directory = new TemporaryDataDirectory();
-    const host = new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, timer, undefined, keyHider), keyHider);
-    await host.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
-      [MessageChangeHost.TIME, MessageChangeHost.TIME]));
-    return host;
+    writeFileSync(join(directory.path, Resources.databaseFileName), empty);
+    return new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, timer, undefined, keyHider), keyHider);
   }
 
   public holdsText(text: string): boolean {
@@ -82,9 +85,14 @@ export class MessageChangeHost implements AsyncDisposable {
   }
 
   public async saveAsync(id: string, sequence: number, json: string = MessageChangeHost.jsonOf(id)): Promise<void> {
-    await this.connection.executeAsync(new SqlQuery(
-      "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
-      [id, sequence, json, MessageChangeHost.TIME, MessageChangeHost.TIME]));
+    await this.connection.executeAsync(new SqlQuery(MessageChangeHost.SAVE, [id, sequence, json, MessageChangeHost.TIME, MessageChangeHost.TIME]));
+  }
+
+  public async saveAllAsync(messages: readonly string[]): Promise<void> {
+    await this.connection.runInTransactionAsync(async t => {
+      for (const [i, json] of messages.entries())
+        await t.executeAsync(new SqlQuery(MessageChangeHost.SAVE, [`m${i}`, i, json, MessageChangeHost.TIME, MessageChangeHost.TIME]));
+    });
   }
 
   public async copyAsync(id: string, operation: ChangeOperation = ChangeOperation.Insert, payload: string = MessageChangeHost.jsonOf(id)): Promise<void> {
@@ -119,6 +127,17 @@ export class MessageChangeHost implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.context[Symbol.asyncDispose]();
     this.directory[Symbol.dispose]();
+  }
+
+  private static async makeEmptyAsync(): Promise<Buffer> {
+    using directory = new TemporaryDataDirectory();
+    {
+      await using context = await DatabaseContext.openAsync(directory.path, null);
+      await context.database.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
+        [MessageChangeHost.TIME, MessageChangeHost.TIME]));
+      await context.database.connection.queryAsync(new SqlQuery("PRAGMA wal_checkpoint(TRUNCATE)"));
+    }
+    return readFileSync(join(directory.path, Resources.databaseFileName));
   }
 
   private get logFile(): string {

@@ -107,8 +107,7 @@ export class StoredKeyCleanup extends SteppedWork {
     const hidden = this.hiddenStepsOf(steps, StoredKeyCleanup.providerOf(message), row);
     if (hidden.size === 0)
       return false;
-    const isSafe = JSON.stringify(message) === json
-      && [...hidden].every(([index, step]) => HiddenText.isOnlyHidden(steps[index] ?? null, step));
+    const isSafe = JSON.stringify(message) === json && steps.every((step, index) => HiddenText.isOnlyHidden(step, hidden.get(index) ?? step));
     const compact = isSafe
       ? await this.table.stored.replaceStepsAsync(id, message, record.readNullableInteger(Resources.storedLengthColumn), hidden, transaction) : null;
     if (Object.isNull(compact))
