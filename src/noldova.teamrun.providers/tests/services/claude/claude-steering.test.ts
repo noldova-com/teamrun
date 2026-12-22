@@ -9,9 +9,10 @@
 import { renameSync, writeFileSync } from "node:fs";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SteerOutcome, TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
-import { MessageAttachment, Resources as ProtocolResources, SteerHold } from "@noldova/teamrun.protocol";
+import { Resources as CoreResources, SteerOutcome, TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
+import { DetailKind, MessageAttachment, Resources as ProtocolResources, SteerHold } from "@noldova/teamrun.protocol";
 import { InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
@@ -688,6 +689,37 @@ export class ClaudeSteeringTests {
     Assert.areEqual(JSON.stringify([true, false].map(t => ({ toolUseId: "tu-1", isError: false, [ProtocolResources.detachedField]: t }))),
       JSON.stringify(moved.map(t => t.payload)));
     Assert.areEqual(1, new Set(moved.map(t => t.providerItemId)).size);
+  }
+
+  @TestMethod
+  @TestData("terminal_run", "npm test")
+  @TestData("terminal_write", CoreResources.maskedSecret)
+  public async saysATerminalStepThatMovedStillRunsUntilItsTaskEndsAndKeepsItsKeysHidden(tool: string, command: string): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", `mcp__teamrun__${tool}`, { terminal_id: "t1", ...tool === "terminal_run" ? { command: "npm test" } : { keys: "typed" } }]]),
+      new WaitForInputStep(),
+      SteeredClaude.reports("tu-1", "mcp_task"),
+      SteeredClaude.returns("tu-1", "Moved", []),
+      new MessageStateStep("started"),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-tu-1", "completed", "missing.output"),
+      ...SteeredClaude.says("42", [0, 1]),
+      SteeredClaude.ends("42", [0, 1]),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    claude.start(listener);
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    await claude.steerAsync();
+    await claude.endAsync();
+
+    const steps = listener.details.filter(t => t.kind === DetailKind.Command);
+    Assert.areEqual(JSON.stringify([["inProgress", null], ["completed", true], ["completed", false]].map(t => [command, ...t])),
+      JSON.stringify(steps.map(t => JsonReader.fromValue(t.payload).toJson()).map(t => [t["command"], t["status"], t[ProtocolResources.detachedField] ?? null])));
+    Assert.areEqual(1, new Set(steps.map(t => t.providerItemId)).size);
+    Assert.isFalse(listener.details.some(t => /Moved|typed/u.test(JSON.stringify([t.text, t.payload]))));
   }
 
   @TestMethod

@@ -13529,7 +13529,8 @@ export declare class TerminalToolReader {
    * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
    * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
    * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
-   * {@link Resources.formatTerminalStepTitle} gives.
+   * {@link Resources.formatTerminalStepTitle} gives. A call that moved to the background is read without a result, with `detached` in its payload:
+   * its status is `completed`, its typed keys stay hidden and it has no output.
    * @param tool The tool, `terminal_run` or `terminal_write`.
    * @param input The call's arguments.
    * @param result What the call returned, or `null` while it runs.

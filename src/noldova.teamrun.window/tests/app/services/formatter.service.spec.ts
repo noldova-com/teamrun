@@ -214,6 +214,18 @@ describe("FormatterService", () => {
     expect([call.note, call.status]).toEqual([Resources.stepDetachedNote, ToolCallStatus.Succeeded]);
   });
 
+  it.each(["terminal_run", "terminal_write"])("says a %s step that moved to the background runs until its task ends or its reply does", tool => {
+    const callOf = (detached: boolean, status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Command, "$ npm test", { toolUseId: "t1", tool, command: "npm test", status: "completed", detached }),
+        detail(1, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+    const calls = [callOf(true, MessageStatus.Running), callOf(false, MessageStatus.Running), callOf(true, MessageStatus.Completed)];
+
+    expect(calls.map(t => t.note)).toEqual(calls.map(() => Resources.stepDetachedNote));
+    expect(calls.map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded, ToolCallStatus.Succeeded]);
+  });
+
   it("says a sub-agent moved to the background, before the mode it was capped at", () => {
     const noteOf = (mode: string | null, isMoved: boolean): string | null | undefined => {
       const agent = new SubAgent("t1", "Explore", "Explore the parser", null, SubAgentStatus.Running, true).toJson() as Record<string, unknown>;

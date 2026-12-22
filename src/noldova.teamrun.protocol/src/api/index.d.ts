@@ -2402,7 +2402,9 @@ export declare class Resources {
    */
   public static readonly deniedField: string;
   /**
-   * Name of the field a provider sets on the result of a call that moved to the background: `true` while the call still runs and `false` once it ended: `detached`.
+   * Name of the field a provider sets on a call's result, or on a step that carries its own result, to record that the call moved to the background: `detached`.
+   * It holds the last state the provider reported: `false` only when the call's end was recorded there, and `true` otherwise.
+   * `true` alone doesn't say that the call still runs, since its end may never have been recorded.
    */
   public static readonly detachedField: string;
   /**
