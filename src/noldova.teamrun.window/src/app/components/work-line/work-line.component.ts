@@ -71,7 +71,7 @@ import { TextClickDirective } from "../text-click.directive";
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css",
     "../running-dot.css", "./work-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0 || waiting().length > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "needsWorkRow()", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
@@ -133,9 +133,12 @@ export class WorkLineComponent {
   });
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
-  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.working()).length);
+  protected readonly counted: Signal<readonly Message[]> = computed(() => this.working().filter(t => this.headerGroups()?.isCounted(t) !== true));
+  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.counted()).length);
+  protected readonly showsWork: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0
+    || this.working().some(t => this.formatter.canStop(t)));
   protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
-    || this.runningKinds() > 0 && (!Object.isNull(this.part()) || this.waiting().length > 0));
+    || this.runningKinds() > 0 && this.waiting().length > 0);
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
     ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.flatMap(t => t.entries) : []]);
   private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
@@ -199,6 +202,7 @@ export class WorkLineComponent {
     computation: (line, previous) => Object.isUndefined(previous) ? line.stats : line.shownAfter(previous.value)
   });
   protected readonly statsLabel: Signal<string | null> = computed(() => ReplyTools.labelOf(this.stats()));
+  protected readonly needsWorkRow: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0 || this.showsWork() && !Object.isNull(this.statsLabel()));
   protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages()) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");

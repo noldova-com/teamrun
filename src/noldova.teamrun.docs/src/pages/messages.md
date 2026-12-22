@@ -177,8 +177,10 @@ While it works, the line says what it does, such as **Running a command…**, or
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
 While any reply in the line works or asks for a permission, the line says **working for** and the time since the first one started, and shows no check; its range runs to the current minute.
 Only once all of them ended does it say **worked for** with the total time of the replies in the line, and the check; a reply that stays on a row of its own, such as one that asked for a permission, keeps its time there.
-While background tasks or sub-agents of its replies run, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
-The count stays there once the reply ended, for as long as the work runs.
+While background tasks or sub-agents of its replies run and no name of theirs stands over the line, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
+Under their teammate's name, the name row counts them.
+A line under another teammate's name keeps its own count.
+The count stays once the reply ended, for as long as the work runs.
 Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
 ![A line of five messages from Bob and Carol that says working for 1s and Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
@@ -227,8 +229,16 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 ![An open line of three messages from Bob, Carol and Alice with one check beside its time, and a row for each of Lead's two empty replies among the messages](/screenshots/messages-grouped-check.png)
 
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
-The name row's time and buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
+Once they ended, the name row's time worked and its buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
+A reply that a message from another chat or a task's end woke stays under the name too, also while its background tasks run.
+Running work is different: the name row counts the running tasks of all that teammate's replies under it, also those in and below the lines, such as **2 tasks running**.
+Beside that count it says **Working for** and the time since the first of those replies started, until the work ends.
+In a narrow chat the count goes to the next line, under the name.
+A line whose reply still works keeps its own **Stop**.
+A name row speaks only for its own teammate: a line that holds another teammate's reply stays in view, with that reply's time, count and **Stop**.
+
+![Lead's name row that says Working for and 2 tasks running, its reply, and under it a line of a message from Bob that says Running a command, with its own Stop and no count](/screenshots/messages-grouped-name.png)
 
 **Messages from other chats** also sets whether groups start folded or open.
 
@@ -445,12 +455,14 @@ Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 
 ### Only the last text
 
-With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything under one name is one answer, also when lines from other chats or background commands stand between its replies.
+With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything of one teammate under one name is one answer, also when lines from other chats or background commands stand between its replies.
+A line that holds another teammate's reply doesn't fold.
 Every finished reply under the name shows its last text, and its steps and earlier texts fold under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, however many of them it ended with, and the one before it shows.
 A reply whose texts all count as empty shows none, whichever message it answers.
 Whatever folds can always be opened: the name row opens as soon as anything under it is folded, also earlier texts of a reply that ran no steps.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.
+While its replies' background work runs, the row keeps **Working for** whole beside that work's count and leaves out what it holds first.
 
 ![A request, then Builder's name row, which says how long it worked and counts three background commands, over the last text of each of its four replies](/screenshots/messages-last-text-closed.png)
 

@@ -34,6 +34,7 @@ export class LineWorkComponent {
   private readonly state: LiveState = new LiveState(this.store, this.formatter);
 
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
+  public readonly counted: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
 
   public readonly waiting: InputSignal<number> = input(0);
   public readonly isWaitingOpen: InputSignal<boolean> = input(false);
@@ -54,7 +55,7 @@ export class LineWorkComponent {
     const live = this.live();
     return Object.isNull(live) || !ChatDetails.liveStep() ? null : this.state.writtenOf(live);
   });
-  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.replies()).length > 0);
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.counted()).length > 0);
   protected readonly words: Signal<string | null> = computed(() => {
     const live = this.live();
     return Object.isNull(live) || this.isListed() && !this.stopping() ? null

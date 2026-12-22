@@ -57,6 +57,7 @@ export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
 export { IdleCompactionSetting } from "../services/idle-compaction-setting.js";
+export { ReplyStepLimitSetting } from "../services/reply-step-limit-setting.js";
 export { ClaudeMemorySetting } from "../services/claude-memory-setting.js";
 export { TitleModelSetting } from "../services/title-model-setting.js";
 export { ToolUpdateChecks } from "../services/tool-update-checks.js";

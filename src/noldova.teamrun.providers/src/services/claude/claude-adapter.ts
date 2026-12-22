@@ -101,6 +101,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly keys: ClaudeKeyHandoffs;
   private readonly platform: string;
+  private readonly readStepLimit: () => number | null;
   private readonly keyedVersions: Map<string, string> = new Map();
   private readonly checks: Set<AbortController> = new Set();
   private readonly apiKeys: IProviderApiKeys | null;
@@ -135,7 +136,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     idleTimer: ITimer = new NodeTimer(),
     apiKeys: IProviderApiKeys | null = null,
     keyFolder: string = join(tmpdir(), `${Resources.claudeKeyProcessFolderPrefix}${process.pid}`),
-    platform: string = process.platform) {
+    platform: string = process.platform,
+    readStepLimit: () => number | null = () => Resources.claudeStepLimit) {
+    this.readStepLimit = readStepLimit;
     this.diagnostics = ClaudeDiagnostics.of(log);
     this.idleTimer = idleTimer;
     this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform, new ApiKeyServer(keyFolder), new ApiKeyCommand(platform),
@@ -623,7 +626,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
         ProviderModel.findIn(this.listed.get(request.provider?.id ?? null) ?? [], request.requested.model)?.displayName ?? request.requested.model
-          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics);
+          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -714,6 +717,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
     const key = ClaudeAdapter.keyOf(command, request, effort, profileDir, tools);
+    const stepLimit = request.isolated ? null : this.readStepLimit();
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
@@ -722,7 +726,12 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
     try {
-      const isPrepared = !Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key
+      if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
+        await open.finishWakeAsync(signal);
+        if (signal.aborted)
+          return ClaudeAdapter.endStopped(open);
+      }
+      const isPrepared = !Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key && open.stepLimit === stepLimit
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);
       if (signal.aborted)
@@ -751,6 +760,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (!Object.isUndefined(open)) {
         if (open.isRetired && open.isRunningTasks)
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
+        else if (open.isRunningTasks && open.stepLimit !== stepLimit)
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForStepLimit, null, null));
         else if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForToolsChange, null, null));
         stopWait.stop();
@@ -780,7 +791,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
       undefined, served?.token ?? null, this.diagnostics, this.timings.requestTimeout,
       withheld ? (t, named, stopped) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named], stopped) : null,
-      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, LaunchReach.of(request, ClaudeAdapter.startsOwnServers(request)));
+      this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, LaunchReach.of(request, ClaudeAdapter.startsOwnServers(request)),
+      stepLimit);
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
@@ -1068,7 +1080,6 @@ export class ClaudeAdapter implements IProviderAdapter {
       abortController: chat.abort,
       includePartialMessages: true,
       extraArgs: { [Resources.claudeThinkingDisplayArgument]: Resources.claudeSummarizedThinkingDisplay },
-      maxTurns: Resources.claudeMaximumTurns,
       stderr: (data: string) => chat.stderr.push(data),
       canUseTool: async (toolName, input, permission) => {
         const server = ClaudeAdapter.mcpServerOf(toolName);
@@ -1095,6 +1106,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.model = request.requested.model;
     if (!Object.isNull(effort))
       options.effort = effort;
+    if (!Object.isNull(chat.stepLimit))
+      options.maxTurns = chat.stepLimit;
     const directories = [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
     if (directories.length > 0)
       options.additionalDirectories = directories;
