@@ -103,21 +103,19 @@ describe("HistoryComponent with the empty replies of a line", () => {
 
   it.each([
     ["messages", [], ["From Bob · One?", "From Alice · Two?"]],
-    ["messages and steps", LineSteps.ran.slice(1), ["From Bob · One?", "From Alice · Two?", "Ran 1 command"]]
+    ["messages and steps", LineSteps.ran.slice(1), ["From Bob · One?", "From Alice · Two?", "Ran a command"]]
   ] as const)("has no empty row in a list with %s while the reply runs and after it ended empty, and moves nothing as it ends", async (_, steps, rows) => {
     const timed = LineSteps.timed(steps, 2);
     feed.from("Bob", "One?", 1).from("Alice", "Two?", 2).replyWith(timed, 2, MessageStatus.Running);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const running = listed();
-    const count = running.length;
     const shifts = await PartShifts.inWindowAsync([new WatchedPart("line", () => feed.all(".work-open")[0]),
-      ...Array.from({ length: count }, (__, index) => new WatchedPart(`row ${String(index)}`, () => feed.all(".work-entry")[index]))],
+      ...rows.map((row, index) => new WatchedPart(row, () => feed.all(".work-entry")[index])),
+      new WatchedPart("the list's end", () => feed.all(".work-entries")[0], true)],
     () => feed.putAsync(2, "m1", [...timed, SampleData.detail(9, DetailKind.Text, ".")], MessageStatus.Completed, 2));
 
-    expect(running.slice(0, 2)).toEqual(rows.slice(0, 2));
-    expect([listed().length, listed().slice(0, 2), feed.all(check).length]).toEqual([rows.length, rows.slice(0, 2), 1]);
-    expect(listed()).not.toContain("Lead · Empty reply");
+    expect([running, listed(), feed.all(check).length]).toEqual([rows, rows, 1]);
     expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
   });
 
