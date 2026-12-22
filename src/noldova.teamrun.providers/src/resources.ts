@@ -554,6 +554,7 @@ export class Resources {
   public static readonly xaiRunInBackgroundField: string = "run_in_background";
   public static readonly xaiToolMetaField: string = "x.ai/tool";
   public static readonly xaiRequestingSessionField: string = "x.ai/requestingSessionId";
+  public static readonly grokRouterMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.xaiRequestingSessionField];
   public static readonly xaiSpawnSubAgentTool: string = "spawn_subagent";
   public static readonly xaiSubAgentStatuses: ReadonlyMap<string, SubAgentStatus> = new Map([["completed", SubAgentStatus.Completed], ["failed", SubAgentStatus.Failed],
     ["cancelled", SubAgentStatus.Stopped]]);
@@ -901,6 +902,7 @@ export class Resources {
   public static readonly antigravityMcpServerField: string = "ServerName";
   public static readonly antigravityMcpToolField: string = "ToolName";
   public static readonly antigravityMcpArgumentsField: string = "Arguments";
+  public static readonly antigravityMcpFields: readonly string[] = ["ServerName", "ToolName", "Arguments"];
   public static readonly antigravityUsageArgument: string = "usage";
   public static readonly antigravityTierField: string = "tier";
   public static readonly antigravityGroupsField: string = "groups";

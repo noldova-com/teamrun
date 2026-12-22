@@ -376,7 +376,7 @@ export class StoredKeyCleanupTests {
     await using host = await MessageChangeHost.createAsync(null, undefined, new FakeKeyHider());
     const count = Resources.indexStepRows + 2;
     const all = Array.from({ length: count }, (_, i) => StoredKeyCleanupTests.messageOf(`m${i}`, [StoredKeyCleanupTests.keyStepOf(`${i}`)]));
-    await host.saveAllAsync(all);
+    await host.saveNumberedAsync(all);
     await StoredKeyCleanupTests.oweAsync(host);
     const stop = new AbortController();
     let isDone = true;

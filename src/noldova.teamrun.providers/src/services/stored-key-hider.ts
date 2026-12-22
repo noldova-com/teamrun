@@ -93,12 +93,12 @@ export class StoredKeyHider implements IStoredKeyHider {
     const details = payload[ProtocolResources.detailsField];
     if (payload[ProtocolResources.moduleField] !== Resources.terminalModule || !Array.isArray(details))
       return null;
-    const masked = details.map(t => StoredKeyHider.maskDetail(t));
-    const found = masked.filter(t => !Object.isNull(t));
-    const shown = { ...payload, [ProtocolResources.detailsField]: details.map((t, index) => masked[index]?.record ?? t) };
-    if (found.length !== 1)
+    const [labelled, ...others] = details.filter(t => TypedCallReader.isJsonObject(t)).filter(t => t[Resources.labelField] === Resources.terminalKeysLabel);
+    const masked = Object.isUndefined(labelled) || others.length > 0 ? null : StoredKeyHider.maskDetail(labelled);
+    if (Object.isNull(masked))
       return null;
-    const texts = found.flatMap(t => t.texts);
+    const { texts } = masked;
+    const shown = { ...payload, [ProtocolResources.detailsField]: details.map(t => t === labelled ? masked.record : t) };
     if (!Object.hasOwn(payload, ProtocolResources.servedToolField))
       return new MaskedKeys(shown, texts);
     const served = payload[ProtocolResources.servedToolField] === Resources.terminalWriteTool
@@ -106,9 +106,7 @@ export class StoredKeyHider implements IStoredKeyHider {
     return Object.isNull(served) ? null : new MaskedKeys(served.record, [...texts, ...served.texts]);
   }
 
-  private static maskDetail(detail: JsonValue): MaskedKeys | null {
-    if (!TypedCallReader.isJsonObject(detail) || detail[Resources.labelField] !== Resources.terminalKeysLabel)
-      return null;
+  private static maskDetail(detail: JsonObject): MaskedKeys | null {
     return detail[ProtocolResources.kindField] === PermissionDetailKind.Secret && Object.isNull(detail[ProtocolResources.valueField] ?? null)
       ? new MaskedKeys(detail, [])
       : detail[ProtocolResources.kindField] === PermissionDetailKind.Code ? MaskedKeys.ofField(detail, ProtocolResources.valueField) : null;
@@ -128,11 +126,30 @@ export class StoredKeyHider implements IStoredKeyHider {
     if (!TypedCallReader.isJsonObject(call) || !Object.isString(payload[Resources.sessionIdField]) || !Array.isArray(payload[ProtocolResources.optionsField]))
       return null;
     const raw = call[Resources.acpRawInputField] ?? null;
-    if (!TypedCallReader.isJsonObject(raw))
-      return null;
-    const isNamed = !Object.isNull(StoredKeyHider.argumentsFieldOf(call, raw)) || StoredKeyHider.isOwnTool(call[Resources.titleField])
-      && ![Resources.nameField, Resources.acpMetaField].some(t => Object.hasOwn(call, t)) && !Object.hasOwn(raw, Resources.useToolNameField);
-    return isNamed ? StoredKeyHider.maskAcpCall(call)?.in(payload, Resources.acpToolCallField) ?? null : null;
+    const isOwn = TypedCallReader.isJsonObject(raw) && StoredKeyHider.isOwnRequest(call, raw);
+    return isOwn ? StoredKeyHider.maskAcpCall(call)?.in(payload, Resources.acpToolCallField) ?? null : null;
+  }
+
+  private static isOwnRequest(call: JsonObject, raw: JsonObject): boolean {
+    const isRouted = !Object.isNull(StoredKeyHider.argumentsFieldOf(call, raw));
+    if (Object.hasOwn(call, Resources.nameField))
+      return isRouted && !Object.hasOwn(call, Resources.acpMetaField) && StoredKeyHider.hasOnly(raw, Resources.antigravityMcpFields);
+    const title = call[Resources.titleField];
+    if (!Object.hasOwn(raw, Resources.useToolNameField))
+      return StoredKeyHider.isOwnTool(title) && !Object.hasOwn(call, Resources.acpMetaField);
+    return isRouted && StoredKeyHider.isGrokRouter(call[Resources.acpMetaField] ?? null) && StoredKeyHider.hasOnly(raw, Resources.useToolFields)
+      && [raw[Resources.useToolNameField], Resources.grokRoutedMcpTool].includes(title);
+  }
+
+  private static isGrokRouter(meta: JsonValue): boolean {
+    if (!TypedCallReader.isJsonObject(meta) || !StoredKeyHider.hasOnly(meta, Resources.grokRouterMetaFields))
+      return false;
+    const tool = meta[Resources.xaiToolMetaField] ?? null;
+    return TypedCallReader.isJsonObject(tool) && tool[Resources.nameField] === Resources.grokRoutedMcpTool;
+  }
+
+  private static hasOnly(record: JsonObject, fields: readonly string[]): boolean {
+    return Object.keys(record).every(t => fields.includes(t));
   }
 
   private static maskAcpCall(call: JsonObject, input?: JsonValue): MaskedKeys | null {
@@ -144,7 +161,10 @@ export class StoredKeyHider implements IStoredKeyHider {
     if (!Object.isUndefined(input) && !StoredKeyHider.isSame(input, sent))
       return null;
     const masked = Object.isNull(field) ? MaskedKeys.ofInput(raw) : StoredKeyHider.maskIn(raw, field);
-    return masked?.in(call, Resources.acpRawInputField) ?? null;
+    if (Object.isNull(masked) || !Object.hasOwn(call, Resources.acpArgsField))
+      return masked?.in(call, Resources.acpRawInputField) ?? null;
+    return StoredKeyHider.isSame(raw, call[Resources.acpArgsField])
+      ? new MaskedKeys({ ...call, [Resources.acpArgsField]: masked.record, [Resources.acpRawInputField]: masked.record }, masked.texts) : null;
   }
 
   private static argumentsFieldOf(call: JsonObject, raw: JsonObject): string | null {

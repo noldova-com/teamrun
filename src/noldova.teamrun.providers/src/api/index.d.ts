@@ -3313,6 +3313,8 @@ export declare class Resources {
    * The `_meta` field of an approval's tool call naming the session that asked, a sub-agent's when it asked: `x.ai/requestingSessionId`.
    */
   public static readonly xaiRequestingSessionField: string;
+  /** The `_meta` fields of a permission request that Grok sends for its `use_tool`: `x.ai/tool` and `x.ai/requestingSessionId`. */
+  public static readonly grokRouterMetaFields: readonly string[];
 
   /**
    * Grok's tool that starts a sub-agent: `spawn_subagent`.
@@ -4140,6 +4142,8 @@ export declare class Resources {
   /** The field of a `call_mcp_tool` input that names the server's tool: `ToolName`. */
   public static readonly antigravityMcpToolField: string;
   public static readonly antigravityMcpArgumentsField: string;
+  /** All fields of a `call_mcp_tool` input: `ServerName`, `ToolName` and `Arguments`. */
+  public static readonly antigravityMcpFields: readonly string[];
   /** The Antigravity CLI's program name outside Windows, `agy`, on `PATH`, in `~/.local/bin` and in TeamRun's version folders. */
   public static readonly antigravityExecutableName: string;
   /** The Antigravity CLI's program name on Windows, `agy.exe`. */

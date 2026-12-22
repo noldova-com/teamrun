@@ -88,7 +88,7 @@ export class MessageChangeHost implements AsyncDisposable {
     await this.connection.executeAsync(new SqlQuery(MessageChangeHost.SAVE, [id, sequence, json, MessageChangeHost.TIME, MessageChangeHost.TIME]));
   }
 
-  public async saveAllAsync(messages: readonly string[]): Promise<void> {
+  public async saveNumberedAsync(messages: readonly string[]): Promise<void> {
     await this.connection.runInTransactionAsync(async t => {
       for (const [i, json] of messages.entries())
         await t.executeAsync(new SqlQuery(MessageChangeHost.SAVE, [`m${i}`, i, json, MessageChangeHost.TIME, MessageChangeHost.TIME]));

@@ -26,12 +26,17 @@ export class StoredKeySearch {
   }
 
   public static repeats(record: JsonObject, keys: readonly string[]): boolean {
-    const json = JSON.stringify(record);
+    const texts = StoredKeySearch.textsIn(record);
     return keys.map(t => t.replace(ProtocolResources.typedTextEnds, String.empty)).filter(t => t.length >= Resources.repeatedKeyLength).some(t => {
       const once = StoredKeySearch.escaped(t);
-      const twice = StoredKeySearch.escaped(once);
-      return [once, twice, StoredKeySearch.escaped(twice)].some(form => json.includes(form));
+      return [t, once, StoredKeySearch.escaped(once)].some(form => texts.some(text => text.includes(form)));
     });
+  }
+
+  private static textsIn(value: JsonValue): readonly string[] {
+    if (Object.isString(value))
+      return [value];
+    return Object.isObject(value) ? Object.values(value).flatMap(t => StoredKeySearch.textsIn(t)) : [];
   }
 
   public static commandKeysOf(command: string): string | null {

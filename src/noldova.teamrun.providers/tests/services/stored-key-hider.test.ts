@@ -23,6 +23,7 @@ export class StoredKeyHiderTests {
   @TestData("an ACP agent's call that names the server in its metadata")
   @TestData("Grok's routed call")
   @TestData("Antigravity's wrapped call")
+  @TestData("Antigravity's wrapped call with its copy")
   @TestData("Pi's call")
   @TestData("a local model's call")
   @TestData("a call with a field too many")
@@ -50,6 +51,7 @@ export class StoredKeyHiderTests {
   @TestData("an ACP call without TeamRun's mark")
   @TestData("an ACP call whose copies differ")
   @TestData("an ACP call whose served copy differs")
+  @TestData("Antigravity's wrapped call whose copy differs")
   @TestData("an ACP call without an id")
   @TestData("an ACP call whose input is written as text")
   @TestData("a written input that spells keys with an escape")
@@ -108,6 +110,7 @@ export class StoredKeyHiderTests {
   @TestData("Codex's request")
   @TestData("an ACP agent's request that names the tool")
   @TestData("Grok's routed request")
+  @TestData("Grok's routed request titled by its router")
   @TestData("Antigravity's wrapped request")
   public hidesOnlyTheKeysOfARequest(name: string): void {
     StoredKeyHiderTests.verify(StoredKeyRecords.named(StoredKeyRecords.changedRequests, name), StoredKeyHiderTests.hideRequest, true, false);
@@ -115,6 +118,8 @@ export class StoredKeyHiderTests {
 
   @TestMethod
   @TestData("Terminal's request with two entries for keys")
+  @TestData("Terminal's request with a second entry for keys that isn't code")
+  @TestData("Terminal's request with a first entry for keys that isn't code")
   @TestData("Terminal's request whose keys aren't code")
   @TestData("Terminal's request for another call")
   @TestData("Terminal's request with keys in a list")
@@ -127,6 +132,17 @@ export class StoredKeyHiderTests {
   @TestData("an ACP request that names another server")
   @TestData("an ACP request for another server's tool")
   @TestData("an ACP request routed to another server's tool")
+  @TestData("a routed request whose metadata names another server")
+  @TestData("a routed request that names another server beside Grok's router")
+  @TestData("a routed request without Grok's metadata")
+  @TestData("a routed request of another router")
+  @TestData("a routed request whose metadata names no tool")
+  @TestData("a routed request with another title")
+  @TestData("a routed request with a name")
+  @TestData("a routed request with a field too many")
+  @TestData("a wrapped request with metadata")
+  @TestData("a wrapped request with a field too many")
+  @TestData("a wrapped request whose copy differs")
   @TestData("an ACP request without a title")
   @TestData("an ACP request written as text")
   @TestData("an ACP request without a session")
@@ -153,6 +169,19 @@ export class StoredKeyHiderTests {
 
     Assert.areEqual(JSON.stringify(step).replace("yes\\r", StoredKeyHiderTests.MASK), JSON.stringify(finding.hidden));
     Assert.isFalse(finding.isLeft);
+  }
+
+  @TestMethod
+  @TestData("keys", "Sent.", false)
+  @TestData("keys", "Sent keys.", true)
+  @TestData("input", "Sent.", false)
+  @TestData("input", "Sent input.", true)
+  public countsKeysThatAreTheNameOfAFieldOnlyWhenATextRepeatsThem(keys: string, output: string, isLeft: boolean): void {
+    const step = StoredKeyRecords.step("Used a tool", { tool: "terminal_write", input: StoredKeyRecords.input(keys), toolUseId: "u", title: "Used", output });
+    const finding = new StoredKeyHider().hideStep(step, "local");
+
+    Assert.isFalse(Object.isNull(finding.hidden));
+    Assert.areEqual(isLeft, finding.isLeft);
   }
 
   @TestMethod
