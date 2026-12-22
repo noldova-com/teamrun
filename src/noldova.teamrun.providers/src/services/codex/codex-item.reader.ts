@@ -216,10 +216,10 @@ export class CodexItemReader {
     const text = groups.size === 0
       ? Resources.noFileChangesTitle
       : [...groups].map(([verb, names]) => Resources.formatFileChanges(verb, names.join(Resources.listSeparator))).join(Resources.changeGroupSeparator);
-    const described = changes.map(t => ({ path: t.path, kind: t.kind, diff: t.diff }));
-    return new TurnDetail(DetailKind.FileChange, text, { files: changes.map(t => t.path), status,
+    const files = changes.flatMap(t => Object.isNull(t.movePath) ? [t.path] : [t.path, t.movePath]);
+    return new TurnDetail(DetailKind.FileChange, text, { files, status,
       title: changes.length > 1 ? ToolTitleResources.edited(changes.map(t => t.path)) : text,
-      ...(denied ? { [Resources.deniedField]: true } : {}), changes: described }, id);
+      ...(denied ? { [Resources.deniedField]: true } : {}), changes: changes.map(t => t.toChangeJson()) }, id);
   }
 
   private readMcpToolCall(item: JsonReader, id: string, denied: boolean): TurnDetail {

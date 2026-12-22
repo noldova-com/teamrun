@@ -16,10 +16,12 @@ export class FollowedPullRequest {
   public readonly head: PullRequestHead;
   public readonly branch: PullRequestBranch;
   public readonly read: Signal<PullRequestRead | null>;
+  public readonly isListed: boolean;
 
-  public constructor(head: PullRequestHead, branch: PullRequestBranch, read: Signal<PullRequestRead | null>) {
+  public constructor(head: PullRequestHead, branch: PullRequestBranch, read: Signal<PullRequestRead | null>, isListed: boolean) {
     this.head = head;
     this.branch = branch;
     this.read = read;
+    this.isListed = isListed;
   }
 }

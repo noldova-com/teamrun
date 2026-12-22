@@ -45,12 +45,18 @@ export class CutNamesDirective {
     workers.forEach(t => t.style.removeProperty("max-width"));
     for (const text of this.texts()) {
       this.host.textContent = text;
-      if (this.host.scrollWidth <= this.host.clientWidth)
+      if (!CutNamesDirective.isCut(this.host))
         break;
     }
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
-      heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => t.scrollWidth > t.clientWidth));
-    workers.filter(t => t.scrollWidth > t.clientWidth).forEach(t => CutNamesDirective.closeGap(t));
+      heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => CutNamesDirective.isCut(t)));
+    workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
+  }
+
+  private static isCut(element: Element): boolean {
+    const words = document.createRange();
+    words.selectNodeContents(element);
+    return words.getBoundingClientRect().width - element.getBoundingClientRect().width > Resources.cutNamesSlack;
   }
 
   private static widthOf(element: HTMLElement): number {

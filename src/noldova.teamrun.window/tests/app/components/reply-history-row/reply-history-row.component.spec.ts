@@ -63,8 +63,8 @@ describe("ReplyHistoryRowComponent", () => {
     new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null, new ReplyUsage(48_000, 1_250, 0.37, null)),
     SampleData.timestamp, SampleData.timestamp, null), status, [new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }, SampleData.timestamp)]);
   const openFile = (message: Message): void => {
-    const path = ReplySummary.fromMessage(message).files[0]?.path as string;
-    history.expansionOf(message.id).files.set(new Set([path]));
+    const identity = ReplySummary.fromMessage(message).files[0]?.past.identity as string;
+    history.expansionOf(message.id).files.set(new Set([identity]));
   };
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const within = (root: ParentNode, selector: string): HTMLElement => {

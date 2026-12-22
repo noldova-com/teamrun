@@ -63,7 +63,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await DocsShot.takeAsync("messages-grouped-working", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
-  it("shows the one check of an open line whose replies were empty, each with a row in its place, in light and dark", async () => {
+  it("shows the one check of an open line whose replies were empty, with no row for them, in light and dark", async () => {
     feed = new OtherChatsFeed("480px", "Trail notes").set(Resources.emptyRepliesSetting, ["."]).from("Bob", "The Ridge loop is open again.", 2).reply(".", 2)
       .from("Carol", "Car park B is full.", 3).reply("", 3)
       .from("Alice", "The lake path is dry.", 4);
@@ -71,7 +71,8 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await feed.openAsync();
     await feed.clickAsync(".empty-reply");
 
-    await Wait.until(() => expect(feed.lines().filter(t => t.endsWith("Lead · Empty reply"))).toHaveLength(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.lines()).toEqual(["3 messages from Bob, Carol, Alice · 12:02–12:04 PM", "12:02 PM | From Bob · The Ridge loop is open again.",
+      "12:03 PM | From Carol · Car park B is full.", "12:04 PM | From Alice · The lake path is dry."]), MarkdownWait.coldImport);
     expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
     await DocsShot.takeAsync("messages-grouped-check", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });

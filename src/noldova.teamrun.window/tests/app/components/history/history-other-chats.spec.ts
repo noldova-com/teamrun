@@ -28,7 +28,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
   afterEach(() => feed.release());
 
-  it("replaces an empty reply with a check on the From line it answers, which says who answered, when and for how long, and opens the line with the reply in it", async () => {
+  it("replaces an empty reply with a check on the From line it answers, which says who answered, when and for how long, and opens the line", async () => {
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
       .set(Resources.emptyRepliesSetting, [" . "]).from("Bob", "Ready.", 2).reply(" . ", 3);
@@ -40,7 +40,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await userEvent.hover(check);
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Lead · 12:03 PM · 1s"));
     await feed.clickAsync(".empty-reply");
-    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "12:02 PM | From Bob · Ready.", "12:03 PM | Lead · Empty reply"]),
+    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "12:02 PM | From Bob · Ready."]),
       MarkdownWait.coldImport);
     const after = Required.of(feed.all(".empty-reply")[0]).getBoundingClientRect();
     const isOpen = Required.of(feed.all(".empty-reply")[0]).getAttribute("aria-expanded");
@@ -75,7 +75,7 @@ describe("HistoryComponent with messages from other chats", () => {
       await feed.clickAsync(".empty-reply");
 
       expect(folded).toEqual(["1 message from Bob | 12:01 PM | check"]);
-      await Wait.until(() => expect(feed.lines().at(-1)).toBe("12:01 PM | Lead · Empty reply"));
+      await Wait.until(() => expect(feed.lines()).toHaveLength(3));
       await Wait.until(() => expect(feed.lines().filter(t => t.endsWith("Nothing to answer here."))).toHaveLength(1), MarkdownWait.coldImport);
       expect(feed.messageIds()).toEqual([]);
     });
@@ -165,7 +165,8 @@ describe("HistoryComponent with messages from other chats", () => {
     const entries = feed.lines().slice(1).map(t => t.split(" | ")[1]);
 
     expect(feed.messageIds()).toEqual(["m0", "m1"]);
-    expect(entries).toEqual([entries[0], entries[0], "Lead · Empty reply", "Lead · Empty reply"]);
+    expect(entries).toEqual([entries[0], entries[0]]);
+    expect(entries).not.toContain("Lead · Empty reply");
   });
 
   it.each([["no text", ""], ["a period", "."]])("folds a finished task's replies that only thought and have %s into the line, and opens the line at one a search names",
@@ -180,8 +181,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
       expect(listed).toEqual([["m0", "m1"], [Resources.formatWorkedFor("1s")]]);
       expect(feed.all(".nol-virtual-list-row").filter(t => t.textContent.includes("Started when a background task ended."))).toHaveLength(0);
-      await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Nothing to answer here.",
-        "Lead · Empty reply", "Lead · Empty reply"]));
+      await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Nothing to answer here."]));
       expect(feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])).toEqual(["m2"]);
     });
 
@@ -197,7 +197,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.clickAsync(".work-entry .work-row");
 
     expect(closed).toEqual([["m0", "m1"], []]);
-    expect(opened).toEqual(["Ran 1 command, thought once", "Lead · Empty reply"]);
+    expect(opened).toEqual(["Ran 1 command, thought once"]);
     await Wait.until(() => expect(feed.all("nol-teamrun-work-line nol-teamrun-activity-block")).toHaveLength(1));
   });
 
@@ -259,7 +259,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
     expect([folded, opened]).toEqual(["false", ["true", top]]);
     expect(open).toEqual(["3 messages from Bob, Alice · 12:02–12:03 PM", "12:02 PM | From Bob · First.", "12:02 PM | From Alice · Second.",
-      "12:02 PM | Lead · Empty reply", "12:02 PM | Lead · Empty reply", "12:03 PM | From Bob · Third?"]);
+      "12:03 PM | From Bob · Third?"]);
     expect([feed.lines(), feed.outline()]).toEqual([["3 messages from Bob, Alice · 12:02–12:03 PM"], ["Lead | 12:03 PM | Yes."]]);
   });
 
@@ -303,8 +303,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.receiveAsync();
     feed.reply(".", 2);
     await feed.receiveAsync();
-    const open = [["2 messages from Bob, Alice · 12:01–12:02 PM", "12:01 PM | From Bob · First.", "12:02 PM | From Alice · Second.",
-      "12:02 PM | Lead · Empty reply"], ["2 messages from Bob, Alice | 12:01–12:02 PM | check"]];
+    const open = [["2 messages from Bob, Alice · 12:01–12:02 PM", "12:01 PM | From Bob · First.", "12:02 PM | From Alice · Second."], ["2 messages from Bob, Alice | 12:01–12:02 PM | check"]];
     const shown = (): (readonly string[])[] => [feed.lines(), feed.rows()];
     await Wait.until(() => expect(shown()).toEqual(open), MarkdownWait.coldImport);
     await feed.clickAsync(".work-open");
@@ -434,7 +433,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const lefts = (line: Element, selector: string): number[] => [...line.querySelectorAll(selector)].map(t => t.getBoundingClientRect().left);
     const lines = feed.all("nol-teamrun-work-line");
 
-    expect(lines.map(t => [lefts(t, ".work-stamp").length, lefts(t, ".work-said").length])).toEqual([[2, 2], [3, 3]]);
+    expect(lines.map(t => [lefts(t, ".work-stamp").length, lefts(t, ".work-said").length])).toEqual([[1, 1], [2, 2]]);
     for (const line of lines)
       for (const selector of [".work-stamp", ".work-said"])
         for (const left of lefts(line, selector))
@@ -453,12 +452,12 @@ describe("HistoryComponent with messages from other chats", () => {
       for (let index = 0; index < feed.all(".work-open").length; index++)
         await feed.clickAsync(".work-open", index);
 
-      expect([feed.all(".work-time").length, feed.all(".work-stamp").length]).toEqual([2, 5]);
+      expect([feed.all(".work-time").length, feed.all(".work-stamp").length]).toEqual([2, 3]);
       expect([folded, feed.crowded()]).toEqual([[], []]);
       expect(new Set(feed.all(".work-said").map(t => Math.round(t.getBoundingClientRect().left))).size).toBe(1);
     });
 
-  it("opens the line a search hit's message is folded in, and marks the empty reply a hit names in it", async () => {
+  it("opens the line a search hit's message is folded in, and marks the message that an empty reply a hit names answers", async () => {
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
       .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First word.", 1).reply("ok", 1)
@@ -467,10 +466,10 @@ describe("HistoryComponent with messages from other chats", () => {
     const at = feed.messageAt(0).createdAt;
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "ok", at, 1), "ok");
     await Wait.until(() => expect([feed.lines(), feed.rows()]).toEqual([["2 messages from Bob, Alice · 12:01–12:02 PM", "12:01 PM | From Bob · First word.",
-      "12:01 PM | Lead · Empty reply", "12:02 PM | From Alice · Second."],
+      "12:02 PM | From Alice · Second."],
       ["2 messages from Bob, Alice | 12:01–12:02 PM | check", "no name | no time | Third."]]),
     MarkdownWait.coldImport);
-    await Wait.until(() => expect(feed.all(".work-entry-flashed .work-text").map(t => t.textContent.trim())).toEqual(["Lead · Empty reply"]));
+    await Wait.until(() => expect(feed.all(".work-entry-flashed .work-text").map(t => t.textContent.trim())).toEqual(["From Bob · First word."]));
     await feed.clickAsync(".work-open");
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m0", "First word.", at, 0), "first word");
 
@@ -607,7 +606,7 @@ describe("HistoryComponent with messages from other chats", () => {
     expect([listed, checks]).toEqual([["no name | no time | Go.", "Lead | 12:00 PM | Started.", "1 message from Bob | 12:01–12:02 PM | check",
       "Lead | 12:02 PM | Yes."], 1]);
     expect([feed.rows(), feed.unlabelled()]).toEqual([listed, []]);
-    expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Run the tests", "Lead · Empty reply", "From Bob · First?"]);
+    expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Run the tests", "From Bob · First?"]);
   });
 
   it("opens the line at the empty reply to a task a search hit names, with no row of its own, and keeps a task's reply with words as before", async () => {
@@ -632,16 +631,16 @@ describe("HistoryComponent with messages from other chats", () => {
     expect([feed.lines().length, feed.unlabelled()]).toEqual([4, []]);
   });
 
-  it("opens the group of the empty reply a search hit names and marks it there, for a single message and in a group already open", async () => {
+  it("opens the group of the empty reply a search hit names and marks the message it answers there, for a single message and in a group already open", async () => {
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
       .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1).own("Next.", 2)
       .from("Bob", "Second.", 3).reply("ok", 3).from("Alice", "Third.", 4);
     await feed.openAsync();
     await feed.clickAsync(".work-open", 1);
-    for (const id of [1, 4]) {
+    for (const [id, text] of [[1, "From Bob · First."], [4, "From Bob · Second."]] as const) {
       await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", `m${id}`, "ok", feed.messageAt(id).createdAt, id), "ok");
-      await Wait.until(() => expect(feed.all(".work-entry-flashed .work-text").map(t => t.textContent.trim())).toEqual(["Lead · Empty reply"]));
+      await Wait.until(() => expect(feed.all(".work-entry-flashed .work-text").map(t => t.textContent.trim())).toEqual([text]));
     }
 
     expect(feed.messageIds()).toEqual(["m2"]);
@@ -722,7 +721,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
     expect(opened).toEqual(["2 messages from Bob, Alice · 12:01–12:02 PM", "12:01 PM | From Bob · First.", "12:02 PM | From Alice · Second."]);
     await Wait.until(() => expect([feed.lines().slice(3), feed.rows().slice(1)]).toEqual([["2 messages from Bob, Alice · 12:04–12:05 PM",
-      "12:04 PM | From Bob · Fourth.", "12:04 PM | Lead · Empty reply", "12:05 PM | From Alice · Fifth."],
+      "12:04 PM | From Bob · Fourth.", "12:05 PM | From Alice · Fifth."],
       ["no name | no time | Third.", "2 messages from Bob, Alice | 12:04–12:05 PM | check"]]), MarkdownWait.coldImport);
   });
 
@@ -742,12 +741,12 @@ describe("HistoryComponent with messages from other chats", () => {
 
     expect([feed.messageIds(), feed.lines(), feed.all(".reply-error-text").map(t => t.textContent.trim())]).toEqual([["m1", "m3", "m7"],
       ["1 message from Bob · 12:01 PM", "1 message from Bob · worked for 1s · 12:02 PM", "2 messages from Bob, Alice · 12:03–12:04 PM",
-        "12:03 PM | From Bob · Three.", "12:03 PM | Lead · Empty reply",
+        "12:03 PM | From Bob · Three.",
         "12:04 PM | From Alice · Four."], ["Couldn't send a message", "Couldn't send a message"]]);
     heads().forEach((t, index) => AppearanceFixture.expectPixels(t, Required.of(closed[index])));
   });
 
-  it("lists an empty reply in an opened line, and its check closes the line again", async () => {
+  it("lists no row for an empty reply in an opened line, and its check closes the line again", async () => {
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
       .set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1).reply(".", 1).woken(["Bob", "Alice"], 2).reply("Yes.", 2);
@@ -758,7 +757,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const open = [feed.lines(), feed.rows()];
     await feed.clickAsync(".empty-reply");
 
-    expect(open).toEqual([["3 messages from Bob, Alice · 12:01–12:02 PM", "12:01 PM | From Bob · First.", "12:01 PM | Lead · Empty reply",
+    expect(open).toEqual([["3 messages from Bob, Alice · 12:01–12:02 PM", "12:01 PM | From Bob · First.",
       "12:02 PM | From Bob · Bob answers.", "12:02 PM | From Alice · Alice answers."], rows]);
     expect([feed.lines(), feed.rows()]).toEqual([["3 messages from Bob, Alice · 12:01–12:02 PM"], rows]);
   });
