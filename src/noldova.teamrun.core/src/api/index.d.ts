@@ -47,6 +47,7 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
+  PictureSize,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -2332,6 +2333,14 @@ export interface IMessagesService {
    * @returns Whether a stored message had its id and was replaced.
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
+   * @param messageId The reply's id.
+   * @param sizes The sizes.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -6302,6 +6311,10 @@ export declare class Resources {
    */
   public static readonly updateMessage: string;
   /**
+   * Adds the picture sizes to a settled message that has none, changing nothing else in its JSON: the list, the bytes it adds, `updatedAt`, `id`.
+   */
+  public static readonly addMessagePictureSizes: string;
+  /**
    * Deletes the approvals of a conversation's messages: `chatId`.
    */
   public static readonly deleteApprovalsByChat: string;
@@ -8322,6 +8335,11 @@ export declare class Resources {
    * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
    */
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a reply whose pictures' sizes couldn't be read or saved after it ended.
+   */
+  public static formatPictureSizesNotKept(chatId: string, failureKind: string): string;
 
   /**
    * Composes the message for a reply that waits on no command that can move to the background.
@@ -12615,6 +12633,7 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -15743,6 +15762,14 @@ export declare class ProjectImageReader {
    * @throws ServiceException as `read` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
    */
   public static share(rootPath: string, path: string, copies: SharedImages | null): MessageAttachment;
+  /**
+   * Reads an image file's header, with the checks `read` makes on the path, but not the whole file.
+   * @param rootPath The folder the file must lie inside.
+   * @param path The file's absolute path.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none, as for an SVG image.
+   * @throws ServiceException `ErrorCode.NotFound` as `read` throws it for the path; any other error a file call raises, as it is.
+   */
+  public static readHeader(rootPath: string, path: string): ImageHeader | null;
 }
 
 /**
@@ -15805,6 +15832,13 @@ export declare class ImageSizeReader {
    * @throws Error when the file can't be opened or read.
    */
   public static readFile(path: string): ImageHeader | null;
+  /**
+   * Reads the header from an open image file, as `readFile` does, and leaves the file open.
+   * @param file The file's descriptor.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none.
+   * @throws Error when the file can't be read.
+   */
+  public static readOpened(file: number): ImageHeader | null;
 }
 
 /**
@@ -17798,6 +17832,12 @@ export declare class MessageTable {
    * @returns Whether the message is still there.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its JSON and its `Update` to the change feed. Only that field is written, so the steps and their
+   * stored values stay as they are.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean>;
   /**
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the

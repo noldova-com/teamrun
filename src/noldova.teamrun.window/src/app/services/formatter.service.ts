@@ -428,7 +428,7 @@ export class FormatterService {
       return ViewedImage.stored(message.chatId, message.id, stored, savedPath, ShownSize.ofPayload(detail.payload));
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null, message.pictureSizeOf(path));
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)

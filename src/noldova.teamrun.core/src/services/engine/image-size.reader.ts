@@ -32,19 +32,23 @@ export class ImageSizeReader {
   public static readFile(path: string): ImageHeader | null {
     const file = openSync(path, Resources.nonBlockingReadFlags);
     try {
-      let start = 0;
-      let chunk = Buffer.alloc(0);
-      return !fstatSync(file).isFile() ? null : ImageHeaderReader.read((offset, length) => {
-        if (offset < start || offset + length > start + chunk.length) {
-          const buffer = Buffer.alloc(Math.max(length, ImageSizeReader.READ_CHUNK));
-          chunk = buffer.subarray(0, readSync(file, buffer, 0, buffer.length, offset));
-          start = offset;
-        }
-        return chunk.subarray(offset - start, offset - start + length);
-      });
+      return fstatSync(file).isFile() ? ImageSizeReader.readOpened(file) : null;
     }
     finally {
       closeSync(file);
     }
+  }
+
+  public static readOpened(file: number): ImageHeader | null {
+    let start = 0;
+    let chunk = Buffer.alloc(0);
+    return ImageHeaderReader.read((offset, length) => {
+      if (offset < start || offset + length > start + chunk.length) {
+        const buffer = Buffer.alloc(Math.max(length, ImageSizeReader.READ_CHUNK));
+        chunk = buffer.subarray(0, readSync(file, buffer, 0, buffer.length, offset));
+        start = offset;
+      }
+      return chunk.subarray(offset - start, offset - start + length);
+    });
   }
 }

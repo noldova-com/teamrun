@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
-  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
+  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, type PictureSize, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -137,6 +137,11 @@ export class OtherChatsFeed {
   public shortened(details: readonly MessageDetail[], minute: number, files: readonly FileChangeSummary[]): this {
     this.replyWith(details, minute);
     this.messages.push(...this.messages.splice(-1).map(t => t.withFiles(files)));
+    return this;
+  }
+
+  public sized(pictures: readonly PictureSize[]): this {
+    this.messages.push(...this.messages.splice(-1).map(t => Message.fromJson({ ...t.toJson(), pictureSizes: pictures.map(u => u.toJson()) })));
     return this;
   }
 

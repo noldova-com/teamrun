@@ -6014,6 +6014,11 @@ export declare class Message {
    */
   public readonly isChatStarted: boolean;
   /**
+   * The sizes the pictures the reply links or wrote show at, which Core adds after the reply ended; empty when unknown and then omitted from
+   * JSON. Every copy of the message keeps them. An entry that can't be used is left out when the message is read.
+   */
+  public readonly pictureSizes: readonly PictureSize[];
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -6084,6 +6089,7 @@ export declare class Message {
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @param isAwaited Whether another chat waits for this reply's answer; false by default.
    * @param isChatStarted Whether another chat's message started this reply; false by default.
+   * @param pictureSizes The sizes the reply's linked and written pictures show at, copied; none by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -6113,7 +6119,8 @@ export declare class Message {
     hasEarlierDetails?: boolean,
     files?: readonly FileChangeSummary[] | null,
     isAwaited?: boolean,
-    isChatStarted?: boolean);
+    isChatStarted?: boolean,
+    pictureSizes?: readonly PictureSize[]);
 
   /**
    * Reads a message from untrusted JSON.
@@ -6205,6 +6212,13 @@ export declare class Message {
    * @returns The copy.
    */
   public withMentions(mentions: readonly TeammateMention[]): Message;
+
+  /**
+   * Finds the size a picture of the reply shows at.
+   * @param path The picture's path, as `WrittenImageReader` gives it.
+   * @returns The size, or `null` when it isn't known.
+   */
+  public pictureSizeOf(path: string): ShownSize | null;
 
   /**
    * Tells whether this reply ended a plan-first turn with a plan that waits for the person's approval: it completed, its plan text is
@@ -14646,6 +14660,38 @@ export declare class ShownSize {
   /**
    * Encodes the size.
    * @returns The shownWidth and shownHeight wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The size one of a reply's pictures shows at, for a picture the reply links in its text or wrote in one of the chat's folders.
+ */
+export declare class PictureSize {
+  /**
+   * The picture's path, as `WrittenImageReader` gives it for the reply.
+   */
+  public readonly path: string;
+  /**
+   * The size it shows at.
+   */
+  public readonly size: ShownSize;
+  /**
+   * Initializes the entry.
+   * @param path Nonblank path.
+   * @param size The size.
+   * @throws ArgumentException when the path is blank.
+   */
+  public constructor(path: string, size: ShownSize);
+  /**
+   * Reads a message's stored list.
+   * @param value The stored value, of any shape.
+   * @returns The entries that can be used, in order, and none when the value isn't a list; never throws.
+   */
+  public static readAll(value: JsonValue): readonly PictureSize[];
+  /**
+   * Encodes the entry.
+   * @returns The path, shownWidth and shownHeight wire fields.
    */
   public toJson(): JsonObject;
 }

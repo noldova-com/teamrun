@@ -1,0 +1,98 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { TurnDetail } from "@noldova/teamrun.core";
+import { type Chat, ChatFolderAttachParams, DetailKind, type Message, MessageSendParams, MessageStatus, type Project, RequestedSettings, Resources as ProtocolResources,
+  WrittenImageReader } from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+
+@TestClass
+export class ReplyPicturesTests {
+  private static readonly png: Buffer = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(8)]);
+
+  @TestMethod
+  public async addsTheSizesOfThePicturesAReplyDrawsWroteAndSavedAfterItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const extra = join(dirname(project.rootPath), "extra");
+    const [wrote, saved, far] = [join(project.rootPath, "wrote.png"), join(project.rootPath, "saved.png"), join(extra, "far.png")];
+    for (const path of [join(project.rootPath, "drawn.png"), wrote, saved, far])
+      ReplyPicturesTests.write(path, ReplyPicturesTests.png);
+    ReplyPicturesTests.write(join(project.rootPath, "fake.png"), Buffer.from("not an image"));
+    ReplyPicturesTests.write(join(dirname(project.rootPath), "outside.png"), ReplyPicturesTests.png);
+    await host.chats.addFolderAsync(new ChatFolderAttachParams(chat.id, extra), t => host.projects.checkFolderAsync(t, null));
+    host.adapter.steps = [
+      new TurnDetail(DetailKind.FileChange, "Wrote it", { changes: [{ path: wrote, kind: "add" }], status: "completed" }, "w1"),
+      new TurnDetail(DetailKind.Note, "Generated image", { itemType: "imageGeneration", savedPath: saved, imageData: null, mediaType: "image/png" }, null),
+      new TurnDetail(DetailKind.Text, `![a](drawn.png) ![b](${far.replaceAll("\\", "/")}) ![c](fake.png) ![d](missing.png) ![e](../outside.png)`, null, null)
+    ];
+
+    const reply = await ReplyPicturesTests.sendAsync(host, chat);
+
+    const found = new WrittenImageReader().markdownImagePathsIn(reply, project.rootPath, [extra]);
+    Assert.areEqual([found[0], found[1], wrote, saved].map(t => `${t} 2x3`).join("\n"),
+      reply.pictureSizes.map(t => `${t.path} ${t.size.width}x${t.size.height}`).join("\n"));
+    Assert.isFalse(host.log.lines.some(t => t.includes("pictures")));
+  }
+
+  @TestMethod
+  public async addsNoMoreSizesThanTheLimitAndNoneToAReplyWithoutPictures(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project: Project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const names = Array.from({ length: ProtocolResources.maximumPictureSizes + 1 }, (_, i) => `${i}.png`);
+    for (const name of names)
+      ReplyPicturesTests.write(join(project.rootPath, name), ReplyPicturesTests.png);
+    host.adapter.steps = [new TurnDetail(DetailKind.Text, names.map(t => `![it](${t})`).join(" "), null, null)];
+    const many = await ReplyPicturesTests.sendAsync(host, chat);
+    host.adapter.steps = [];
+
+    const none = await ReplyPicturesTests.sendAsync(host, chat);
+
+    Assert.areEqual(ProtocolResources.maximumPictureSizes, many.pictureSizes.length);
+    Assert.areEqual(0, none.pictureSizes.length);
+  }
+
+  @TestMethod
+  public async endsTheReplyAndLogsWhyWhenTheSizesCannotBeSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    ReplyPicturesTests.write(join(project.rootPath, "drawn.png"), ReplyPicturesTests.png);
+    await host.context.database.connection.executeAsync(new SqlQuery("CREATE TRIGGER refusedSizes BEFORE UPDATE ON messages "
+      + "WHEN json_type(new.json, '$.pictureSizes') IS NOT NULL BEGIN SELECT raise(ABORT, 'refused'); END"));
+    host.adapter.steps = [new TurnDetail(DetailKind.Text, "![a](drawn.png)", null, null)];
+
+    const reply = await ReplyPicturesTests.sendAsync(host, chat);
+
+    Assert.areEqual(0, reply.pictureSizes.length);
+    Assert.areEqual(1, host.log.lines.filter(t => t.includes(`The sizes of a reply's pictures in the chat ${chat.id} weren't saved`)).length);
+  }
+
+  private static write(path: string, data: Buffer): void {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, data);
+  }
+
+  private static async sendAsync(host: CoreHost, chat: Chat): Promise<Message> {
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Draw", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const [reply] = sent.replies;
+    const read = Object.isUndefined(reply) ? null : await host.messages.findAsync(reply.id);
+    Assert.isNotNull(read);
+    Assert.areEqual(MessageStatus.Completed, read.status);
+    return read;
+  }
+}

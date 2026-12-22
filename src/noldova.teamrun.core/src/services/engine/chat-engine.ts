@@ -179,6 +179,7 @@ import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
 import { WakeReach } from "../../models/wake-reach.js";
 import { WakeStart } from "../../models/wake-start.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
+import { WrittenImagePlaces } from "../../models/written-image-places.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -197,6 +198,7 @@ import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
+import { ReplyPictures } from "./reply-pictures.js";
 import { ChatTitles } from "./chat-titles.js";
 import { ModeGateCeiling } from "../../models/mode-gate-ceiling.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
@@ -267,6 +269,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly usageHandOffs: UsageHandOffs;
   private readonly wakeTurns: WakeTurns;
   private readonly workFolders: WorkFolders;
+  private readonly replyPictures: ReplyPictures;
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
   private readonly refusedSends: Set<string> = new Set();
@@ -394,6 +397,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.workFolders = new WorkFolders(services, this.organization);
+    this.replyPictures = new ReplyPictures(this.messages, async t => this.writtenImagePlacesOfAsync(await this.requireChatAsync(t)),
+      (message, path, places) => this.writtenImageFolderOf(message, path, places), this.log);
     this.folderLeaves = new FolderLeaves(services, (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       (chatId, work) => this.track(chatId, work));
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
@@ -522,26 +527,30 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async writtenImageFolderOfAsync(params: WrittenImageReadParams): Promise<WrittenImageFolder> {
     const chat = await this.requireChatAsync(params.chatId);
-    const folder = await this.workFolders.requireWorkFolderAsync(chat, false);
+    const places = await this.writtenImagePlacesOfAsync(chat);
     const message = await this.messages.findAsync(params.messageId);
-    const notFound = new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageNotFound(params.path), [params.path]);
     if (Object.isNull(message) || message.chatId !== chat.id)
-      throw notFound;
-    const reader = new WrittenImageReader();
-    if (message.details.some(t => reader.storedPathOf(t) === params.path))
-      return new WrittenImageFolder(join(this.context.dataDirectory, Resources.imagesDirectoryName), true, params.path);
-    const isInMain = reader.pathsOf(message, folder.path).includes(params.path) || reader.markdownImagePathsOf(message, folder.path).includes(params.path)
-      || reader.markdownLinkImagePathsOf(message, folder.path).includes(params.path)
-      || message.details.some(t => reader.generatedPathOf(t, folder.path) === params.path);
-    const extras = await this.workFolders.extraFoldersOfAsync(chat, folder.path);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageNotFound(params.path), [params.path]);
+    return this.writtenImageFolderOf(message, params.path, places);
+  }
+
+  private async writtenImagePlacesOfAsync(chat: Chat): Promise<WrittenImagePlaces> {
+    const main = (await this.workFolders.requireWorkFolderAsync(chat, false)).path;
+    const extras = await this.workFolders.extraFoldersOfAsync(chat, main);
     const scratch = this.context.chatScratch.findOwn(chat.id);
-    const others = Object.isNull(scratch) ? extras : [...extras, scratch];
-    if (!isInMain && !reader.markdownImagePathsIn(message, folder.path, others).includes(params.path))
-      throw notFound;
-    const places = isInMain
-      ? [new WrittenImageFolder(folder.path, false, params.path),
-        ...extras.map(t => new WrittenImageFolder(t, false, join(t, relative(folder.path, params.path))))]
-      : [folder.path, ...others].filter(t => ChatEngine.isInside(t, params.path)).map(t => new WrittenImageFolder(t, false, params.path));
+    return new WrittenImagePlaces(main, extras, Object.isNull(scratch) ? extras : [...extras, scratch]);
+  }
+
+  private writtenImageFolderOf(message: Message, path: string, { main, extras, others }: WrittenImagePlaces): WrittenImageFolder {
+    const reader = new WrittenImageReader();
+    if (message.details.some(t => reader.storedPathOf(t) === path))
+      return new WrittenImageFolder(join(this.context.dataDirectory, Resources.imagesDirectoryName), true, path);
+    const isInMain = reader.pathsOf(message, main).includes(path) || reader.markdownImagePathsOf(message, main).includes(path)
+      || reader.markdownLinkImagePathsOf(message, main).includes(path) || message.details.some(t => reader.generatedPathOf(t, main) === path);
+    if (!isInMain && !reader.markdownImagePathsIn(message, main, others).includes(path))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageNotFound(path), [path]);
+    const places = isInMain ? [new WrittenImageFolder(main, false, path), ...extras.map(t => new WrittenImageFolder(t, false, join(t, relative(main, path))))]
+      : [main, ...others].filter(t => ChatEngine.isInside(t, path)).map(t => new WrittenImageFolder(t, false, path));
     const place = places.find(t => ChatEngine.isFileWithin(t.path, t.target));
     if (Object.isUndefined(place))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(places.map(t => t.target)), places.map(t => t.target));
@@ -1651,11 +1660,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     item.run.close();
     if (item.run.isOpen)
       void item.run.released.then(() => {
-        this.state.runs.delete(item.message.id);
+        this.endRun(item.message);
         this.track(item.message.chatId, this.settleWakesAsync(item.message.chatId, []));
       });
     else
-      this.state.runs.delete(item.message.id);
+      this.endRun(item.message);
+  }
+
+  private endRun(reply: Message): void {
+    this.state.runs.delete(reply.id);
+    this.track(reply.chatId, this.replyPictures.keepSizesAsync(reply.chatId, reply.id));
   }
 
   private closeGroup(work: ReplyWork[]): void {

@@ -163,6 +163,20 @@ export class MessageTests {
   }
 
   @TestMethod
+  public keepsItsPicturesSizesAcrossCopiesAndReadsADamagedListAsNone(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null);
+    const sized = Message.fromJson({ ...whole.toJson(), pictureSizes: [{ path: "/work/sun.png", shownWidth: 320, shownHeight: 240 }] });
+
+    for (const copy of [sized, sized.withStart("t"), sized.withStatus(MessageStatus.Cancelled, "end"), sized.withMentions([]), sized.withFiles(null),
+      sized.withDetails([]), sized.withDetail(MessageTests.text), sized.withProvenance(provenance), sized.withAwaited(), Message.fromJson(sized.toJson())])
+      Assert.areEqual("320x240", `${copy.pictureSizeOf("/work/sun.png")?.width}x${copy.pictureSizeOf("/work/sun.png")?.height}`);
+    Assert.isNull(sized.pictureSizeOf("/work/moon.png"));
+    Assert.isFalse("pictureSizes" in whole.toJson());
+    Assert.areEqual(JSON.stringify(whole.toJson()), JSON.stringify(Message.fromJson({ ...whole.toJson(), pictureSizes: "damaged" }).toJson()));
+  }
+
+  @TestMethod
   public refusesASenderOnAReplyOrATeamRunNote(): void {
     const sender = new MessageSender("c2", "alice", "Alice");
 
