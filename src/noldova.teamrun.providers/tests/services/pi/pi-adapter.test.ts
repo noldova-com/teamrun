@@ -151,7 +151,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async checksAKeyedProviderWithTheKeyPiGetsFromTeamRunsHelperAndLeavesNoEntryAfterwards(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const provider = host.createProvider().withApiKey("k1");
 
     const check = await host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys()).checkSignIn(provider);
@@ -298,7 +298,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async stopsARunningSignInCheckWhoseProviderIsReleasedAndRemovesTheKeysEntryAtOnce(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_AUTH: "hang" });
     const provider = host.createProvider().withApiKey("k1");
     const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
 
@@ -709,7 +709,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async runsATurnInTheChatsFolderWithTheModelThinkingRoleAndApprovalsExtensionAndResumesItsSession(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const provider = host.createProvider();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
@@ -1337,7 +1337,7 @@ export class PiAdapterTests {
   @TestData("deaf")
   @TestData("approval-held")
   public async abortsTheRunningTurnAndRefusesItsOpenApprovals(scenario: string): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: scenario });
     const listener = new RecordingTurnListener();
     listener.heldDecision = new Promise<string>(() => undefined);
     const controller = new AbortController();
@@ -1450,7 +1450,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async forgetsAKeptPiWhoseCloseFailsOnceItsIdleLimitPassesAndResumesTheSessionInANewPi(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STAY: "1" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const terminator = new ControlledProcessTerminator(process.platform);
     terminator.failures = 1;
     const adapter = host.createAdapter(undefined, undefined, undefined, undefined, new NodeProcessStarter(terminator));
@@ -1573,7 +1573,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async stopsTheRunningPiOnShutdown(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "hold" });
     const adapter = host.createAdapter();
 
     const running = adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
