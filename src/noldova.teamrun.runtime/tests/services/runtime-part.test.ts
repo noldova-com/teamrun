@@ -464,7 +464,6 @@ export class RuntimePartTests {
       ["Attachment", "gone.txt"]];
     for (const [kind, name] of owed)
       database.run("INSERT INTO owedRemovals (kind, name) VALUES (?, ?)", kind ?? null, name ?? null);
-    database.run("INSERT INTO owedRemovals (kind, name, path) VALUES ('Project', 'p1', ?)", join(directory.path, "alpha"));
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
