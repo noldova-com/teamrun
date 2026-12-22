@@ -7,15 +7,21 @@
  */
 
 .nol-teamrun-waiting {
+  --nol-teamrun-waiting-height: calc(40vh - var(--nol-message-block-gap));
+  --nol-teamrun-waiting-strip: min(var(--nol-teamrun-waiting-foot, max(var(--nol-icon-button-target), var(--nol-button-height))), var(--nol-teamrun-waiting-height) / 2);
+
   box-sizing: border-box;
   max-width: var(--nol-teamrun-column-width);
-  max-height: 40vh;
-  margin-inline: auto;
-  margin-block-end: var(--nol-message-block-gap);
+  max-height: var(--nol-teamrun-waiting-height);
+  margin: var(--nol-message-block-gap) auto;
   overflow: hidden auto;
   color: var(--nol-text);
   container-type: scroll-state;
-  scroll-padding-block-end: max(var(--nol-icon-button-target), var(--nol-button-height));
+  scroll-padding-block-end: var(--nol-teamrun-waiting-strip);
+}
+
+.nol-teamrun-waiting-notices + .nol-teamrun-waiting {
+  margin-block-start: calc(var(--nol-message-block-gap) * 2);
 }
 
 .nol-teamrun-waiting::after {
@@ -23,17 +29,23 @@
   inset-block-end: 0;
   display: block;
   visibility: hidden;
-  height: max(var(--nol-icon-button-target), var(--nol-button-height));
-  margin-block-start: calc(max(var(--nol-icon-button-target), var(--nol-button-height)) * -1);
+  height: var(--nol-teamrun-waiting-strip);
+  margin-block-start: calc(var(--nol-teamrun-waiting-strip) * -1);
   background-color: var(--nol-panel);
   content: "";
 }
 
 @media (forced-colors: none) {
+  .nol-teamrun-waiting {
+    --nol-teamrun-waiting-side: max(0px, (100% - var(--nol-teamrun-column-width)) / 2);
+
+    max-width: none;
+    margin-inline: var(--nol-teamrun-waiting-side) calc(var(--nol-teamrun-waiting-side) - var(--nol-scrollbar-size));
+    scrollbar-gutter: stable;
+  }
+
   .nol-teamrun-waiting::-webkit-scrollbar-track {
-    margin-block: calc(var(--nol-message-block-gap) + var(--nol-radius-medium))
-      min(var(--nol-teamrun-waiting-foot, max(var(--nol-icon-button-target), var(--nol-button-height))) + var(--nol-radius-medium),
-        20vh - var(--nol-message-block-gap) - var(--nol-radius-medium));
+    margin-block-end: var(--nol-teamrun-waiting-strip);
   }
 }
 
@@ -54,7 +66,7 @@
 }
 
 .nol-teamrun-waiting-list {
-  margin: 0;
+  margin: calc(var(--nol-message-block-gap) * -1) 0 0;
   padding: 0;
   list-style: none;
 }
