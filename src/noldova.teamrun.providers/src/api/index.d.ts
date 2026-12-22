@@ -2667,6 +2667,7 @@ export declare class AcpAgentCatalog implements IAcpAgentCatalog {
   public openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   public referencesOf(stored: AcpStoredAgent): readonly string[];
   public removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  public sweepAsync(): Promise<void>;
 }
 
 /**
@@ -6882,6 +6883,8 @@ export declare class Resources {
   public static readonly piAuthFile: string;
   /** What Pi's lock folder adds to `auth.json`'s real path. */
   public static readonly piAuthLockSuffix: string;
+  /** What the new file has after `auth.json`'s real path until it's renamed over it. */
+  public static readonly piAuthNewSuffix: string;
   /** How old Pi's lock folder must be, in milliseconds, before Pi and TeamRun take it as stale. */
   public static readonly piAuthStaleTime: number;
   /** The script TeamRun's key helper runs, which marks an `auth.json` entry as TeamRun's. */
@@ -6890,6 +6893,8 @@ export declare class Resources {
   public static readonly apiKeyFolderPrefix: string;
   /** The failure of a Pi turn still starting when its provider was released. */
   public static readonly piProviderReleased: string;
+  /** Why no Pi starts once the adapter was shut down. */
+  public static readonly piStopped: string;
   /** The failure of a Pi sign-in check whose provider was released while it ran. */
   public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
@@ -15298,7 +15303,8 @@ export declare class OpencodeAdapter extends AcpAdapter {
 
 /**
  * Pi's `auth.json` in a profile folder, changed the way Pi changes it: under Pi's lock, the folder `auth.json.lock` beside the file's real path
- * that Pi takes as stale after 30 seconds, written as Pi writes it, with the file owner-only when it's created.
+ * that Pi takes as stale after 30 seconds. A change is written to a new file beside it, which then takes its place in one rename, so the file is
+ * whole whenever the process ends. A missing file is created owner-only.
  */
 export declare class PiAuthFile {
   /** The `auth.json` file. */
@@ -15306,19 +15312,26 @@ export declare class PiAuthFile {
   /**
    * @param folder The profile folder.
    * @param attempts How many times it tries to take the lock, 50 ms apart; `Resources.piAuthLockAttempts` by default.
+   * @param platform The platform; only Windows tries a refused rename again. This one's by default.
+   * @param rename Renames the new file over the old one; `renameSync` by default.
+   * @param timer Waits for the lock, before an empty file is read again and between the renames; a `NodeTimer` by default.
    */
-  public constructor(folder: string, attempts?: number);
+  public constructor(folder: string, attempts?: number, platform?: string, rename?: (from: string, to: string) => void, timer?: ITimer);
 
   /**
    * The entries, by Pi's provider name, without the lock.
    * @returns The entries; none when there's no file.
+   * @throws JsonException when the file is empty or cut short, as while someone writes it.
    */
   public readAsync(): Promise<Map<string, JsonValue>>;
 
   /**
-   * Creates the folder and file when missing, takes the lock, reads the entries, and writes them back when `change` says it changed them.
-   * @param change Changes the entries in place; returns whether it changed them.
-   * @throws InvalidOperationException when the lock stayed taken for every attempt.
+   * Creates the folder and file when missing, takes the lock, reads the entries, and replaces the file when `change` says it changed them, keeping
+   * its permission bits and following a link. A file that someone changed without the lock meanwhile is read and changed again; each try of the
+   * rename compares it first. An empty file is read a second time after 200 ms, and has no entries only when it's still empty.
+   * @param change Changes the entries in place; returns whether it changed them. It runs again on the new entries when the file changed meanwhile.
+   * @throws InvalidOperationException when the lock stayed taken, or the file kept changing, for every attempt; the file system's error when the
+   * file can't be written, which leaves it as it was.
    */
   public changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void>;
 }
@@ -15371,7 +15384,7 @@ export declare class PiApiKeys {
    * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
    * @returns The hold to release, or `null` when there's nothing to hold.
    * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
-   * live row no longer has that key; a failed key read or lock throws as well.
+   * live row no longer has that key, or after `closeAsync`; a failed key read or lock throws as well.
    */
   public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
 
@@ -15389,6 +15402,13 @@ export declare class PiApiKeys {
    * @param provider The provider, as it was before the change.
    */
   public dropAsync(provider: Provider): Promise<void>;
+
+  /**
+   * Refuses every later hold, ends the ones there are, removing their entries and revoking their grants, and waits for each release and drop
+   * already under way, so no `auth.json` is changed afterwards.
+   * @throws The first failure, once all of them have ended.
+   */
+  public closeAsync(): Promise<void>;
 }
 
 /**
@@ -15514,7 +15534,10 @@ export declare class PiAdapter implements IProviderAdapter {
   /** Why a shared MCP server with saved secrets stays off in Pi chats: Pi reads its values from its own environment, which its commands also see. */
   public savedSecretsUnavailable(): SharedMcpRefusal;
 
-  /** Stops every Pi it started. */
+  /**
+   * Stops every Pi it started and every sign-in check, starts no more, and waits until TeamRun's entries are out of each `auth.json`.
+   * @throws The first failure, once all of them have ended.
+   */
   public shutdown(): Promise<void>;
 }
 
@@ -19107,6 +19130,7 @@ export declare class InstallRename {
 
 /**
  * The staging folder an install downloads and unpacks in, next to where the tool goes, so a finished install moves into place in one rename.
+ * A staging folder that can't be removed never stops an install: every method that removes them leaves it for a later one, goes on to the next and never throws.
  */
 export declare class InstallStaging {
   /**
@@ -19128,12 +19152,6 @@ export declare class InstallStaging {
   public static sweepKeeping(directory: string, kept: string): void;
 
   /**
-   * Removes the staging folders, as `sweep` does, once an install has succeeded, such as one that holds a copy set aside earlier, and stops quietly at
-   * the first it can't remove, as one whose copy still runs: the install it follows has succeeded already. Never throws.
-   */
-  public static tidy(directory: string): void;
-
-  /**
    * Opens a new staging folder in the folder, creating the folder when it's missing.
    * @returns The new staging folder's path.
    */
@@ -19149,6 +19167,17 @@ export declare class InstallStaging {
    * Removes the staging folder and everything in it.
    */
   public static close(staging: string): void;
+
+  /**
+   * Removes a folder in the directory: first moves it in one step to a staging folder's name, so a removal that is cut short never leaves a part of it in its
+   * place, then deletes it. What a cut-short or failed delete leaves is swept as a staging folder. A move that fails is thrown, and the folder stays whole.
+   */
+  public static discardAsync(directory: string, name: string, move: (from: string, to: string) => Promise<void>): Promise<void>;
+
+  /**
+   * Removes the staging folders, as `sweep` does, without blocking, leaving those it can't remove. Never rejects; a missing folder has none.
+   */
+  public static sweepAsync(directory: string): Promise<void>;
 }
 
 /**
@@ -20836,6 +20865,11 @@ export declare class AcpTurn implements IAcpClientListener {
    * Whether the turn delivers its session's updates: from begin until finish.
    */
   public get isActive(): boolean;
+
+  /**
+   * Whether the turn's reply was stopped, rather than ended by itself.
+   */
+  public get isStopped(): boolean;
 
   /**
    * Decides whether an ACP terminal may start. It never may outside an active turn, after the turn's signal aborted, or in a read-only chat.

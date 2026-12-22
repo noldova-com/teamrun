@@ -1993,6 +1993,7 @@ export class Resources {
   public static readonly checkpointDeadline: number = 120_000;
   public static readonly checkpointDeleteDeadline: number = 10_000;
   public static readonly checkpointListDeadline: number = 10_000;
+  public static readonly replyEnded: string = "The reply ended.";
   public static readonly captureTimedOut: string = `The checkpoints module took no checkpoint within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
   public static readonly compareTimedOut: string = `The checkpoints module didn't compare the reply's files within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
   public static readonly previewTimedOut: string = `The checkpoints module didn't plan the restore within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so no files were restored.`;
@@ -2193,6 +2194,10 @@ export class Resources {
 
   public static formatAcpAgentInUse(name: string): string {
     return `${name} still has providers. Remove them first.`;
+  }
+
+  public static formatAcpAgentRemoving(id: string): string {
+    return `${id} is still being removed. Try again once that has ended.`;
   }
 
   public static formatAcpAgentInstalling(name: string): string {
