@@ -335,6 +335,7 @@ export class MessagesServiceTests {
     for (let sequence = 1; sequence <= 5; sequence++)
       await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? budget : 1), null, "t")]));
+    await host.context.messageShortening.whenEndedAsync();
     const open = PlanReplies.reply(chat.id, 6, MessageStatus.Running, [new MessageDetail(0, DetailKind.Text, "One.", null, "t")]);
     await host.messages.insertAsync(open);
     await host.messages.updateAsync(open);
