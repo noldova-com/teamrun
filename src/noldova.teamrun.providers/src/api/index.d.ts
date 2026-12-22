@@ -4254,6 +4254,7 @@ export declare class Resources {
   public static readonly agentMessageDeltaNotification: string;
   public static readonly deltaField: string;
   public static readonly userMessageItemType: string;
+  public static readonly clientIdField: string;
   public static readonly streamEventType: "stream_event";
   public static readonly messageStartEventType: "message_start";
   public static readonly contentBlockDeltaEventType: "content_block_delta";
@@ -12262,10 +12263,11 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
    * @param threadId The thread.
    * @param listener Receives the tasks' starts, output and ends.
    * @param requestTimeout How long a list or stop request may take, in milliseconds.
-   * @param woken Called with each command that ended without being stopped, and its result for the model, after the listener took its end.
+   * @param woken Called with each command that ended without being stopped, its result for the model and whether a move told the model that a turn with that
+   * result starts, after the listener took its end; not called for a command the stopped turn still waited on.
    */
   public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
-    woken: (wake: TurnWake, result: string) => Promise<void>);
+    woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>);
 
   /**
    * Whether the turn ended and no task is running or waiting to be listed, or the app-server exited.
@@ -12299,10 +12301,29 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public stopAll(): Promise<void>;
 
   /**
-   * Marks the turn as interrupted: a token count Codex sends after that ends no model round, so a command still in its first wait is shown only if a
-   * listing of the background terminals finds it.
+   * Marks the turn as interrupted: a token count Codex sends after that ends no model round, and a command still in its first wait ends with the turn, once
+   * a listing of the background terminals finds it; one that can't be ended is shown and wakes no one. A command being moved counts as moved.
+   * @param waitedOn The commands past their first wait the turn still waits on, whose ends wake no one, or `null` for every one.
    */
-  public interrupt(): void;
+  public interrupt(waitedOn: readonly string[] | null): void;
+
+  /**
+   * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again.
+   * @param ids The commands' item ids.
+   */
+  public markMoved(ids: readonly string[]): void;
+
+  /**
+   * Takes back {@link markMoved}, as when Codex refused the interruption.
+   * @param ids The commands' item ids.
+   */
+  public unmarkMoved(ids: readonly string[]): void;
+
+  /**
+   * Shows each moved command as a background task, if it isn't one yet.
+   * @returns A promise that resolves once the listener has taken the starts.
+   */
+  public startMovedAsync(): Promise<void>;
 
   /**
    * Stops tracking new commands at the end of the turn, and lists the background terminals once more if a command is still running.
@@ -12313,18 +12334,23 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
 /**
  * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
- * nothing while the turn waits for the person, and a command that moved only once the turn polls it again. Moves at the same time go on once.
+ * nothing while the turn waits for the person, and a command that moved only once the turn polls it again. A move takes every command still in its first
+ * wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**
    * @param turn The turn, whose asks it watches.
    * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
    * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
-   * @param goOn Interrupts the turn, which leaves the command running, and goes on in the same reply; used when nothing else of the turn runs.
-   * @param tell Tells the model through a steer to go on once its other running calls return; used while another item runs, which an interruption would end.
+   * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
    */
-  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline, goOn: (command: string) => Promise<void>,
-    tell: (command: string) => Promise<void>);
+  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
+    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
+
+  /**
+   * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, or else started last, while no item runs.
+   */
+  public get waitedOn(): readonly string[];
 
   /**
    * Follows the thread's items, polls and token counts.
@@ -12335,9 +12361,34 @@ export declare class CodexMoves implements INotificationHandler {
   public handleNotificationAsync(method: string, params: JsonReader): Promise<void>;
 
   /**
-   * Withdraws every offer for good, as when the turn ended; a move that still waits counts, since the command runs on.
+   * Withdraws every offer for good, as when the turn ended; a move that still waits for the turn's other work moves nothing.
    */
   public close(): void;
+}
+
+/**
+ * Keeps each message steered into a Codex turn until Codex reports that the model read it, since an interruption drops the ones it hasn't.
+ */
+export declare class CodexSteers {
+  /**
+   * Sends a message into the turn and keeps it as unread; a refused one is dropped.
+   * @param input The message's input items.
+   * @param sendAsync Sends it under the id Codex names once the model read it.
+   * @returns A promise that settles as the sending does.
+   */
+  public sendAsync(input: readonly JsonObject[], sendAsync: (id: string) => Promise<void>): Promise<void>;
+
+  /**
+   * Notes that the model read a message.
+   * @param id The id the message was sent under.
+   */
+  public noteRead(id: string): void;
+
+  /**
+   * Takes the messages the model hasn't read, in order, once Codex has answered each one's sending.
+   * @returns Their input items.
+   */
+  public takeUnreadAsync(): Promise<readonly JsonObject[]>;
 }
 
 /**
@@ -12354,6 +12405,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * The label of the API key the turn runs on, whose first refusal fails the turn and stops Codex's retries, or `null`.
    */
   public readonly keyLabel: string | null;
+
+  /**
+   * The messages steered into the turn that the model hasn't read.
+   */
+  public readonly steers: CodexSteers;
 
   /**
    * Initializes the turn.

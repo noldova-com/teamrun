@@ -772,7 +772,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
       const command = this.claim(toolUseId);
       if (Object.isUndefined(command)) {
-        (this.movingCommands.has(toolUseId) || this.movedCommands.has(toolUseId) ? skipped : ended).push(name);
+        (this.movingCommands.has(toolUseId) || this.movedCommands.has(toolUseId) || this.runningTasks.has(toolUseId) ? skipped : ended).push(name);
         continue;
       }
       let isMoved: boolean;

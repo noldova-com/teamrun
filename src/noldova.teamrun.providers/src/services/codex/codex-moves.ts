@@ -21,25 +21,28 @@ export class CodexMoves implements INotificationHandler {
   private readonly turn: CodexTurn;
   private readonly listener: ITurnListener;
   private readonly quiet: Deadline;
-  private readonly goOn: (command: string) => Promise<void>;
-  private readonly tell: (command: string) => Promise<void>;
+  private readonly goOn: (commands: ReadonlyMap<string, string>) => Promise<void>;
   private readonly open: Set<string> = new Set();
   private readonly commands: Map<string, CodexTurnCommand> = new Map();
   private readonly offered: Set<string> = new Set();
   private readonly moved: Set<string> = new Set();
   private going: Promise<void> | null = null;
+  private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private latest: string | null = null;
   private isPolling: boolean = false;
   private isClosed: boolean = false;
 
-  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline, goOn: (command: string) => Promise<void>,
-    tell: (command: string) => Promise<void>) {
+  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
+    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>) {
     this.turn = turn;
     this.listener = listener;
     this.quiet = createQuiet(() => this.noteQuiet());
     this.goOn = goOn;
-    this.tell = tell;
     turn.watchAsks(() => this.stir());
+  }
+
+  public get waitedOn(): readonly string[] {
+    return this.turn.isAsking || this.open.size > 0 ? [] : this.polledOf(this.running);
   }
 
   public handleNotificationAsync(method: string, params: JsonReader): Promise<void> {
@@ -70,8 +73,19 @@ export class CodexMoves implements INotificationHandler {
     this.isClosed = true;
     this.quiet.end();
     this.offer([]);
-    for (const command of this.commands.values())
-      command.leave();
+    this.changed.resolve();
+  }
+
+  private get running(): readonly string[] {
+    return [...this.commands.keys()].filter(t => !this.moved.has(t));
+  }
+
+  private get isBusy(): boolean {
+    return this.turn.isAsking || [...this.open].some(t => !this.commands.has(t));
+  }
+
+  private polledOf(running: readonly string[]): readonly string[] {
+    return running.filter(t => t === this.latest).concat(running.slice(-1)).slice(0, 1);
   }
 
   private start(item: JsonReader): void {
@@ -91,10 +105,8 @@ export class CodexMoves implements INotificationHandler {
   private end(id: string): void {
     this.open.delete(id);
     this.moved.delete(id);
-    const command = this.commands.get(id);
     this.commands.delete(id);
     this.stir();
-    command?.leave();
   }
 
   private endRound(): void {
@@ -107,6 +119,8 @@ export class CodexMoves implements INotificationHandler {
   private stir(): void {
     if (this.isClosed)
       return;
+    this.changed.resolve();
+    this.changed = Promise.withResolvers<void>();
     this.isPolling = false;
     if (this.open.size === 0 && this.commands.size > 0 && !this.turn.isAsking)
       this.quiet.start();
@@ -121,10 +135,9 @@ export class CodexMoves implements INotificationHandler {
   }
 
   private refresh(): void {
-    const running = [...this.commands.keys()].filter(t => !this.moved.has(t));
+    const running = this.running;
     const waited = running.filter(t => this.commands.get(t)?.isWaitedOn === true);
-    const polled = running.filter(t => t === this.latest).concat(running.slice(-1)).slice(0, 1);
-    this.offer(this.turn.isAsking ? [] : this.isPolling ? polled : waited);
+    this.offer(this.turn.isAsking ? [] : this.isPolling ? this.polledOf(running) : waited);
   }
 
   private offer(ids: readonly string[]): void {
@@ -139,29 +152,31 @@ export class CodexMoves implements INotificationHandler {
   }
 
   private async moveAsync(id: string): Promise<boolean> {
-    const command = this.commands.get(id);
-    if (Object.isUndefined(command))
-      return false;
-    if ([...this.open].some(t => t !== id)) {
-      await this.tell(command.text);
-      await command.left.promise;
+    while (this.commands.has(id) && !this.moved.has(id) && !this.isClosed) {
+      if (!Object.isNull(this.going))
+        await this.going;
+      else if (this.isBusy)
+        await this.changed.promise;
+      else
+        await this.goOnAsync(id);
     }
-    else {
-      await this.goOnOnceAsync(command.text);
-    }
-    if (!this.commands.has(id))
-      return false;
-    this.moved.add(id);
-    this.open.delete(id);
-    command.leave();
-    this.stir();
-    return true;
+    return this.moved.has(id);
   }
 
-  private goOnOnceAsync(command: string): Promise<void> {
-    this.going ??= this.goOn(command).finally(() => {
+  private async goOnAsync(id: string): Promise<void> {
+    const together = [...this.commands].filter(([key, t]) => key === id || t.isWaitedOn);
+    this.going = this.goOn(new Map(together.map(([key, t]) => [key, t.text])));
+    try {
+      await this.going;
+    }
+    finally {
       this.going = null;
-    });
-    return this.going;
+    }
+    for (const [key, command] of together.filter(([t]) => this.commands.has(t))) {
+      this.moved.add(key);
+      this.open.delete(key);
+      command.leave();
+    }
+    this.stir();
   }
 }

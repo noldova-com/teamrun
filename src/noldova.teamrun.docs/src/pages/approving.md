@@ -285,7 +285,8 @@ It moves the command to the background, as Ctrl+B does in Claude Code and Grok: 
 The reply notes "You moved the command to the background."
 Codex waits on a command without saying so, so once it has checked on a running command, the button shows after the reply has been quiet for 5 seconds.
 While another of Codex's tools runs beside the command, the reply carries on once that tool ends.
-A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
+When Codex waits on several commands at once, they all move together.
+A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved, which had already ended and which were already in the background.
 If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
 
 ## Permission requests

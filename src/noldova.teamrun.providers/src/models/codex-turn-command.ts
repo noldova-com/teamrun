@@ -8,7 +8,6 @@
 
 export class CodexTurnCommand {
   public readonly text: string;
-  public readonly left: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private hasLeft: boolean = false;
 
   public constructor(text: string) {
@@ -21,6 +20,5 @@ export class CodexTurnCommand {
 
   public leave(): void {
     this.hasLeft = true;
-    this.left.resolve();
   }
 }

@@ -1789,6 +1789,29 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async reportsACommandThatWentToTheBackgroundWithAnotherAsSkipped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run dev", null, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", null, "item-2"));
+    run.onCommandMovable(new MovableCommand("item-1", async () => {
+      await run.onTaskStartedAsync(new TaskStart("item-2", "npm test", () => Promise.resolve()));
+      run.onCommandSettled("item-2");
+      return true;
+    }));
+    run.onCommandMovable(new MovableCommand("item-2", () => Promise.resolve(true)));
+
+    const result = await run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync);
+
+    Assert.areEqual(JSON.stringify({ moved: ["npm run dev"], ended: [], failed: [], skipped: ["npm test"], unrecorded: [], interrupted: false }),
+      JSON.stringify(result.toJson()));
+  }
+
+  @TestMethod
   public async reportsACommandAnotherCallerTookAsSkippedAndOneThatEndedAsEndedWhileTheBatchWaits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

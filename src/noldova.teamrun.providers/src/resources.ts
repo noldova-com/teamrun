@@ -2436,6 +2436,7 @@ export class Resources {
   public static readonly agentMessageItemType: string = "agentMessage";
   public static readonly reasoningItemType: string = "reasoning";
   public static readonly userMessageItemType: string = "userMessage";
+  public static readonly clientIdField: string = "clientId";
   public static readonly planItemType: string = "plan";
   public static readonly commandExecutionItemType: string = "commandExecution";
   public static readonly fileChangeItemType: string = "fileChange";

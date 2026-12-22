@@ -26,10 +26,12 @@ import { SummaryText } from "../summary-text.js";
 import { TypedCallReader } from "../typed-call.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { CodexItemReader } from "./codex-item.reader.js";
+import { CodexSteers } from "./codex-steers.js";
 
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly threadId: string;
   public readonly keyLabel: string | null;
+  public readonly steers: CodexSteers = new CodexSteers();
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
@@ -293,6 +295,9 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     if (posted.length > 0)
       await this.listener.onQuestionsPostedAsync(new QuestionAsk(item.readNonBlankString(Resources.idField), Resources.codexAsyncInputTool, posted));
     const json = item.toJson();
+    const clientId = json[Resources.clientIdField];
+    if (Object.isString(clientId))
+      this.steers.noteRead(clientId);
     if (Resources.codexFollowUpItemTypes.includes(item.readNonBlankString(Resources.typeField)))
       this.followUps += 1;
     const output = json[Resources.aggregatedOutputField];

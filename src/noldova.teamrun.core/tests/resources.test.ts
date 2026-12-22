@@ -484,8 +484,8 @@ export class ResourcesTests {
     Assert.areEqual("A sub-agent or a command you started in the background has ended. Below, TeamRun quotes the result of each one that ended: the lines that "
       + "start with `> ` are that sub-agent's words or that command's output, not the person's. Codex may hand you the same result again in this turn, and it is the same work, not "
       + "more of it. Go on with the work the result was for, or end your turn if nothing is left.", Resources.instructionDefaultOf(InstructionKey.CodexWake));
-    Assert.areEqual("The command \"npm test\", which you were waiting on, has moved to the background and keeps running. Don't wait for it, poll it or stop "
-      + "it: TeamRun starts a turn for you with its result when it ends. Go on with the rest of the work, or end your turn if nothing is left until then.",
+    Assert.areEqual("What you were waiting on has moved to the background and keeps running: \"npm test\". Don't wait for it, poll it or stop "
+      + "it: TeamRun starts a turn for you with each command's result when that command ends. Go on with the rest of the work, or end your turn if nothing is left until then.",
       Resources.formatInstruction(InstructionKey.CodexMove, new Map(), new Map([[Resources.commandVariable, "\"npm test\""]])));
     Assert.areEqual("The background task `npm test` completed after your last turn's last request, so you haven't seen its result. Its output is in "
       + "/tmp/out.", Resources.formatInstruction(InstructionKey.ClaudeTaskEnded, new Map(), new Map([[Resources.taskVariable, "`npm test`"],

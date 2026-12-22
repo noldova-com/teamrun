@@ -4174,8 +4174,8 @@ export class Resources {
           + "Codex may hand you the same result again in this turn, and it is the same work, not more of it. "
           + "Go on with the work the result was for, or end your turn if nothing is left.";
       case InstructionKey.CodexMove:
-        return `The command ${token(Resources.commandVariable)}, which you were waiting on, has moved to the background and keeps running. `
-          + "Don't wait for it, poll it or stop it: TeamRun starts a turn for you with its result when it ends. "
+        return `What you were waiting on has moved to the background and keeps running: ${token(Resources.commandVariable)}. `
+          + "Don't wait for it, poll it or stop it: TeamRun starts a turn for you with each command's result when that command ends. "
           + "Go on with the rest of the work, or end your turn if nothing is left until then.";
       case InstructionKey.ClaudeTaskEnded:
         return `The background task ${token(Resources.taskVariable)} ${token(Resources.statusVariable)} after your last turn's last request, `

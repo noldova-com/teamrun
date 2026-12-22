@@ -14,6 +14,7 @@ import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IExitHandler } from "../../interfaces/i-exit-handler.js";
 import type { INotificationHandler } from "../../interfaces/i-notification-handler.js";
+import { CodexPendingCommand } from "../../models/codex-pending-command.js";
 import { Resources } from "../../resources.js";
 import { CommandOutputDecoder } from "../command-output-decoder.js";
 import { ShellCommandReader } from "../shell-command.reader.js";
@@ -24,10 +25,13 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private readonly threadId: string;
   private readonly listener: ITurnListener;
   private readonly requestTimeout: number;
-  private readonly woken: (wake: TurnWake, result: string) => Promise<void>;
-  private readonly pending: Map<string, { command: string; processId: JsonValue; output: string }> = new Map();
+  private readonly woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>;
+  private readonly pending: Map<string, CodexPendingCommand> = new Map();
   private readonly running: Map<string, TaskStart> = new Map();
   private readonly stopping: Set<string> = new Set();
+  private readonly moved: Set<string> = new Set();
+  private readonly stopped: Set<string> = new Set();
+  private readonly silenced: Set<string> = new Set();
   private readonly endedWhileListing: Map<string, JsonReader> = new Map();
   private readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private accepting: boolean = true;
@@ -38,7 +42,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private listAgain: boolean = false;
 
   public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
-    woken: (wake: TurnWake, result: string) => Promise<void>) {
+    woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>) {
     this.client = client;
     this.threadId = threadId;
     this.listener = listener;
@@ -66,6 +70,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
         this.handleOutput(params.readNonBlankString(Resources.itemIdField), CommandOutputDecoder.decode(params.readString(Resources.deltaField)));
         break;
       case Resources.terminalInteractionNotification:
+        this.moved.delete(params.readNonBlankString(Resources.itemIdField));
         await this.promoteAsync(params.readNonBlankString(Resources.itemIdField), params.readValue(Resources.processIdField));
         break;
       case Resources.tokenUsageUpdatedNotification:
@@ -96,8 +101,27 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     await Promise.all([...this.running.values()].map(t => t.stop().catch(() => undefined)));
   }
 
-  public interrupt(): void {
+  public interrupt(waitedOn: readonly string[] | null): void {
     this.interrupted = true;
+    for (const id of [...this.pending.keys()].filter(t => !this.moved.has(t)))
+      this.stopped.add(id);
+    for (const id of [...waitedOn ?? this.running.keys()].filter(t => !this.moved.has(t)))
+      this.silenced.add(id);
+  }
+
+  public markMoved(ids: readonly string[]): void {
+    for (const id of ids)
+      this.moved.add(id);
+  }
+
+  public unmarkMoved(ids: readonly string[]): void {
+    for (const id of ids)
+      this.moved.delete(id);
+  }
+
+  public async startMovedAsync(): Promise<void> {
+    for (const id of this.moved)
+      await this.promoteAsync(id, this.pending.get(id)?.processId ?? null);
   }
 
   public finishTurn(): void {
@@ -114,7 +138,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       && item.readString(Resources.statusField) === Resources.inProgressItemStatus) {
       const command = item.readString(Resources.commandField);
       const processId = item.hasField(Resources.processIdField) ? item.readValue(Resources.processIdField) : null;
-      this.pending.set(id, { command: ShellCommandReader.innerCommand(command) ?? command, processId, output: String.empty });
+      this.pending.set(id, new CodexPendingCommand(ShellCommandReader.innerCommand(command) ?? command, processId));
       return;
     }
     if (this.pending.size > 0)
@@ -126,9 +150,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       this.listener.onTaskOutput(itemId, text);
       return;
     }
-    const waiting = this.pending.get(itemId);
-    if (!Object.isUndefined(waiting))
-      waiting.output = `${waiting.output}${text}`.slice(-Resources.maximumTaskOutputBytes);
+    this.pending.get(itemId)?.append(text);
   }
 
   private async handleCompletedAsync(item: JsonReader): Promise<void> {
@@ -137,6 +159,8 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       this.endedWhileListing.set(id, item);
       return;
     }
+    if (this.moved.has(id))
+      await this.startMovedAsync();
     this.pending.delete(id);
     const task = this.running.get(id);
     if (Object.isUndefined(task)) {
@@ -176,7 +200,10 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     for (let page = 0; page < Resources.maximumTerminalPages; page++) {
       const params: JsonObject = Object.isNull(cursor) ? { threadId: this.threadId } : { threadId: this.threadId, [Resources.cursorField]: cursor };
       const response = JsonReader.fromValue(await this.client.request(Resources.backgroundTerminalsListMethod, params, this.requestTimeout), Resources.resultPath);
-      const terminals = response.readObjectArray(Resources.dataField);
+      const terminals: JsonReader[] = [];
+      for (const terminal of response.readObjectArray(Resources.dataField))
+        if (!await this.endsWithTurnAsync(terminal.readNonBlankString(Resources.itemIdField), terminal.readValue(Resources.processIdField)))
+          terminals.push(terminal);
       await this.client.runInOrderAsync(async () => {
         for (const terminal of terminals)
           await this.promoteAsync(terminal.readNonBlankString(Resources.itemIdField), terminal.readValue(Resources.processIdField));
@@ -184,6 +211,20 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       cursor = response.hasField(Resources.nextCursorField) ? response.readNullableString(Resources.nextCursorField) : null;
       if (Object.isNull(cursor))
         return;
+    }
+  }
+
+  private async endsWithTurnAsync(itemId: string, processId: JsonValue): Promise<boolean> {
+    if (!this.stopped.has(itemId))
+      return false;
+    this.silenced.add(itemId);
+    try {
+      await this.requestTerminationAsync(processId);
+      this.pending.delete(itemId);
+      return true;
+    }
+    catch {
+      return false;
     }
   }
 
@@ -211,10 +252,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private async terminate(itemId: string, processId: JsonValue): Promise<void> {
     this.stopping.add(itemId);
     try {
-      const response = JsonReader.fromValue(await this.client.request(Resources.backgroundTerminalsTerminateMethod, { threadId: this.threadId, processId },
-        this.requestTimeout), Resources.resultPath);
-      if (!response.readBoolean(Resources.terminatedField))
-        throw new InvalidOperationException(Resources.codexTerminalNotTerminated);
+      await this.requestTerminationAsync(processId);
     }
     catch (error) {
       this.stopping.delete(itemId);
@@ -226,8 +264,15 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     });
   }
 
+  private async requestTerminationAsync(processId: JsonValue): Promise<void> {
+    const response = JsonReader.fromValue(await this.client.request(Resources.backgroundTerminalsTerminateMethod, { threadId: this.threadId, processId },
+      this.requestTimeout), Resources.resultPath);
+    if (!response.readBoolean(Resources.terminatedField))
+      throw new InvalidOperationException(Resources.codexTerminalNotTerminated);
+  }
+
   private async endAsync(task: TaskStart, status: BackgroundTaskStatus, exitCode: number | null, output: string | null): Promise<void> {
-    const wakes = status !== BackgroundTaskStatus.Stopped;
+    const wakes = status !== BackgroundTaskStatus.Stopped && !this.silenced.has(task.taskId);
     this.running.delete(task.taskId);
     this.stopping.delete(task.taskId);
     if (wakes)
@@ -235,7 +280,8 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     await this.listener.onTaskEndedAsync(new TaskEnd(task.taskId, status, exitCode));
     if (wakes)
       await this.woken(new TurnWake(task.taskId, task.command, false, null, false, true),
-        Resources.formatCodexCommandResult(task.command, exitCode, CommandOutputDecoder.decode(output ?? String.empty)));
+        Resources.formatCodexCommandResult(task.command, exitCode, CommandOutputDecoder.decode(output ?? String.empty)),
+        this.moved.has(task.taskId));
     this.settleIfIdle();
   }
 
