@@ -9,5 +9,6 @@
 export enum ProviderUpdateOutcome {
   Updated = "Updated",
   Cancelled = "Cancelled",
+  Dropped = "Dropped",
   Superseded = "Superseded"
 }

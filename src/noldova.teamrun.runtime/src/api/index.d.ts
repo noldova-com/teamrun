@@ -83,6 +83,7 @@ import type {
   ITimer,
   IProviderUpdateNotices,
   IToolUpdateChecks,
+  IProviderUpdateSettings,
   ProviderUpdateChoice,
   ITurnToolSession,
   ITurnToolSessions,
@@ -1663,6 +1664,7 @@ export declare class Resources {
   public static readonly updateProviderCommand: string;
   public static readonly updateProviderAction: string;
   public static readonly providerKindArgument: string;
+  public static readonly providerVersionArgument: string;
   /** The setting that says whether TeamRun updates the providers by itself. */
   public static readonly providerUpdatesSetting: string;
   public static formatProviderUpdateAvailable(name: string, version: string): string;
@@ -3613,14 +3615,29 @@ export declare class IdleCompactionSetting {
 }
 
 /**
- * Reads `teamrun.providerUpdates`, whether TeamRun updates the providers by itself, the default, or asks.
+ * Follows `teamrun.providerUpdates`, whether TeamRun updates the providers by itself, the default, or asks, and whether the update checks are off.
  */
-export declare class ProviderUpdatesSetting {
+export declare class ProviderUpdatesSetting implements IProviderUpdateSettings {
   /**
-   * Makes a reader of the setting's current value.
    * @param settings The module's settings.
+   * @param checks What follows the Check for updates setting.
    */
-  public static readerOf(settings: IModuleSettings): () => ProviderUpdateChoice;
+  public constructor(settings: IModuleSettings, checks: ToolUpdateChecks);
+
+  /**
+   * @inheritdoc
+   */
+  public get choice(): ProviderUpdateChoice;
+
+  /**
+   * @inheritdoc
+   */
+  public get allowsUnasked(): boolean;
+
+  /**
+   * @inheritdoc
+   */
+  public onChanged(listener: () => void): void;
 }
 
 /**
@@ -3710,6 +3727,11 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
   public constructor(settings: IModuleSettings);
 
   /**
+   * Whether the person checks for updates only by hand: `OnRequest`.
+   */
+  public get isOff(): boolean;
+
+  /**
    * `true` for `Automatic`, and for `AtStart` until the first check; `false` for `OnRequest`. The choice is the value `read` gives at
    * construction, and then each change; a value that isn't a string, such as a reset's, counts as the default, `Automatic`. The runtime
    * reads the default until it knows its device (noldova-com/desktop#96), so until a change brings a stored choice it counts as `Automatic`.
@@ -3721,6 +3743,12 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
    * @param listener What to call.
    */
   public onAllowed(listener: () => void): void;
+
+  /**
+   * Calls `listener` each time the setting changes.
+   * @param listener What to call.
+   */
+  public onChosen(listener: () => void): void;
 }
 
 /**

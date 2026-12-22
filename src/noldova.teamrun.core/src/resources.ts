@@ -3796,6 +3796,14 @@ export class Resources {
     return `The provider "${providerId}" does not exist.`;
   }
 
+  public static formatVersionNotOffered(name: string, version: string): string {
+    return `${name} ${version} is no longer the version to update to, so TeamRun installed nothing.`;
+  }
+
+  public static formatVersionNotChecked(name: string, version: string): string {
+    return `TeamRun couldn't check that ${version} is still the newest version of ${name}, so it installed nothing.`;
+  }
+
   public static formatProviderDisabled(label: string): string {
     return `The provider "${label}" is disabled. Enable it on the Providers page first.`;
   }

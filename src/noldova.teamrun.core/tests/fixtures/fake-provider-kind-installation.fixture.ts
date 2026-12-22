@@ -15,6 +15,7 @@ import { PendingRead } from "./pending-read.fixture.js";
 export class FakeProviderKindInstallation implements IProviderKindInstallation {
   private held: HeldInstall | null = null;
   private readonly pending: PendingRead[] = [];
+  private chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined;
 
   public unavailable: string | null = null;
   public missingTool: string | null = null;
@@ -49,15 +50,26 @@ export class FakeProviderKindInstallation implements IProviderKindInstallation {
     return this.read;
   }
 
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string> {
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen: (version: string, isWithdrawn?: boolean) => void): Promise<string> {
     this.installs++;
     ChangeSignal.notify();
     this.progress = progress;
     this.commit = commit;
+    this.chosen = chosen;
     this.signal = signal;
     const held = new HeldInstall(signal);
     this.held = held;
     return held.promise;
+  }
+
+  public choose(version: string, isWithdrawn?: boolean): void {
+    try {
+      this.chosen(version, isWithdrawn);
+    }
+    catch (error) {
+      this.fail(error);
+    }
   }
 
   public answerRead(): Promise<ProviderKindVersions> {

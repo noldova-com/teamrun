@@ -41,9 +41,11 @@ export class ClaudeInstallerTests {
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", ClaudeInstallerTests.versions(await installer.readVersions(true)));
       mkdirSync(directory.resolve("staging", ".teamrun-staging-left-by-a-stopped-install"), { recursive: true });
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal, () => undefined, t => chosen.push(t));
 
+      Assert.areEqual("2.1.212", chosen.join(","));
       Assert.areEqual(process.execPath, path);
       Assert.isTrue(installer.isInstalled);
       Assert.areEqual("2.1.212 2.1.212", ClaudeInstallerTests.versions(await installer.readVersions(true)));

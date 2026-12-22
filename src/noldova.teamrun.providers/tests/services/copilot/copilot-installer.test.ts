@@ -93,9 +93,12 @@ export class CopilotInstallerTests {
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", CopilotInstallerTests.versions(await installer.readVersions(true)));
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal, () => undefined,
+        t => chosen.push(t));
 
+      Assert.areEqual("1.0.103", chosen.join(","));
       const bin = directory.resolve("home", ".local", "bin");
       const last = progress.at(-1);
       Assert.areEqual(process.execPath, path);

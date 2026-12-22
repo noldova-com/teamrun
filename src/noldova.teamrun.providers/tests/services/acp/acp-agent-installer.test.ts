@@ -228,12 +228,15 @@ export class AcpAgentInstallerTests {
     Assert.isNull(install.installer.program);
     Assert.isNull(install.installer.commandOf());
     Assert.areEqual("null 1.0.0", AcpAgentInstallerTests.versions(await install.installer.readVersions(true)));
-    const folder = await install.installer.install(t => progress.push(t), new AbortController().signal, () => commits.push(existsSync(directory.resolve("installs", "1.0.0"))));
+    const chosen: string[] = [];
+    const folder = await install.installer.install(t => progress.push(t), new AbortController().signal, () => commits.push(existsSync(directory.resolve("installs", "1.0.0"))),
+      t => chosen.push(t));
 
     Assert.areEqual(directory.resolve("installs", "1.0.0"), folder);
     Assert.areEqual("program", readFileSync(join(folder, "bin", "agent"), "utf8"));
     Assert.areEqual(String(archive.length), String(progress.at(-1)));
     Assert.areEqual("false", commits.join(","));
+    Assert.areEqual("1.0.0", chosen.join(","));
     Assert.areEqual("1.0.0", readdirSync(directory.resolve("installs")).join(","));
     Assert.areEqual("agent", install.saved.map(t => t.id).join(","));
     Assert.isTrue(install.installer.isInstalled);

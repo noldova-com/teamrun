@@ -13785,7 +13785,42 @@ export declare class ProviderUpdateParams {
 }
 
 /**
- * Parameters of `ProviderKindInstall` and `ProviderKindInstallCancel`: the provider to install.
+ * Parameters of `ProviderKindInstall`: the provider to install, and the one version to install, if only that one will do.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ProviderKindInstallParams {
+  /**
+   * The id of the registered kind.
+   */
+  public readonly kind: string;
+
+  /**
+   * The version TeamRun offered, which is installed or nothing is, or `null` for the newest.
+   */
+  public readonly version: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @throws ArgumentException when `kind` is blank.
+   */
+  public constructor(kind: string, version?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON carrying `kind` and, for one version alone, `version`.
+   * @throws JsonException when a field is invalid or `kind` is missing; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ProviderKindInstallParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts, without `version` when it is `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ProviderKindInstallCancel`: the provider whose install to stop.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.

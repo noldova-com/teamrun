@@ -23,7 +23,8 @@ export class ProviderUpdateNotices implements IProviderUpdateNotices {
   }
 
   public offer(kind: string, name: string, version: string): void {
-    const update = new CommandRun(this.nameOf(Resources.updateProviderCommand), { [Resources.providerKindArgument]: kind });
+    const update = new CommandRun(this.nameOf(Resources.updateProviderCommand), { [Resources.providerKindArgument]: kind,
+      [Resources.providerVersionArgument]: version });
     const posted = this.post(Resources.providerUpdateAvailableNotice, kind, Resources.formatProviderUpdateAvailable(name, version), null, NotificationSeverity.Info,
       [new NotificationAction(Resources.updateProviderAction, update)]);
     if (!Object.isNull(posted))

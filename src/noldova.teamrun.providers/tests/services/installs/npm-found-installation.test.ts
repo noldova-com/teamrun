@@ -207,6 +207,30 @@ export class NpmFoundInstallationTests {
   }
 
   @TestMethod
+  public asksWhetherToInstallTheVersionItReadAndStartsNoNpmWhenRefused(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const npm = new FakeNpm(NpmFoundInstallationTests.folder(directory, "npm"), layout.manifest("0.174.0"));
+      const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => npm.executable);
+      const steps: string[] = [];
+      for (const manifest of [{ version: "0.174.0" }, { version: "0.174.0", deprecated: "Broken." }]) {
+        server.serve(LATEST, Buffer.from(JSON.stringify(manifest)));
+
+        const refused = await Assert.throwsAsync(() => installation.install(() => undefined, new AbortController().signal, () => steps.push("committed"),
+          (version, isWithdrawn) => {
+            steps.push(`${version} ${String(isWithdrawn)}`);
+            throw new RangeError("Not this one.");
+          }), RangeError);
+
+        Assert.areEqual("Not this one.", refused.message);
+      }
+
+      Assert.areEqual("0.174.0 false,0.174.0 true", steps.join(","));
+      Assert.areEqual("0.163.0", NpmGlobalPackage.find(layout.program, PACKAGE, process.platform)?.readVersion());
+    });
+  }
+
+  @TestMethod
   public anUpdateFailsWithTheReasonWhenNpmIsMissingRefusesOrLeavesAnotherVersionAndStopsIfCancelledBeforeNpmStarts(): Promise<void> {
     return NpmFoundInstallationTests.withServer(async (server, directory) => {
       const layout = new NpmLayout(directory, "0.163.0");

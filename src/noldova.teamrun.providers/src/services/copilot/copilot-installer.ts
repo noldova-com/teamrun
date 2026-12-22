@@ -101,7 +101,8 @@ export class CopilotInstaller implements IProviderKindInstallation {
     return new ProviderKindVersions(installed, latest);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const target = this.target;
     const extractor = this.extractor;
     if (Object.isNull(target))
@@ -115,6 +116,7 @@ export class CopilotInstaller implements IProviderKindInstallation {
     let committed = false;
     try {
       const release = await this.readRelease(target, signal);
+      chosen(release.version);
       const archive = join(staging, release.name);
       await ReleaseDownload.save(release.archive, archive, Resources.copilotDisplayName, progress, signal);
       signal.throwIfAborted();

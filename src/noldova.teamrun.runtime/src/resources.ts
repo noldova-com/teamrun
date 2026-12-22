@@ -171,6 +171,7 @@ export class Resources {
   public static readonly updateProviderCommand: string = "updateProvider";
   public static readonly updateProviderAction: string = "Update";
   public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
   public static readonly rewindWork: string = "A chat is rewinding.";

@@ -314,7 +314,8 @@ export class RuntimePart implements IRuntimePart {
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
-    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log,
+    const updateChecks = new ToolUpdateChecks(context.settings);
+    const kinds = new ProviderKindsService(registry, providers, events, updateChecks, planUsage, teammates, context.log,
       TitleModelSetting.keeperOf(context.settings));
     const accounts = new SharedMcpAccounts(() => context.findService(Resources.gitHubAccessService, SharedMcpAccounts.isGitHubAccess),
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
@@ -416,8 +417,8 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
-    const updates = new ProviderUpdates(database.providerUpdates, kinds, ProviderUpdatesSetting.readerOf(context.settings), new ProviderUpdateNotices(context),
-      new NodeTimer(), context.log);
+    const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
+      new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
     this.updates = updates;
     await updates.startAsync();
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);

@@ -67,13 +67,15 @@ export class AntigravityInstaller implements IProviderKindInstallation {
     }
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, _commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const readRelease = this.readRelease;
     if (Object.isNull(readRelease))
       throw new InstallFailedException(Resources.antigravityNoRelease);
     if (this.lacksTar)
       throw new InstallFailedException(Resources.antigravityNoTar);
     const release = await readRelease();
+    chosen(release.version);
     const target = join(this.installDirectory, release.version);
     const program = join(target, release.programName);
     if (existsSync(program))

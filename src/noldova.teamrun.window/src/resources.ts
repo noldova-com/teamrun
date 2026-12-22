@@ -1882,6 +1882,7 @@ export class Resources {
   public static readonly updateProviderCommand: string = "teamrun.updateProvider";
   public static readonly updateProviderTitle: string = "Update provider";
   public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly reloadCommand: string = "teamrun.reload";
   public static readonly reloadTitle: string = "Load TeamRun's data again";
   public static readonly reloadIcon: IconName = "refresh";

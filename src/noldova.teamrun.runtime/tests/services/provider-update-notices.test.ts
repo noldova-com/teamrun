@@ -43,7 +43,7 @@ export class ProviderUpdateNoticesTests {
     notices.withdraw("codex");
 
     Assert.areEqual(JSON.stringify(["teamrun.providerUpdateAvailable", "Claude Code 2.1.342 is available",
-      [{ title: "Update", command: { name: "teamrun.updateProvider", arguments: { kind: "claude" } } }]]),
+      [{ title: "Update", command: { name: "teamrun.updateProvider", arguments: { kind: "claude", version: "2.1.342" } } }]]),
       JSON.stringify([offer?.kind.text, offer?.title, offer?.actions.map(t => t.toJson())]));
     Assert.areEqual(0, context.shownNotices().length);
   }

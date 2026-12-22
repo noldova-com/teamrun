@@ -105,9 +105,12 @@ export class CodexInstallerTests {
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", CodexInstallerTests.versions(await installer.readVersions(true)));
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal, () => undefined,
+        t => chosen.push(t));
 
+      Assert.areEqual("0.164.0", chosen.join(","));
       const root = directory.resolve("home", "packages", "standalone");
       const release = join(root, "releases", "0.164.0-x86_64-unknown-linux-musl");
       const last = progress.at(-1);

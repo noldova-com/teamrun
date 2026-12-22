@@ -2607,7 +2607,8 @@ export declare class AcpAgentInstaller implements IProviderKindInstallation {
    * be read; without it, the latest is `null` and the registry isn't read.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -18779,7 +18780,8 @@ export declare class CursorInstaller implements IProviderKindInstallation {
    * written, the build can't be settled or the version's folder can't be put in place, or the Cursor `locate` finds isn't the one installed; with
    * `Resources.formatInstallCancelled` when the signal is aborted before the folder moves into place.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * The command that runs the launcher at a path: the launcher itself with no arguments, or, for Windows' `cursor-agent.cmd`, the `node.exe`
@@ -18854,7 +18856,8 @@ export declare class AntigravityInstallation implements IProviderKindInstallatio
    * The person's own CLI's version, and no latest, since it updates itself, while it is accepted; else TeamRun's own versions, read with `checksLatest`.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -18907,7 +18910,8 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
    * fails or doesn't finish within its time limit, or the archive holds no `antigravity` file; with `Resources.formatInstallCancelled` when the
    * signal is aborted, whichever step it stopped.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, _commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -19032,7 +19036,8 @@ export declare class NpmFoundInstallation implements IProviderKindInstallation {
    * then checks the manifest names that version; otherwise the kind's own install.
    * @returns The program's path.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -19240,7 +19245,8 @@ export declare class GrokInstaller implements IProviderKindInstallation {
    * isn't the one installed; with `Resources.formatInstallCancelled` when the signal is aborted before the program moves into place, and with
    * the step's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a build's program by its path, with no arguments of its own.
@@ -19306,7 +19312,8 @@ export declare class ClaudeInstaller implements IProviderKindInstallation {
    * fails its checks, or the setup fails, is stopped from outside, or leaves no Claude Code to find; with `Resources.formatInstallCancelled`
    * when the signal is aborted before the setup, and with the setup's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a downloaded Claude Code build by its path, with no arguments of its own.
@@ -19568,7 +19575,8 @@ export declare class CodexInstaller implements IProviderKindInstallation {
    * isn't a link or an empty folder, or the Codex `locate` finds isn't the one installed; with `Resources.formatInstallCancelled` when the
    * signal is aborted before the release is moved into place, and with the step's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a release's program by its path, with no arguments of its own.
@@ -19654,7 +19662,8 @@ export declare class CopilotInstaller implements IProviderKindInstallation {
    * Copilot `locate` finds isn't the one installed; with `Resources.formatInstallCancelled` when the signal is aborted before the release is
    * moved into place, and with the step's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a release's program by its path, with no arguments of its own.

@@ -19,5 +19,6 @@ export interface IProviderKindInstallation {
   readonly updatesWhenUnused?: boolean;
 
   readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
-  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void, chosen: (version: string, isWithdrawn?: boolean) => void)
+    : Promise<string>;
 }

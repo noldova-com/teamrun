@@ -12,33 +12,41 @@ import { ProviderUpdateChoice } from "../../enums/provider-update-choice.js";
 import { ProviderUpdateOutcome } from "../../enums/provider-update-outcome.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderUpdateNotices } from "../../interfaces/i-provider-update-notices.js";
+import type { IProviderUpdateSettings } from "../../interfaces/i-provider-update-settings.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import type { IUnaskedUpdate } from "../../interfaces/i-unasked-update.js";
 import type { CheckedKind } from "../../models/checked-kind.js";
 import { ProviderUpdateRecord } from "../../models/provider-update-record.js";
 import { Resources } from "../../resources.js";
 import type { ProviderKindsService } from "./provider-kinds.service.js";
 import type { ProviderUpdateStore } from "./provider-update-store.js";
 
-export class ProviderUpdates implements Disposable {
+export class ProviderUpdates implements Disposable, IUnaskedUpdate {
   private readonly store: ProviderUpdateStore;
   private readonly kinds: ProviderKindsService;
-  private readonly choice: () => ProviderUpdateChoice;
+  private readonly settings: IProviderUpdateSettings;
   private readonly notices: IProviderUpdateNotices;
   private readonly timer: ITimer;
   private readonly log: ILog | null;
+  private readonly declareWork: () => Disposable;
   private readonly records: Map<string, ProviderUpdateRecord> = new Map();
   private readonly stopping: AbortController = new AbortController();
   private work: Promise<void> = Promise.resolve();
   private pause: AbortController = new AbortController();
 
-  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, choice: () => ProviderUpdateChoice, notices: IProviderUpdateNotices, timer: ITimer,
-    log: ILog | null) {
+  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, settings: IProviderUpdateSettings, notices: IProviderUpdateNotices, timer: ITimer,
+    log: ILog | null, declareWork: () => Disposable) {
     this.store = store;
     this.kinds = kinds;
-    this.choice = choice;
+    this.settings = settings;
     this.notices = notices;
     this.timer = timer;
     this.log = log;
+    this.declareWork = declareWork;
+  }
+
+  public get isWanted(): boolean {
+    return !this.stopping.signal.aborted && this.settings.allowsUnasked && this.settings.choice === ProviderUpdateChoice.Automatically;
   }
 
   public async startAsync(): Promise<void> {
@@ -52,11 +60,19 @@ export class ProviderUpdates implements Disposable {
       this.notices.withdraw(kind);
       return this.saveAsync(Object.isNull(version) ? record.cancelled() : record.updated(version, this.timer.now()));
     }));
+    this.settings.onChanged(() => {
+      if (!this.isWanted)
+        this.kinds.dropUnasked();
+    });
     void this.watchAsync();
   }
 
   public whenIdleAsync(): Promise<void> {
     return this.work;
+  }
+
+  public beginWork(): Disposable {
+    return this.declareWork();
   }
 
   public [Symbol.dispose](): void {
@@ -96,9 +112,9 @@ export class ProviderUpdates implements Disposable {
       await this.saveAsync(record);
       this.pause.abort();
     }
-    if (Object.isNull(record.version) || !record.isDue(now))
+    if (!checked.isUnasked || Object.isNull(record.version) || !record.isDue(now))
       return;
-    if (this.choice() === ProviderUpdateChoice.Ask)
+    if (this.settings.choice === ProviderUpdateChoice.Ask)
       await this.offerAsync(record, checked.name, record.version);
     else if (record.cancelledVersion !== record.version)
       void this.updateAsync(record, checked.name, record.version);
@@ -113,7 +129,7 @@ export class ProviderUpdates implements Disposable {
 
   private async updateAsync(record: ProviderUpdateRecord, name: string, version: string): Promise<void> {
     try {
-      if (await this.kinds.updateAsync(record.kind, version) === ProviderUpdateOutcome.Updated)
+      if (await this.kinds.updateAsync(record.kind, version, this) === ProviderUpdateOutcome.Updated)
         this.notices.updated(record.kind, name, version);
     }
     catch (error) {

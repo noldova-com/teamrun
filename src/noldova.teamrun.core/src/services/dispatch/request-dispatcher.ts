@@ -125,6 +125,7 @@ import {
   ProviderCreateParams,
   ProviderIdParams,
   ProviderProfileDiscoverParams,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindListParams,
   ProviderUpdateParams,
@@ -544,7 +545,7 @@ export class RequestDispatcher {
       case MethodName.ProviderToolList:
         return (await this.kinds.listTools()).map(t => t.toJson());
       case MethodName.ProviderKindInstall:
-        return (await this.kinds.install(ProviderKindParams.fromJson(payload))).toJson();
+        return (await this.kinds.install(ProviderKindInstallParams.fromJson(payload))).toJson();
       case MethodName.ProviderKindInstallCancel:
         this.kinds.cancelInstall(ProviderKindParams.fromJson(payload));
         return null;

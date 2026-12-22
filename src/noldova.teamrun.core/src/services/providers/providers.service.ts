@@ -181,7 +181,7 @@ export class ProvidersService implements IProvidersService {
   public async listOwnMcpServersAsync(params: ProviderIdParams): Promise<ProviderMcpServerList> {
     const provider = await this.requireAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);
-    const servers = Object.isUndefined(adapter.listOwnMcpServers) ? null : await adapter.listOwnMcpServers(provider);
+    const servers = await this.registry.usingAsync(adapter, async () => await adapter.listOwnMcpServers?.(provider) ?? null);
     return new ProviderMcpServerList(provider.id, servers);
   }
 

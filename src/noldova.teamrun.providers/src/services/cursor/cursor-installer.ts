@@ -86,13 +86,15 @@ export class CursorInstaller implements IProviderKindInstallation {
     return new ProviderKindVersions(installed, Object.isNull(this.release) || located?.source !== ExecutableSource.Managed ? null : this.release.version);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const release = this.release;
     const extractor = this.extractor;
     if (Object.isNull(release))
       throw new InstallFailedException(Resources.cursorNoBuild);
     if (Object.isNull(extractor))
       throw new InstallFailedException(Resources.cursorNoExtractor);
+    chosen(release.version);
     InstallStaging.sweepKeeping(this.directory, Resources.cursorPreviousName);
     const staging = InstallStaging.writing(Resources.formatCursorFolderNotWritable(this.directory), () => InstallStaging.create(this.directory));
     const folder = join(this.directory, release.version);

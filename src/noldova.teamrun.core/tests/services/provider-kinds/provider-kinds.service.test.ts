@@ -12,7 +12,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
 import { ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatResponder, ChatResponderParams, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
-  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallState, ProviderKindParams, ProviderListModelsParams, ProviderTool, RequestedSettings,
+  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
@@ -22,7 +22,7 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeToolUpdateChecks } from "../../fixtures/fake-tool-update-checks.fixture.js";
 
-const params = new ProviderKindParams("agy");
+const params = new ProviderKindInstallParams("agy");
 
 @TestClass
 export class ProviderKindsServiceTests {
@@ -904,13 +904,13 @@ export class ProviderKindsServiceTests {
   public async refusesAProviderItDoesntInstallOrThatCantBeInstalledHere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
-    const fake = new ProviderKindParams("fake");
+    const fake = new ProviderKindInstallParams("fake");
 
     for (const call of [() => host.kinds.install(fake), () => host.kinds.cancelInstall(fake)]) {
       const failure = Assert.throws(call, ServiceException);
       Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatInstallUnavailable("Fake provider")}`, `${failure.info.name} ${failure.message}`);
     }
-    Assert.areEqual(ErrorCode.NotFound, Assert.throws(() => host.kinds.install(new ProviderKindParams("nope")), ServiceException).info.name);
+    Assert.areEqual(ErrorCode.NotFound, Assert.throws(() => host.kinds.install(new ProviderKindInstallParams("nope")), ServiceException).info.name);
     installation.unavailable = "Installing needs unzip.";
     Assert.areEqual("Installing needs unzip.", Assert.throws(() => host.kinds.install(params), ServiceException).message);
     Assert.areEqual(0, installation.installs);

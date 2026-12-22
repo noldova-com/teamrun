@@ -143,6 +143,7 @@ import type {
   ProviderUpdateParams,
   ProviderEnabledParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderListModelsParams,
@@ -518,6 +519,11 @@ export declare enum ProviderUpdateOutcome {
    * The person cancelled it.
    */
   Cancelled = "Cancelled",
+
+  /**
+   * It installed nothing, as the person wants to be asked, or turned the update checks off, while it waited or downloaded.
+   */
+  Dropped = "Dropped",
 
   /**
    * It installed nothing, as another version is the newest by now, the version was withdrawn or couldn't be read, or an install was already running.
@@ -980,6 +986,41 @@ export interface IProviderAdapter {
 }
 
 /**
+ * What the person chose about the providers' updates.
+ */
+export interface IProviderUpdateSettings {
+  /**
+   * Whether TeamRun installs an update or asks.
+   */
+  readonly choice: ProviderUpdateChoice;
+
+  /**
+   * Whether TeamRun may install or offer an update without the person asking: `false` while the update checks are off.
+   */
+  readonly allowsUnasked: boolean;
+
+  /**
+   * Calls a listener each time one of them changes.
+   */
+  onChanged(listener: () => void): void;
+}
+
+/**
+ * What an update nobody asked for by hand needs while it runs.
+ */
+export interface IUnaskedUpdate {
+  /**
+   * Whether it may still install.
+   */
+  readonly isWanted: boolean;
+
+  /**
+   * Declares the install as work, until what it returns is disposed.
+   */
+  beginWork(): Disposable;
+}
+
+/**
  * What shows the person what happened with a provider's new version.
  */
 export interface IProviderUpdateNotices {
@@ -1084,10 +1125,13 @@ export interface IProviderKindInstallation {
    * @param progress Called with the bytes received so far and the download's size.
    * @param commit Called once the install can no longer be stopped, such as when a setup that must run to its end starts; `signal` is then
    * never aborted.
+   * @param chosen Called with the version it read and is about to install, and whether that one was pulled back, before it changes anything; when it
+   * throws, the install ends with that error.
    * @returns The installed program's path.
    * @throws Error with the one-line reason when it fails.
    */
-  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void, chosen: (version: string, isWithdrawn?: boolean) => void)
+    : Promise<string>;
 }
 
 /**
@@ -2941,13 +2985,15 @@ export interface IProviderKindsService {
   /**
    * Installs a provider, updates an installed one that has an update, or joins the install already running for it, so every window's request ends
    * with the same result.
+   * With a `version`, it installs that one, the version TeamRun last offered, or nothing.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
    * @returns The provider once the install ends: `Installed`, or `NotInstalled` when it was cancelled.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds.
+   * state when an update failed, until an install succeeds; and `ErrorCode.Conflict` when the `version` isn't the one offered, is no longer the
+   * newest, was pulled back or couldn't be checked.
    */
-  install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * Stops the provider's running install, if any, for every request that joined it, unless the install can no longer be stopped.
@@ -8827,6 +8873,16 @@ export declare class Resources {
   public static formatProviderDisabled(label: string): string;
 
   /**
+   * Composes why nothing was installed when the version offered is no longer the one to update to.
+   */
+  public static formatVersionNotOffered(name: string, version: string): string;
+
+  /**
+   * Composes why nothing was installed when the newest version couldn't be read.
+   */
+  public static formatVersionNotChecked(name: string, version: string): string;
+
+  /**
    * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
    */
   public static formatStillSignedIn(label: string): string;
@@ -13180,7 +13236,11 @@ export declare class CheckedKind {
    * The version to update to, or `null` when the kind isn't installed or has none newer.
    */
   public readonly update: string | null;
-  public constructor(kind: string, name: string, update: string | null);
+  /**
+   * Whether TeamRun may act on it by itself, as its own check found it, and not only the person's.
+   */
+  public readonly isUnasked: boolean;
+  public constructor(kind: string, name: string, update: string | null, isUnasked: boolean);
 }
 
 /**
@@ -13235,17 +13295,23 @@ export declare class ProviderUpdateStore {
 /**
  * Updates the installed providers, or offers their updates, once a version has been the newest for a day.
  */
-export declare class ProviderUpdates implements Disposable {
+export declare class ProviderUpdates implements Disposable, IUnaskedUpdate {
   /**
    * @param store Where each provider's record is kept.
    * @param kinds What reads the versions and installs them.
-   * @param choice Reads whether to update or to ask.
+   * @param settings Whether to update or to ask, and whether TeamRun may do either by itself.
    * @param notices What the person sees.
    * @param timer Tells the time, and waits for the next check.
    * @param log Where a record that couldn't be kept is written, or `null`.
+   * @param declareWork Declares that a provider installs, until what it returns is disposed.
    */
-  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, choice: () => ProviderUpdateChoice, notices: IProviderUpdateNotices, timer: ITimer,
-    log: ILog | null);
+  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, settings: IProviderUpdateSettings, notices: IProviderUpdateNotices, timer: ITimer,
+    log: ILog | null, declareWork: () => Disposable);
+
+  /**
+   * Whether TeamRun may install an update by itself now: it isn't disposed, the update checks aren't off, and the person doesn't want to be asked.
+   */
+  public get isWanted(): boolean;
 
   /**
    * Reads the records, then follows every check, and checks by itself each `Resources.providerUpdateCheckInterval` and when a version's day ends.
@@ -13256,6 +13322,11 @@ export declare class ProviderUpdates implements Disposable {
    * Resolves once what the checks so far brought is kept.
    */
   public whenIdleAsync(): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public beginWork(): Disposable;
 
   /**
    * Stops checking; an install that runs goes on.
@@ -13342,10 +13413,16 @@ export declare class ProviderKindsService implements IProviderKindsService {
 
   /**
    * Updates a kind to a version nobody asked for by hand, if it is still the newest once the program may be replaced.
+   * @param unasked Says after the wait whether it is still wanted, and declares the install as work.
    * @returns How it ended.
    * @throws ServiceException named `ErrorCode.Unavailable` with the reason when it fails.
    */
-  public updateAsync(kind: string, version: string): Promise<ProviderUpdateOutcome>;
+  public updateAsync(kind: string, version: string, unasked: IUnaskedUpdate): Promise<ProviderUpdateOutcome>;
+
+  /**
+   * Ends each update `updateAsync` started that can still be stopped; an install the person started goes on.
+   */
+  public dropUnasked(): void;
 
   /**
    * @inheritdoc
@@ -13355,7 +13432,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  public install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * @inheritdoc

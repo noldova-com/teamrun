@@ -298,6 +298,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ProviderAbilities);
     Assert.isDefined(api.ProviderProfile);
     Assert.isDefined(api.ProviderKindParams);
+    Assert.isDefined(api.ProviderKindInstallParams);
     Assert.isDefined(api.ProviderKindInstallation);
     Assert.isDefined(api.ProviderTool);
     Assert.isDefined(api.ProviderModel);

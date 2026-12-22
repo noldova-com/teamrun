@@ -73,6 +73,8 @@ export type { IRememberedAppGrants } from "../interfaces/i-remembered-app-grants
 export type { ITeammatesService } from "../interfaces/i-teammates.service.js";
 export type { IToolUpdateChecks } from "../interfaces/i-tool-update-checks.js";
 export type { IProviderUpdateNotices } from "../interfaces/i-provider-update-notices.js";
+export type { IProviderUpdateSettings } from "../interfaces/i-provider-update-settings.js";
+export type { IUnaskedUpdate } from "../interfaces/i-unasked-update.js";
 export type { IOrganizationService } from "../interfaces/i-organization.service.js";
 export type { ITimer } from "../interfaces/i-timer.js";
 export type { ICommandStarter } from "../interfaces/i-command-starter.js";

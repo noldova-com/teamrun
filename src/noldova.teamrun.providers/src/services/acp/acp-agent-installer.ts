@@ -117,8 +117,10 @@ export class AcpAgentInstaller implements IProviderKindInstallation {
     return new ProviderKindVersions(installed, latest?.version ?? this.current.version);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const next = await this.latest() ?? this.current;
+    chosen(next.version);
     const plan = AcpAgentInstaller.planOf(next, this.target, this.tools);
     if (Object.isString(plan))
       throw new InstallFailedException(plan);

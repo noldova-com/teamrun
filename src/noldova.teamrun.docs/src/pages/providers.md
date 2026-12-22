@@ -132,6 +132,10 @@ Settings' [**Update providers**](settings.md#teammates-and-providers) chooses wh
 
 - **Automatically**, the default: TeamRun installs the version.
 - **Ask**: a notification offers it with **Update**, and TeamRun installs nothing on its own.
+  **Update** installs the version the notification names; when that is no longer the version to update to, TeamRun says so and installs nothing.
+
+When you choose **Ask**, or set Noldova Desktop's **Check for updates** to **Only when I ask**, while an update waits or downloads, TeamRun drops it.
+**Check for updates** in the Providers tab only looks: it never starts an update by itself.
 
 What runs isn't stopped for an update:
 

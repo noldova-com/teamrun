@@ -85,11 +85,13 @@ export class GrokInstaller implements IProviderKindInstallation {
     return new ProviderKindVersions(installed, Object.isNull(this.release) || located?.source !== ExecutableSource.LocalBin ? null : this.release.version);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const unavailable = this.unavailable;
     if (!Object.isNull(unavailable))
       throw new InstallFailedException(unavailable);
     const release = this.release!;
+    chosen(release.version);
     const downloads = join(this.home, Resources.grokDownloadsDirectoryName);
     const bin = join(this.home, Resources.binDirectoryName);
     InstallStaging.sweep(downloads);

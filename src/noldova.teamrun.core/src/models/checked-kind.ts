@@ -10,10 +10,12 @@ export class CheckedKind {
   public readonly kind: string;
   public readonly name: string;
   public readonly update: string | null;
+  public readonly isUnasked: boolean;
 
-  public constructor(kind: string, name: string, update: string | null) {
+  public constructor(kind: string, name: string, update: string | null, isUnasked: boolean) {
     this.kind = kind;
     this.name = name;
     this.update = update;
+    this.isUnasked = isUnasked;
   }
 }

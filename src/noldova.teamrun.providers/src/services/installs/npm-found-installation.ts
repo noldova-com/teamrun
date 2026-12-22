@@ -100,22 +100,25 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     return new ProviderKindVersions(versions.installed ?? found.readVersion(), latest?.version ?? null, versions.notice, latest?.isWithdrawn ?? false);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const found = this.found();
     if (Object.isNull(found))
-      return this.inner.install(progress, signal, commit);
+      return this.inner.install(progress, signal, commit, chosen);
     const npm = this.locateNpm();
     if (Object.isNull(npm))
       throw new InstallFailedException(Resources.formatNpmUpdateNoNpm(this.displayName));
-    let version: string;
+    let latest: NpmRelease;
     try {
-      version = (await this.readLatest(signal)).version;
+      latest = await this.readLatest(signal);
     }
     catch (error) {
       if (signal.aborted)
         throw new InstallCancelledException(Resources.formatInstallCancelled(this.displayName), error);
       throw error;
     }
+    const version = latest.version;
+    chosen(version, latest.isWithdrawn);
     commit();
     const args = [...Resources.npmGlobalInstallArguments, Resources.acpNpmPrefixArgument, found.prefix, `${found.name}${Resources.acpNpmVersionSeparator}${version}`];
     const result = await this.runner.run(AcpCommandLine.of(this.platform, this.environment, {}, npm.path, args), this.environment, this.installTimeout);
