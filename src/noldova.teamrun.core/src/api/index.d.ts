@@ -18409,8 +18409,10 @@ export interface IAcpAgentCatalog {
   openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   /** The saved secrets the stored agent refers to. */
   referencesOf(stored: AcpStoredAgent): readonly string[];
-  /** Removes the stored agent's installed files as far as it can. */
+  /** Removes the stored agent's installed files: all of them leave their place in one step, or all stay when they can't be moved. */
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  /** Removes what an earlier removal left when it was cut short, as far as it can; never rejects. */
+  sweepAsync(): Promise<void>;
 }
 
 /** The API keys the person added, by vendor, and the key each provider runs on. */

@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { InstallFailedException } from "../../exceptions/install-failed.exception.js";
@@ -38,7 +39,7 @@ export class InstallStaging {
   }
 
   public static create(directory: string): string {
-    const staging = join(directory, `${Resources.stagingPrefix}${randomUUID()}`);
+    const staging = InstallStaging.pathIn(directory);
     mkdirSync(staging, { recursive: true });
     return staging;
   }
@@ -56,6 +57,22 @@ export class InstallStaging {
 
   public static close(staging: string): void {
     rmSync(staging, { recursive: true, force: true, maxRetries: Resources.removeRetries });
+  }
+
+  public static async discardAsync(directory: string, name: string, move: (from: string, to: string) => Promise<void>): Promise<void> {
+    const discarded = InstallStaging.pathIn(directory);
+    await move(join(directory, name), discarded);
+    await rm(discarded, { recursive: true, force: true, maxRetries: Resources.removeRetries });
+  }
+
+  public static async sweepAsync(directory: string): Promise<void> {
+    const names = await readdir(directory).catch((): string[] => []);
+    await Promise.allSettled(names.filter(t => t.startsWith(Resources.stagingPrefix))
+      .map(t => rm(join(directory, t), { recursive: true, force: true, maxRetries: Resources.removeRetries })));
+  }
+
+  private static pathIn(directory: string): string {
+    return join(directory, `${Resources.stagingPrefix}${randomUUID()}`);
   }
 
   private static remove(directory: string, removes: (name: string) => boolean): void {

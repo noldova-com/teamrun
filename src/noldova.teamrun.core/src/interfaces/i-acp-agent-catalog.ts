@@ -21,4 +21,5 @@ export interface IAcpAgentCatalog {
   openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   referencesOf(stored: AcpStoredAgent): readonly string[];
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  sweepAsync(): Promise<void>;
 }

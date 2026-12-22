@@ -51,6 +51,7 @@ export class AcpAgentsService implements IAcpAgentsService {
   }
 
   public async startAsync(): Promise<void> {
+    void this.catalog.sweepAsync();
     for (const stored of await this.readAllAsync()) {
       try {
         this.registry.register(await this.catalog.openAsync(stored, t => this.saveAsync(stored, t)));

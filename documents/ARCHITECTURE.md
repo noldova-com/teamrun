@@ -2680,6 +2680,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An agent a provider still uses, or one that's installing, can't be removed; removing one removes its files, and a command's saved secrets.
 - A registry agent installs through the same `ProviderKindsService` install, cancel and Update as the other kinds, into `acp-agents/agents/<id>/<version>`, and Add starts its install.
   An install takes the registry's latest version, and when it's placed saves the entry it installed and removes the agent's other versions but the one it replaces, which a chat may still run on until the next install.
+  A folder there counts as an installed version, so a removal, of an agent or of an older version, first moves the folder in one step to a staging folder's name and then deletes it; a folder that can't be moved stays whole, and what a cut-short removal of an agent left is swept at the next start.
   A binary's address must be HTTPS; it is at most `releaseDownloadLimit` (1 GiB) and is checked against its `sha256` when the entry lists one.
   An entry with no `sha256` is allowed when its final address, after any redirect, is HTTPS, and its row shows Not checked.
   A zip goes through the link and folder checks and the system's unzip, a tar archive through the system's `tar`, and a raw binary is moved into place; an entry whose program isn't inside its folder installs nothing.

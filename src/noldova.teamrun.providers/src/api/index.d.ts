@@ -2628,6 +2628,7 @@ export declare class AcpAgentCatalog implements IAcpAgentCatalog {
   public openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   public referencesOf(stored: AcpStoredAgent): readonly string[];
   public removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  public sweepAsync(): Promise<void>;
 }
 
 /**
@@ -19038,6 +19039,17 @@ export declare class InstallStaging {
    * Removes the staging folder and everything in it.
    */
   public static close(staging: string): void;
+
+  /**
+   * Removes a folder in the directory: first moves it in one step to a staging folder's name, so a removal that is cut short never leaves a part of it in its
+   * place, then deletes it. What a cut-short or failed delete leaves is swept as a staging folder. A move that fails is thrown, and the folder stays whole.
+   */
+  public static discardAsync(directory: string, name: string, move: (from: string, to: string) => Promise<void>): Promise<void>;
+
+  /**
+   * Removes the staging folders, as `sweep` does, without blocking, leaving those it can't remove. Never rejects; a missing folder has none.
+   */
+  public static sweepAsync(directory: string): Promise<void>;
 }
 
 /**

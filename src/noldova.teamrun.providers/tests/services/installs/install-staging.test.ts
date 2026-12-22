@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InstallStaging } from "@noldova/teamrun.providers";
@@ -84,6 +84,35 @@ export class InstallStagingTests {
 
     Assert.areEqual("1.3.0,file", tidied);
     Assert.areEqual("ENOTDIR", (failure as NodeJS.ErrnoException).code);
+  }
+
+  @TestMethod
+  public async discardsAFolderByMovingItToAStagingNameFirst(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    mkdirSync(directory.resolve("1.3.0", "bin"), { recursive: true });
+    mkdirSync(directory.resolve("1.4.0"));
+    const moved: string[] = [];
+
+    await InstallStaging.discardAsync(directory.path, "1.3.0", async (from, to) => {
+      renameSync(from, to);
+      moved.push(from, ...readdirSync(directory.path).map(t => t.startsWith(".teamrun-staging-") ? "staging" : t).sort());
+    });
+    await Assert.throwsAsync(() => InstallStaging.discardAsync(directory.path, "1.4.0", () => Promise.reject(new Error("held"))), Error);
+
+    Assert.areEqual([directory.resolve("1.3.0"), "1.4.0", "staging"].join(","), moved.join(","));
+    Assert.areEqual("1.4.0", readdirSync(directory.path).join(","));
+  }
+
+  @TestMethod
+  public async sweepsTheStagingFoldersWithoutBlockingAndNeverRejects(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    mkdirSync(directory.resolve(".teamrun-staging-left", "1.3.0"), { recursive: true });
+    mkdirSync(directory.resolve("1.3.0"));
+
+    await InstallStaging.sweepAsync(directory.path);
+    await InstallStaging.sweepAsync(directory.resolve("missing"));
+
+    Assert.areEqual("1.3.0", readdirSync(directory.path).join(","));
   }
 
   @TestMethod

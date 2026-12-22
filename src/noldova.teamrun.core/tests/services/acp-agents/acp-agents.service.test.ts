@@ -28,6 +28,7 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
   public readonly saves: Map<string, (json: JsonObject) => Promise<void>> = new Map();
   public readonly removed: string[] = [];
   public readonly listed: (readonly AcpStoredAgent[])[] = [];
+  public sweeps: number = 0;
   public refusals: ReadonlyMap<string, unknown> = new Map();
   public installation: FakeProviderKindInstallation | null = null;
   public gate: Promise<void> | null = null;
@@ -77,6 +78,11 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
     this.removed.push(stored.kind);
     return Promise.resolve();
   }
+
+  public sweepAsync(): Promise<void> {
+    this.sweeps++;
+    return Promise.resolve();
+  }
 }
 
 @TestClass
@@ -112,8 +118,10 @@ export class AcpAgentsServiceTests {
       Assert.areEqual(changes + 1, host.listener.count(EventName.ProviderKindsChanged));
 
       host.registry.unregister("droid");
+      const sweeps = catalog.sweeps;
       await service.startAsync();
       Assert.isTrue(host.registry.has("droid"));
+      Assert.areEqual("0,1", [sweeps, catalog.sweeps].join(","));
     });
   }
 
