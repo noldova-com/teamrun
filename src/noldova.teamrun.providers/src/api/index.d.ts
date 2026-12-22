@@ -6820,6 +6820,8 @@ export declare class Resources {
   public static readonly piAuthFile: string;
   /** What Pi's lock folder adds to `auth.json`'s real path. */
   public static readonly piAuthLockSuffix: string;
+  /** What the new file has after `auth.json`'s real path until it's renamed over it. */
+  public static readonly piAuthNewSuffix: string;
   /** How old Pi's lock folder must be, in milliseconds, before Pi and TeamRun take it as stale. */
   public static readonly piAuthStaleTime: number;
   /** The script TeamRun's key helper runs, which marks an `auth.json` entry as TeamRun's. */
@@ -6828,6 +6830,8 @@ export declare class Resources {
   public static readonly apiKeyFolderPrefix: string;
   /** The failure of a Pi turn still starting when its provider was released. */
   public static readonly piProviderReleased: string;
+  /** Why no Pi starts once the adapter was shut down. */
+  public static readonly piStopped: string;
   /** The failure of a Pi sign-in check whose provider was released while it ran. */
   public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
@@ -15191,7 +15195,8 @@ export declare class OpencodeAdapter extends AcpAdapter {
 
 /**
  * Pi's `auth.json` in a profile folder, changed the way Pi changes it: under Pi's lock, the folder `auth.json.lock` beside the file's real path
- * that Pi takes as stale after 30 seconds, written as Pi writes it, with the file owner-only when it's created.
+ * that Pi takes as stale after 30 seconds. A change is written to a new file beside it, which then takes its place in one rename, so the file is
+ * whole whenever the process ends. A missing file is created owner-only.
  */
 export declare class PiAuthFile {
   /** The `auth.json` file. */
@@ -15204,14 +15209,16 @@ export declare class PiAuthFile {
 
   /**
    * The entries, by Pi's provider name, without the lock.
-   * @returns The entries; none when there's no file.
+   * @returns The entries; none when there's no file or an empty one.
    */
   public readAsync(): Promise<Map<string, JsonValue>>;
 
   /**
-   * Creates the folder and file when missing, takes the lock, reads the entries, and writes them back when `change` says it changed them.
-   * @param change Changes the entries in place; returns whether it changed them.
-   * @throws InvalidOperationException when the lock stayed taken for every attempt.
+   * Creates the folder and file when missing, takes the lock, reads the entries, and replaces the file when `change` says it changed them, keeping
+   * its permission bits and following a link. A file that someone changed without the lock meanwhile is read and changed again.
+   * @param change Changes the entries in place; returns whether it changed them. It runs again on the new entries when the file changed meanwhile.
+   * @throws InvalidOperationException when the lock stayed taken, or the file kept changing, for every attempt; the file system's error when the
+   * file can't be written, which leaves it as it was.
    */
   public changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void>;
 }
@@ -15264,7 +15271,7 @@ export declare class PiApiKeys {
    * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
    * @returns The hold to release, or `null` when there's nothing to hold.
    * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
-   * live row no longer has that key; a failed key read or lock throws as well.
+   * live row no longer has that key, or after `closeAsync`; a failed key read or lock throws as well.
    */
   public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
 
@@ -15282,6 +15289,13 @@ export declare class PiApiKeys {
    * @param provider The provider, as it was before the change.
    */
   public dropAsync(provider: Provider): Promise<void>;
+
+  /**
+   * Refuses every later hold, ends the ones there are, removing their entries and revoking their grants, and waits for each release and drop
+   * already under way, so no `auth.json` is changed afterwards.
+   * @throws The first failure, once all of them have ended.
+   */
+  public closeAsync(): Promise<void>;
 }
 
 /**
@@ -15407,7 +15421,10 @@ export declare class PiAdapter implements IProviderAdapter {
   /** Why a shared MCP server with saved secrets stays off in Pi chats: Pi reads its values from its own environment, which its commands also see. */
   public savedSecretsUnavailable(): SharedMcpRefusal;
 
-  /** Stops every Pi it started. */
+  /**
+   * Stops every Pi it started and every sign-in check, starts no more, and waits until TeamRun's entries are out of each `auth.json`.
+   * @throws The first failure, once all of them have ended.
+   */
   public shutdown(): Promise<void>;
 }
 
