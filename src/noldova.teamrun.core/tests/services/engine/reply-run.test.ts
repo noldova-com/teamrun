@@ -2751,17 +2751,25 @@ export class ReplyRunTests {
       const failed = await run.steer(steer);
       run.onSteerable(() => Promise.resolve(false));
       const refused = await run.steer(steer);
+      run.onSteerable(t => {
+        seen.push(t.text);
+        return Promise.resolve(true);
+      });
+      let isAllowed = true;
+      const asked = run.steer(steer, () => isAllowed);
+      isAllowed = false;
+      const raised = await asked;
       run.onSteerable(null);
       const withdrawn = run.isSteerable;
       run.onSteerable(() => Promise.resolve(true));
-      seen.push([before, taken, offered, failed, refused, withdrawn, run.isSteerable].join("|"));
+      seen.push([before, taken, offered, failed, refused, raised, withdrawn, run.isSteerable].join("|"));
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const ended = run.isSteerable;
     run.onSteerable(() => Promise.resolve(true));
 
-    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
+    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
     Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
     Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
   }

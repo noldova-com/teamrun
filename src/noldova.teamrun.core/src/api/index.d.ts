@@ -5411,6 +5411,8 @@ export declare class Resources {
   /** The log line for a chat's waiting messages that couldn't be read to show them once one was taken off to send or steer; that one still sends or steers. */
   public static formatWaitingMessagesNotShown(chatId: string, reason: string): string;
   public static formatWaitingMessageNotSent(chatId: string, reason: string): string;
+  /** The log line when what goes before an urgent message couldn't be read; its sender is told that it waits, and its hand-over goes on. */
+  public static formatUrgentDeliveryNotRead(chatId: string, reason: string): string;
   /** The log line for a chat's background sending that failed; the chat sends again at its next reply's end. */
   public static formatChatSendingStopped(chatId: string, reason: string): string;
   /** The log line when the chat's earlier checkpoint attempt couldn't be read, so a reply's note that no checkpoint was taken shows rather than counting as a repeat. */
@@ -7231,6 +7233,10 @@ export declare class Resources {
    * leaves the message out, since the provider already has it.
    */
   public static readonly steeredIntoField: string;
+  /** The note on a waiting reply that never ran, because a running reply read its urgent message. */
+  public static readonly urgentReadNote: string;
+  /** The error of an urgent message whose reading is unknown, which is never sent again. */
+  public static readonly urgentUncertain: string;
   public static readonly mediaTypeField: string;
   public static readonly storedPathField: string;
   public static readonly filesField: string;
@@ -15070,6 +15076,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
+   * plan. While that mode isn't known yet, the highest level.
+   */
+  public get workLevel(): number;
+
+  /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
    * @returns A promise that settles once the stopped line is stored.
@@ -15483,11 +15495,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
-   * Gives the provider a person's message through the turn's steer.
+   * Gives the provider a message through the turn's steer.
    * @param steer The message's text and attachments.
+   * @param isAllowed Asked right before the provider gets the message, once the reply's mode gate let it through; `false` refuses it. Always allowed when left out.
    * @returns What became of it; `SteerOutcome.Unknown`, which is logged, when the steer rejected.
    */
-  public steer(steer: TurnSteer): Promise<SteerOutcome>;
+  public steer(steer: TurnSteer, isAllowed?: () => boolean): Promise<SteerOutcome>;
 
   /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.
@@ -19619,6 +19632,18 @@ export declare class ReplyWork {
    * @param origin The sending reply.
    */
   public sendFrom(origin: ReplyWork): void;
+
+  /**
+   * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
+   */
+  public get takenIn(): readonly Message[];
+
+  /**
+   * Records that this running reply read another teammate's urgent message, so that it keeps the longer chain, and the sending teammate's mode
+   * bounds what this reply may start in without asking.
+   * @param urgent The waiting reply the message would have started, which never runs.
+   */
+  public takeIn(urgent: ReplyWork): void;
 
   /**
    * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.
