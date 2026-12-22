@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 export class ProviderUseGate {
-  private readonly uses: Map<string, number> = new Map();
+  private readonly uses: Map<string, Set<symbol>> = new Map();
   private readonly updates: Map<string, PromiseWithResolvers<void>> = new Map();
   private readonly idle: Map<string, Set<() => void>> = new Map();
 
@@ -29,18 +29,13 @@ export class ProviderUseGate {
   }
 
   public use(kind: string): Disposable {
-    this.uses.set(kind, (this.uses.get(kind) ?? 0) + 1);
-    let isOver = false;
+    const use = Symbol(kind);
+    const uses = this.uses.get(kind) ?? new Set();
+    this.uses.set(kind, uses.add(use));
     return {
       [Symbol.dispose]: (): void => {
-        if (isOver)
+        if (!uses.delete(use) || uses.size > 0)
           return;
-        isOver = true;
-        const left = (this.uses.get(kind) ?? 1) - 1;
-        if (left > 0) {
-          this.uses.set(kind, left);
-          return;
-        }
         this.uses.delete(kind);
         const waiting = [...this.idle.get(kind) ?? []];
         this.idle.delete(kind);

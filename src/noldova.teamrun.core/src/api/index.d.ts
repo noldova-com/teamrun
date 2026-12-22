@@ -8681,6 +8681,11 @@ export declare class Resources {
   public static formatFailureKind(error: unknown): string;
 
   /**
+   * An error's message, or the thrown value's text when it isn't an error.
+   */
+  public static messageOf(error: unknown): string;
+
+  /**
    * Names a file removal's failure for a log line: the error's code when it has one, else its name, or the thrown value's type.
    */
   public static formatFailureReason(error: unknown): string;

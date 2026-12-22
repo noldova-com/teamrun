@@ -237,7 +237,7 @@ export class ProviderKindsService implements IProviderKindsService {
     }
     catch (error) {
       if (!run.controller.signal.aborted) {
-        const reason = (error instanceof Error ? error.message : String(error)) || Resources.installFailed;
+        const reason = Resources.messageOf(error) || Resources.installFailed;
         this.failures.set(kind, reason);
         throw new ServiceException(ErrorCode.Unavailable, reason, [kind]);
       }

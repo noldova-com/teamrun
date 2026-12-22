@@ -118,7 +118,7 @@ export class ProviderUpdates implements Disposable {
     }
     catch (error) {
       if (record.failedVersion !== version)
-        this.notices.failed(record.kind, name, version, error instanceof Error ? error.message : String(error));
+        this.notices.failed(record.kind, name, version, Resources.messageOf(error));
       this.enqueue(() => this.saveAsync(this.recordOf(record.kind).failed()));
     }
   }

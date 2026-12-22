@@ -43,6 +43,7 @@ export class GrokInstallerTests {
       const installer = GrokInstallerTests.installer(directory, "linux", release);
       const progress: number[][] = [];
       Assert.isNull(installer.unavailable);
+      Assert.isTrue(installer.comesWithTeamRun);
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", GrokInstallerTests.versions(await installer.readVersions()));

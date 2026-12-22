@@ -101,6 +101,7 @@ export class CodexInstallerTests {
       const progress: DownloadProgress[] = [];
       Assert.isNull(installer.unavailable);
       Assert.isNull(installer.missingTool);
+      Assert.isTrue(installer.updatesWhenUnused);
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", CodexInstallerTests.versions(await installer.readVersions(true)));

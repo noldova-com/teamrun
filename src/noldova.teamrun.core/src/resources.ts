@@ -2710,6 +2710,10 @@ export class Resources {
     return Object.isNull(code) ? error.name : `${error.name} ${code}`;
   }
 
+  public static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
   public static formatFailureReason(error: unknown): string {
     return error instanceof Error ? Resources.errorCodeOf(error) ?? error.name : Resources.typeNameOf(error);
   }
