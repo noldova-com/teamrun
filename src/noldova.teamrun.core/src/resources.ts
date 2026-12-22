@@ -859,7 +859,8 @@ export class Resources {
   public static readonly storedValueLength: number = 2048;
   public static readonly storedHeadLength: number = 200;
   public static readonly storedCompressionLevel: number = 3;
-  public static readonly storedMarker: string = "\"storedValues\":";
+  public static readonly storedFields: readonly string[] = [Resources.storedValuesField, Resources.storedSizeField, Resources.storedHashField];
+  public static readonly storedMarkers: readonly string[] = Resources.storedFields.map(t => `"${t}":`);
   public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
   public static readonly unblankPattern: RegExp = /[^ ]/;
   public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
@@ -1691,7 +1692,7 @@ export class Resources {
   public static readonly lengthColumn: string = "length";
   public static readonly selectStoredDetail: string = `SELECT detail AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS detail, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
-    + `WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
+    + `WHERE sequence = ? AND (${Resources.storedMarkers.map(t => `instr(detail, '${t}') > 0`).join(" OR ")})`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageIdsByChat: string = "SELECT id FROM messages WHERE chatId = ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
