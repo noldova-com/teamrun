@@ -32,6 +32,7 @@ import {
   MessageAuthor,
   MessageDetail,
   MessageStatus,
+  MethodName,
   NodeType,
   ObservedSettings,
   Organization,
@@ -316,6 +317,21 @@ export class MethodToolTests {
     Assert.areEqual(JSON.stringify([["Teammate", "Text", "Bo"], ["Name", "AgentText", "Bea"], ["Provider", "Text", "No provider"]]),
       JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.kind, u.value]))[0]));
     Assert.areEqual(0, handler.payloads.length);
+  }
+
+  @TestMethod
+  @TestData("token-1", "token-1")
+  @TestData(null, null)
+  public async sendsTheCallingTurnsTokenWithAStopSoThatItNamesTheTeammate(token: string | null, sent: string | null): Promise<void> {
+    const services = new ChangeServices();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const change = TeamRunChanges.all.find(t => t.method === MethodName.ChatCancel);
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService, null, null, { senderTokenOf: () => token });
+
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c1" }, new ScriptedPermissions(() => PermissionDecision.Denied)));
+
+    Assert.areEqual(JSON.stringify([{ chatId: "c1", ...Object.isNull(sent) ? {} : { senderToken: sent } }]), JSON.stringify(handler.payloads));
   }
 
   @TestMethod

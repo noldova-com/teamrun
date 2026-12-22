@@ -458,9 +458,10 @@ export class WorkLines {
       return Object.isNull(wake) ? [] : this.wakeEntries(message, wake);
     return received.replies.map((t, index) => {
       const done = t.status === MessageStatus.Completed ? t.text : null;
-      return new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt, this.leadFrom(message, t.name, answers),
-        Object.isNull(done) ? Resources.formatWakeReplyHeading(t.name, t.status, t.text) : WorkLines.firstWords(done), t.text, null, [], [t.name], false,
-        Object.isNull(t.text) || !Object.isNull(done) && WorkLines.isWhole(done));
+      const isUnfinished = t.status !== MessageStatus.Completed || !Object.isNull(t.ending);
+      return new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt, isUnfinished ? t.name : this.leadFrom(message, t.name, answers),
+        isUnfinished ? t.outcome : Object.isNull(done) ? Resources.formatWakeReplyHeading(t.name, t.status, t.text) : WorkLines.firstWords(done), t.words, null, [], t.name.split(Resources.wakeNamesSeparator), false,
+        Object.isNull(done) ? Object.isNull(t.words) || t.words === t.outcome : WorkLines.isWhole(done));
     });
   }
 

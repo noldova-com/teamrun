@@ -439,7 +439,8 @@ export class RuntimePart implements IRuntimePart {
     for (const change of TeamRunChanges.all)
       tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
         change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
-        change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null));
+        change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null,
+        change.method === MethodName.ChatCancel ? engine : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     tools.register(TeamRunChanges.send, send);
     tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
