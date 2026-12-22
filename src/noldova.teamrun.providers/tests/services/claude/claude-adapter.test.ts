@@ -1520,6 +1520,47 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async runsEachReplyWithTheStepLimitSetWhenItStartsAndResumesTheChatOnANewQueryOnlyWhenItChanged(): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => limit);
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-kept", "Second")),
+      new WaitForCloseStep()
+    ]);
+    const answering = (): FakeClaudeQuery => new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Done")), new WaitForCloseStep()]);
+    host.factory.queued.push(answering(), answering());
+    const runs: (readonly [number, number | null, string | null, string])[] = [];
+    const runAsync = async (resume: string | null): Promise<void> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Go on", null, resume), listener, new AbortController().signal);
+      const options = host.factory.lastOptions;
+      runs.push([host.factory.queries.length, options?.maxTurns ?? null, options?.resume ?? null,
+        listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|")]);
+    };
+
+    try {
+      await runAsync(null);
+      await runAsync("s-kept");
+      limit = null;
+      await runAsync("s-kept");
+      limit = 3;
+      await runAsync("s-kept");
+
+      Assert.areEqual(JSON.stringify([[1, 500, null, ""], [1, 500, null, ""], [2, null, "s-kept", Resources.claudeChatEndedForStepLimit], [3, 3, "s-kept", ""]]),
+        JSON.stringify(runs));
+      Assert.isFalse("maxTurns" in (host.factory.optionsList[1] ?? { maxTurns: 0 }));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async releasesAKeptChatWhoseNextTurnFailsBeforeSendingSoItClosesAtItsIdleLimitWithoutASecondQuery(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

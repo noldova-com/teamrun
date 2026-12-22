@@ -14,6 +14,17 @@ With **Unlimited**, no hand-off stops for how deep it goes, so a lead and its re
 Your own messages are never limited.
 A change applies from the next hand-off.
 
+**Teammate turns**, 50 by default, from 1 to 500: how many replies may follow one another from your message, counting each one a teammate starts or is woken for.
+Past it, no further reply starts.
+
+**Steps per reply**, 400 by default, from 1 to 10,000 or **Unlimited**: how many steps one Claude reply may take.
+A step is one answer of the model with the tools it calls, so a long task takes hundreds.
+At the limit the reply stops and says so; your next message continues it.
+With **Unlimited**, a reply runs until it's done.
+It bounds the work inside one reply, while **Teammate turns** bounds how many replies follow one another.
+It applies to Claude only: TeamRun sets no such limit for the other providers.
+A change applies from the next reply, with no restart; if a Claude background task still runs in the chat, that reply ends it and says so.
+
 **Prevent sleeping**, on by default: while any teammate is replying, including while a reply waits for you to answer a permission card, the computer doesn't go to sleep on its own, and it can sleep again as soon as the last reply ends.
 Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock.
 Turning it off lets the computer sleep at once, even mid-reply.

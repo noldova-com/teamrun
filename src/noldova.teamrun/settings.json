@@ -23,6 +23,17 @@
       "group": "Replies"
     },
     {
+      "name": "teamrun.replyStepLimit",
+      "title": "Steps per reply",
+      "description": "How many steps one Claude reply may take: a step is one answer of the model with the tools it calls, so a long task takes hundreds. At the limit the reply stops, and your next message continues it. Unlimited lets a reply run until it's done. This bounds the work inside one reply, while Teammate turns bounds how many replies may follow one another. TeamRun sets no such limit for other providers. A change applies from the next reply.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 10000, "step": 1, "unlimited": true },
+      "default": 400,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Replies"
+    },
+    {
       "name": "teamrun.preventSleep",
       "title": "Prevent sleeping",
       "description": "Keeps this computer from going to sleep on its own while any teammate is replying, including while a reply waits for you to answer a permission card, and lets it sleep again as soon as the last reply ends. Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock. Off, the computer sleeps on its own schedule even while teammates work.",

@@ -42,6 +42,7 @@ import { ClaudeTurn } from "./claude-turn.js";
 
 export class ClaudeChat {
   public readonly key: string;
+  public readonly stepLimit: number | null;
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
@@ -118,8 +119,10 @@ export class ClaudeChat {
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
     ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
-    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach) {
+    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach,
+    stepLimit: number | null = null) {
     this.key = key;
+    this.stepLimit = stepLimit;
     this.refreshMasks = refreshMasks;
     this.reach = reach;
     this.requestTimeout = requestTimeout;
@@ -1390,7 +1393,7 @@ export class ClaudeChat {
   private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
-      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit);
     turn.markSent();
     this.waker = { turn, wake };
     this.admitted = false;
