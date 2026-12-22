@@ -40,7 +40,8 @@ describe("StepTextBudget", () => {
     new MessageDetail(0, DetailKind.Command, text, payload, SampleData.timestamp);
   const reply = (sequence: number, first: MessageDetail = step(), status: MessageStatus = MessageStatus.Completed, chatId: string = "c1"): Message =>
     SampleData.withStatus(new Message(`${chatId}-m${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Running, [],
-      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null), status, [first, new MessageDetail(1, DetailKind.Text, answer, null, SampleData.timestamp)]);
+      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null), status,
+      [first, new MessageDetail(1, DetailKind.Text, answer, null, SampleData.timestamp)]);
   const chatOf = (messages: readonly Message[]): ConversationHistorySource => {
     const source = new ConversationHistorySource(new MessagePage(messages, false, false, messages.length), () => Promise.resolve([]));
     sources.push(source);
