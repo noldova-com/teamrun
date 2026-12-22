@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -19,7 +19,9 @@ import "@noldova/context.core";
 import { PackageBuild } from "../../packages/package-build.ts";
 import { ProcessEnd } from "../../processes/process-end.ts";
 import { ProcessRunner } from "../../processes/process-runner.ts";
+import { Git } from "../../repository/git.ts";
 import { TestOptions } from "../../test-options.ts";
+import { JsonFields } from "../../totals/json-fields.ts";
 import { PackageTestCheck } from "../package-test-check.ts";
 import { PackageTestEntry } from "../package-test-entry.ts";
 import { PackageCheckRun } from "./fixtures/package-check-run.fixture.ts";
@@ -56,7 +58,8 @@ class RecordingRunner extends ProcessRunner {
     if (Object.isNull(stoppedClaiming))
       return new ProcessEnd(1, null);
     writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: this.tests, selected: this.tests, wanted: this.tests, passed: 1, failed: 0, skipped: 0, unreached: 0, skips: [],
-      files: ["@noldova/teamrun.sample/tests/sample.test.js"], stoppedClaiming }));
+      files: ["@noldova/teamrun.sample/tests/sample.test.js"], stoppedClaiming,
+      ...Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]) ? { ran: ["alone"] } : { tests: ["alone", "claimed"], ran: ["claimed"] } }));
     return new ProcessEnd(0, null);
   }
 }
@@ -73,6 +76,9 @@ const runAsync = async (args: readonly string[], isolatedTests: readonly string[
   writeFileSync(path.join(production, "covered-file.js"), "const value = 1;\nglobalThis.coveredValue = value;\n");
   writeFileSync(path.join(production, "uncovered-file.js"), "globalThis.uncoveredValue = 2;\n");
   const runner = new RecordingRunner(production, stops, stops.length + alone);
+  const git = new Git(root, new ProcessRunner());
+  await git.readOutputAsync(["init", "--quiet"]);
+  await git.readOutputAsync(["-c", "user.name=Test", "-c", "user.email=user-1@host-1.example", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Sample"]);
   const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_TEST_SHARDS: "1" };
   delete environment[PackageTestEntry.SKIP_DETAILS_VARIABLE];
   let text = "";
@@ -151,12 +157,15 @@ describe("PackageTestCheck with a part of the package tests", () => {
       rmSync(folder, { recursive: true, force: true });
   });
 
-  it("tells each process its part, runs the isolated files in the last part, and judges no coverage", async () => {
+  it("tells each process its part, runs the isolated files in the last part, judges no coverage, and keeps the part's commit, every test discovered and the tests it ran", async () => {
     const { text, environments } = await runAsync(["--shard=2/2"], ["a.test.ts"]);
 
     assert.deepEqual(environments.map(t => [t[PackageTestEntry.PART_VARIABLE], t[PackageTestEntry.ALONE_VARIABLE]]), [["2/2", "@noldova/teamrun.sample/a.test.js"], ["2/2", undefined]]);
     assert.doesNotMatch(text, /covered-file\.js/u);
-    assert.equal(existsSync(path.join(String(folders.at(-1)), "_build", "package-part", "result.json")), true, text);
+    const root = String(folders.at(-1));
+    const kept = JsonFields.parse(readFileSync(path.join(root, "_build", "package-part", "result.json"), "utf8"), "result.json");
+    const commit = (await new Git(root, new ProcessRunner()).readOutputAsync(["rev-parse", "HEAD"])).trim();
+    assert.deepEqual([kept.text("part"), kept.text("commit"), kept.texts("tests"), kept.texts("ran")], ["2/2", commit, ["alone", "claimed"], ["alone", "claimed"]]);
   });
 
   it("leaves the isolated files out of the first part", async () => {

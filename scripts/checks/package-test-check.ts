@@ -24,6 +24,8 @@ import type { ProcessEnd } from "../processes/process-end.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { ProcessTimeoutException } from "../processes/process-timeout.exception.ts";
 import { ProcessException } from "../processes/process.exception.ts";
+import { CheckedOutCode } from "../repository/checked-out-code.ts";
+import { Git } from "../repository/git.ts";
 import type { TestOptions } from "../test-options.ts";
 import { JsonFields } from "../totals/json-fields.ts";
 import { RunnerResult } from "../totals/runner-result.ts";
@@ -59,7 +61,6 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly SHARD_LIMIT: number = 4;
   private static readonly SOURCE_EXTENSION: RegExp = /\.ts$/u;
   private static readonly COMPILED_EXTENSION: string = ".js";
-  private static readonly NO_EXCLUSIONS: string = "[]";
   private static readonly RESULTS_SEGMENTS: readonly string[] = ["_build", "package-test-results.json"];
   private static readonly RERUNNING: string = "Running the failed package tests once more.\n";
   private static readonly RESULTS_ENCODING: BufferEncoding = "utf8";
@@ -68,7 +69,6 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly NO_TESTS: string = "No package has tests.\n";
   private static readonly NONE_DISCOVERED: string = "Packages have test output, but the test framework discovered no test in it.\n";
   private static readonly TIMED_OUT: string = "The package test run was stopped at its limit; a test that blocks the process without awaiting is never timed out by the test runner.\n";
-  private static readonly EXCLUSIONS_UNSUPPORTED: string = "exclude files from coverage, which the coverage measurement can't leave out; cover them or remove the exclusions.\n";
 
   private readonly root: string;
   private readonly build: PackageBuild;
@@ -137,6 +137,7 @@ export class PackageTestCheck implements ISelectableCheck {
         return new CheckSelection(true, PackageTestCheck.UNIT, 0, 0);
       }
 
+      const code = Object.isNull(this.part) ? null : await CheckedOutCode.readAsync(new Git(this.root, this.runner));
       const coverage = path.join(this.root, ...PackageTestCheck.COVERAGE_SEGMENTS);
       const resultFile = path.join(this.root, ...PackageTestCheck.RESULT_SEGMENTS);
       const tests = tested.flatMap(t => [t.name, layout.locateCompiledTests(t)]);
@@ -162,18 +163,16 @@ export class PackageTestCheck implements ISelectableCheck {
         return new CheckSelection(testsPassed && result.discovered > 0, PackageTestCheck.UNIT, result.discovered, result.selected);
       }
       const scope = new PackageCoverageScope(layout, packages);
-      if (!Object.isNull(this.part)) {
+      if (!Object.isNull(this.part) && !Object.isNull(code)) {
         await this.coverage.checkReportsAsync(coverage, scope.projects, output);
-        await new PackageTestPart(path.join(this.root, ...PackageTestPart.FOLDER_SEGMENTS)).writeAsync(this.part, resultFile, coverage, scope.projects);
+        await new PackageTestPart(path.join(this.root, ...PackageTestPart.FOLDER_SEGMENTS)).writeAsync(this.part, code, resultFile, coverage, scope.projects);
         const recorded = await result.toTotals(PackageTestCheck.RUNNER, PackageTestCheck.TOTALS_TITLE, null, result.files, this.part.label).recordAsync(this.root, output);
         return new CheckSelection(testsPassed && recorded, PackageTestCheck.UNIT, 0, 0);
       }
       const count = await this.coverage.measureAsync(coverage, scope.projects, output, scope.leftOut);
-      const excluding = packages.filter(t => t.coverageExclusions !== PackageTestCheck.NO_EXCLUSIONS).map(t => t.name);
-      if (excluding.length > 0)
-        output.write(`${excluding.join(", ")} ${PackageTestCheck.EXCLUSIONS_UNSUPPORTED}`);
+      const isExcluding = scope.refusesExclusions(output);
       const recorded = await result.toTotals(PackageTestCheck.RUNNER, PackageTestCheck.TOTALS_TITLE, count, result.files, null).recordAsync(this.root, output);
-      return new CheckSelection(testsPassed && count.covered === count.total && excluding.length === 0 && recorded, PackageTestCheck.UNIT, 0, 0);
+      return new CheckSelection(testsPassed && count.covered === count.total && !isExcluding && recorded, PackageTestCheck.UNIT, 0, 0);
     }
     catch (error) {
       if (!(error instanceof PackageException || error instanceof ProcessException || error instanceof TotalsException))
@@ -248,6 +247,7 @@ export class PackageTestCheck implements ISelectableCheck {
       return;
     const sum = (field: string): number => shards.reduce((total, t) => total + Number(t.field(field)), 0);
     const list = (field: string): unknown[] => shards.flatMap(t => PackageTestCheck.listOf(t.field(field)));
+    const inventory = shards.map(t => t.field("tests")).find(t => Array.isArray(t));
     const wanted = Math.max(...shards.map(t => Number(t.field("wanted"))));
     await writeFile(target, JSON.stringify({
       discovered: Math.max(...shards.map(t => Number(t.field("discovered")))),
@@ -257,7 +257,8 @@ export class PackageTestCheck implements ISelectableCheck {
       skipped: sum("skipped"),
       unreached: wanted - sum("passed") - sum("failed") - sum("skipped"),
       skips: list("skips"),
-      files: [...new Set(list("files"))]
+      files: [...new Set(list("files"))],
+      ...Object.isUndefined(inventory) ? {} : { tests: inventory, ran: list("ran") }
     }));
   }
 

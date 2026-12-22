@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import "@noldova/context.core";
 
 import type { SpecPart } from "../parts/spec-part.ts";
+import type { CheckedOutCode } from "../repository/checked-out-code.ts";
 import { JsonFields } from "../totals/json-fields.ts";
 import { TotalsException } from "../totals/totals.exception.ts";
 import type { ICoverageProject } from "./interfaces/i-coverage-project.ts";
@@ -34,11 +35,11 @@ export class PackageTestPart {
     this.folder = folder;
   }
 
-  public async writeAsync(part: SpecPart, resultFile: string, coverage: string, projects: readonly ICoverageProject[]): Promise<void> {
+  public async writeAsync(part: SpecPart, code: CheckedOutCode, resultFile: string, coverage: string, projects: readonly ICoverageProject[]): Promise<void> {
     await rm(this.folder, { recursive: true, force: true });
     await mkdir(path.join(this.folder, PackageTestPart.COVERAGE_FOLDER), { recursive: true });
     const result = JsonFields.record(JSON.parse(await readFile(resultFile, PackageTestPart.ENCODING)));
-    await writeFile(path.join(this.folder, PackageTestPart.RESULT_FILE), JSON.stringify({ ...result, part: part.label }));
+    await writeFile(path.join(this.folder, PackageTestPart.RESULT_FILE), JSON.stringify({ ...result, part: part.label, commit: code.commit, changes: code.changes }));
     let written = 0;
     for (const [file, entries] of await PackageTestPart.collectAsync(coverage, projects)) {
       const { project, name } = PackageTestPart.place(file, projects);

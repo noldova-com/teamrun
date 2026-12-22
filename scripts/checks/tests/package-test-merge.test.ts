@@ -19,11 +19,16 @@ import "@noldova/context.core";
 import { BuildLayout } from "../../packages/build-layout.ts";
 import { PackageCatalog } from "../../packages/package-catalog.ts";
 import { SpecPart } from "../../parts/spec-part.ts";
+import { ProcessRunner } from "../../processes/process-runner.ts";
+import { CheckedOutCode } from "../../repository/checked-out-code.ts";
+import { Git } from "../../repository/git.ts";
 import { PackageCoverageScope } from "../package-coverage-scope.ts";
 import { PackageTestMerge } from "../package-test-merge.ts";
 import { PackageTestPart } from "../package-test-part.ts";
 
 class PartedRoot {
+  public static readonly TESTS: readonly string[] = ["sample › Tests.first", "sample › Tests.second", "sample › Tests.third"];
+
   private static readonly SAMPLE: string = [
     "export const choose = value => {",
     "  if (value > 1)",
@@ -35,15 +40,27 @@ class PartedRoot {
 
   public readonly root: string = realpathSync(mkdtempSync(path.join(tmpdir(), "package-test-merge-")));
   public readonly parts: string = path.join(this.root, "parts");
+  private readonly runner: ProcessRunner = new ProcessRunner();
   private readonly production: string = path.join(this.root, "node_modules", "@noldova", "teamrun.sample");
 
   public constructor() {
     mkdirSync(path.join(this.root, "src", "noldova.teamrun.sample", "src"), { recursive: true });
-    writeFileSync(path.join(this.root, "src", "noldova.teamrun.sample", "package.json"), JSON.stringify({ name: "@noldova/teamrun.sample", version: "__VERSION__", private: true }));
+    this.writeManifest({});
     mkdirSync(this.production, { recursive: true });
     writeFileSync(path.join(this.production, "package.json"), JSON.stringify({ type: "module" }));
     this.writeSample(PartedRoot.SAMPLE);
     mkdirSync(this.parts);
+  }
+
+  public async commitAsync(): Promise<void> {
+    const git = new Git(this.root, this.runner);
+    await git.readOutputAsync(["init", "--quiet"]);
+    await git.readOutputAsync(["add", "src"]);
+    await git.readOutputAsync(["-c", "user.name=Test", "-c", "user.email=user-1@host-1.example", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Sample"]);
+  }
+
+  public writeManifest(noldova: Readonly<Record<string, unknown>>): void {
+    writeFileSync(path.join(this.root, "src", "noldova.teamrun.sample", "package.json"), JSON.stringify({ name: "@noldova/teamrun.sample", version: "__VERSION__", private: true, noldova }));
   }
 
   public writeSample(text: string): void {
@@ -60,15 +77,16 @@ class PartedRoot {
       assert.equal(run.status, 0, run.stderr);
     }
     const resultFile = path.join(this.root, `result-${part.part}.json`);
-    writeFileSync(resultFile, JSON.stringify({ discovered: 3, selected: part.part, passed: part.part, failed: 0, skipped: 0, unreached: 0, skips: [], files: [`sample/${part.part}.test.js`], ...result }));
+    writeFileSync(resultFile, JSON.stringify({ discovered: 3, selected: part.part, passed: part.part, failed: 0, skipped: 0, unreached: 0, skips: [], files: [`sample/${part.part}.test.js`],
+      tests: PartedRoot.TESTS, ran: part.isFirst ? PartedRoot.TESTS.slice(0, 1) : PartedRoot.TESTS.slice(1), ...result }));
     const scope = new PackageCoverageScope(new BuildLayout(this.root), await new PackageCatalog(this.root).listPackagesAsync());
-    await new PackageTestPart(path.join(this.parts, `part-macos-x64-${part.part}`)).writeAsync(part, resultFile, coverage, scope.projects);
+    await new PackageTestPart(path.join(this.parts, `part-macos-x64-${part.part}`)).writeAsync(part, await CheckedOutCode.readAsync(new Git(this.root, this.runner)), resultFile, coverage, scope.projects);
   }
 
   public async mergeAsync(parts: number = 2): Promise<{ readonly isPassing: boolean; readonly text: string }> {
     let text = "";
     const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
-    const isPassing = await new PackageTestMerge(this.root, output, {}).runAsync(this.parts, parts);
+    const isPassing = await new PackageTestMerge(this.root, this.runner, output, {}).runAsync(this.parts, parts);
     return { isPassing, text };
   }
 
@@ -79,9 +97,10 @@ class PartedRoot {
 
 describe("PackageTestMerge", () => {
   const roots: PartedRoot[] = [];
-  const create = (): PartedRoot => {
+  const createAsync = async (): Promise<PartedRoot> => {
     const root = new PartedRoot();
     roots.push(root);
+    await root.commitAsync();
     return root;
   };
 
@@ -91,7 +110,7 @@ describe("PackageTestMerge", () => {
   });
 
   it("passes when the parts together cover a file that neither covers alone, and adds up their tests", async () => {
-    const root = create();
+    const root = await createAsync();
     await root.keepAsync("1/2", [2, 2]);
     await root.keepAsync("2/2", [1]);
 
@@ -102,7 +121,7 @@ describe("PackageTestMerge", () => {
   });
 
   it("fails when code stays uncovered in every part", async () => {
-    const root = create();
+    const root = await createAsync();
     await root.keepAsync("1/2", [2]);
     await root.keepAsync("2/2", [2]);
 
@@ -114,26 +133,64 @@ describe("PackageTestMerge", () => {
   });
 
   it("fails when a part is missing, when a test file ran twice and when a test ran in no part", async () => {
-    const missing = create();
+    const missing = await createAsync();
     await missing.keepAsync("1/2", [2]);
-    const twice = create();
-    await twice.keepAsync("1/2", [2], { files: ["sample/same.test.js"] });
-    await twice.keepAsync("2/2", [1], { files: ["sample/same.test.js"] });
-    const none = create();
+    const twice = await createAsync();
+    await twice.keepAsync("1/2", [2]);
+    await twice.keepAsync("2/2", [1], { ran: PartedRoot.TESTS });
+    const none = await createAsync();
     await none.keepAsync("1/2", [2]);
-    await none.keepAsync("2/2", [1], { selected: 1, passed: 1 });
+    await none.keepAsync("2/2", [1], { selected: 1, passed: 1, ran: PartedRoot.TESTS.slice(2) });
 
     const runs = [await missing.mergeAsync(), await twice.mergeAsync(), await none.mergeAsync()];
 
     assert.deepEqual(runs, [
       { isPassing: false, text: "The package tests ran in the parts 1/2, 2/2, but the folder holds 1/2.\n" },
-      { isPassing: false, text: "More than one part ran sample/same.test.js.\n" },
-      { isPassing: false, text: "The parts chose 2 of the 3 package tests they discovered.\n" }
+      { isPassing: false, text: "sample › Tests.first ran more than once.\n" },
+      { isPassing: false, text: "The parts together didn't run the package tests they discovered: 1 differ, such as sample › Tests.second.\n" }
     ]);
   });
 
+  it("refuses parts that discovered as many tests but not the same ones", async () => {
+    const root = await createAsync();
+    await root.keepAsync("1/2", [2]);
+    await root.keepAsync("2/2", [1], { tests: ["sample › Tests.renamed", ...PartedRoot.TESTS.slice(1)] });
+
+    assert.deepEqual(await root.mergeAsync(), { isPassing: false, text: "The parts discovered different package tests, such as sample › Tests.renamed.\n" });
+  });
+
+  it("refuses a part of another commit, and parts with different uncommitted changes", async () => {
+    const committed = await createAsync();
+    await committed.keepAsync("1/2", [2]);
+    await committed.keepAsync("2/2", [1]);
+    await committed.commitAsync();
+    const changed = await createAsync();
+    await changed.keepAsync("1/2", [2]);
+    changed.writeManifest({ isolatedTests: ["other.test.ts"] });
+    await changed.keepAsync("2/2", [1]);
+
+    const [older, dirty] = [await committed.mergeAsync(), await changed.mergeAsync()];
+
+    assert.equal(older.isPassing, false);
+    assert.match(older.text, /^Part 1\/2 ran the package tests of commit [0-9a-f]{40}, but commit [0-9a-f]{40} is checked out\.\n$/u);
+    assert.deepEqual(dirty, { isPassing: false, text: "The parts ran with different uncommitted changes, so their tests can't be added up.\n" });
+  });
+
+  it("fails when a fully covered package excludes files from coverage, as a whole run does", async () => {
+    const root = await createAsync();
+    root.writeManifest({ coverageExclusions: ["src/sample.ts"] });
+    await root.keepAsync("1/2", [2]);
+    await root.keepAsync("2/2", [1]);
+
+    const { isPassing, text } = await root.mergeAsync();
+
+    assert.match(text, /@noldova\/teamrun\.sample exclude files from coverage/u);
+    assert.match(text, /coverage 100\.0% of 1 files\./u);
+    assert.equal(isPassing, false);
+  });
+
   it("fails when a part's test failed", async () => {
-    const root = create();
+    const root = await createAsync();
     await root.keepAsync("1/2", [2]);
     await root.keepAsync("2/2", [1], { passed: 1, failed: 1 });
 
@@ -141,7 +198,7 @@ describe("PackageTestMerge", () => {
   });
 
   it("refuses the coverage of a file that isn't the one the part measured", async () => {
-    const root = create();
+    const root = await createAsync();
     await root.keepAsync("1/2", [2]);
     await root.keepAsync("2/2", [1]);
     root.writeSample("export const choose = () => \"other\";\n");

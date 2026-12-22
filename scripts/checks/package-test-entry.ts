@@ -19,6 +19,7 @@ import type { DiscoveredTestClass, DiscoveredTestMethod, TestClassResult, TestCo
 import { PackageTestTimes } from "../parts/package-test-times.ts";
 import { SizedSpec } from "../parts/sized-spec.ts";
 import { SpecPart } from "../parts/spec-part.ts";
+import { TestIdentity } from "../totals/test-identity.ts";
 import { ModuleLoadException } from "./module-load.exception.ts";
 import { PackageTestMethod } from "./package-test-method.ts";
 import { PackageTestPrograms } from "./package-test-programs.ts";
@@ -189,6 +190,7 @@ export class PackageTestEntry {
     const claims = this.environment[PackageTestEntry.CLAIMS_VARIABLE];
     let result: TestRunResult;
     let wanted: number;
+    let tests: readonly string[];
     let stoppedClaiming = false;
     programs.start();
     try {
@@ -200,6 +202,7 @@ export class PackageTestEntry {
         : await PackageTestEntry.discoverAloneAsync(testing, projects, alone));
       const selected = new testing.TestRunner(new testing.TestDiscovery(), new testing.TestExecutor(PackageTestEntry.TIMEOUT_MILLISECONDS)).select(discovered, filters);
       wanted = PackageTestEntry.countMethods(selected);
+      tests = discovered.flatMap(t => t.methods.map(u => TestIdentity.of(PackageTestEntry.fileOf(t), [`${t.className}.${u.displayName}`])));
       reporter.start();
       let ran: readonly DiscoveredTestClass[] = selected;
       let classResults: TestClassResult[];
@@ -257,6 +260,7 @@ export class PackageTestEntry {
     const skips = methods.filter(t => t.method.outcome === testing.TestOutcome.Skipped)
       .map(t => ({ file: t.file, names: [t.method.displayName], reason: String(t.method.skipReason) }));
     const resultFile = this.environment[PackageTestEntry.RESULT_VARIABLE];
+    const inventory = Object.isUndefined(this.environment[PackageTestEntry.ALONE_VARIABLE]) ? { tests } : {};
     if (!Object.isUndefined(resultFile))
       await writeFile(resultFile, JSON.stringify({
         discovered: result.selection.discovered,
@@ -268,7 +272,8 @@ export class PackageTestEntry {
         unreached,
         skips,
         files: [...new Set(methods.map(t => t.file))],
-        stoppedClaiming
+        stoppedClaiming,
+        ...Object.isNull(this.readPart()) ? {} : { ...inventory, ran: methods.map(t => TestIdentity.of(t.file, [t.method.displayName])) }
       }));
     const resultsFile = this.environment[PackageTestEntry.RESULTS_VARIABLE];
     if (!Object.isUndefined(resultsFile))

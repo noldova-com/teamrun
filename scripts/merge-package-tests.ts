@@ -7,6 +7,7 @@
  */
 
 import { PackageTestMerge } from "./checks/package-test-merge.ts";
+import { ProcessRunner } from "./processes/process-runner.ts";
 
 const [folder = "", parts = ""] = process.argv.slice(2);
 if (folder === "" || !/^[2-8]$/u.test(parts)) {
@@ -14,4 +15,4 @@ if (folder === "" || !/^[2-8]$/u.test(parts)) {
   process.exitCode = 2;
 }
 else
-  process.exitCode = await new PackageTestMerge(process.cwd(), process.stdout, process.env).runAsync(folder, Number(parts)) ? 0 : 1;
+  process.exitCode = await new PackageTestMerge(process.cwd(), new ProcessRunner(), process.stdout, process.env).runAsync(folder, Number(parts)) ? 0 : 1;
