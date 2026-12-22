@@ -90,15 +90,13 @@ export class KeptRepliesTests {
     await host.until("Alice's end", async () => Listed.at(await KeptRepliesTests.chatAsync(host, first), 1).status === MessageStatus.Completed);
     const before = host.adapter.requests.length;
 
-    if (updated) {
+    if (updated)
       await host.engine.shutdown();
-      await KeptRepliesTests.restartAsync(host);
-    }
-    else {
+    else
       await host.engine.giveUpUpdateAsync();
-      await host.adapter.requested(3);
-      await host.engine.waitForIdle();
-    }
+    const engine = updated ? await KeptRepliesTests.restartAsync(host) : host.engine;
+    await host.adapter.requested(3);
+    await engine.waitForIdle();
 
     Assert.areEqual(1, before);
     Assert.areEqual(3, host.adapter.requests.length);
@@ -128,15 +126,13 @@ export class KeptRepliesTests {
     const listed = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
     const before = [host.adapter.requests.length, listed.messages.length, listed.notices.length].join();
 
-    if (updated) {
+    if (updated)
       await host.engine.shutdown();
-      await KeptRepliesTests.restartAsync(host);
-    }
-    else {
+    else
       await host.engine.giveUpUpdateAsync();
-      await host.adapter.requested(3);
-      await host.engine.waitForIdle();
-    }
+    const engine = updated ? await KeptRepliesTests.restartAsync(host) : host.engine;
+    await host.adapter.requested(3);
+    await engine.waitForIdle();
 
     Assert.areEqual("1,1,0", before);
     Assert.areEqual(3, host.adapter.requests.length);

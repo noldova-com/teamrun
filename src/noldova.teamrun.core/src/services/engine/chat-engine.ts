@@ -1955,7 +1955,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async dropQuietWakesAsync(watchedChatIds: readonly string[] | null, kept: ReadonlySet<string> = new Set()): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting, transaction))
-        if (wake.isQuiet && !wake.watchedIds.some(t => kept.has(t)) && (Object.isNull(watchedChatIds) ? !await this.isUnfinishedAsync(wake, transaction) : watchedChatIds.includes(wake.watchedChatId)))
+        if (wake.isQuiet && !wake.watchedIds.some(t => kept.has(t))
+          && (Object.isNull(watchedChatIds) ? !await this.isUnfinishedAsync(wake, transaction) : watchedChatIds.includes(wake.watchedChatId)))
           await this.wakes.updateAsync(wake.settled(ChatWakeState.Undeliverable, Resources.wakeNotNeeded, wake.hop, wake.turnsSoFar), transaction);
     });
   }

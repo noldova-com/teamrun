@@ -45,7 +45,7 @@ import {
 export class MigrationCatalogTests {
   @TestMethod
   public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToTheKeptReplies(): void {
-    Assert.areEqual(57, MigrationCatalog.all.length);
+    Assert.areEqual(58, MigrationCatalog.all.length);
     Assert.isInstanceOf(MigrationCatalog.all.at(-1), KeptRepliesMigration);
     Assert.isInstanceOf(MigrationCatalog.all.at(-2), MessageContentsMigration);
     Assert.isInstanceOf(MigrationCatalog.all.at(-3), MessageFactsMigration);
