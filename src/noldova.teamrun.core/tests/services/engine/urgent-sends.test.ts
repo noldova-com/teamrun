@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ChatPlanFirstParams, ChatSearchParams, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
+import { ApprovalDecideParams, ChatPlanFirstParams, ChatSearchParams, EventName, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
   RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
@@ -183,6 +183,46 @@ export class UrgentSendsTests {
     const told = await chat.toldAsync();
     Assert.areEqual(1, told.length, told.join("|"));
     Assert.isTrue(told[0]?.includes("couldn't tell whether the running reply got this message") === true, told.join("|"));
+  }
+
+  @TestMethod
+  public async handsAnUrgentMessageOverAndSaysItWaitsWhenWhatGoesBeforeItCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    let handed = 0;
+    chat.steer = () => {
+      handed += 1;
+      return Promise.resolve(true);
+    };
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    const flags = host.context.personFlags;
+    const read = flags.answeredAsync.bind(flags);
+    let isFailing = false;
+    host.events.subscribe({
+      onEvent: event => {
+        isFailing ||= event.name === EventName.MessageCreated;
+      }
+    });
+    flags.answeredAsync = (chatId, ids, transaction) => {
+      if (!isFailing)
+        return read(chatId, ids, transaction);
+      flags.answeredAsync = read;
+      return Promise.reject(new Error("The disk is full."));
+    };
+
+    const sent = await chat.sendUrgentAsync("u");
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status !== MessageStatus.Pending);
+    const unread = await chat.replyToAsync("u");
+    release();
+    await chat.endsAsync(1);
+
+    Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
+    Assert.areEqual(1, handed);
+    Assert.areEqual(true, unread.isReadElsewhere);
+    Assert.areEqual("a", chat.order().filter(t => t !== BusyChat.wake).join());
+    Assert.isTrue(host.log.lines.includes(Resources.formatUrgentDeliveryNotRead(chat.home.id, "Error")), host.log.lines.join("|"));
   }
 
   @TestMethod

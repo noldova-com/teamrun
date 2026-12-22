@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod, Timeout } from "@noldova/context.testing";
-import { MessageStatus, UrgentDelivery } from "@noldova/teamrun.protocol";
+import { type MessageSendResult, MessageStatus, UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import { GateStep } from "../fixtures/gate-step.fixture.js";
 import { MessageStateStep } from "../fixtures/message-state-step.fixture.js";
@@ -30,7 +30,7 @@ export class UrgentMessagesTests {
 
     Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
     await UrgentMessagesTests.assertReadAsync(chats);
-    Assert.areEqual(1, await chats.readsOfAsync("Stop the build"));
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", await chats.codexInputsAsync());
   }
 
   @TestMethod
@@ -45,7 +45,7 @@ export class UrgentMessagesTests {
 
     Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
     await UrgentMessagesTests.assertAnsweredAsync(chats);
-    Assert.areEqual(1, await chats.readsOfAsync("Refuse this build"));
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Refuse this build", await chats.codexInputsAsync());
   }
 
   @TestMethod
@@ -71,7 +71,7 @@ export class UrgentMessagesTests {
     await UrgentMessagesTests.assertReadAsync(chats);
     Assert.areEqual("none,next", claude.priorities());
     Assert.isTrue(Object.isUndefined(claude.query.inputs[1]?.origin));
-    Assert.areEqual(2, JSON.stringify(claude.query.inputs).split("Stop the build").length);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", JSON.stringify(claude.query.inputs));
   }
 
   @TestMethod
@@ -100,7 +100,12 @@ export class UrgentMessagesTests {
 
     Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
     await UrgentMessagesTests.assertAnsweredAsync(chats);
-    Assert.areEqual(2, JSON.stringify(claude.query.inputs).split("Stop the build").length);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", JSON.stringify(claude.query.inputs));
+  }
+
+  private static assertGivenOnce(chats: UrgentChats, sent: MessageSendResult, text: string, inputs: string): void {
+    Assert.areEqual(2, inputs.split(text).length, inputs);
+    Assert.areEqual(2, inputs.split(chats.attributed(sent.sent, text)).length, inputs);
   }
 
   private static async assertReadAsync(chats: UrgentChats): Promise<void> {

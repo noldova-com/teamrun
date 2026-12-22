@@ -882,7 +882,7 @@ export class FakeCodexAppServer {
     }
     if (prompt.includes("The work you sent ") || prompt.includes("Refuse this")) {
       this.respond(id, { turn: { id: turnId } });
-      this.notify("item/completed", { threadId, turnId, item: { id: "answered", type: "agentMessage", text: prompt } });
+      this.notify("item/completed", { threadId, turnId, item: { id: "answered", type: "agentMessage", text: JSON.stringify(input) } });
       this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
       return;
     }

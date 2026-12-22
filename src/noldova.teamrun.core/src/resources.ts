@@ -3568,6 +3568,10 @@ export class Resources {
     return `A waiting message in the chat ${chatId} wasn't sent: ${reason}.`;
   }
 
+  public static formatUrgentDeliveryNotRead(chatId: string, reason: string): string {
+    return `What goes before an urgent message in the chat ${chatId} couldn't be read, so its sender was told that it waits: ${reason}.`;
+  }
+
   public static formatChatSendingStopped(chatId: string, reason: string): string {
     return `Sending the next answer, waiting message or wake in the chat ${chatId} stopped: ${reason}.`;
   }

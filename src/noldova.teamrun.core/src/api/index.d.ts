@@ -5319,6 +5319,8 @@ export declare class Resources {
   /** The log line for a chat's waiting messages that couldn't be read to show them once one was taken off to send or steer; that one still sends or steers. */
   public static formatWaitingMessagesNotShown(chatId: string, reason: string): string;
   public static formatWaitingMessageNotSent(chatId: string, reason: string): string;
+  /** The log line when what goes before an urgent message couldn't be read; its sender is told that it waits, and its hand-over goes on. */
+  public static formatUrgentDeliveryNotRead(chatId: string, reason: string): string;
   /** The log line for a chat's background sending that failed; the chat sends again at its next reply's end. */
   public static formatChatSendingStopped(chatId: string, reason: string): string;
   /** The log line when the chat's earlier checkpoint attempt couldn't be read, so a reply's note that no checkpoint was taken shows rather than counting as a repeat. */

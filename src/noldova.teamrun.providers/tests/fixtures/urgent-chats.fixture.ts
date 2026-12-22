@@ -11,7 +11,7 @@ import { stat } from "node:fs/promises";
 
 import "@noldova/context.core";
 import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
-  type IProviderAdapter, MessagesService, OrganizationService, ProjectsService, ProviderKindRegistry, ProvidersService, TeammatesService, type TurnRequest } from "@noldova/teamrun.core";
+  type IProviderAdapter, MessagesService, OrganizationService, ProjectsService, ProviderKindRegistry, ProvidersService, Resources, TeammatesService, type TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
   type Project, ProjectOpenParams, ProviderCreateParams, RequestedSettings, SenderEnvironment, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
@@ -108,8 +108,12 @@ export class UrgentChats implements AsyncDisposable {
     return (await this.listAsync(title)).filter(t => t.author === MessageAuthor.Provider);
   }
 
-  public async readsOfAsync(text: string): Promise<number> {
-    return (await this.repliesAsync("Home")).flatMap(t => t.details).filter(t => t.kind === DetailKind.Text && t.text.includes(text)).length;
+  public async codexInputsAsync(): Promise<string> {
+    return (await this.repliesAsync("Home")).flatMap(t => t.details).filter(t => t.kind === DetailKind.Text).map(t => t.text).join("\n");
+  }
+
+  public attributed(sent: Message, text: string): string {
+    return JSON.stringify(Resources.formatDefaultSenderPrefix(String(sent.sender?.name), "Other", this.chatOf("Other").id) + text).slice(1, -1);
   }
 
   public async toldAsync(): Promise<readonly string[]> {

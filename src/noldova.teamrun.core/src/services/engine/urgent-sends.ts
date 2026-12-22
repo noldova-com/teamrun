@@ -80,7 +80,7 @@ export class UrgentSends {
     this.waiting = [...this.waiting, item];
     const isGoingIn = run.isSteerable || UrgentSends.goingIn.includes(run.steerHold);
     this.follow(item.message.chatId);
-    return isGoingIn && !await this.isBehindAsync(item, false) ? UrgentDelivery.Handing : UrgentDelivery.Waiting;
+    return isGoingIn && await this.goesNowAsync(item) ? UrgentDelivery.Handing : UrgentDelivery.Waiting;
   }
 
   public handingOf(item: ReplyWork): Promise<void> | null {
@@ -135,6 +135,16 @@ export class UrgentSends {
     else if (outcome === SteerOutcome.Unknown)
       await this.failAsync(item);
     return true;
+  }
+
+  private async goesNowAsync(item: ReplyWork): Promise<boolean> {
+    try {
+      return !await this.isBehindAsync(item, false);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatUrgentDeliveryNotRead(item.message.chatId, Resources.formatFailureKind(error)));
+      return false;
+    }
   }
 
   private async isBehindAsync(item: ReplyWork, waits: boolean): Promise<boolean> {
