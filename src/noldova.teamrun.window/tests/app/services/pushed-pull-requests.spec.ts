@@ -9,8 +9,8 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostReference,
-  HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads,
+  HostReference, HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
 import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
