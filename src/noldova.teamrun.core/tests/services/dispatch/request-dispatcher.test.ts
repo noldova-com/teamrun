@@ -561,6 +561,130 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async savesAModelGivenByAMovingNameAsTheExactIdTheProviderListsNowAndAnswersWithIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const chat = await host.createChatAsync();
+    const requested = new RequestedSettings("fake", "opus", "high", null, null);
+    const saved: unknown[] = [];
+    for (const version of ["opus-5", "opus-6"]) {
+      host.adapter.models = [version];
+      host.adapter.movingIds = { [version]: ["opus"] };
+      const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
+        new TeammateCreateParams(`Ada ${version}`, null, provider.id, Harness.Provider, "opus", null).toJson()));
+      host.adapter.models = [`${version}-next`, version];
+      host.adapter.movingIds = { [`${version}-next`]: ["opus"] };
+      const updated = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
+        TeammateUpdateParams.of(created.id, { model: "opus" }, provider.id).toJson()));
+      const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
+        new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)).toJson()));
+      const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave,
+        new ComposerDefaultSaveParams({ kind: "fake", model: "opus", providerId: provider.id }).toJson());
+      const told = host.listener.events.findLast(t => t.name === EventName.ComposerDefaultUpdated)?.payload;
+      const answering = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
+        new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)).toJson()));
+      saved.push([created.model, updated.model, chosen.requested.model, (choice as JsonObject)["model"], (told as JsonObject)["model"], answering.responder?.requested?.model,
+        answering.responder?.requested?.effort]);
+    }
+
+    Assert.areEqual(JSON.stringify([["opus-5", "opus-5-next", "opus-5-next", "opus-5-next", "opus-5-next", "opus-5-next", "high"],
+      ["opus-6", "opus-6-next", "opus-6-next", "opus-6-next", "opus-6-next", "opus-6-next", "high"]]), JSON.stringify(saved));
+  }
+
+  @TestMethod
+  public async readsTheListAgainForAListedNameThatCanMoveAndSavesTheVersionItHasByThen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.isMovingModel = (_provider, model) => model === "opus";
+    const provider = await host.createProviderAsync();
+    const requested = new RequestedSettings("fake", "opus", null, null, null);
+    host.adapter.models = ["opus", "opus-4"];
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+
+    host.adapter.models = ["opus-5", "opus-4"];
+    host.adapter.movingIds = { "opus-5": ["opus"] };
+    const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "opus", null).toJson()));
+    host.adapter.models = ["opus-6", "opus-5", "opus-4"];
+    host.adapter.movingIds = { "opus-6": ["opus"] };
+    const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
+      new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)).toJson()));
+
+    Assert.areEqual("opus-5 opus-6 opus-5", [created.model, chosen.requested.model, (await host.teammates.findAsync(created.id))?.model].join(" "));
+  }
+
+  @TestMethod
+  public async savesADefaultAndAResponderWithNoProviderAndAChoiceWithNoModelAsGiven(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+    host.adapter.movingIds = { "fake-large": ["large"] };
+    const requested = new RequestedSettings("fake", "large", null, null, null);
+
+    const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
+      new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson()));
+    const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave, new ComposerDefaultSaveParams({ kind: "fake", model: null }).toJson());
+    const named = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(teammate.id)).toJson()));
+    const open = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson()));
+
+    Assert.areEqual(JSON.stringify(["large", { kind: "fake", model: null }, teammate.id, "large"]),
+      JSON.stringify([chosen.requested.model, choice, named.responder?.teammateId, open.responder?.requested?.model]));
+  }
+
+  @TestMethod
+  public async changesATeammateSavedUnderAMovingNameOnTheVersionThatNameHadNow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.movingIds = { "fake-large": ["large"] };
+    const provider = await host.createProviderAsync();
+    const old = await host.teammates.createAsync(new TeammateCreateParams("Old", null, provider.id, Harness.Provider, "large", null, null, null, null, [], false,
+      [new TeammateFallback(provider.id, "fake-large")]));
+
+    const updated = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
+      TeammateUpdateParams.of(old.id, { effort: "high" }, provider.id).toJson()));
+
+    Assert.areEqual("fake-large high 0", [updated.model, updated.effort, updated.fallbacks.length].join(" "));
+  }
+
+  @TestMethod
+  public async refusesOnlyWhatAnUpdateSetsOrAddsWhenATeammatesModelAndATakeOverEntryLeftTheList(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));
+    const work = await host.createProviderAsync("limited", "Work");
+    const kept = new TeammateFallback(work.id, "gone-too");
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, work.id, Harness.Provider, "gone", "max", null, null, 200_000, [], false, [kept]));
+    const update = (changes: ITeammateChanges): Promise<string> => RequestDispatcherTests.updateOutcomeAsync(host, TeammateUpdateParams.of(ada.id, changes, work.id));
+
+    const taken = [await update({ effort: "medium" }), await update({ model: "gone", effort: "high" }), await update({ sustain: true }),
+      await update({ fallbacks: [new TeammateFallback(work.id, "gone-too", "medium"), new TeammateFallback(work.id, "fake-large")] })];
+    const refused = [await update({ model: "gone-too" }), await update({ fallbacks: [kept, new TeammateFallback(work.id, "gone-as-well")] }),
+      await update({ contextWindow: 100_000 })];
+    const saved = await host.teammates.findAsync(ada.id);
+
+    Assert.areEqual("ok|ok|ok|ok", taken.join("|"));
+    Assert.areEqual([`${ErrorCode.InvalidParams} model ${Resources.formatModelNotOffered("Work", "gone-too", ["fake-small", "fake-large"])}`,
+      `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryModelUnlisted("gone-as-well", "Fake provider")}`,
+      `${ErrorCode.InvalidParams} contextWindow ${Resources.contextWindowUnavailable}`].join("|"), refused.join("|"));
+    Assert.areEqual("gone high 200000 true gone-too,fake-large", [saved?.model, saved?.effort, saved?.contextWindow, saved?.sustain, saved?.fallbacks.map(t => t.model).join()].join(" "));
+  }
+
+  @TestMethod
+  public async refusesASecondTakeOverEntryForAModelThatLeftTheListInEitherOrderAndTakesAnEffortChangeOfTheFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));
+    const work = await host.createProviderAsync("limited", "Work");
+    const [high, medium] = [new TeammateFallback(work.id, "gone", "high"), new TeammateFallback(work.id, "gone", "medium")];
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, work.id, Harness.Provider, null, null, null, null, null, [], false, [high]));
+    const update = (...fallbacks: TeammateFallback[]): Promise<string> =>
+      RequestDispatcherTests.updateOutcomeAsync(host, TeammateUpdateParams.of(ada.id, { fallbacks }, work.id));
+
+    const outcomes = [await update(high, medium), await update(medium, high), await update(medium)];
+
+    const refusal = `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryModelUnlisted("gone", "Fake provider")}`;
+    Assert.areEqual([refusal, refusal, "ok"].join("|"), outcomes.join("|"));
+    Assert.areEqual("gone medium", (await host.teammates.findAsync(ada.id))?.fallbacks.map(t => `${t.model} ${t.effort}`).join());
+  }
+
+  @TestMethod
   public async createsATeammateWithAnySizeAModelWithNoReportedMinimumTakesAndNamesOnlyItsMaximumAboveIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
