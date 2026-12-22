@@ -134,7 +134,8 @@ describe("ConversationComponent's Jump to latest", () => {
     { title: "Waiting", files: 0, failure: null },
     { title: "Waiting and files", files: 12, failure: null },
     { title: "a wrapped failure", files: 0, failure: lost },
-    { title: "a wrapped failure and files", files: 12, failure: lost }
+    { title: "a wrapped failure and files", files: 12, failure: lost },
+    { title: "a short failure and files", files: 12, failure: "Not sent." }
   ])("covers no words or menu of the last waiting message at the chat's smallest width, and both take a press, with $title", async ({ files, failure }) => {
     const last = Waiting.waiting("w2", "And the roof.", MessageDelivery.Queue,
       Array.from({ length: files }, (_, t) => new AttachmentInput(`sign-${String(t)}.txt`, "text/plain", "aGk=", null)), failure);
