@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ImageHeaderReader } from "@noldova/teamrun.protocol";
+import { ImageHeaderReader, type ShownSize } from "@noldova/teamrun.protocol";
 
 export class ImageDimensions {
   public readonly width: number;
@@ -21,6 +21,10 @@ export class ImageDimensions {
   public static ofData(data: string): ImageDimensions | null {
     const header = ImageHeaderReader.readBase64(data);
     return Object.isNull(header) ? null : new ImageDimensions(header.shownWidth, header.shownHeight);
+  }
+
+  public static ofShown(size: ShownSize | null): ImageDimensions | null {
+    return Object.isNull(size) ? null : new ImageDimensions(size.width, size.height);
   }
 
   public get ratio(): number {

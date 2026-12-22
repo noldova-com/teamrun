@@ -56,6 +56,7 @@ export class ParticipantContext {
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
     const steered = new Map<string, number[]>();
+    const read = new Set<string>();
     const waits = new Set<string>();
     let remaining = Resources.joinPreambleMaximumCharacters;
     let before = reply.sequence;
@@ -105,6 +106,7 @@ export class ParticipantContext {
           && !Object.isNull(message.startedAt)) {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
+          read.add(message.id);
           lateRead = true;
           const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked);
           const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
@@ -113,6 +115,8 @@ export class ParticipantContext {
           break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
+        if (!Object.isNull(into) && read.has(into))
+          continue;
         if (!Object.isNull(into))
           steered.set(into, [...steered.get(into) ?? [], message.sequence]);
         if (message.author === MessageAuthor.Provider && !Object.isNull(message.inReplyTo)) {
@@ -165,6 +169,10 @@ export class ParticipantContext {
     const transcript = omission + ordered();
     const opening = transcript.length === 0 ? [] : [Resources.formatParticipantContext(reply.teammateName, Object.isNull(nativeSessionId), transcript, edits)];
     return [...opening, ...closes].join(Resources.transcriptSeparator);
+  }
+
+  public async createUrgentAsync(message: Message): Promise<string> {
+    return this.prefixOf(message, await this.titlesAsync([message]), [], false, true) + this.textOf(message, await this.teammatesAsync());
   }
 
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,

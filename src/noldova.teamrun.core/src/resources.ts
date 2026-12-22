@@ -861,6 +861,7 @@ export class Resources {
   public static readonly storedHashField: string = "storedHash";
   public static readonly contentField: string = "content";
   public static readonly unreadableField: string = "unreadable";
+  public static readonly missingField: string = "missing";
   public static readonly pathField: string = "path";
   public static readonly hashColumn: string = "hash";
   public static readonly dataColumn: string = "data";
@@ -1688,6 +1689,8 @@ export class Resources {
   public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly storedWithoutId: string = "without an id";
   public static readonly storedStepUnreadable: string = "TeamRun can't read this step. It kept the step's saved data.";
+  public static readonly storedStepIncomplete: string = "Some of this step's saved data is missing.";
+  public static readonly storedMessageDamaged: string = "TeamRun can't read this message.";
   public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
   public static readonly selectMessageById: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE id = ?`;
   public static readonly selectMessageDetailsBefore: string = `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m",
@@ -1709,6 +1712,13 @@ export class Resources {
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
     + `WHERE sequence = ? AND (${Resources.storedMarkers.map(t => `instr(detail, '${t}') > 0`).join(" OR ")})`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
+  public static readonly sqlitePrimaryCodes: number = 256;
+  public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
+  public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
+  public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
+  public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
+  public static readonly selectMessagePlacesAfter: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectMessageFactIds: string = "SELECT messageId AS id, sequence FROM messageFacts WHERE chatId = ?";
   public static readonly selectMessageIdsByChat: string = "SELECT id FROM messages WHERE chatId = ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
@@ -1739,7 +1749,7 @@ export class Resources {
   public static readonly selectOpenReplyByChat: string =
     `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? AND json_extract(${Resources.formatStoredJson(null)}, '$.details[0].payload.${ProtocolResources.readByField}') IS NULL ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly readableMember: string = "iif(json_valid(json), iif(json_type(json) = 'object', iif(coalesce(json_type(json, '$.teammateId'), 'null') = 'null', "
@@ -1867,6 +1877,7 @@ export class Resources {
   public static readonly wakeIdField: string = "wakeId";
   public static readonly quietField: string = "quiet";
   public static readonly recipientIdField: string = "recipientId";
+  public static readonly askedIdField: string = "askedId";
   public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly kindField: string = "kind";
   public static readonly chatIdField: string = "chatId";
@@ -1993,6 +2004,7 @@ export class Resources {
   public static readonly checkpointDeadline: number = 120_000;
   public static readonly checkpointDeleteDeadline: number = 10_000;
   public static readonly checkpointListDeadline: number = 10_000;
+  public static readonly replyEnded: string = "The reply ended.";
   public static readonly captureTimedOut: string = `The checkpoints module took no checkpoint within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
   public static readonly compareTimedOut: string = `The checkpoints module didn't compare the reply's files within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
   public static readonly previewTimedOut: string = `The checkpoints module didn't plan the restore within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so no files were restored.`;
@@ -2106,6 +2118,8 @@ export class Resources {
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
+  public static readonly urgentReadNote: string = "The running reply read this message.";
+  public static readonly urgentUncertain: string = "TeamRun couldn't tell whether the running reply got this message, so it isn't sent again. Check that reply before sending it once more.";
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly storedPathField: string = "storedPath";
   public static readonly filesField: string = "files";
@@ -2193,6 +2207,10 @@ export class Resources {
 
   public static formatAcpAgentInUse(name: string): string {
     return `${name} still has providers. Remove them first.`;
+  }
+
+  public static formatAcpAgentRemoving(id: string): string {
+    return `${id} is still being removed. Try again once that has ended.`;
   }
 
   public static formatAcpAgentInstalling(name: string): string {
@@ -3613,6 +3631,10 @@ export class Resources {
     return `A waiting message in the chat ${chatId} wasn't sent: ${reason}.`;
   }
 
+  public static formatUrgentDeliveryNotRead(chatId: string, reason: string): string {
+    return `What goes before an urgent message in the chat ${chatId} couldn't be read, so its sender was told that it waits: ${reason}.`;
+  }
+
   public static formatChatSendingStopped(chatId: string, reason: string): string {
     return `Sending the next answer, waiting message or wake in the chat ${chatId} stopped: ${reason}.`;
   }
@@ -3960,6 +3982,10 @@ export class Resources {
   };
 
   private static readonly replyFacts: ReadonlyMap<ReplyPanel, string> = new Map([[ReplyPanel.Plan, "hasPlan"], [ReplyPanel.SubAgents, "hasSubAgent"]]);
+
+  public static formatMessagePlace(chatId: string, sequence: number): string {
+    return `${chatId}/${String(sequence)}`;
+  }
 
   public static formatMessagePageQuery(condition: string, direction: string): string {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;

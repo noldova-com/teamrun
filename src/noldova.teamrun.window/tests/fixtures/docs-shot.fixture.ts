@@ -58,12 +58,13 @@ export class DocsShot {
     }, { message: "the list's button to its latest message shows, the focus moved, and something still moves" }).toEqual([false, false, false]);
   }
 
-  public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false): Promise<void> {
+  public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false, checkAsync: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     const folder = await commands.teamrunDocsShots();
     for (const look of DocsShot.LOOKS) {
       AppearanceFixture.apply(DefaultTheme.theme, look.mode);
       await DocsShot.drawnAsync(look, isAtEnd);
+      await checkAsync();
       const shot = Object.isNull(folder)
         ? await page.screenshot({ element, save: false })
         : await page.screenshot({ element, path: `${folder}/${name}${look.suffix}${DocsShot.EXTENSION}` });

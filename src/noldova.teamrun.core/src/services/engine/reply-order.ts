@@ -7,14 +7,23 @@
  */
 
 import "@noldova/context.core";
-import { type Chat, type Message, MessageAuthor, type PersonFlag, type WaitingMessage } from "@noldova/teamrun.protocol";
+import { type Chat, type Message, MessageAuthor, type PersonFlag, Resources as ProtocolResources, type WaitingMessage } from "@noldova/teamrun.protocol";
 
 import type { ChatWake } from "../../models/chat-wake.js";
+import { JsonObjects } from "../../models/json-objects.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 
 export class ReplyOrder {
   public static staysNext(next: ReplyWork): boolean {
     return next.isStarted || !Object.isNull(next.continued) || next.standsFor.length > 0 || ReplyOrder.isFromPerson(next.trigger);
+  }
+
+  public static isUrgent(message: Message): boolean {
+    return message.details.some(t => JsonObjects.is(t.payload) && t.payload[ProtocolResources.urgentField] === true);
+  }
+
+  public static firstAfterUrgent(group: readonly ReplyWork[]): ReplyWork | null {
+    return group.find(t => !t.isEnded && !ReplyOrder.staysNext(t) && !ReplyOrder.isUrgent(t.trigger)) ?? null;
   }
 
   public static nextMessage(waiting: readonly WaitingMessage[], chat: Chat, busy: ReadonlySet<string | null>, answered: readonly PersonFlag[]): WaitingMessage | null {
@@ -49,7 +58,7 @@ export class ReplyOrder {
     return wake.rank ?? 0;
   }
 
-  private static isFromPerson(message: Message): boolean {
+  public static isFromPerson(message: Message): boolean {
     return message.author === MessageAuthor.User && message.sender?.commandLine !== false;
   }
 

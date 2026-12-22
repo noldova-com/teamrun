@@ -7,9 +7,10 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 
 import "@noldova/context.core";
 
@@ -20,6 +21,12 @@ import { SpecPart } from "../spec-part.ts";
 describe("AngularSpecs", () => {
   const repository = path.resolve(import.meta.dirname, "..", "..", "..");
   const source = path.join(repository, "src");
+  const folders: string[] = [];
+
+  afterEach(() => {
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
 
   it("runs every Angular spec of this repository in exactly one of the parts the workflow starts, on each system", async () => {
     const everySpec = globSync("noldova.teamrun.window/tests/**/*.spec.ts", { cwd: source }).map(t => t.replaceAll(path.sep, "/")).sort();
@@ -44,6 +51,21 @@ describe("AngularSpecs", () => {
     assert.ok(everySpec.length > 0);
     assert.deepEqual(targets.map(t => t.groups?.["target"]),
       ["Linux arm64", "Windows x64", "Windows arm64", "macOS x64", "macOS arm64", "Windows x64", "macOS arm64"]);
+  });
+
+  it("leaves part 1, which installs and builds the app too, 200 seconds fewer of the spec files", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "angular-specs-"));
+    folders.push(folder);
+    const times = { "long.spec.ts": 150, "middle.spec.ts": 100, "short.spec.ts": 3 };
+    writeFileSync(path.join(folder, AngularSpecs.TIMES_FILE), JSON.stringify(times));
+    const first = SpecPart.parse("1/2");
+    const second = SpecPart.parse("2/2");
+    assert.ok(!Object.isNull(first) && !Object.isNull(second));
+
+    const specs = new AngularSpecs(folder);
+
+    assert.deepEqual((await specs.selectAsync(Object.keys(times), first)).files, ["short.spec.ts"]);
+    assert.deepEqual((await specs.selectAsync(Object.keys(times), second)).files, ["long.spec.ts", "middle.spec.ts"]);
   });
 
   it("has times only for spec files this repository holds", () => {
