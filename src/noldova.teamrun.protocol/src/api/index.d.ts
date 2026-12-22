@@ -8034,8 +8034,10 @@ export declare enum InstructionKey {
   SubAgentsAcp = "SubAgentsAcp",
   /** The note on background sub-agents for Copilot, whose sub-agents keep the turn open. */
   SubAgentsCopilot = "SubAgentsCopilot",
-  /** The prompt of a Codex turn that a background sub-agent's end wakes. */
+  /** The prompt of a Codex turn that the end of a background sub-agent or command wakes. */
   CodexWake = "CodexWake",
+  /** What Codex reads when a command it waits on moves to the background. */
+  CodexMove = "CodexMove",
   /** The prompt of a Claude turn that a background task's end wakes. */
   ClaudeTaskEnded = "ClaudeTaskEnded",
   /** The role wrapper for providers that take the role inside the message. */

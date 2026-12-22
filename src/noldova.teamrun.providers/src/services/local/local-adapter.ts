@@ -57,9 +57,9 @@ export class LocalAdapter implements IProviderAdapter {
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform: string = process.platform,
     serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout,
     commandTimeout: number = LocalResources.commandTimeout, connectTimeout: number = LocalResources.mcpConnectTimeout,
-    idleTimer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit) {
-    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout);
-    this.shared = new LocalMcpServers(this.sources, clientInfo, connectTimeout, idleTimer, idleLimit);
+    timer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit) {
+    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout, timer);
+    this.shared = new LocalMcpServers(this.sources, clientInfo, connectTimeout, timer, idleLimit);
     process.once("exit", () => {
       void this.stopServerAsync();
     });

@@ -5707,6 +5707,7 @@ export class CodexAdapterTests {
           await Wait.until(() => listener.taskStarts.length > 0, "Codex's background command started no task.");
           return true;
         },
+        ...turns.move("movable"),
         ...turns.subAgents("backgroundWithSubAgent"),
         ...turns.command("/diff"),
         [ProviderAbility.BuiltInCommands]: async () => {
