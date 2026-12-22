@@ -142,11 +142,7 @@ export class LocalAdapter implements IProviderAdapter {
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
         thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
-        async stop => {
-          const selection = await request.selectServersAsync(stop);
-          stop.throwIfAborted();
-          return await this.shared.openAsync(sessionId, request.withServers(selection), listener, stop);
-        });
+        async stop => await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop));
       this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);

@@ -14,6 +14,7 @@ import { ApprovalKind, DetailKind, PlanStepStatus, ReplyPlan } from "@noldova/te
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
 import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
+import { StdioMcpServer } from "../../fixtures/stdio-mcp-server.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -218,18 +219,44 @@ export class LocalPlanTests {
       SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), { text: "Done." });
     chat.listener.decisions.push("approve-plan", "approve-plan");
     const connections: number[] = [];
+    const servers = [web.definitionOf("web"), StdioMcpServer.definitionOf("notes", chat.record)];
 
-    await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: [web.definitionOf("web")], onSelecting: async () => {
-      connections.push(web.countOf("initialize"));
+    await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: servers, onSelecting: async () => {
+      connections.push(web.countOf("initialize") + chat.starter.processes.length);
       if (connections.length === 1)
         await chat.adapter.plansFirst([String(chat.listener.starts[0]?.nativeSessionId)]);
     } });
 
     Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(connections));
-    Assert.areEqual(1, web.countOf("initialize"));
+    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([web.countOf("initialize"), chat.starter.processes.length]));
     Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([1, 2].map(t => chat.server.toolNames(t).includes("submit_plan"))));
-    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([1, 2].map(t => chat.server.toolNames(t).some(u => u.startsWith("mcp__web__")))));
+    for (const prefix of ["mcp__web__", "mcp__notes__"])
+      Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([1, 2].map(t => chat.server.toolNames(t).some(u => u.startsWith(prefix)))), prefix);
     Assert.areEqual(1, chat.listener.planReturns);
+  }
+
+  @TestMethod
+  public async choosesTheSharedServersAgainWhenPlanFirstIsTurnedOnAgainWhileOneOfThemIsReportedAsFailedAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    web.refusal = 403;
+    await using chat = await SharedChat.startAsync(SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }),
+      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), { text: "Done." });
+    chat.listener.decisions.push("approve-plan", "approve-plan");
+    const failures: string[] = [];
+    chat.listener.onSharedServerFailedAsync = async failure => {
+      failures.push(failure.server);
+      web.refusal = null;
+      await chat.adapter.plansFirst([String(chat.listener.starts[0]?.nativeSessionId)]);
+    };
+    let selections = 0;
+
+    await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: [web.definitionOf("web")], onSelecting: () => {
+      selections += 1;
+      return Promise.resolve();
+    } });
+
+    Assert.areEqual(JSON.stringify([["web"], 2]), JSON.stringify([failures, selections]));
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([1, 2].map(t => chat.server.toolNames(t).some(u => u.startsWith("mcp__web__")))));
   }
 
   @TestMethod
@@ -239,8 +266,9 @@ export class LocalPlanTests {
     chat.listener.decisions.push("approve-plan");
     const stop = new AbortController();
     const selections: number[] = [];
+    const servers = [web.definitionOf("web"), StdioMcpServer.definitionOf("notes", chat.record)];
 
-    const result = await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: [web.definitionOf("web")], signal: stop.signal,
+    const result = await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: servers, signal: stop.signal,
       onSelecting: () => {
         selections.push(web.countOf("initialize"));
         stop.abort();

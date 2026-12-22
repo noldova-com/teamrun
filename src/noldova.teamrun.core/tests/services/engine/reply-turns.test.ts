@@ -13,8 +13,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, Resources, SharedMcpSelection, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
   ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
-  Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, MethodName, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
-  ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyPlan, Request, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
+  Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
+  ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyPlan, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
   SharedMcpServerDefinition, SharedMcpTransport, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -458,8 +458,9 @@ export class ReplyTurnsTests {
         return Promise.resolve();
       };
       await look(stop.signal);
-      duringAsync = async () => {
-        await host.dispatcher.dispatch(new Request("again", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, true).toJson()));
+      duringAsync = () => {
+        host.engine.planFirstRequested(chat.id);
+        return Promise.resolve();
       };
       await look();
     };
