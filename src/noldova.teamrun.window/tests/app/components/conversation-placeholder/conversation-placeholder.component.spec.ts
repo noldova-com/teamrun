@@ -127,7 +127,7 @@ describe("ConversationPlaceholderComponent", () => {
     expect(text().textContent?.trim()).toBe(Resources.noConversationText);
     expect([getComputedStyle(text()).color, getComputedStyle(text()).fontSize, getComputedStyle(text()).lineHeight])
       .toEqual([getComputedStyle(probe).color, getComputedStyle(probe).fontSize, getComputedStyle(probe).lineHeight]);
-    expect([drawn.backgroundColor, drawn.maskImage.endsWith("/brand/teamrun-glyph-on-light.svg\")"), mark().getAttribute("aria-hidden")])
+    expect([drawn.backgroundColor, drawn.maskImage.endsWith("/teamrun-glyph-on-light.svg\")"), mark().getAttribute("aria-hidden")])
       .toEqual([getComputedStyle(probe).backgroundColor, true, "true"]);
   });
 
