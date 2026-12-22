@@ -1188,9 +1188,8 @@ export declare enum MethodName {
    */
   TeammatePullRequestList = "TeammatePullRequestList",
   /**
-   * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
-   * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
-   * none. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
+   * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message
+   * text index, the newest first, each with a snippet around the match, and how many there are in all. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
    */
   MessageSearch = "MessageSearch",
   /**

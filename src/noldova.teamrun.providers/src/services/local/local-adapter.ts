@@ -41,12 +41,16 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command.", false, false, false, true),
     new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
+    new ProviderMode(LocalResources.planMode, Resources.claudePlanModeName, Resources.claudePlanModeDescription, false, true),
     new ProviderMode(LocalResources.allowAllMode, "Allow all", "Changes files and runs commands without asking.", true)];
   public readonly defaultMode: string | null = LocalResources.askMode;
   public readonly explorerMode: string = LocalResources.readOnlyMode;
+  public readonly planMode: string = LocalResources.planMode;
+  public readonly planExitKind: string = LocalResources.submitPlan;
   public readonly takesTeamRunTools: boolean = true;
   private readonly sources: LocalSources;
   private readonly shared: LocalMcpServers;
+  private readonly turns: Map<string, LocalTurn> = new Map<string, LocalTurn>();
   private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
   private readonly fileThinkings: Map<string, LocalThinking> = new Map<string, LocalThinking>();
   private server: LlamaServerProcess | null = null;
@@ -101,6 +105,7 @@ export class LocalAdapter implements IProviderAdapter {
     }
     finally {
       this.running.delete(sessionId);
+      this.turns.delete(sessionId);
     }
   }
 
@@ -136,7 +141,9 @@ export class LocalAdapter implements IProviderAdapter {
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
-        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared);
+        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
+        async stop => await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop));
+      this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
     }
@@ -163,6 +170,12 @@ export class LocalAdapter implements IProviderAdapter {
 
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
     return this.runTurn(request, listener, signal);
+  }
+
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]> {
+    for (const sessionId of nativeSessionIds)
+      this.turns.get(sessionId)?.planFirst();
+    return Promise.resolve(nativeSessionIds.filter(t => this.running.has(t) && !this.turns.has(t)));
   }
 
   public forkSession(request: ForkRequest): Promise<ForkedSession> {

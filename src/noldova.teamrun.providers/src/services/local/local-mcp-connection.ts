@@ -51,6 +51,7 @@ export class LocalMcpConnection {
   }
 
   public static async openAsync(launch: LocalMcpLaunch, clientInfo: AppServerClientInfo, signal: AbortSignal): Promise<LocalMcpConnection> {
+    signal.throwIfAborted();
     const connection = new LocalMcpConnection(launch, clientInfo);
     const close = (): void => void connection.closeAsync();
     signal.addEventListener(LocalResources.abortEvent, close, { once: true });

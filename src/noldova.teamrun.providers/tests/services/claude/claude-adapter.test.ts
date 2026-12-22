@@ -3065,6 +3065,63 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData("dummy-one", "dummy-one", 1)
+  @TestData("dummy-one", "dummy-two", 2)
+  @TestData("dummy-one", null, 2)
+  @TestData(null, "dummy-one", 2)
+  public async startsTheNextTurnInANewProcessOfTheSameSessionOnlyOnceASavedValueChangedAsync(given: string | null, now: string | null, starts: number)
+    : Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, log);
+    host.starter.current = { SEARCH_KEY: "from-the-environment", SEARCH_REGION: "eu" };
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-values", "none", null, []),
+      new StampedStep(SdkMessages.success("s-values", "First")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-values", "Second")), new WaitForCloseStep()]);
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-values", "none", null, []),
+      new StampedStep(SdkMessages.success("s-values", "Second")), new WaitForCloseStep()]));
+
+    await adapter.runTurn(ClaudeAdapterTests.savedRequest(host, "First", null, given), new RecordingTurnListener(), new AbortController().signal);
+    const second = await adapter.runTurn(ClaudeAdapterTests.savedRequest(host, "Second", "s-values", now), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "s-values", starts]),
+      JSON.stringify([second.outcome, second.nativeSessionId, host.factory.queries.length]));
+    Assert.isTrue(JSON.stringify(host.factory.queries.at(-1)?.servers).includes(`"SEARCH_KEY":"${now ?? "from-the-environment"}"`));
+    Assert.areEqual(starts === 1 ? undefined : "s-values", host.factory.lastOptions?.resume);
+    Assert.isFalse(log.lines.some(t => t.includes("dummy-")), log.lines.join());
+  }
+
+  @TestMethod
+  @TestData("dummy-one", true)
+  @TestData("dummy-two", false)
+  public async runsAWakeOnlyWhileItsServersSavedValueIsTheOneItsProcessStartedWithAsync(now: string, runs: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-woken", "none", null, []),
+      SdkMessages.taskStarted("s-woken", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-woken", "Started")),
+      SdkMessages.taskNotification("s-woken", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("66666666-6666-6666-6666-666666666666", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-woken", "Stopped"),
+      new WaitForCloseStep()
+    ]);
+    const current = ClaudeAdapterTests.savedRequest(host, "Start", null, now);
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(false, null, current.sharedServers, current.sharedValues)));
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    await adapter.runTurn(ClaudeAdapterTests.savedRequest(host, "Start", null, "dummy-one"), listener, new AbortController().signal);
+    await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(runs, follower.texts.includes("The server stopped"));
+    Assert.areEqual(!runs, follower.texts.includes(CoreResources.wakeExceedsLaunch));
+  }
+
+  @TestMethod
   public async suppliesAndClearsTheTeammateRoleInSystemInstructions(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
@@ -6804,6 +6861,12 @@ export class ClaudeAdapterTests {
 
   private static toolsOf(endpoint: RecordingMcpEndpoint | null): TurnTools {
     return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
+  }
+
+  private static savedRequest(host: ClaudeTestHost, prompt: string, resume: string | null, value: string | null): TurnRequest {
+    return new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, [], null, null, {}, false, null,
+      ClaudeAdapterTests.sharedServers().slice(0, 1), null, undefined,
+      new SharedMcpValues(new Map([["search", new Map<string, string>(Object.isNull(value) ? [] : [["SEARCH_KEY", value]])]])));
   }
 
   private static sharedServers(): SharedMcpServerDefinition[] {

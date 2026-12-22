@@ -43,6 +43,7 @@ import type {
   SessionCompaction,
   SharedMcpFailure,
   SharedMcpRefusal,
+  SharedMcpValues,
   SignInCheck,
   SteerOutcome,
   TaskEnd,
@@ -14988,6 +14989,8 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly modes: readonly ProviderMode[];
   public readonly defaultMode: string | null;
   public readonly explorerMode: string;
+  public readonly planMode: string;
+  public readonly planExitKind: string;
   public readonly takesTeamRunTools: boolean;
   /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
@@ -15025,6 +15028,12 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @throws Error when the session has no file.
    */
   public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  /**
+   * Switches the sessions' running turns to the plan mode at once: a tool that changes something is refused from then on, and the model is told
+   * with its next tool result.
+   * @returns The sessions whose turn hasn't begun its work yet, so it can't switch.
+   */
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
   /**
    * Refuses only a server that names the variable of TeamRun's own sender token.
@@ -16851,6 +16860,10 @@ export declare class LaunchReach {
    * The definitions of the chat's shared MCP servers the session was given, as it was given them.
    */
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
+  /**
+   * The saved values the session was given for `sharedServers`. A wake exceeds the launch once one was added, replaced or removed since.
+   */
+  public readonly sharedValues: SharedMcpValues;
 
   /**
    * @param providerId The launch's account, or `null` when the turn ran on its kind's usual provider.
@@ -16859,9 +16872,10 @@ export declare class LaunchReach {
    * @param serverAddress The account's model server, or `null` for the provider's own.
    * @param ownServers Whether the session started the provider's own MCP servers.
    * @param sharedServers The shared MCP server definitions the session was given; the reach keeps its own copy.
+   * @param sharedValues The saved values the session was given for them; none by default.
    */
   public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
-    sharedServers: readonly SharedMcpServerDefinition[]);
+    sharedServers: readonly SharedMcpServerDefinition[], sharedValues?: SharedMcpValues);
 
   /**
    * Reads what a turn's session launches with.
