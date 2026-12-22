@@ -7,7 +7,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +39,7 @@ import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
+import { RealCodex } from "../../fixtures/real-codex.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
@@ -5932,6 +5932,7 @@ export class CodexAdapterTests {
   @TestData(false)
   @TestData(true)
   public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceUntilTheWakeEndedTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
+    await using codex = await RealCodex.start();
     await using host = new CodexTestHost();
     await using model = await ScriptedResponsesServer.start();
     await using docs = await CountingMcpServer.start();
@@ -5952,8 +5953,7 @@ export class CodexAdapterTests {
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
-    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
-      ProviderTimings.createDefault());
+    const adapter = codex.createAdapter(host);
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
@@ -5979,6 +5979,7 @@ export class CodexAdapterTests {
       firstEnded.resolve();
       await adapter.shutdown();
     }
+    Assert.areEqual(String.empty, codex.asked.join());
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
     const woke = model.conversations.filter(t => t.includes(CoreResources.instructionDefaultOf(InstructionKey.CodexWake)) && t.includes("> Helper done.") && !t.includes("Again")).length;
 
@@ -6026,11 +6027,11 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async passesTheChosenLevelToTheModelServerInARealCodexTurnAsync(): Promise<void> {
+    await using codex = await RealCodex.start();
     await using host = new CodexTestHost();
     await using model = await ScriptedResponsesServer.start();
     const provider = host.createProvider().withServerAddress(model.address);
-    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
-      ProviderTimings.createDefault());
+    const adapter = codex.createAdapter(host);
     try {
       const result = await adapter.runTurn(host.createRequest("Hello", provider, null, "fake-model", "max"), new RecordingTurnListener(),
         AbortSignal.timeout(20_000));
@@ -6041,6 +6042,7 @@ export class CodexAdapterTests {
     finally {
       await adapter.shutdown();
     }
+    Assert.areEqual(String.empty, codex.asked.join());
   }
 
   @TestMethod
@@ -6068,10 +6070,6 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
-  }
-
-  private static realCodex(): string {
-    return createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js");
   }
 
   private static threadOf(listener: RecordingTurnListener): string {
