@@ -190,7 +190,7 @@ describe("WaitingLineComponent", () => {
 
   it("opens a plan from its title to the whole formatted plan, a cut one read whole, whose links and files open, and approves it there", async () => {
     const whole = "# Move the cache\n\n1. Read [the cache](src/cache.ts).\n2. See [the notes](https://notes.example.com/).";
-    const plan = new Approval("a7", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…" },
+    const plan = new Approval("a7", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", Steps: "Ship\n  Drop the old entries (in progress)" },
       [new ApprovalOption("allow", "Approve plan", ApprovalOutcome.Approved, ApprovalScope.Once),
       new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null, [], null, false,
       [new ContentClip("$.\"payload\".\"plan\"", 9_000)]);
@@ -201,6 +201,7 @@ describe("WaitingLineComponent", () => {
     part.button(0, Resources.answerLineReview).click();
     const card = (): HTMLElement => PartReads.one(part.root, "nol-permission-card");
     await Wait.until(() => expect(card().querySelectorAll("nol-teamrun-plan-approval li")).toHaveLength(2), MarkdownWait.coldImport);
+    const steps = PartReads.one(card(), ".nol-teamrun-plan-further").textContent;
     await part.passGuardAsync();
     PartReads.one(card(), "a.nol-markdown-link:not(.nol-markdown-file-link)").click();
     PartReads.one(card(), "a.nol-markdown-file-link").click();
@@ -209,6 +210,7 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
     expect(line).toEqual([`Approve the plan ${Resources.answerLineClosedGlyph} Move the cache`, [Resources.answerLineReview, "Keep planning"]]);
+    expect(steps).toBe("Steps:\n│ Ship\n│   Drop the old entries (in progress)");
     expect([part.context.links, part.context.parametersOf(MethodName.ApprovalDecide), outcomeOf(0)])
       .toEqual([["https://notes.example.com/"], { approvalId: "a7", optionId: "allow" }, "· Approved by you"]);
   });

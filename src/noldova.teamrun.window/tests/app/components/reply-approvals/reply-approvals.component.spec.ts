@@ -186,7 +186,7 @@ describe("ReplyApprovalsComponent", () => {
   it("shows a plan to approve formatted, folds a long one behind Show all, reads a cut one whole and hands its links and files on to open", async () => {
     const steps = Array.from({ length: 40 }, (_, index) => `1. Step ${String(index + 1)}`).join("\n");
     const whole = `# Move the cache\n\nSee [the notes](https://notes.example.com/) and [the cache](src/cache.ts).\n\n${steps}`;
-    const plan = new Approval("ap1", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", input: { allowedPrompts: ["run tests"] } },
+    const plan = new Approval("ap1", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", Steps: "Ship\n  Drop the old entries", input: { allowedPrompts: ["run tests"] } },
       [new ApprovalOption("allow", "Approve plan", ApprovalOutcome.Approved, ApprovalScope.Once), new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)],
       ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false, [new ContentClip("$.\"payload\".\"plan\"", 9_000)]);
     context.answer(MethodName.ApprovalList, () => [plan.toJson()]).answer(MethodName.ApprovalContentRead, () => [new ContentRange(whole, 9_000, true).toJson()]);
@@ -201,8 +201,9 @@ describe("ReplyApprovalsComponent", () => {
     const folded = required("nol-teamrun-plan-approval").getBoundingClientRect().bottom > required("nol-permission-card").getBoundingClientRect().bottom;
     await click(required(".nol-permission-card-more"));
 
-    expect([textOf(".nol-permission-card-heading"), textOf(".nol-teamrun-plan-further"), root().querySelector(".nol-permission-card-code"), folded, opened])
-      .toEqual(["Approve the plan", "allowedPrompts: [\"run tests\"]", null, true, ["https://notes.example.com/", "src/cache.ts"]]);
+    expect(textOf(".nol-teamrun-plan-further")).toBe("Steps:\n│ Ship\n│   Drop the old entries\nallowedPrompts: [\"run tests\"]");
+    expect([textOf(".nol-permission-card-heading"), root().querySelector(".nol-permission-card-code"), folded, opened])
+      .toEqual(["Approve the plan", null, true, ["https://notes.example.com/", "src/cache.ts"]]);
     expect([option("allow")?.textContent?.trim(), option("deny")?.textContent?.trim(), cards()[0]?.textContent.includes("ExitPlanMode")])
       .toEqual(["Approve plan", "Keep planning", false]);
   });

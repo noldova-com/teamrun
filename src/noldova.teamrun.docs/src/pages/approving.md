@@ -156,6 +156,8 @@ With **Plan first** on for a chat (see [Permissions and plans](permissions.md#pl
   The plan card then shows **Approve plan**.
   Approving sends "Go ahead with the plan." for you, and the teammate goes on in its usual mode.
 
+![An Approve the plan card with the start of a plan, formatted, a Show all button under it, and Approve plan and Keep planning](/screenshots/approving-plan-card.png)
+
 Writing to the teammate instead of approving starts another planning turn.
 A refused plan shows **Not approved**, and an approved one **Approved**.
 
