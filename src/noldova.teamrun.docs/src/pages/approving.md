@@ -80,6 +80,7 @@ The tool itself gets everything, and the reply goes on.
 A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
 A whole message it can't read shows a line of its own in the message's place.
 The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
+When part of a step's saved data is gone, the line is "Some of this step's saved data is missing."
 
 ![A reply with a step whose input was cut where it nests too deeply, and a line for a step TeamRun can't read, above the reply's text](/screenshots/approving-deep-steps.png)
 
@@ -290,7 +291,7 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, Codex and Grok, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.
+On Claude Code, Codex, Grok and Local models, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.
 
 ![A running npm run dev step with Move to background at its end](/screenshots/approving-move.png)
 

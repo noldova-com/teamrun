@@ -22,6 +22,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { StepPace } from "../step-pace.js";
+import { DatabaseDamage } from "./database-damage.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
 
@@ -67,6 +68,12 @@ export class MessageTable {
         return records;
     }
     return this.runInTransactionAsync(t => this.queryAsync(query, t, signal));
+  }
+
+  public async queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]> {
+    const connection = this.context.database.connection;
+    await DatabaseDamage.recoverAsync(() => this.runInTransactionAsync(t => this.joinAsync(query.reach, t, signal)), () => Promise.resolve());
+    return this.stored.expandAsync(await connection.queryAsync(query.query), connection, signal, true);
   }
 
   public async executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number> {

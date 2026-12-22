@@ -63,7 +63,7 @@ export class ImagePreviewComponent {
       untracked(() => {
         this.source.set(null);
         this.failed.set(false);
-        this.size.set(this.viewer.sizeOf(image.key) ?? (Object.isNull(image.data) ? null : ImageDimensions.ofData(image.data)));
+        this.size.set(this.viewer.sizeOf(image.key) ?? image.size ?? (Object.isNull(image.data) ? null : ImageDimensions.ofData(image.data)));
       });
       void this.load(image, () => cancelled);
     });

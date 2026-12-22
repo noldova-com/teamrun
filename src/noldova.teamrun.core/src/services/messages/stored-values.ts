@@ -10,7 +10,7 @@ import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
-import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, JsonDepth, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -21,6 +21,7 @@ import { PreparedContent } from "../../models/prepared-content.js";
 import { PreparedMessage } from "../../models/prepared-message.js";
 import { Resources } from "../../resources.js";
 import { StepPace } from "../step-pace.js";
+import { DatabaseDamage } from "./database-damage.js";
 
 export class StoredValues {
   public readonly threshold: number;
@@ -80,7 +81,8 @@ export class StoredValues {
     return false;
   }
 
-  public async expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
+  public async expandAsync(records: readonly DataRecord[], source: SqlConnection | SqlTransaction, signal?: AbortSignal,
+    recovers: boolean = false): Promise<readonly DataRecord[]> {
     const marked = new Map<DataRecord, JsonValue | undefined>();
     const hashes = new Set<string>();
     for (const record of records.filter(t => StoredValues.hasStored(t))) {
@@ -94,7 +96,7 @@ export class StoredValues {
     if (marked.size === 0)
       return records;
     await StepPace.hearStopAsync(signal);
-    const contents = await StoredValues.readAsync([...hashes], transaction);
+    const contents = await StoredValues.readAsync([...hashes], source, recovers);
     return records.map(t => marked.has(t) ? new ExpandedRecord(t, JSON.stringify(StoredValues.expanded(marked.get(t), contents))) : t);
   }
 
@@ -104,11 +106,13 @@ export class StoredValues {
     return StoredValues.expandedDetail(detail, await StoredValues.readAsync([...hashes], transaction));
   }
 
-  private static async readAsync(hashes: readonly string[], transaction: SqlTransaction): Promise<ReadonlyMap<string, JsonValue>> {
-    if (hashes.length === 0)
-      return new Map();
-    const records = await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [JSON.stringify(hashes)]));
-    return StoredValues.unpacked(new Map(records.map(t => [t.readString(Resources.hashColumn), t.readString(Resources.dataColumn)])));
+  private static async readAsync(hashes: readonly string[], source: SqlConnection | SqlTransaction,
+    recovers: boolean = false): Promise<ReadonlyMap<string, JsonValue>> {
+    return hashes.length === 0 ? new Map() : StoredValues.unpacked(StoredValues.dataOf(await StoredValues.contentRecordsAsync(hashes, source, recovers)));
+  }
+
+  private static dataOf(records: readonly DataRecord[]): ReadonlyMap<string, string> {
+    return new Map(records.map(t => [t.readString(Resources.hashColumn), t.readString(Resources.dataColumn)]));
   }
 
   private static unpacked(data: ReadonlyMap<string, string>): ReadonlyMap<string, JsonValue> {
@@ -121,9 +125,20 @@ export class StoredValues {
     return contents;
   }
 
+  private static contentRecordsAsync(hashes: readonly string[], source: SqlConnection | SqlTransaction, recovers: boolean): Promise<readonly DataRecord[]> {
+    const query = new SqlQuery(Resources.selectMessageContentData, [JSON.stringify(hashes)]);
+    if (!recovers)
+      return source.queryAsync(query);
+    return DatabaseDamage.recoverAsync(() => source.queryAsync(query), async () => {
+      const records: DataRecord[] = [];
+      for (const hash of hashes.length === 1 ? [] : hashes)
+        records.push(...await StoredValues.contentRecordsAsync([hash], source, true));
+      return records;
+    });
+  }
+
   private static async holdsAsync(contents: readonly PreparedContent[], hashes: string, transaction: SqlTransaction): Promise<boolean> {
-    const records = await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [hashes]));
-    const data = new Map(records.map(t => [t.readString(Resources.hashColumn), t.readString(Resources.dataColumn)]));
+    const data = StoredValues.dataOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [hashes])));
     return contents.every(t => {
       const packed = data.get(t.hash);
       return !Object.isUndefined(packed) && (packed === t.data || !Object.isUndefined(StoredValues.contentOf(packed, t.hash)));
@@ -149,8 +164,9 @@ export class StoredValues {
       expanded = Array.isArray(path) && !Object.isUndefined(value)
         ? StoredValues.replaced(expanded, path, 0, value) : undefined;
     }
-    return Object.isUndefined(expanded) || StoredValues.fieldOf(detail, Resources.storedHashField) !== StoredValues.hashOf(detail)
-      ? StoredValues.unreadable(detail) : expanded;
+    if (StoredValues.fieldOf(detail, Resources.storedHashField) !== StoredValues.hashOf(detail))
+      return StoredValues.kept(detail, Resources.unreadableField);
+    return Object.isUndefined(expanded) ? StoredValues.kept(detail, Resources.missingField) : expanded;
   }
 
   private static hashOf(detail: JsonValue): string {
@@ -158,9 +174,9 @@ export class StoredValues {
     return LongValue.hashOf(JSON.stringify(Object.fromEntries(hashed)));
   }
 
-  private static unreadable(detail: JsonValue): JsonObject {
-    const kept = Object.entries(StoredValues.objectOf(detail)).filter(([key]) => key === ProtocolResources.sequenceField);
-    return { ...Object.fromEntries(kept), [Resources.unreadableField]: detail };
+  private static kept(detail: JsonValue, field: string): JsonObject {
+    const place = Object.entries(StoredValues.objectOf(detail)).filter(([key]) => key === ProtocolResources.sequenceField);
+    return { ...Object.fromEntries(place), [field]: detail };
   }
 
   private static readsBack(compact: string, json: string, contents: readonly PreparedContent[]): boolean {

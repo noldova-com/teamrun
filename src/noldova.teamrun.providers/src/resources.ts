@@ -199,9 +199,12 @@ export class Resources {
   public static readonly piAuthFile: string = "auth.json";
   public static readonly piEmptyAuth: string = "{}";
   public static readonly piAuthIndent: number = 2;
+  public static readonly permissionBits: number = 0o777;
   public static readonly piAuthLockSuffix: string = ".lock";
+  public static readonly piAuthNewSuffix: string = ".teamrun";
   public static readonly piAuthLockAttempts: number = 600;
   public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthEmptyWait: number = 200;
   public static readonly piAuthStaleTime: number = 30000;
   public static readonly piCommandPrefix: string = "!";
   public static readonly piApiKeyType: string = "api_key";
@@ -209,6 +212,7 @@ export class Resources {
   public static readonly piCredentialKeyField: string = "key";
   public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
   public static readonly piCheckReleased: string = "TeamRun stopped this check because the provider's API key or settings changed. Check again.";
+  public static readonly piStopped: string = "TeamRun is closing, so it starts no Pi.";
   public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
@@ -2948,6 +2952,7 @@ export class Resources {
   public static readonly runningSessionState: string = "running";
   public static readonly idleSessionState: string = "idle";
   public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
+  public static readonly claudeMessageQueuedState: string = "queued";
   public static readonly claudeMessageStartedState: string = "started";
   public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
@@ -3455,7 +3460,6 @@ export class Resources {
   public static readonly localQuestionsAbility: string = "it asks in its reply's text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
-  public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
   public static readonly localGeneratedImagesAbility: string = "its replies carry only text, thinking and tool calls";
   public static readonly localOwnServersAbility: string = "it has no servers of its own";

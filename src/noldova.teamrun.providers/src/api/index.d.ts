@@ -1302,13 +1302,51 @@ export interface IProcessTree {
    * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
-   * given to another process while the group has a process, so that includes what its processes started after it exited. It then waits, at most
-   * the grace, until those have ended.
+   * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
+   * started no later than `exited`: else the group may be a later process's. It then waits, at most the grace, until those have ended.
    * @param processId The process that exited.
    * @param launched A time no later than the process's start, in milliseconds since the epoch.
    * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
    */
   endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+}
+
+/**
+ * A process that has exited and may have left others running.
+ */
+export declare class LeftProcess {
+  /**
+   * The process's id.
+   */
+  public readonly processId: number;
+
+  /**
+   * A time no later than the process's start, in milliseconds since the epoch.
+   */
+  public readonly launched: number;
+
+  /**
+   * A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public readonly exited: number;
+
+  /**
+   * @param processId The process's id.
+   * @param launched A time no later than the process's start, in milliseconds since the epoch.
+   * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public constructor(processId: number, launched: number, exited: number);
+}
+
+/**
+ * Ends what many exited processes left running, with one listing.
+ */
+export interface ILeftoverSweep {
+  /**
+   * Ends what each of the processes left running, as {@link IProcessTree.endLeftovers} does for one, also long after they exited.
+   * @param exits The processes that exited.
+   */
+  endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 }
 
 /**
@@ -2629,6 +2667,7 @@ export declare class AcpAgentCatalog implements IAcpAgentCatalog {
   public openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   public referencesOf(stored: AcpStoredAgent): readonly string[];
   public removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  public sweepAsync(): Promise<void>;
 }
 
 /**
@@ -5322,6 +5361,10 @@ export declare class Resources {
    */
   public static readonly claudeMessageStateType: "command_lifecycle";
   /**
+   * The state of a message Claude Code has in its queue: `queued`.
+   */
+  public static readonly claudeMessageQueuedState: string;
+  /**
    * The state of a message a Claude Code turn took: `started`.
    */
   public static readonly claudeMessageStartedState: string;
@@ -6844,6 +6887,8 @@ export declare class Resources {
   public static readonly piAuthFile: string;
   /** What Pi's lock folder adds to `auth.json`'s real path. */
   public static readonly piAuthLockSuffix: string;
+  /** What the new file has after `auth.json`'s real path until it's renamed over it. */
+  public static readonly piAuthNewSuffix: string;
   /** How old Pi's lock folder must be, in milliseconds, before Pi and TeamRun take it as stale. */
   public static readonly piAuthStaleTime: number;
   /** The script TeamRun's key helper runs, which marks an `auth.json` entry as TeamRun's. */
@@ -6852,6 +6897,8 @@ export declare class Resources {
   public static readonly apiKeyFolderPrefix: string;
   /** The failure of a Pi turn still starting when its provider was released. */
   public static readonly piProviderReleased: string;
+  /** Why no Pi starts once the adapter was shut down. */
+  public static readonly piStopped: string;
   /** The failure of a Pi sign-in check whose provider was released while it ran. */
   public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
@@ -14265,7 +14312,7 @@ export declare class ProcessTerminator {
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as
  * one that has already ended, is skipped.
  */
-export declare class ProcessTree implements IProcessTree, IOrphanSweep {
+export declare class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   /**
    * @param platform The platform, as `process.platform`.
    * @param runner Runs the listing.
@@ -14296,6 +14343,9 @@ export declare class ProcessTree implements IProcessTree, IOrphanSweep {
 
   /** @inheritdoc */
   public endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+
+  /** @inheritdoc */
+  public endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 
   /** @inheritdoc */
   public endOrphaned(processId: number, isRunning: () => boolean, threadIds: readonly string[], stop: () => Promise<void>): Promise<readonly number[]>;
@@ -15168,16 +15218,19 @@ export declare class LocalAdapter implements IProviderAdapter {
    * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
    * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
-   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
-   * two minutes by default.
+   * @param commandTimeout How long, in milliseconds, a turn waits for one of the model's commands before the command goes on in the
+   * background and the model is told so; two minutes by default, and the model may ask for up to ten.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
    * @param timer Tells the time a command has run, for `commandTimeout`, the time servers have had to connect, for `connectTimeout`,
    * and the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
    * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
+   * @param tree Ends what the model's commands started: all of it when a command is stopped, and what an ended one left when its chat closes; a
+   * {@link ProcessTree} on `starter` by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
-    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number);
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number,
+    tree?: (IProcessTree & ILeftoverSweep) | null);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -15205,11 +15258,11 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
   /**
-   * Closes the shared MCP servers the sessions' chats keep connected.
+   * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
   /**
-   * Stops `llama-server` and closes every chat's shared MCP servers.
+   * Stops `llama-server`, closes every chat's shared MCP servers and stops their background commands.
    */
   public shutdown(): Promise<void>;
 }
@@ -15254,7 +15307,8 @@ export declare class OpencodeAdapter extends AcpAdapter {
 
 /**
  * Pi's `auth.json` in a profile folder, changed the way Pi changes it: under Pi's lock, the folder `auth.json.lock` beside the file's real path
- * that Pi takes as stale after 30 seconds, written as Pi writes it, with the file owner-only when it's created.
+ * that Pi takes as stale after 30 seconds. A change is written to a new file beside it, which then takes its place in one rename, so the file is
+ * whole whenever the process ends. A missing file is created owner-only.
  */
 export declare class PiAuthFile {
   /** The `auth.json` file. */
@@ -15262,19 +15316,26 @@ export declare class PiAuthFile {
   /**
    * @param folder The profile folder.
    * @param attempts How many times it tries to take the lock, 50 ms apart; `Resources.piAuthLockAttempts` by default.
+   * @param platform The platform; only Windows tries a refused rename again. This one's by default.
+   * @param rename Renames the new file over the old one; `renameSync` by default.
+   * @param timer Waits for the lock, before an empty file is read again and between the renames; a `NodeTimer` by default.
    */
-  public constructor(folder: string, attempts?: number);
+  public constructor(folder: string, attempts?: number, platform?: string, rename?: (from: string, to: string) => void, timer?: ITimer);
 
   /**
    * The entries, by Pi's provider name, without the lock.
    * @returns The entries; none when there's no file.
+   * @throws JsonException when the file is empty or cut short, as while someone writes it.
    */
   public readAsync(): Promise<Map<string, JsonValue>>;
 
   /**
-   * Creates the folder and file when missing, takes the lock, reads the entries, and writes them back when `change` says it changed them.
-   * @param change Changes the entries in place; returns whether it changed them.
-   * @throws InvalidOperationException when the lock stayed taken for every attempt.
+   * Creates the folder and file when missing, takes the lock, reads the entries, and replaces the file when `change` says it changed them, keeping
+   * its permission bits and following a link. A file that someone changed without the lock meanwhile is read and changed again; each try of the
+   * rename compares it first. An empty file is read a second time after 200 ms, and has no entries only when it's still empty.
+   * @param change Changes the entries in place; returns whether it changed them. It runs again on the new entries when the file changed meanwhile.
+   * @throws InvalidOperationException when the lock stayed taken, or the file kept changing, for every attempt; the file system's error when the
+   * file can't be written, which leaves it as it was.
    */
   public changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void>;
 }
@@ -15327,7 +15388,7 @@ export declare class PiApiKeys {
    * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
    * @returns The hold to release, or `null` when there's nothing to hold.
    * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
-   * live row no longer has that key; a failed key read or lock throws as well.
+   * live row no longer has that key, or after `closeAsync`; a failed key read or lock throws as well.
    */
   public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
 
@@ -15345,6 +15406,13 @@ export declare class PiApiKeys {
    * @param provider The provider, as it was before the change.
    */
   public dropAsync(provider: Provider): Promise<void>;
+
+  /**
+   * Refuses every later hold, ends the ones there are, removing their entries and revoking their grants, and waits for each release and drop
+   * already under way, so no `auth.json` is changed afterwards.
+   * @throws The first failure, once all of them have ended.
+   */
+  public closeAsync(): Promise<void>;
 }
 
 /**
@@ -15470,7 +15538,10 @@ export declare class PiAdapter implements IProviderAdapter {
   /** Why a shared MCP server with saved secrets stays off in Pi chats: Pi reads its values from its own environment, which its commands also see. */
   public savedSecretsUnavailable(): SharedMcpRefusal;
 
-  /** Stops every Pi it started. */
+  /**
+   * Stops every Pi it started and every sign-in check, starts no more, and waits until TeamRun's entries are out of each `auth.json`.
+   * @throws The first failure, once all of them have ended.
+   */
   public shutdown(): Promise<void>;
 }
 
@@ -19063,6 +19134,7 @@ export declare class InstallRename {
 
 /**
  * The staging folder an install downloads and unpacks in, next to where the tool goes, so a finished install moves into place in one rename.
+ * A staging folder that can't be removed never stops an install: every method that removes them leaves it for a later one, goes on to the next and never throws.
  */
 export declare class InstallStaging {
   /**
@@ -19084,12 +19156,6 @@ export declare class InstallStaging {
   public static sweepKeeping(directory: string, kept: string): void;
 
   /**
-   * Removes the staging folders, as `sweep` does, once an install has succeeded, such as one that holds a copy set aside earlier, and stops quietly at
-   * the first it can't remove, as one whose copy still runs: the install it follows has succeeded already. Never throws.
-   */
-  public static tidy(directory: string): void;
-
-  /**
    * Opens a new staging folder in the folder, creating the folder when it's missing.
    * @returns The new staging folder's path.
    */
@@ -19105,6 +19171,17 @@ export declare class InstallStaging {
    * Removes the staging folder and everything in it.
    */
   public static close(staging: string): void;
+
+  /**
+   * Removes a folder in the directory: first moves it in one step to a staging folder's name, so a removal that is cut short never leaves a part of it in its
+   * place, then deletes it. What a cut-short or failed delete leaves is swept as a staging folder. A move that fails is thrown, and the folder stays whole.
+   */
+  public static discardAsync(directory: string, name: string, move: (from: string, to: string) => Promise<void>): Promise<void>;
+
+  /**
+   * Removes the staging folders, as `sweep` does, without blocking, leaving those it can't remove. Never rejects; a missing folder has none.
+   */
+  public static sweepAsync(directory: string): Promise<void>;
 }
 
 /**
@@ -20792,6 +20869,11 @@ export declare class AcpTurn implements IAcpClientListener {
    * Whether the turn delivers its session's updates: from begin until finish.
    */
   public get isActive(): boolean;
+
+  /**
+   * Whether the turn's reply was stopped, rather than ended by itself.
+   */
+  public get isStopped(): boolean;
 
   /**
    * Decides whether an ACP terminal may start. It never may outside an active turn, after the turn's signal aborted, or in a read-only chat.

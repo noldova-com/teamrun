@@ -513,28 +513,28 @@ export class StoredValuesTests {
   }
 
   @TestMethod
-  @TestData("UPDATE messageContents SET data = x'28b52ffd00' WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1)
-  @TestData("DELETE FROM messageContents WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1)
-  @TestData("UPDATE messages SET json = replace(json, '\"content\":', '\"content\":\"x\",\"was\":') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = replace(json, '\"path\":[\"payload\"', '\"path\":[\"gone\"') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = replace(json, '\"path\":[\"payload\",\"output\"]', '\"path\":[\"kind\",\"output\"]') WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messageContents SET data = x'28b52ffd00' WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1, true)
+  @TestData("DELETE FROM messageContents WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1, true)
+  @TestData("UPDATE messages SET json = replace(json, '\"content\":', '\"content\":\"x\",\"was\":') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = replace(json, '\"path\":[\"payload\"', '\"path\":[\"gone\"') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = replace(json, '\"path\":[\"payload\",\"output\"]', '\"path\":[\"kind\",\"output\"]') WHERE id = 'reply-2'", 1, false)
   @TestData("UPDATE messages SET json = replace(json, '\"path\":[\"payload\",\"output\"]', "
-    + "'\"path\":[\"payload\",\"rows\",\"x\"]') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = replace(json, '\"storedValues\":[{', '\"storedValues\":[7,{') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', 7) WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', json('[]')) WHERE id = 'reply-2'", 1)
+    + "'\"path\":[\"payload\",\"rows\",\"x\"]') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = replace(json, '\"storedValues\":[{', '\"storedValues\":[7,{') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', 7) WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', json('[]')) WHERE id = 'reply-2'", 1, false)
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues[0].content', "
-    + "(SELECT json_extract(json, '$.details[1].storedValues[0].content') FROM messages WHERE id = 'reply-1')) WHERE id = 'reply-2'", 1)
+    + "(SELECT json_extract(json, '$.details[1].storedValues[0].content') FROM messages WHERE id = 'reply-1')) WHERE id = 'reply-2'", 1, false)
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', "
-    + "json((SELECT json_extract(json, '$.details[1].storedValues') FROM messages WHERE id = 'reply-1'))) WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedHash') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues', '$.details[1].storedSize') WHERE id = 'reply-2'", 1)
-  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues', '$.details[1].storedHash') WHERE id = 'reply-2'", 1)
+    + "json((SELECT json_extract(json, '$.details[1].storedValues') FROM messages WHERE id = 'reply-1'))) WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedHash') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues', '$.details[1].storedSize') WHERE id = 'reply-2'", 1, false)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues', '$.details[1].storedHash') WHERE id = 'reply-2'", 1, false)
   @TestData("UPDATE messageContents SET data = (SELECT c.data FROM messageContents c JOIN messageContentUses u ON u.contentId = c.id "
-    + "WHERE u.messageId = 'reply-1') WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1)
-  @TestData("UPDATE messages SET json = substr(json, 1, length(json) - 20) WHERE id = 'reply-2'", 0)
-  public async showsOnlyADamagedStepOrMessageAsUnreadableBesideItsNeighbours(damage: string, step: number): Promise<void> {
+    + "WHERE u.messageId = 'reply-1') WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1, true)
+  @TestData("UPDATE messages SET json = substr(json, 1, length(json) - 20) WHERE id = 'reply-2'", 0, false)
+  public async showsOnlyADamagedStepOrMessageAsUnreadableBesideItsNeighbours(damage: string, step: number, isMissing: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const replies = [1, 2, 3].map(t => {
@@ -553,7 +553,7 @@ export class StoredValuesTests {
     Assert.areEqual(JSON.stringify([replies[0], replies[2]].map(t => t?.toJson())),
       JSON.stringify([page.messages[0], page.messages[2]].map(t => t?.toJson())));
     const broken = page.messages[1]?.details[step];
-    Assert.areEqual(step === 1 ? Resources.storedStepUnreadable : Resources.storedMessageUnreadable, broken?.text);
+    Assert.areEqual(isMissing ? Resources.storedStepIncomplete : step === 1 ? Resources.storedStepUnreadable : Resources.storedMessageUnreadable, broken?.text);
     Assert.areEqual(step, broken?.sequence);
     Assert.areEqual(step === 1 ? "Built." : broken?.text, page.messages[1]?.details[0]?.text);
     await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams("reply-2", 1, "$.\"payload\".\"output\"", 0)), ServiceException);
@@ -579,7 +579,7 @@ export class StoredValuesTests {
     const [neighbour] = (await host.messages.pageAsync(new MessagePageParams(other.id, null, null, 10))).messages;
 
     Assert.areEqual(before, after);
-    Assert.areEqual(Resources.storedStepUnreadable, message?.details[0]?.text);
+    Assert.areEqual(Resources.storedStepIncomplete, message?.details[0]?.text);
     await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams(lost.id, 0, "$.\"payload\".\"output\"", 0)), ServiceException);
     Assert.areEqual(JSON.stringify(later.toJson()), JSON.stringify(neighbour?.toJson()));
   }

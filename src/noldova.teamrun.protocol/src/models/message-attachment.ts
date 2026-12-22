@@ -8,9 +8,10 @@
 
 import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
-import { JsonReader, type JsonObject } from "@noldova/context.json";
+import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { ShownSize } from "./shown-size.js";
 
 export class MessageAttachment {
   public readonly name: string;
@@ -19,8 +20,10 @@ export class MessageAttachment {
   public readonly path: string;
   public readonly width: number | null;
   public readonly height: number | null;
+  public readonly shownSize: ShownSize | null;
 
-  public constructor(name: string, mediaType: string, size: number, path: string, width: number | null = null, height: number | null = null) {
+  public constructor(name: string, mediaType: string, size: number, path: string, width: number | null = null, height: number | null = null,
+    shownSize: ShownSize | null = null) {
     ArgumentException.throwIfNullOrWhitespace(name, Resources.nameField);
     ArgumentException.throwIfNullOrWhitespace(mediaType, Resources.mediaTypeField);
     ArgumentException.throwIfNullOrWhitespace(path, Resources.pathField);
@@ -35,6 +38,7 @@ export class MessageAttachment {
     this.path = path;
     this.width = width;
     this.height = height;
+    this.shownSize = shownSize;
   }
 
   public get isImage(): boolean {
@@ -46,14 +50,16 @@ export class MessageAttachment {
   }
 
   public static fromReader(reader: JsonReader): MessageAttachment {
+    const valueOf = (field: string): JsonValue => reader.hasField(field) ? reader.readValue(field) : null;
     return new MessageAttachment(reader.readNonBlankString(Resources.nameField), reader.readNonBlankString(Resources.mediaTypeField),
       reader.readInteger(Resources.sizeField), reader.readNonBlankString(Resources.pathField),
       reader.hasField(Resources.widthField) ? reader.readNullableInteger(Resources.widthField) : null,
-      reader.hasField(Resources.heightField) ? reader.readNullableInteger(Resources.heightField) : null);
+      reader.hasField(Resources.heightField) ? reader.readNullableInteger(Resources.heightField) : null,
+      ShownSize.read(valueOf(Resources.shownWidthField), valueOf(Resources.shownHeightField)));
   }
 
   public toJson(): JsonObject {
     return { [Resources.nameField]: this.name, [Resources.mediaTypeField]: this.mediaType, [Resources.sizeField]: this.size, [Resources.pathField]: this.path,
-      [Resources.widthField]: this.width, [Resources.heightField]: this.height };
+      [Resources.widthField]: this.width, [Resources.heightField]: this.height, ...this.shownSize?.toJson() };
   }
 }

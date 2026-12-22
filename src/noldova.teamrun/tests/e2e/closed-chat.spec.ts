@@ -21,3 +21,14 @@ test("closing a chat's tab lets go of its history while its composer still waits
   await chat.expectHistoryCollectedAsync();
   expect(app.unexpectedFailures).toEqual([]);
 });
+
+test("a cancelled teammate dialog lets go of a closed chat while its model list loads", async ({ app }) => {
+  const chat = await ClosedChat.openAsync(app);
+  await chat.cancelWhileRefreshingAsync();
+
+  await chat.closeAsync();
+  await chat.openAnotherMenuAsync();
+
+  await chat.expectHistoryCollectedAsync();
+  expect(app.unexpectedFailures).toEqual([]);
+});

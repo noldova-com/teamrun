@@ -31,7 +31,7 @@ import type { LaunchServers } from "../../models/launch-servers.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import type { WorkFolder } from "../../models/work-folder.js";
@@ -306,25 +306,19 @@ export class ReplyTurns {
     return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
-  private async plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
-    if (!await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
+  private plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
     const reply = item.message;
-    const selection = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal]));
-    if (signal.aborted || !await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
-    await run.noteServersAsync(selection.notes);
-    return selection;
+    return ReadOnlyLaunch.plannedServersAsync(run, null, signal, () =>
+      this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal])));
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
-    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
-    const commandLine = !Object.isUndefined(sender) && sender.commandLine;
+    const sender = this.raisedSenderOf(item, requested);
+    if (Object.isNull(sender))
+      return null;
+    const commandLine = sender.commandLine;
     const name = ReplyTurns.handOffNameOf(item.message.teammateName, requested.kind);
     const to = this.modeOf(requested);
-    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(to, Resources.handOffUnrestrictedLevel);
-    if (Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
-      return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
       new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text,
@@ -337,6 +331,16 @@ export class ReplyTurns {
       return null;
     return commandLine ? Resources.formatCommandLineModeNotAllowed(name, toName)
       : Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
+  }
+
+  public raisesMode(item: ReplyWork, run: ReplyRun): boolean {
+    return !Object.isNull(this.raisedSenderOf(item, run.requested, Object.isNull(this.modeOf(run.requested)) ? Resources.handOffUnrestrictedLevel : run.workLevel));
+  }
+
+  private raisedSenderOf(item: ReplyWork, requested: RequestedSettings, target: number = requested.planFirst ? Resources.handOffReadOnlyLevel
+    : ModeLevels.of(this.modeOf(requested), Resources.handOffUnrestrictedLevel)): HandOffSender | null {
+    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
+    return Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)) ? null : sender;
   }
 
   private sendersOf(item: ReplyWork): HandOffSender[] {

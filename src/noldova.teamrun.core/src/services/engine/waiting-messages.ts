@@ -12,9 +12,11 @@ import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { MessageDelivery, WaitingMessage } from "@noldova/teamrun.protocol";
 
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
 
 export class WaitingMessages {
   private readonly context: DatabaseContext;
@@ -36,8 +38,9 @@ export class WaitingMessages {
       [JSON.stringify(message.toJson()), new Date().toISOString(), message.id]));
   }
 
-  public async removeAsync(id: string, transaction: SqlTransaction): Promise<void> {
-    await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessage, [id]));
+  public async removeAsync(message: WaitingMessage, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessage, [message.id]));
+    await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, [AttachmentNames.waitingFolder(message.chatId, message.id)], transaction);
   }
 
   public async findAsync(id: string, transaction: SqlTransaction): Promise<WaitingMessage | null> {
@@ -47,10 +50,6 @@ export class WaitingMessages {
   public async listAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly WaitingMessage[]> {
     const messages = this.read(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectWaitingMessages, [chatId])));
     return [...messages.filter(t => t.delivery === MessageDelivery.StopAndSend), ...messages.filter(t => t.delivery !== MessageDelivery.StopAndSend)];
-  }
-
-  public async idsAsync(transaction?: SqlTransaction): Promise<readonly string[]> {
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectWaitingIds, []))).map(t => t.readString(Resources.idColumn));
   }
 
   public async chatIdsAsync(transaction?: SqlTransaction): Promise<readonly string[]> {

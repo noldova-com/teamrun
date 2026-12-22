@@ -2751,17 +2751,25 @@ export class ReplyRunTests {
       const failed = await run.steer(steer);
       run.onSteerable(() => Promise.resolve(false));
       const refused = await run.steer(steer);
+      run.onSteerable(t => {
+        seen.push(t.text);
+        return Promise.resolve(true);
+      });
+      let isAllowed = true;
+      const asked = run.steer(steer, () => isAllowed);
+      isAllowed = false;
+      const raised = await asked;
       run.onSteerable(null);
       const withdrawn = run.isSteerable;
       run.onSteerable(() => Promise.resolve(true));
-      seen.push([before, taken, offered, failed, refused, withdrawn, run.isSteerable].join("|"));
+      seen.push([before, taken, offered, failed, refused, raised, withdrawn, run.isSteerable].join("|"));
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const ended = run.isSteerable;
     run.onSteerable(() => Promise.resolve(true));
 
-    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
+    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
     Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
     Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
   }
@@ -2803,6 +2811,33 @@ export class ReplyRunTests {
     Assert.areEqual("Tool:true,null:true,null:false,Question:true,null:true", told.join());
     Assert.isNull(run.steerHold);
     Assert.areEqual(SteerOutcome.Refused, await run.steer(steer));
+  }
+
+  @TestMethod
+  public storesTheSizeAPictureShowsAtBesideItsPathInTheStepItIsSavedWith(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d", "hex"), Buffer.from("IHDR", "latin1"), Buffer.from("00000280000001e00806000000", "hex"),
+        Buffer.alloc(4), Buffer.from("00000009", "hex"), Buffer.from("pHYs", "latin1"), Buffer.from("000016250000162501", "hex"), Buffer.alloc(4)]).toString("base64");
+      const shot = { servedTool: "browser_screenshot", servedInput: {} };
+      const drawn = { itemType: "imageGeneration", mediaType: "image/png", savedPath: null };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Generated image", { ...drawn, imageData: png }, null),
+        new TurnDetail(DetailKind.Note, "Generated image", { ...drawn, imageData: ReplyRunTests.png }, null),
+        new TurnDetail(DetailKind.Note, "Screenshot", shot, "s1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_screenshot", {}, { page: ReplyRunTests.cart }, { data: png, mediaType: "image/png" })),
+        new TurnDetail(DetailKind.Note, "Screenshot", shot, "s1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const pathOf = (sequence: number): string => join(host.directory.path, "images", `${reply.id}-${sequence}.png`);
+      const size = { shownWidth: 320, shownHeight: 240 };
+      Assert.areEqual(JSON.stringify([
+        { ...drawn, imageData: null, storedPath: pathOf(0), ...size },
+        { ...drawn, imageData: null, storedPath: pathOf(1) },
+        { ...shot, page: ReplyRunTests.cart, storedPath: pathOf(2), ...size }
+      ]).toLowerCase(), JSON.stringify(ReplyRunTests.notesOf(reply)).toLowerCase());
+    });
   }
 
   @TestMethod
