@@ -14912,6 +14912,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get messageId(): string;
 
   /**
+   * The reply with every step the run gave it, also one that couldn't be saved.
+   */
+  public get latest(): Message;
+  /**
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
@@ -17961,8 +17965,12 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
-  /** Writes a chat's running replies whole, with the steps they have waiting. */
-  public joinChatAsync(chatId: string): Promise<void>;
+  /**
+   * Reads rows of a damaged database: the running replies within the query's reach stay as they are when they can't be written whole, and a stored
+   * value that can't be read is missing from its step.
+   * @returns The rows, with the stored values that can be read put back.
+   */
+  public queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.

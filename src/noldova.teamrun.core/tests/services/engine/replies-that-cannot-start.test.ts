@@ -71,6 +71,28 @@ export class RepliesThatCannotStartTests {
     Assert.areEqual("Hello", (await host.messages.findAsync(result.sent.id))?.details[0]?.text);
   }
 
+  @TestMethod
+  public async keepTheStepsOnScreenWhenTheirSavesStartToFail(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id: chatId } = await host.createChatAsync();
+    let isFailing = false;
+    host.adapter.detailTexts = ["Looked at the beds.", "Watered the roses."];
+    host.adapter.afterDetails = () => {
+      isFailing = true;
+    };
+    using _ = new StatementTrap(host.context.database.connection, t => isFailing && [Resources.updateMessage, Resources.upsertOpenReplyStep].includes(t.text)
+      ? new SqlQuery("SELECT nothing") : t);
+
+    const result = await host.engine.sendAsync(await RepliesThatCannotStartTests.paramsAsync(host, chatId, "Hello"));
+    await Promise.allSettled([host.engine.waitForIdle()]);
+
+    const failed = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload))
+      .filter(t => t.id === result.replies[0]?.id && t.status === MessageStatus.Failed);
+    Assert.areEqual(1, failed.length);
+    Assert.areEqual("0 Looked at the beds.,1 Watered the roses.,2 The provider's turn failed: near \"nothing\": syntax error",
+      failed[0]?.details.map(t => `${t.sequence} ${t.text}`).join());
+  }
+
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
     return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }

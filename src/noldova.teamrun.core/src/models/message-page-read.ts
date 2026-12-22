@@ -7,11 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { SqlQuery } from "@noldova/context.data.sql";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { MessageQuery } from "./message-query.js";
+import { MessageReach } from "./message-reach.js";
 
 export class MessagePageRead {
   public readonly chatId: string;
@@ -33,17 +33,18 @@ export class MessagePageRead {
 
   public get query(): MessageQuery {
     if (!Object.isNull(this.after))
-      return this.queryOf(Resources.selectMessagesAfterSequenceLimited, this.after);
-    return this.queryOf(Object.isNull(this.before) ? Resources.selectNewestMessagesByChat : Resources.selectMessagesBeforeSequence, this.before);
+      return MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, this.chatId, this.after, this.limit, this.readLength, this.messageLength);
+    return MessageQuery.ofPage(Object.isNull(this.before) ? Resources.selectNewestMessagesByChat : Resources.selectMessagesBeforeSequence, this.chatId,
+      this.before, this.limit, this.readLength, this.messageLength);
   }
 
-  public get places(): SqlQuery {
+  public get places(): MessageQuery {
     return Object.isNull(this.after)
-      ? new SqlQuery(Resources.selectMessagePlacesBefore, [this.chatId, this.before ?? Resources.maximumReplySequence, this.limit])
-      : new SqlQuery(Resources.selectMessagePlacesAfter, [this.chatId, this.after, this.limit]);
+      ? new MessageQuery(Resources.selectMessagePlacesBefore, [this.chatId, this.before ?? Resources.maximumReplySequence, this.limit], MessageReach.none)
+      : new MessageQuery(Resources.selectMessagePlacesAfter, [this.chatId, this.after, this.limit], MessageReach.none);
   }
 
-  private queryOf(statement: string, sequence: number | null): MessageQuery {
-    return MessageQuery.ofPage(statement, this.chatId, sequence, this.limit, this.readLength, this.messageLength);
+  public queryAt(sequence: number): MessageQuery {
+    return new MessageQuery(Resources.selectMessageBySequence, [this.chatId, sequence], MessageReach.ofChat(this.chatId));
   }
 }

@@ -51,7 +51,8 @@ export class DamagedPagesTests {
   public async listsTheReadableMessagesWithTheTimeTheDamagedOneWasSentAndNamesItInTheLogOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id: chatId } = await host.createChatAsync();
-    const id = Guid.createVersion7().toString();
+    const sentAt = Date.parse("2026-12-01T08:09:10.123Z");
+    const id = Guid.createVersion7(sentAt).toString();
     await host.messages.insertAsync(DamagedPagesTests.message(id, chatId, 0, "text 0 ".padEnd(3_000, "x")));
     await host.messages.insertAsync(DamagedPagesTests.message("m1", chatId, 1, "text 1 ".padEnd(3_000, "x")));
     await DamagedPages.breakAsync(host, "messages", "text 0 ");
@@ -61,8 +62,7 @@ export class DamagedPagesTests {
 
     Assert.areEqual(`${id},m1`, listed.map(t => t.id).join());
     Assert.areEqual(DamagedPagesTests.note, listed[0]?.details[0]?.text);
-    const age = Date.now() - Date.parse(listed[0]?.createdAt ?? "");
-    Assert.isTrue(age >= 0 && age < 600_000);
+    Assert.areEqual("2026-12-01T08:09:10.123Z", listed[0]?.createdAt);
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith(`The saved message or approval ${id} `)).length);
   }
 
