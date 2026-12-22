@@ -71,28 +71,18 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     gap.observe(Required.of(feed.all(".work-body").at(-1)), { childList: true, subtree: true });
     await joinAsync(command, ...second);
   };
-  const joinAtScrollAsync = async (first: readonly MessageDetail[], distance: number, count: number, isFrameLater: boolean): Promise<number> => {
+  const joinAfterScrollAsync = async (first: readonly MessageDetail[], place: number, frames: number): Promise<void> => {
     const viewport = Required.of(feed.view.viewport());
-    let scrolls = 0;
-    let top = 0;
-    const joined = new Promise<void>(resolve => {
-      const join = (): void => resolve(joinAsync(first, ...second));
-      const onScroll = (): void => {
-        scrolls++;
-        if (scrolls < count)
-          return;
-        viewport.removeEventListener("scroll", onScroll);
-        top = textTop("All 12 pass.");
-        if (isFrameLater)
-          requestAnimationFrame(join);
-        else
-          join();
-      };
-      viewport.addEventListener("scroll", onScroll);
+    const scrolled = new Promise<void>(resolve => {
+      viewport.addEventListener("scroll", () => resolve(), { once: true });
     });
-    scrollBy(viewport, distance);
-    await joined;
-    return top;
+    const joinInAsync = (left: number): Promise<void> => left === 0 ? joinAsync(first, ...second)
+      : new Promise((resolve, reject) => {
+        requestAnimationFrame(() => void joinInAsync(left - 1).then(resolve, reject));
+      });
+    scrollBy(viewport, textTop("All 12 pass.") - viewTop() - place);
+    await Wait.settled(scrolled, "The scroll");
+    await joinInAsync(frames);
   };
   const openAsync = async (first: readonly MessageDetail[], before: number, after: number, isFollowed: boolean = false): Promise<void> => {
     for (let index = 0; index < before; index++)
@@ -208,10 +198,9 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     await openAsync(first, 16, 8);
     for (let round = 0; round < 2; round++)
       await feed.scrollByAsync(textTop("All 12 pass.") - viewTop() - 300 - distance);
-    const brought = await joinAtScrollAsync(first, distance, 1, false);
+    await joinAfterScrollAsync(first, 300, 0);
 
-    expect(Math.abs(brought - viewTop() - 300)).toBeLessThan(1);
-    expect(Math.abs(textTop("All 12 pass.") - brought)).toBeLessThan(1);
+    expect(Math.abs(textTop("All 12 pass.") - viewTop() - 300)).toBeLessThan(1);
   });
 
   describe("on a slowed page", () => {
@@ -226,13 +215,34 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     it.each([
       { name: "a command's output", first: command },
       { name: "a thought", first: thought }
-    ].flatMap(t => [1, 2].map(count => ({ ...t, count }))))("keeps $name in place as a step joins a frame after scroll event $count of one scroll", async ({ first, count }) => {
+    ].flatMap(t => [1, 2].map(frames => ({ ...t, frames }))))("keeps $name in place as a step joins in animation frame $frames after a scroll", async ({ first, frames }) => {
       await openAsync(first, 8, 8);
-      const brought = await joinAtScrollAsync(first, textTop("All 12 pass.") - viewTop() - 200, count, true);
+      await joinAfterScrollAsync(first, 200, frames);
 
-      expect(Math.abs(brought - viewTop() - 200)).toBeLessThan(1);
-      expect(Math.abs(textTop("All 12 pass.") - brought)).toBeLessThan(1);
+      expect(Math.abs(textTop("All 12 pass.") - viewTop() - 200)).toBeLessThan(1);
     });
+  });
+
+  it("keeps the words of a step opened in the render that closed one of the same height as another step joins it", async () => {
+    await openAsync(later(command), 8, 8);
+    const rowOf = (title: string): HTMLElement => Required.of(feed.all("button.work-row").find(t => t.textContent.includes(title)));
+    const heightOf = (): number => Required.of(feed.all(".work-entries").at(-1)).getBoundingClientRect().height;
+    rowOf("Run the tests").click();
+    await feed.view.settleAsync();
+    rowOf("Read the list").click();
+    await feed.view.settleAsync();
+    await feed.scrollByAsync(rowOf("Run the tests").getBoundingClientRect().top - viewTop() - 200);
+    const height = heightOf();
+    rowOf("Read the list").click();
+    rowOf("Run the tests").click();
+    await feed.view.settleAsync();
+    const swapped = heightOf();
+    const before = textTop("All 12 pass.");
+    await joinAsync(later(command), ...second);
+
+    expect(feed.shownTexts(".call-title")).toContain("Merge it");
+    expect(swapped).toBe(height);
+    expect(Math.abs(textTop("All 12 pass.") - before)).toBeLessThan(1);
   });
 
   it("leaves a scroll the reader makes just after a step joins where it went", async () => {

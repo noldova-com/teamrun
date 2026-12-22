@@ -281,22 +281,17 @@ export class WorkLineComponent {
       drawn.observe(this.host);
       onCleanup(() => drawn.disconnect());
     });
-    afterRenderEffect(() => {
+    afterRenderEffect(onCleanup => {
       this.shown();
-      const list = this.list()?.nativeElement;
-      if (!Object.isUndefined(list))
-        untracked(() => this.measure(list));
-    });
-    effect(onCleanup => {
       const list = this.list()?.nativeElement;
       if (Object.isUndefined(list))
         return;
+      untracked(() => this.measure(list));
       const sizes = new ResizeObserver(() => {
         this.measure(list);
         this.stepPlaces = [...list.querySelectorAll(Resources.loneStepSelector)].flatMap(t => StepPlace.of(t, this.host));
       });
-      sizes.observe(list);
-      sizes.observe(this.host);
+      [this.host, list, ...list.children].forEach(t => sizes.observe(t));
       onCleanup(() => sizes.disconnect());
     });
     effect(onCleanup => {
