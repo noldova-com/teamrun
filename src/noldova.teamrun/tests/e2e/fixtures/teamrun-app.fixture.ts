@@ -27,6 +27,7 @@ import type { IWindowBounds } from "../interfaces/i-window-bounds.ts";
 import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
+import { CrashDump } from "./crash-dump.ts";
 import { LaunchedApps } from "./launched-apps.ts";
 import { PointerPlace } from "./pointer-place.ts";
 import { PollTiming } from "./poll-timing.ts";
@@ -58,6 +59,8 @@ export class TeamRunApp {
   private static readonly CLI: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js");
   private static readonly DOUBLE: string = path.join(import.meta.dirname, "codex-double.ts");
   private static readonly REGISTRY_DOUBLE: string = path.join(import.meta.dirname, "acp-registry-double.ts");
+  private static readonly CRASH_RECORDER: string = path.join(import.meta.dirname, "crash-recorder.ts");
+  private static readonly CRASH_FOLDER_VARIABLE: string = "TEAMRUN_CRASH_FOLDER";
   private static readonly REGISTRY_LOG_VARIABLE: string = "TEAMRUN_ACP_REGISTRY_DOUBLE_LOG";
   private static readonly REFUSED_PREFIX: string = "refused ";
   private static readonly WORK_PREFIX: string = "tre-";
@@ -69,7 +72,8 @@ export class TeamRunApp {
   private static readonly STOP_AND_QUIT: string = "Stop the work and quit";
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
-  private static readonly RUNTIME_TIMEOUT: number = WindowsProcesses.HOLDERS_WAIT_SECONDS * 1_000;
+  private static readonly OUTPUT_TIMEOUT: number = 1_000;
+  public static readonly RUNTIME_TIMEOUT: number = 30_000;
   private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
@@ -118,17 +122,21 @@ export class TeamRunApp {
   private readonly output: string[] = [];
   private readonly console: string[] = [];
   private readonly isTraced: boolean;
+  private readonly runtimeLimit: number;
   private hasExited: boolean = false;
   private isTracing: boolean = false;
   private application: ElectronApplication | null = null;
   private child: ChildProcess | null = null;
   private window: Page | null = null;
   private reached: readonly string[] = [];
+  private fault: string | null = null;
+  private recorded: readonly string[] = [];
   private isRecordingPageViews: boolean = false;
   private left: readonly string[] = [];
 
-  public constructor(isTraced: boolean = false) {
+  public constructor(isTraced: boolean = false, runtimeLimit: number = TeamRunApp.RUNTIME_TIMEOUT) {
     this.isTraced = isTraced;
+    this.runtimeLimit = runtimeLimit;
     this.work = TeamRunApp.makeWork(process.platform === "win32" ? tmpdir() : "/tmp", work => TeamRunApp.prepareWork(process.platform, work));
     this.home = path.join(this.work, "home");
     this.data = path.join(this.work, "data");
@@ -167,6 +175,18 @@ export class TeamRunApp {
 
   public get leftPrograms(): readonly string[] {
     return this.left;
+  }
+
+  public get closeFault(): string | null {
+    return this.fault;
+  }
+
+  public get crashes(): readonly string[] {
+    return this.recorded;
+  }
+
+  private get crashFolder(): string {
+    return path.join(this.work, "crashes");
   }
 
   public get dataFolder(): string {
@@ -421,12 +441,12 @@ export class TeamRunApp {
   }
 
   public async startAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [], switches: readonly string[] = []): Promise<Page> {
-    const environment = TeamRunApp.environmentOf(process.platform, process.env, { ...variables, [TeamRunApp.REGISTRY_LOG_VARIABLE]: this.registryLog }, this.home, this.bin,
-      this.codexLog);
+    const environment = TeamRunApp.environmentOf(process.platform, process.env, { ...variables, [TeamRunApp.REGISTRY_LOG_VARIABLE]: this.registryLog,
+      [TeamRunApp.CRASH_FOLDER_VARIABLE]: this.crashFolder }, this.home, this.bin, this.codexLog);
     const application = await _electron.launch({
       executablePath: TeamRunApp.electron,
-      args: [...[...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN, `--data-dir=${this.data}`, `--device-dir=${this.device}`,
-        ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
+      args: [...[TeamRunApp.CRASH_RECORDER, ...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN,
+        `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
         ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
       cwd: TeamRunApp.APP_ROOT,
       env: environment
@@ -445,6 +465,7 @@ export class TeamRunApp {
         LaunchedApps.remove(pid);
       if (this.child === child)
         this.hasExited = true;
+      void TeamRunApp.letGoAsync(child);
     });
     if (this.isTraced) {
       await application.context().tracing.start({ screenshots: true, snapshots: true });
@@ -837,8 +858,31 @@ export class TeamRunApp {
     }
     finally {
       this.reached = TeamRunApp.liveRequestsOf(this.registryLog);
+      this.recorded = CrashDump.describeAll(this.crashFolder);
       this.removeHeldWork();
     }
+  }
+
+  public async attachCrashesAsync(testInfo: TestInfo): Promise<void> {
+    if (this.recorded.length === 0)
+      return;
+    const body = this.recorded.join("\n\n");
+    await testInfo.attach("crashes.txt", { body, contentType: "text/plain" });
+    process.stdout.write(`crashes of the app's processes:\n${body}\n`);
+  }
+
+  public static async letGoAsync(child: ChildProcess): Promise<void> {
+    await TeamRunApp.withinAsync(new Promise<void>(resolve => child.once("close", () => resolve())), TeamRunApp.OUTPUT_TIMEOUT, undefined);
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }
+
+  public static faultOf(code: number | null, signal: NodeJS.Signals | null): string | null {
+    if (code === 0)
+      return null;
+    if (!Object.isNull(signal))
+      return `the app was ended by ${signal}`;
+    return Object.isNull(code) ? "the app was still running after its window closed" : `the app exited with code 0x${(code >>> 0).toString(16)}`;
   }
 
   public static liveRequestsOf(log: string): readonly string[] {
@@ -871,7 +915,6 @@ export class TeamRunApp {
       return;
     }
     const ended = WindowsProcesses.holdersOf(this.work, true);
-    this.left = TeamRunApp.workingOf(ended.lines);
     if (ended.lines.length > 0)
       process.stdout.write(`What still named the work folder ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, and what it started: ${ended.lines.join(", ")}\n`);
     if (!Object.isNull(ended.failure))
@@ -887,19 +930,13 @@ export class TeamRunApp {
   }
 
   private async endRuntimeAsync(): Promise<void> {
-    if (process.platform === "win32")
-      return;
-    const isDone = await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(TeamRunApp.RUNTIME_TIMEOUT))
-      .toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false);
-    if (isDone)
+    if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false))
       return;
     const running = this.runtimeProcesses();
+    if (running.length <= TeamRunApp.LONE_RUNTIME)
+      return;
     TeamRunApp.stopAlive(running);
-    this.left = TeamRunApp.workingOf(running.map(t => `${t.pid} ${t.name}`));
-  }
-
-  private static workingOf(programs: readonly string[]): readonly string[] {
-    return programs.length > TeamRunApp.LONE_RUNTIME ? programs : [];
+    this.left = running.map(t => `${t.pid} ${t.name}`);
   }
 
   private static cliEnvironment(): NodeJS.ProcessEnv {
@@ -963,14 +1000,17 @@ export class TeamRunApp {
 
   private async endAppAsync(): Promise<void> {
     const application = this.application;
-    if (Object.isNull(application) || this.hasExited)
+    if (Object.isNull(application))
       return;
-    const closed = await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
+    const closed = this.hasExited || await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
     const pid = this.child?.pid;
     if (!closed && !this.hasExited && !Object.isUndefined(pid)) {
       ProcessControl.stopGroup(pid);
+      await this.waitForExitAsync();
+      return;
     }
-    await this.waitForExitAsync();
+    const code = await this.waitForExitAsync();
+    this.fault = TeamRunApp.faultOf(code, this.child?.signalCode ?? null);
   }
 
   private isRuntime(status: ProcessStatus): boolean {
@@ -996,13 +1036,14 @@ export class TeamRunApp {
 
 export const test = base.extend<ITeamRunFixtures>({
   isAppTraced: [false, { option: true }],
+  runtimeLimit: [TeamRunApp.RUNTIME_TIMEOUT, { option: true }],
   startedTest: [async ({}, use, testInfo) => {
     StartedTests.begin(`${testInfo.titlePath.join(" › ")}, line ${testInfo.line}`);
     await use();
     StartedTests.end();
   }, { auto: true }],
-  app: async ({ isAppTraced }, use, testInfo) => {
-    const app = new TeamRunApp(isAppTraced);
+  app: async ({ isAppTraced, runtimeLimit }, use, testInfo) => {
+    const app = new TeamRunApp(isAppTraced, runtimeLimit);
     try {
       await use(app);
     }
@@ -1013,10 +1054,16 @@ export const test = base.extend<ITeamRunFixtures>({
         await app.attachAsync(testInfo, failed);
       }
       finally {
-        await app.closeAsync(failed);
+        try {
+          await app.closeAsync(failed);
+        }
+        finally {
+          await app.attachCrashesAsync(testInfo);
+        }
       }
     }
+    expect(app.closeFault, "what was wrong with the app's exit when the test closed it").toBeNull();
     expect(app.liveRegistryRequests, "the requests the run made to the live ACP registry's host, which the ACP registry double refused").toEqual([]);
-    expect(app.leftPrograms, `the runtime and its programs that still ran ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, which the fixture then ended`).toEqual([]);
+    expect(app.leftPrograms, `the runtime and its programs that still ran ${runtimeLimit} ms after the app ended, which the fixture then ended`).toEqual([]);
   }
 });

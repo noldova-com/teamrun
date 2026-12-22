@@ -12,6 +12,10 @@ import { CodexDouble } from "./fixtures/codex-double.ts";
 import { ProcessControl } from "./fixtures/process-control.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
+const RUNTIME_LIMIT = 1_000;
+
+test.use({ runtimeLimit: RUNTIME_LIMIT });
+
 const sendHeldAsync = async (app: TeamRunApp): Promise<void> => {
   const page = await app.openChatAsync();
   await app.sendAsync(`${CodexDouble.HOLD_PREFIX}Renaming the parser's methods.`);
@@ -19,7 +23,7 @@ const sendHeldAsync = async (app: TeamRunApp): Promise<void> => {
 };
 
 test("ends and names the programs of an app that left a reply running", async () => {
-  const app = new TeamRunApp();
+  const app = new TeamRunApp(false, RUNTIME_LIMIT);
   let started = app.runtimeProcesses();
   try {
     await sendHeldAsync(app);
