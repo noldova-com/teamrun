@@ -62,6 +62,7 @@ describe("HistoryComponent with messages that wait for their turn in several pla
       waitingLine("Carol", 3);
       await feed.openAsync();
       await feed.scrollToEndAsync();
+      const [bob, carol] = ["2 waiting from Bob", "3 waiting from Carol"];
       const seen = [states()];
       const shifts: string[] = [];
       const opened: (readonly string[])[] = [];
@@ -71,8 +72,8 @@ describe("HistoryComponent with messages that wait for their turn in several pla
         opened.push(removed().map(t => t.includes("Bob") ? "Bob" : "Carol"));
       }
 
-      expect(seen).toEqual([["2 waiting false", "3 waiting false"], ["2 waiting false", "3 waiting true"], ["2 waiting true", "3 waiting true"],
-        ["2 waiting true", "3 waiting false"], ["2 waiting false", "3 waiting false"]]);
+      expect(seen).toEqual([[`${bob} false`, `${carol} false`], [`${bob} false`, `${carol} true`], [`${bob} true`, `${carol} true`],
+        [`${bob} true`, `${carol} false`], [`${bob} false`, `${carol} false`]]);
       expect(opened).toEqual([["Carol", "Carol", "Carol"], ["Bob", "Bob", "Carol", "Carol", "Carol"], ["Bob", "Bob"], []]);
       expect(shifts).toEqual([]);
     });
@@ -90,8 +91,8 @@ describe("HistoryComponent with messages that wait for their turn in several pla
       const opened = [states(), removed().length];
       shifts.push(...still(await pressAsync(1)));
 
-      expect([before, opened, states(), removed().length]).toEqual([["6 waiting false", "1 waiting false"], [["6 waiting false", "1 waiting true"], 1],
-        ["6 waiting false", "1 waiting false"], 0]);
+      expect([before, opened, states(), removed().length]).toEqual([["6 waiting from Bob false", "1 waiting from Carol false"], [["6 waiting from Bob false", "1 waiting from Carol true"], 1],
+        ["6 waiting from Bob false", "1 waiting from Carol false"], 0]);
       expect(shifts).toEqual([]);
     });
   });
@@ -110,6 +111,6 @@ describe("HistoryComponent with messages that wait for their turn in several pla
     await feed.putAsync(3, "m2", [], MessageStatus.Running, 3);
     shown.push(removed().length);
 
-    expect([shown, states()]).toEqual([[1, 2, 1], ["1 waiting true"]]);
+    expect([shown, states()]).toEqual([[1, 2, 1], ["1 waiting from Bob true"]]);
   });
 });

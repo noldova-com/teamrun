@@ -37,6 +37,8 @@ import type { ProviderAction } from "./app/types/provider-action";
 export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
+  public static readonly workWaits: string = " · waiting";
+  public static readonly waitingNamesShown: number = 2;
   public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
@@ -76,6 +78,7 @@ export class Resources {
   public static readonly textControlSelector: string = "a, button, input, pre, summary, [role=button], .nol-markdown-mention, nol-code-block";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
+  public static readonly cutNamesSlack: number = 0.02;
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
