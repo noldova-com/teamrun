@@ -34,7 +34,6 @@ export class BrowserSessionRecord {
   private firstFailure: string | undefined;
   private unwatch: (() => void) | null = null;
 
-  // A diagnostic failure must never change what Vitest returns or what the browser provider sees.
   public static observe(action: () => unknown): void {
     try {
       const result = action();
