@@ -31,6 +31,11 @@ const UNSERVED_FEED: string = `${new URL(FEED).origin}/unlisted.json`;
 const MANIFEST_SCRIPT: string = `fetch(${JSON.stringify(MANIFEST)}).then(t => t.json()).then(t => console.log([t.version, t.url, t.sha512.length].join(" ")))`;
 const UNSERVED_FEED_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED_FEED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
 
+const FILTER_DOWNLOADS: readonly string[] = ["https://easylist.to/easylist/easylist.txt", "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+  "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi",
+  "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi"];
+const FILTERS_SCRIPT: string = `Promise.all(${JSON.stringify(FILTER_DOWNLOADS)}.map(t => fetch(t).then(u => u.status))).then(t => console.log(t.join(" ")))`;
+
 const linesOf = (log: string): readonly string[] => readFileSync(log, "utf8").split(/\r?\n/).filter(t => t !== "");
 
 const requestUnserved = (script: string, log: string): string => spawnSync(process.execPath, ["-r", DOUBLE, "-e", script],
@@ -73,6 +78,16 @@ test("answers the Antigravity feed's manifest at the address the app reads and r
   expect(unserved).toBe(`The ACP registry double refused GET ${UNSERVED_FEED}: an end-to-end spec reaches no live registry.`);
   expect(linesOf(log)).toContain(`answered GET ${MANIFEST}`);
   expect(TeamRunApp.liveRequestsOf(log)).toEqual([`GET ${UNSERVED_FEED}`]);
+  expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
+});
+
+test("answers the browser's filter lists and scriptlets as unavailable, so no app under test downloads them", async ({ app }, testInfo) => {
+  const log = testInfo.outputPath("filter-lists.log");
+
+  expect(requestUnserved(FILTERS_SCRIPT, log)).toBe("503 503 503 503");
+
+  expect(linesOf(log)).toEqual(expect.arrayContaining(FILTER_DOWNLOADS.map(t => `answered GET ${t}`)));
+  expect(TeamRunApp.liveRequestsOf(log)).toEqual([]);
   expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
 });
 

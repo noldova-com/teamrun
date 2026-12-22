@@ -233,6 +233,9 @@ See [What each provider can do](provider-features.md).
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   A provider's sign-in page always opens in your own browser.
+- **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
+  **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
+  See [Ads and trackers](browser.md#ads-and-trackers).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.

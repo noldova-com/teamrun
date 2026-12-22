@@ -20,6 +20,8 @@ const registryUrl = "https://cdn.agentclientprotocol.com/registry/v1/latest/regi
 const antigravityFeedHost = "antigravity-cli-auto-updater-974169037036.us-central1.run.app";
 const antigravityManifest = /^\/manifests\/([a-z0-9_]+)\.json$/u;
 const antigravityVersion = "1.5.28";
+const filterDownloads: readonly string[] = ["https://easylist.to/", "https://ublockorigin.github.io/uAssets/", "https://addons.mozilla.org/firefox/downloads/",
+  "https://github.com/gorhill/uBlock/releases/download/"];
 const registry = readFileSync(path.join(import.meta.dirname, "acp-registry.json"), "utf8");
 const icon = readFileSync(path.join(import.meta.dirname, "acp-registry-icon.svg"), "utf8");
 const listed: IAcpRegistry = JSON.parse(registry);
@@ -55,6 +57,10 @@ if (!Object.isUndefined(log)) {
       appendFileSync(log, `answered ${request}\n`);
       return new Response(JSON.stringify({ version: antigravityVersion, url: `https://${antigravityFeedHost}/${antigravityVersion}/${manifest[1]}.tar.gz`,
         sha512: "0".repeat(128) }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (filterDownloads.some(t => url.href.startsWith(t))) {
+      appendFileSync(log, `answered ${request}\n`);
+      return new Response(null, { status: 503 });
     }
     if (url.hostname !== registryHost && url.hostname !== antigravityFeedHost)
       return realFetch(input, init);

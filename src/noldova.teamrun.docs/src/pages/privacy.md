@@ -76,6 +76,18 @@ Until Noldova Desktop has read your choice as the app starts, TeamRun counts it 
 | Antigravity's version | Google's update feed for the Antigravity CLI, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` |
 | The versions of the ACP agents you added from the registry | `cdn.agentclientprotocol.com` |
 
+While **Block ads and trackers** is on, as it is by default, TeamRun's browser also downloads what it blocks by, whatever **Check for updates** is set to:
+
+| What TeamRun downloads | When | TeamRun connects to |
+|---|---|---|
+| EasyList and EasyPrivacy | when blocking is first on, then once a day | `easylist.to` |
+| uBlock Origin's five filter lists | when blocking is first on, then once a day | `ublockorigin.github.io` |
+| One fixed release of uBlock Origin, for its scriptlets | once, and again only when TeamRun moves to another release of it | `addons.mozilla.org`, or `github.com` and GitHub's release file hosts if that fails |
+
+When a list can't be downloaded, TeamRun tries again within an hour.
+These requests don't name the pages you open: TeamRun checks each page's requests against the lists on your computer.
+With **Block ads and trackers** off, it makes none of them.
+
 While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to, the pull request of a chat folder's branch, and the open pull requests of the GitHub repositories your teammates pushed to, to show them.
 
 ## Addresses TeamRun connects to when you ask
