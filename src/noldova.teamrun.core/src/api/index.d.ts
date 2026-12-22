@@ -9,7 +9,7 @@
 import type { Stats } from "node:fs";
 import type { FileReadResult } from "node:fs/promises";
 
-import { type Change, type DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
+import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -40,6 +40,14 @@ import type {
   AttachmentInput,
   AttachmentReadParams,
   AuthStatus,
+  ChatScratch,
+  ChatScratchCleanParams,
+  ChatScratchCleanResult,
+  ChatScratchMeasureParams,
+  ChatScratchSize,
+  ScratchRules,
+  ScratchRulesResult,
+  ScratchRulesRunParams,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -417,6 +425,27 @@ export declare enum OutsideReplyState {
 }
 
 /**
+ * One stop of one or more replies.
+ */
+export declare class ReplyStop {
+  /**
+   * The stop's id, by which a wake tells the replies one stop ended from those another ended.
+   */
+  public readonly id: string;
+
+  /**
+   * The name of the teammate that stopped them, with `teamrun_cancel_replies` or `teamrun cancel` in its turn, or null for the person.
+   */
+  public readonly teammateName: string | null;
+
+  /**
+   * Initializes a stop.
+   * @param teammateName The name of the teammate that stops the replies; null, the default, for the person.
+   */
+  public constructor(teammateName?: string | null);
+}
+
+/**
  * What became of a person's message given to a running turn through its steer.
  */
 export declare enum SteerOutcome {
@@ -516,6 +545,21 @@ export declare abstract class CoreException extends Exception {
    * @param message What went wrong.
    */
   protected constructor(message: string);
+}
+
+/**
+ * The disk has less free space than background work must leave on it, so the work's next step wasn't taken.
+ */
+export declare class DiskRoomException extends CoreException {
+  /**
+   * The exception's name, `"DiskRoomException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param message The space the disk has and the space the work needs, for the middle of a sentence.
+   */
+  public constructor(message: string);
 }
 
 /**
@@ -1263,7 +1307,7 @@ export interface ITurnListener {
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
    * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
-   * `toolCallId` of an Agent Client Protocol step's; absent on a listener that takes no move. The adapter withdraws it through
+   * `toolCallId` of an Agent Client Protocol step's, or by the detail's `providerItemId` when its payload has neither; absent on a listener that takes no move. The adapter withdraws it through
    * `onCommandSettled` once the command ends or moved on its own.
    * @param command The command's tool use id and its move.
    */
@@ -1633,9 +1677,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param chatId The chat.
    * @param teammateId The teammate, or `null` for the chat's own provider.
    * @param transaction The transaction to work in, or none for its own.
+   * @param isCurrent Tells, as the change is written, whether the approval still holds; one that no longer does records nothing. It holds by default.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
+  approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent?: () => boolean): Promise<Chat>;
 
   /**
    * Records that a member's plan is no longer approved, so that member's replies plan first again, as when its approval couldn't go ahead;
@@ -1998,8 +2043,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
    */
   findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
   /**
-   * Finds messages whose text details contain a text of at least 3 characters, case-insensitively, through the message text
-   * index, the newest first, each with a snippet around the match, and how many match in all; a shorter text finds none.
+   * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
+   * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
    * @returns The messages and their total.
    */
@@ -2149,6 +2194,13 @@ export interface IMessagesService {
    * @returns The open reply, or `null` when there is none.
    */
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
+   * Finds when the conversation last changed by a message, a reply, a command or a sub-agent; TeamRun's own notes don't count.
+   * @param chatId The conversation id.
+   * @returns The ISO 8601 time, or `null` when it has none of them.
+   */
+  findLastUseAsync(chatId: string): Promise<string | null>;
 
   /**
    * Finds a teammate's last reply in a chat before a sequence, however many other messages came between.
@@ -3040,9 +3092,10 @@ export interface IChatEngine {
    * had already ended, that an earlier Stop is still ending, or that completed before the Stop reached it is left out, so each
    * reply is listed by one Stop at most; of two chat Stops that overlap, such as the window's and `teamrun cancel`, the second
    * answers with none of the replies the first is ending.
+   * @param stopper Who stops them, the person when left out, which the senders of the messages they answer are told.
    * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
    */
-  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -3191,6 +3244,12 @@ export interface IChatEngine {
   modeChanged(teammateId: string | null, chatId: string | null): void;
 
   /**
+   * Notes that the person turns a chat's Plan first on, before the change is written, so a plan approved earlier no longer counts.
+   * @param chatId The chat.
+   */
+  planFirstRequested(chatId: string): void;
+
+  /**
    * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
    * its stop note; then withdraws each waiting card of the teammate's replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param teammateId The teammate whose mode or provider changed.
@@ -3333,6 +3392,12 @@ export interface IChatEngine {
    * report is deeper under the teammate, or `Resources.formatNotYourReport` when it isn't under the teammate at all.
    */
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+
+  /**
+   * Tells whether a finished reply's provider will still start a turn in a chat on its own, for a background sub-agent's or task's end.
+   * @param chatId The conversation id.
+   */
+  owesWake(chatId: string): boolean;
 
   /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
@@ -3875,6 +3940,10 @@ export declare class Resources {
    * The note on a reply that started nothing because its member began to plan first after its last check.
    */
   public static readonly planFirstBeforeLaunch: string;
+  /**
+   * The note on a reply that goes on planning because Plan first was turned on after the person approved its plan.
+   */
+  public static readonly planApprovalWithdrawn: string;
   /**
    * The refusal of a send whose Starts changed before the person allowed it.
    */
@@ -4599,6 +4668,20 @@ export declare class Resources {
   public static readonly piReadOnlyDenied: string;
   /** Pi's answer to a tool the person refused; a locked instruction. */
   public static readonly piToolRefused: string;
+  /** The most characters of a message a wake quotes when its reply ended before it read it. */
+  public static readonly unreadMessageLength: number;
+  /** How a wake says that a message started no reply, since no one had usage left to answer it. */
+  public static readonly replyNotStartedEnding: string;
+  /** Who a wake says stopped a reply when the turn that asked for it has ended: `a teammate`. */
+  public static readonly unknownTeammate: string;
+  /** What a wake says after the replies that didn't finish while the other replies to the same message still run. */
+  public static readonly wakeOthersRun: string;
+  /** Why a wake of a sender that didn't ask to be woken settled without waking anyone. */
+  public static readonly wakeNotNeeded: string;
+  /** The field that marks a stored wake whose sender hears only of a reply that didn't finish. */
+  public static readonly quietField: string;
+  /** The field of a stored wake that names the teammate it wakes when that isn't the one whose reply it goes back to. */
+  public static readonly recipientIdField: string;
   /** How a wake says a reply ended that didn't finish, by its status. */
   public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string>;
   /**
@@ -4670,6 +4753,8 @@ export declare class Resources {
   public static readonly historyIndexesMigrationId: string;
   /** Whether a message is a reply still pending, running or awaiting an approval. */
   public static readonly isOpenReply: string;
+  /** The statuses of a reply still under way, whose stored values stay in its message until it settles. */
+  public static readonly openMessageStatuses: readonly MessageStatus[];
   /** Whether an approval is an approved question whose answer hasn't reached its provider. */
   public static readonly isUnsentAnswer: string;
   /**
@@ -4740,6 +4825,86 @@ export declare class Resources {
   public static readonly selectCopiedMessages: string;
   /** Cuts the copies between two sequences, the first one excluded, of the messages in a JSON array of ids to the message's id. */
   public static readonly cutMessageChanges: string;
+  /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
+  public static readonly messageContentsMigrationId: string;
+  /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
+  public static readonly compactWork: string;
+  /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
+  public static readonly storedValuesField: string;
+  /** A stored message's field that holds the marks of the `searchedTexts` its whole JSON holds and its short one lost. */
+  public static readonly storedMarksField: string;
+  /** A stored detail's field that holds its JSON length as it was written, so a page of a reply's steps is sized as before its values moved. */
+  public static readonly storedSizeField: string;
+  /** A stored detail's field that holds the SHA-256 of its short JSON without this field, which each read compares. */
+  public static readonly storedHashField: string;
+  /** A stored value's field that holds the SHA-256 of its text, which finds its row in `messageContents`. */
+  public static readonly contentField: string;
+  /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
+  public static readonly unreadableField: string;
+  /** A stored value's field that holds its path in its detail, as names and indexes. */
+  public static readonly pathField: string;
+  /** The `messageContents` column that holds the SHA-256 of a value's text. */
+  public static readonly hashColumn: string;
+  /** The column of a read that holds a stored value's compressed bytes as hexadecimal text. */
+  public static readonly dataColumn: string;
+  /** The fewest characters a string, or the JSON of a list of strings or of objects, needs to be kept in `messageContents`. */
+  public static readonly storedValueLength: number;
+  /** The characters of a stored value its message keeps in its place. */
+  public static readonly storedHeadLength: number;
+  /** The zstd level stored values are compressed at. */
+  public static readonly storedCompressionLevel: number;
+  /** The fields only a shortened detail has, so one that lost some of them still reads as shortened, and as unreadable without its values. */
+  public static readonly storedFields: readonly string[];
+  /** Each of `storedFields` as a shortened detail's JSON holds it. */
+  public static readonly storedMarkers: readonly string[];
+  /** Finds a character other than a space, as SQLite's `trim` does. */
+  public static readonly unblankPattern: RegExp;
+  /** Finds the first half of a surrogate pair at a text's end. */
+  public static readonly halfPairPattern: RegExp;
+  /** Finds each surrogate pair, which SQLite's `length` counts as one character. */
+  public static readonly surrogatePairPattern: RegExp;
+  /** Every text a SQL statement looks for anywhere in a message's JSON. A message kept short holds a mark for each its whole JSON holds. */
+  public static readonly searchedTexts: readonly SearchedText[];
+  /** The SQL expression for a message's size in bytes as it was written, before any of its values moved to `messageContents`. */
+  public static readonly storedSizeOf: string;
+  /** The SQL expression for a step's length in a page of a reply's steps: its length as it was written when its values moved, else its own. */
+  public static readonly storedStepSize: string;
+  /** Adds the `storedLength` column of `messages`: the bytes of a message's whole JSON when its values are kept apart, and null otherwise. */
+  public static readonly addStoredLength: string;
+  /** Creates `messageContents`, which holds each long value once, by its hash, compressed. */
+  public static readonly createMessageContents: string;
+  /** Creates `messageContentUses`, which records each message that uses a stored value. */
+  public static readonly createMessageContentUses: string;
+  /** Creates the index of `messageContentUses` by content. */
+  public static readonly createMessageContentUsesIndex: string;
+  /** Creates the trigger that removes a deleted message's uses of stored values. */
+  public static readonly createDeletedMessageContentUses: string;
+  /** Creates the trigger that removes a stored value no message uses any longer. */
+  public static readonly createUnusedMessageContents: string;
+  /** Records `compactWork` as owed when the database holds messages. */
+  public static readonly oweCompaction: string;
+  /** Reads the ids of the stored values whose hashes a JSON array holds. */
+  public static readonly selectMessageContentIds: string;
+  /** Stores a value by its hash, its length and its compressed bytes as hexadecimal text, unless its hash is stored. */
+  public static readonly insertMessageContent: string;
+  /** Reads the compressed bytes, as hexadecimal text, of the stored values whose hashes a JSON array holds. */
+  public static readonly selectMessageContentData: string;
+  /** Records that a message uses each stored value in a JSON array of ids. */
+  public static readonly insertMessageContentUses: string;
+  /** Removes a message's uses of stored values. */
+  public static readonly deleteMessageContentUses: string;
+  /** Removes a message's uses of the stored values outside a JSON array of ids. */
+  public static readonly deleteOtherMessageContentUses: string;
+  /** Reads the generation and the position of the owed `compactWork`; no row when it isn't owed. */
+  public static readonly selectOwedCompaction: string;
+  /** Records the last rowid a step of `MessageCompaction` did. */
+  public static readonly advanceCompaction: string;
+  /** Reads the next rowids of messages, each with the bytes of its JSON: the rowid to read after and the most rows. */
+  public static readonly selectCompactionStepRows: string;
+  /** Reads the settled messages between two rowids, the first one excluded, that keep no stored values and no waiting steps. */
+  public static readonly selectCompactedMessages: string;
+  /** Writes a message's JSON with its long values stored and its whole length, keeping its time of change: `json`, `storedLength`, `id`. */
+  public static readonly compactMessage: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
   public static readonly fullSecureDelete: string;
   /** Deletes every `Update` row of the change feed but each entity's latest, which holds its current state. */
@@ -5821,6 +5986,8 @@ export declare class Resources {
   public static readonly vacuumSpaceMargin: number;
   /** The most bytes in use a reclaim rewrites with one `VACUUM`, 0.7 seconds on a macOS arm64 test machine; a larger file is given back in steps. */
   public static readonly vacuumLiveBytesLimit: number;
+  /** The bytes that stay free on the data directory's disk while older messages are stored compactly, so the next start can still open the database. */
+  public static readonly compactionReserveBytes: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
    * `CoalescedChangesMigration`, where it took 4.1 s, in one hold of the runtime, for the 1 GB left of a 9.2 GB file that the timed steps took 315 s to shrink.
@@ -5988,6 +6155,14 @@ export declare class Resources {
    */
   public static readonly globSpecials: string;
   /**
+   * Matches the characters with a meaning of their own in a regular expression's character class: `\`, `]`, `^` and `-`.
+   */
+  public static readonly classSpecialsPattern: RegExp;
+  /**
+   * Replaces what `classSpecialsPattern` matched with itself after a backslash.
+   */
+  public static readonly classSpecialEscaped: string;
+  /**
    * The last code point the fold table reads: the end of the Supplementary Multilingual Plane, past which no character has a case.
    */
   public static readonly lastFoldedCodePoint: number;
@@ -6044,6 +6219,8 @@ export declare class Resources {
    * Selects the array or object at a path in a message's detail, as `text`: the value's path twice, the detail's sequence path, `id` and the sequence.
    */
   public static readonly selectMessageCut: string;
+  /** Reads a message's detail by its sequence when it keeps stored values: the detail's path, its sequence's path, the message's id and the sequence. */
+  public static readonly selectStoredDetail: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `chatId`, `sequence`.
    */
@@ -6052,6 +6229,8 @@ export declare class Resources {
    * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
+  /** Selects the ids of a chat's messages in sequence order, for its delete, which reads nothing else of them: `chatId`. */
+  public static readonly selectMessageIdsByChat: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order, with their details left out in SQLite:
    * `chatId`, `sequence`.
@@ -6140,7 +6319,7 @@ export declare class Resources {
   public static readonly readableProvider: string;
   public static readonly selectOpenReplyByMember: string;
   /**
-   * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
+   * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `storedLength`, `id`.
    */
   public static readonly updateMessage: string;
   /**
@@ -6406,6 +6585,8 @@ export declare class Resources {
    * The `source` of the note that tells a command of the reply moved to the background, and who moved it.
    */
   public static readonly commandMovedSource: string;
+  /** The `source` of the note that says why TeamRun ended a background task. */
+  public static readonly taskEndedSource: string;
   /**
    * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
    */
@@ -6484,6 +6665,58 @@ export declare class Resources {
    * What a refused detach says the chat can't do.
    */
   public static readonly chatDetachChange: string;
+  /**
+   * What a refused cleaning of a scratch folder says the chat can't do.
+   */
+  public static readonly chatScratchCleanChange: string;
+  /**
+   * The refusal of a cleaning while a reply, or another cleaning, uses the chat's scratch folder.
+   */
+  public static readonly scratchInUse: string;
+  /**
+   * The refusal of a cleaning in an app without a trash.
+   */
+  public static readonly scratchTrashUnavailable: string;
+  /**
+   * The refusal of a name that is a path, or no name at all.
+   */
+  public static readonly scratchNameInvalid: string;
+  /**
+   * How many items of a scratch folder are read at a time: 8.
+   */
+  public static readonly scratchReadsAtOnce: number;
+  /**
+   * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
+   */
+  public static readonly scratchSizeKeptTime: number;
+  /**
+   * The preference that keeps the cleanup rules: `scratchRules`.
+   */
+  public static readonly scratchRulesPreference: string;
+  /**
+   * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
+   */
+  public static readonly scratchFollowedPreference: string;
+  /**
+   * Name of that preference's field, in milliseconds since 1970: `followedAt`.
+   */
+  public static readonly scratchFollowedField: string;
+  /**
+   * How long after the start the rules are first looked at, in milliseconds: 600,000.
+   */
+  public static readonly scratchRulesStartWait: number;
+  /**
+   * How long until they are looked at again, in milliseconds: 3,600,000.
+   */
+  public static readonly scratchRulesCheckWait: number;
+  /**
+   * The milliseconds of a day.
+   */
+  public static readonly millisecondsPerDay: number;
+  /**
+   * The bytes of a gigabyte, as sizes are shown: 1,073,741,824.
+   */
+  public static readonly bytesPerGigabyte: number;
   /**
    * Lines kept of an added file's diff.
    */
@@ -7401,14 +7634,47 @@ export declare class Resources {
   public static formatSubAgentResultCut(left: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
+   * How a wake says a reply ended that didn't finish, on one line.
+   * @param words How it ended, such as `failed`.
+   * @param unread The text of the message it ended before reading, or null when it had started.
+   * @param reason Why, in the words the reply's chat shows, or null when it shows none.
+   */
+  public static formatReplyEnding(words: string, unread: string | null, reason: string | null): string;
+
+  /**
+   * How a wake says who stopped a reply.
+   * @param teammateName The name of the teammate that stopped it, or null for the person.
+   */
+  public static formatReplyStopped(teammateName: string | null): string;
+
+  /**
+   * A reply's failure on one line, without the words that open every failed turn and without its last stop.
+   * @param reason The failure, as the reply's chat shows it.
+   */
+  public static cleanReason(reason: string): string;
+
+  /**
+   * The start of a message on one line, cut at {@link unreadMessageLength}.
+   * @param text The message's text.
+   */
+  public static shortenMessage(text: string): string;
+
+  /**
+   * The opening of the message that tells a manager of a reply that goes back to no teammate.
+   * @param title The title of the chat the reply is in.
+   * @param chatId The chat's id.
+   */
+  public static formatManagerNoticeHeader(title: string, chatId: string): string;
+
+  /**
    * A wake's lines on one reply to the work it waited for: its text, shortened, under a line naming its teammate and message, or how it ended.
    * @param name The teammate's name.
    * @param messageId The reply's id.
-   * @param status How the reply ended.
+   * @param ending How the reply ended when it didn't finish, or null when it did.
    * @param quote The reply's last text, or null for a reply without one.
    * @param edits The person's edits of the instructions.
    */
-  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null, edits?: ReadonlyMap<string, string>): string;
+  public static formatWakeReply(name: string, messageId: string, ending: string | null, quote: string | null, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * A wake's line on the hand-offs that ended in the chat it watched.
@@ -8133,6 +8399,23 @@ export declare class Resources {
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
 
   /**
+   * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
+   * @param chatId The chat.
+   * @param failureKind The kind of the failure.
+   * @returns The line.
+   */
+  public static formatTaskEndNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the note a reply gets when TeamRun ended a background task it started: "The background task `npm start` ended." and why.
+   * @param description What the task is for, which names it, or `null`.
+   * @param command The task's command, whose first line names it when it has no description.
+   * @param reason Why, as a sentence.
+   * @returns The note.
+   */
+  public static formatTaskEndedNote(description: string | null, command: string, reason: string): string;
+
+  /**
    * Composes the message for a reply that waits on no command that can move to the background.
    */
   public static formatNoMovableCommand(messageId: string): string;
@@ -8229,6 +8512,28 @@ export declare class Resources {
   public static formatMessageChangesNotCut(reason: string): string;
 
   /**
+   * The log's line for a compaction of the older messages that stopped before its end.
+   * @param reason Why it stopped.
+   * @returns The line.
+   */
+  public static formatMessagesNotCompacted(reason: string): string;
+
+  /**
+   * Composes why a step wasn't taken on a disk that is nearly full.
+   * @param needed The bytes that stay free.
+   * @param free The bytes the disk has free.
+   * @returns The reason, for the middle of a sentence.
+   */
+  public static formatDiskRoomShort(needed: number, free: number): string;
+
+  /**
+   * The log's line for the older messages a compaction kept whole because they couldn't be read.
+   * @param count How many there are.
+   * @returns The line.
+   */
+  public static formatMessagesKeptWhole(count: number): string;
+
+  /**
    * The log's line for the copies of messages the change feed keeps, with how many messages are gone or couldn't be read.
    */
   public static formatMessageChangesKept(count: number): string;
@@ -8280,7 +8585,7 @@ export declare class Resources {
   /**
    * Names a failed database write for a log line as `formatFailureReason` does, with SQLite's own fixed text for its result code when there
    * is one, such as "database or disk is full". A `SuppressedError`, which a transaction throws when its rollback fails too, as after SQLite
-   * rolled it back itself on a full disk, is named by the failure it suppressed.
+   * rolled it back itself on a full disk, is named by the failure it suppressed. A `DiskRoomException` gives its message, which holds only sizes.
    */
   public static formatDatabaseFailure(error: unknown): string;
   /** What a remote's `HEAD` file holds before the name of the default branch. */
@@ -8725,7 +9030,8 @@ export declare class Resources {
    * Renders the part of a text around the first match of a query, whitespace collapsed, with an ellipsis where the text
    * goes on.
    * @param text The text.
-   * @param query The text found in it; its first match with the spaces around it comes before one without them.
+   * @param query The text to find in it, whitespace as it was typed and characters folded as `foldClassOf` does; without a match, the snippet
+   * starts where the text does.
    * @returns The snippet.
    */
   public static formatSnippet(text: string, query: string): string;
@@ -8799,6 +9105,29 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatScratchFolderKept(chatId: string, reason: string): string;
+
+  /**
+   * The log line of an item of a chat's scratch folder that the trash didn't take; it never names the item.
+   * @param chatId The conversation id.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchItemNotMoved(chatId: string, reason: string): string;
+
+  /**
+   * The log line of the cleanup rules followed by themselves.
+   * @param cleaned The number of chats cleaned.
+   * @param kept The number of chats left, or cleaned only in part.
+   * @returns The line.
+   */
+  public static formatScratchRulesFollowed(cleaned: number, kept: number): string;
+
+  /**
+   * The log line of the cleanup rules that couldn't be followed by themselves.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchRulesFailed(reason: string): string;
 
   /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
@@ -8993,6 +9322,17 @@ export declare class ActiveRun {
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
    */
   public get isCancelled(): boolean;
+
+  /**
+   * The stop that ended the reply, or null when none did or it isn't known.
+   */
+  public get stop(): ReplyStop | null;
+
+  /**
+   * Records the stop that ends the reply, called before {@link cancel}; the first one stays.
+   * @param stop The stop.
+   */
+  public noteStopper(stop: ReplyStop): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -9833,6 +10173,7 @@ export declare class TurnRequest {
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
+   * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -9859,7 +10200,8 @@ export declare class TurnRequest {
     extraDirectories?: readonly string[],
     memory?: TurnMemory | null,
     delegates?: boolean,
-    instructionEdits?: ReadonlyMap<string, string>);
+    instructionEdits?: ReadonlyMap<string, string>,
+    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -9882,6 +10224,23 @@ export declare class TurnRequest {
    * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
    */
   public withoutSession(): TurnRequest;
+
+  /**
+   * Selects the shared MCP servers of a turn that was launched to plan, and so without any, after the person approved its plan. It asks the
+   * same consent as a launch does, and notes in the reply the servers left out. An adapter that keeps the session it planned in calls it once
+   * it has reported `onPlanLeft`.
+   * @param signal Ends the selection, such as when the turn plans again; none by default.
+   * @returns The selection; none when the signal ended it, when the reply still plans or plans again by the time the servers are chosen, or when
+   * its mode only reads or is no longer allowed.
+   */
+  public selectServersAsync(signal?: AbortSignal): Promise<SharedMcpSelection>;
+
+  /**
+   * This request with other shared MCP servers.
+   * @param selection The servers, with their saved secrets' values.
+   * @returns A new request, the same in all else.
+   */
+  public withServers(selection: SharedMcpSelection): TurnRequest;
 
   /**
    * This request with other settings.
@@ -10255,6 +10614,158 @@ export declare class SearchIndexRebuild extends SteppedWork {
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
 
+/** The free space of the disk a folder is on, and the reserve background work leaves there. */
+export declare class DiskRoom {
+  /**
+   * @param folder A folder on the disk.
+   * @param reserve The bytes to leave free; `Resources.compactionReserveBytes` by default.
+   */
+  public constructor(folder: string, reserve?: number);
+
+  /**
+   * Refuses to go on when the disk has less free space than the reserve.
+   * @throws {DiskRoomException} The disk has less.
+   */
+  public require(): void;
+
+  /**
+   * Reads the free space of the disk a folder is on.
+   * @param folder The folder.
+   * @returns The bytes free for this account.
+   */
+  public static measureFreeBytes(folder: string): number;
+}
+
+/**
+ * Stores the long values of older messages once and compressed, in timed steps from the first rowid. Each step reads the settled messages it
+ * reaches that keep no stored values and no waiting steps, stores their values with `StoredValues.compactAsync`, owes `Resources.vacuumWork`
+ * when any message changed and records its last rowid, all in one transaction, so a run that stops, or a TeamRun that quits mid-step, takes up
+ * again where the last committed step ended. A message that can't be read is kept as it is.
+ */
+export declare class MessageCompaction extends SteppedWork {
+  /** How many messages this run kept as they are because they can't be read. */
+  public get unreadableCount(): number;
+
+  /**
+   * @param connection The connection the steps run on.
+   * @param stored What stores the values.
+   * @param room The disk the steps write to.
+   * @param pace What rests between steps; by default real time.
+   */
+  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, pace?: StepPace);
+
+  /**
+   * Takes the next step while the disk keeps its reserve, in an `UnflushedTransaction`, so a disk that stalls doesn't hold the runtime at each step.
+   * A power loss may undo the last steps, each whole with the place it recorded, and they're taken again. Once no message is left it runs
+   * `stepAsync` in a transaction whose commit waits for the disk, so the work is only ever recorded as done when all of it is on the disk.
+   * @throws {DiskRoomException} The disk has less free space than the reserve; the work stays owed.
+   */
+  protected override takeStepAsync(budget: number): Promise<boolean>;
+
+  /** Takes the next step, or forgets `Resources.compactWork` when no message is left. */
+  protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+}
+
+/** A row read with its `json` column put back whole: every other column reads as the row it wraps. */
+export declare class ExpandedRecord extends DataRecord {
+  /**
+   * @param record The row read.
+   * @param json Its JSON with every stored value in place.
+   */
+  public constructor(record: DataRecord, json: string);
+  public override hasField(name: string): boolean;
+  public override readString(name: string): string;
+  public override readNullableString(name: string): string | null;
+  public override readInteger(name: string): number;
+  public override readNullableInteger(name: string): number | null;
+  public override readValue(name: string): DataValue;
+}
+
+/** A long value of a message's detail: its path in the detail, its JSON, what stays in its place and its hash. */
+export declare class LongValue {
+  /** The detail's index in its message. */
+  public readonly detail: number;
+  /** The value's path in its detail, as names and indexes. */
+  public readonly path: readonly (string | number)[];
+  /** The value as JSON, whose escapes keep a half of a surrogate pair as it is. */
+  public readonly text: string;
+  /** What the message keeps in the value's place. */
+  public readonly head: JsonValue;
+  /** The SHA-256 of `text`, in hexadecimal. */
+  public readonly hash: string;
+  public constructor(detail: number, path: readonly (string | number)[], text: string, head: JsonValue);
+
+  /** Computes the SHA-256, in hexadecimal, that finds a value's text or its UTF-8 bytes. */
+  public static hashOf(text: string | Uint8Array): string;
+}
+
+/** A message's JSON as its row keeps it. */
+export declare class CompactMessage {
+  /** The JSON to write. */
+  public readonly json: string;
+  /** The bytes of the whole JSON when `json` keeps values apart, and null when it is the whole JSON. */
+  public readonly storedLength: number | null;
+  public constructor(json: string, storedLength?: number | null);
+}
+
+/** A text a SQL statement looks for anywhere in a message's JSON. */
+export declare class SearchedText {
+  /** Finds the text as the statement does. */
+  public readonly pattern: RegExp;
+  /** A JSON value whose text holds it. */
+  public readonly mark: JsonValue;
+  public constructor(pattern: RegExp, mark: JsonValue);
+
+  /** Whether the whole JSON holds the text and the short one doesn't. */
+  public isLostIn(short: string, whole: string): boolean;
+}
+
+/**
+ * Keeps each long value of a settled message's details once, compressed with zstd, in `messageContents`, and puts the values back when a message
+ * is read. A message names each value by the SHA-256 of its text, and a step's short JSON has a hash of its own, both checked on every read, so
+ * a step never gets another value. Text details stay whole, so search reads them as before. A message keeps the first characters of each long
+ * string and, of a long list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what
+ * reads back is the text that was written; any other stays whole.
+ */
+export declare class StoredValues {
+  /** @param threshold The fewest characters a value needs to be stored; by default `Resources.storedValueLength`. */
+  public constructor(threshold?: number);
+
+  /** Reads whether a message's JSON may keep stored values. */
+  public static isStored(json: string): boolean;
+
+  /** Reads whether a row has a `json` column that may keep stored values. */
+  public static hasStored(record: DataRecord): boolean;
+
+  /**
+   * Stores a message's long values, records which it uses and stops using any other. It reads the values back before it answers, and keeps the
+   * message whole when they don't give the same text, or when the short text isn't shorter.
+   * @param messageId The message's id.
+   * @param json The message's whole JSON.
+   * @param transaction The transaction the message is written in.
+   * @returns A promise of what to write.
+   */
+  public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
+
+  /**
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged, or whose
+   * short JSON isn't the one its `Resources.storedHashField` was made of, comes in `Resources.unreadableField`, so the message's reader shows
+   * it as unreadable, and a row that isn't JSON comes as it is.
+   * @param records The rows read.
+   * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
+   * @param signal Stops the read before its stored values are read, once it is aborted.
+   * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
+   */
+  public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+
+  /**
+   * Puts the stored values back in one detail.
+   * @param detail The detail's JSON value.
+   * @param transaction The transaction the detail was read in.
+   */
+  public static expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue>;
+}
+
 /**
  * Cuts the copies of messages an earlier version kept in the change feed to the message's id. A copy is cut only while `messages` holds that
  * message and it can be read with every step it has waiting, so the only readable copy of a message is never lost.
@@ -10614,7 +11125,12 @@ export declare class WakeReach {
    */
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
-  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]);
+  /**
+   * The saved values that go with `sharedServers`, by which a provider tells a value changed since its launch; none by default.
+   */
+  public readonly sharedValues: SharedMcpValues;
+
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[], sharedValues?: SharedMcpValues);
 }
 
 /**
@@ -11085,15 +11601,20 @@ export declare class TaskEnd {
    * The reported exit code, or `null` when the provider reports none.
    */
   public readonly exitCode: number | null;
+  /**
+   * Why TeamRun ended the task itself, as a sentence a person reads, which its row and a note in the reply that started it show, or `null`.
+   */
+  public readonly reason: string | null;
 
   /**
    * Initializes the end.
    * @param taskId The provider's id of the task.
    * @param status How the task ended.
    * @param exitCode The reported exit code; `null` by default.
+   * @param reason Why TeamRun ended the task itself; `null` by default.
    * @throws ArgumentException when `taskId` is blank or `status` is `Running`.
    */
-  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode?: number | null);
+  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode?: number | null, reason?: string | null);
 }
 
 /**
@@ -11111,6 +11632,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Coordinates operations on overlapping projects in this runtime.
    */
   public readonly projectActivity: ProjectActivity;
+  /**
+   * Keeps a cleaning of a chat's scratch folder and the replies that use it apart.
+   */
+  public readonly scratchActivity: ScratchActivity;
   /**
    * The data directory the database lives in.
    */
@@ -11140,7 +11665,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
@@ -11149,12 +11674,13 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
+   * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -11162,11 +11688,12 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
+   * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
   public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
-    timer?: ITimer): DatabaseContext;
+    timer?: ITimer, stored?: StoredValues): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -11212,7 +11739,11 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * could renumber the messages under the part that's done; the free pages still go back in steps. Before it gives any page back, a reclaim that
    * finds `Resources.changesWork` owed cuts the change feed's copies of messages with `MessageChangeCut`, in steps with a rest after each. One that
    * fails is logged with `Resources.formatMessageChangesNotCut` and stays owed at the change it reached, and what it had cut is still given back;
-   * the messages that are gone or can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. Else, when a
+   * the messages that are gone or can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. After that cut, a
+   * reclaim that finds `Resources.compactWork` owed stores older messages' long values apart with `MessageCompaction`, in steps with a rest
+   * after each. One that fails, as when `DiskRoom` finds too little room, is logged with `Resources.formatMessagesNotCompacted` and stays owed
+   * at the message it reached, and until it's done no `VACUUM` runs, since it could renumber the messages under the part that's done; the free
+   * pages still go back in steps. The messages that can't be read, so stay whole, are logged with `Resources.formatMessagesKeptWhole`. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
    * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
@@ -11752,9 +12283,10 @@ export declare class ChatsService implements IChatsService {
    * @param chatId The chat.
    * @param teammateId The teammate, or `null` for the chat's own provider.
    * @param transaction The transaction to work in, or none for its own.
+   * @param isCurrent Tells, as the change is written, whether the approval still holds; one that no longer does records nothing. It holds by default.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  public approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
+  public approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent?: () => boolean): Promise<Chat>;
 
   /**
    * Records that a member's plan is no longer approved, so that member's replies plan first again, as when its approval couldn't go ahead;
@@ -11983,14 +12515,15 @@ export declare class ChatsService implements IChatsService {
   public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text through the `messageText` FTS5 trigram index, as one quoted phrase, so a
+   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
+   * which indexes spaces as it does other characters, as one quoted phrase, so a
    * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
-   * @param params The text, trimmed, and the most messages.
+   * @param params The text and the most messages.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
@@ -12004,12 +12537,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
-   * @param shortenedReadLength The bytes of stored messages a page or a reply's steps with `shortensSteps` are read from;
-   * `Resources.shortenedReadLength` by default.
-   * @param foldedReadLength The bytes a page with `shortensSteps` reads past that, one message at a time, before it ends short;
-   * `Resources.foldedReadLength` by default.
    */
-  public constructor(context: DatabaseContext, shortenedReadLength?: number, foldedReadLength?: number);
+  public constructor(context: DatabaseContext);
 
   /**
    * @inheritdoc
@@ -12089,6 +12618,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findLastUseAsync(chatId: string): Promise<string | null>;
 
   /**
    * @inheritdoc
@@ -14107,6 +14641,12 @@ export declare class OwedWakes {
   public owes(messageId: string): boolean;
 
   /**
+   * Tells whether any reply of a chat still holds a mark.
+   * @param chatId The chat.
+   */
+  public owesChat(chatId: string): boolean;
+
+  /**
    * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
    * @param chatId The chat.
    * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
@@ -14401,7 +14941,16 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public static readsWith(payload: JsonValue, reads: readonly string[]): boolean;
 
   /**
-   * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it.
+   * Notes which of the chat's Plan first requests came before the person approved a plan, so a later one withdraws that approval. A card that
+   * doesn't hand in a plan is left alone. A handed teammate's card is told by its own provider's `planExitKind`, not by the reply's.
+   * @param approval The card the person approved.
+   * @param planVersion The gate's {@link ModeGate.planVersion} when the decision arrived.
+   */
+  public notePlanDecision(approval: Approval, planVersion: number): void;
+
+  /**
+   * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it. A turn may not leave, and goes on
+   * planning, once the person turned Plan first on after approving its plan; a note in the reply then says so.
    * @param helper The id of the helper whose turn leaves it, or `null` (the default) for the reply's own turn.
    * @returns Whether the turn may leave.
    */
@@ -14412,6 +14961,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param helper The id of the helper whose turn left it, or `null` (the default) for the reply's own turn.
    */
   public onPlanLeft(helper?: string | null): void;
+
+  /**
+   * Tells whether a turn that planned may now work: it left its plan mode, its tools no longer only read, the gate still allows its mode, and Plan
+   * first wasn't turned on after its plan was approved.
+   * @param helper The id of the helper whose turn it is, or `null` (the default) for the reply's own turn.
+   * @returns Whether it may, so its shared MCP servers can be selected.
+   */
+  public hasLeftPlanAsync(helper?: string | null): Promise<boolean>;
+
+  /**
+   * Adds the notes about shared MCP servers a turn was left without, each only once in a reply.
+   * @param notes The notes, one step each.
+   */
+  public noteServersAsync(notes: readonly string[]): Promise<void>;
 
   /**
    * Notes that the reply's own session returned to its plan mode after Plan first was turned on during the turn, so its gate checks a later plan
@@ -14964,7 +15527,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
@@ -15025,6 +15588,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public modeChanged(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public planFirstRequested(chatId: string): void;
 
   /**
    * @inheritdoc
@@ -15125,6 +15693,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IConversationEngine.openReportChatAsync}.
    */
   public openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+
+  /**
+   * See {@link IConversationEngine.owesWake}.
+   */
+  public owesWake(chatId: string): boolean;
 
   /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
@@ -15241,6 +15814,8 @@ export declare class RequestDispatcher {
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
    * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
+   * @param scratch The chats' scratch folders for the person; without them the `ChatScratch` methods are unknown.
+   * @param scratchRules The cleanup rules for those folders; without them the `ScratchRules` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -15266,7 +15841,9 @@ export declare class RequestDispatcher {
     apiKeys?: IApiKeysService | null,
     instructions?: IInstructionsService | null,
     personFlags?: IPersonFlagsService | null,
-    branchPushes?: IBranchPushesService | null);
+    branchPushes?: IBranchPushesService | null,
+    scratch?: IChatScratchService | null,
+    scratchRules?: IScratchRulesService | null);
 
   /**
    * Answers one request; never throws.
@@ -16294,6 +16871,12 @@ export declare class SharedMcpValues {
    * A variable's saved value for a server, or `undefined` when the variable takes its value from the environment.
    */
   public valueOf(server: string, variable: string): string | undefined;
+  /**
+   * Tells whether a server's saved values changed, without telling them: a digest of them all, keyed with a random secret that this process alone
+   * holds in memory. It differs once a value is added, replaced or removed, and means nothing in another process.
+   * @returns The digest, or `null` when the server has no saved value.
+   */
+  public fingerprintOf(server: string): string | null;
 }
 
 /**
@@ -17132,6 +17715,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
+export declare class MessageContentsMigration extends SqlMigration {
+  /** Uses the fixed message contents migration id. */
+  public constructor();
+
+  /** Creates the tables, the index and the triggers, and owes the compaction. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Adds the `openReplySteps` table, empty: no message is moved, so it takes as long on a large database as on a small one. */
 export declare class OpenReplyStepsMigration extends SqlMigration {
   /**
@@ -17314,11 +17906,14 @@ export declare class StoredMessageReader {
 export declare class MessageTable {
   /** Reads the rows of messages and approvals. */
   public readonly reader: StoredMessageReader;
+  /** Stores the long values of settled messages and puts them back in every read. */
+  public readonly stored: StoredValues;
   /**
    * @param context The context of the data directory.
    * @param log Where a message that can't be read is named; by default nowhere.
+   * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    */
-  public constructor(context: DatabaseContext, log?: ILog | null);
+  public constructor(context: DatabaseContext, log?: ILog | null, stored?: StoredValues);
   /**
    * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
    * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened
@@ -17471,6 +18066,49 @@ export declare class PushLogEntry {
   public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
   /** When Git logged it, as an ISO 8601 timestamp. */
   public get pushedAt(): string;
+}
+
+/** Git's log of one remote branch, as its file stood when it was looked at. */
+export declare class PushLogFile {
+  /** The remote's name, such as `origin`. */
+  public readonly remote: string;
+  /** The branch. */
+  public readonly branch: string;
+  /** The log file's path. */
+  public readonly path: string;
+  /** When the file was last written, in milliseconds since 1970. */
+  public readonly writtenAt: number;
+  /** The file's size in bytes. */
+  public readonly size: number;
+  /** What tells the file from another one at the same path. */
+  public readonly identity: string;
+  public constructor(remote: string, branch: string, path: string, writtenAt: number, size: number, identity: string);
+  /** Whether it is the same file, neither written nor resized between two looks at it. */
+  public isSameAs(other: PushLogFile): boolean;
+}
+
+/** A push as a line of Git's log tells it. */
+export declare class PushLogLine {
+  /** The commit the branch got. */
+  public readonly commit: string;
+  /** When Git logged it, in seconds since 1970. */
+  public readonly seconds: number;
+  public constructor(commit: string, seconds: number);
+}
+
+/** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
+export declare class KeptPushLogs {
+  /**
+   * @param limit The size in bytes of the files it keeps the pushes of, 16 MB by default. The ones read first go first.
+   * @param countLimit How many files it keeps the pushes of, 50,000 by default.
+   */
+  public constructor(limit?: number, countLimit?: number);
+  /** The size in bytes of the files whose pushes it keeps. */
+  public get bytes(): number;
+  /** How many files it keeps the pushes of. An empty file isn't kept. */
+  public get count(): number;
+  /** Gives a log's pushes, and reads its file only when it isn't kept or has changed since. */
+  public readAsync(file: PushLogFile): Promise<readonly PushLogLine[]>;
 }
 
 /** The pushes read from the logs of some clones. */
@@ -17661,9 +18299,18 @@ export declare class PushStepReader {
   public static shownIn(output: string): readonly ShownPush[];
 }
 
-/** Finds clones and reads their logs of pushed branches. One reader looks at each folder once. */
+/** Finds clones and reads their logs of pushed branches. One reader looks at each folder and each log file once. */
 export declare class PushLogReader {
-  public constructor();
+  /** @param logs What readers that follow one another keep of the logs; its own by default. */
+  public constructor(logs?: KeptPushLogs);
+  /**
+   * Whether the reader can go on being used.
+   * @param interval For how long after it was made, in milliseconds.
+   * @param limit With how many log files looked at, so what it keeps stays small; 50,000 by default.
+   */
+  public isFresh(interval: number, limit?: number): boolean;
+  /** Whether a reply ended before the reader was made, so its pushes were in the logs when the reader first looked at them. */
+  public covers(endedAt: string | null): boolean;
   /** Finds the checkout a folder is in, or `null`. */
   public placeOfAsync(folder: string): Promise<GitPlace | null>;
   /** Finds the checkout a folder is in and, unless the folder is its top, those directly in the folder. */
@@ -17715,6 +18362,117 @@ export declare class BranchPushStore {
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 }
 
+/** What the trash did with an item of a scratch folder. */
+export declare enum ScratchTrashOutcome {
+  /** The trash took it. */
+  Moved = "Moved",
+  /** It wasn't there any more. */
+  Gone = "Gone",
+  /** The trash didn't take it, so it stays where it was. */
+  Refused = "Refused"
+}
+
+/** The system's trash, for the items of a scratch folder. */
+export interface IScratchTrash {
+  /**
+   * Moves one item, a link itself and never what it points to; never deletes it for good.
+   * @param folder The scratch folder's path.
+   * @param name The item's name in it.
+   */
+  moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
+}
+
+/** The chats' scratch folders for the person: what they hold, how much, and moving it to the trash. */
+export interface IChatScratchService {
+  /** Lists the chats whose scratch folder holds something, with the size last counted and the chat's last use. */
+  listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /**
+   * Finds when a chat was last used: its last message, reply, command or sub-agent, or now while one runs. What TeamRun notes itself, such as a
+   * session reset, a rename and a move don't count.
+   * @returns The ISO 8601 time, the chat's creation when nobody wrote in it, or `null` for an unknown chat.
+   */
+  findLastUseAsync(chatId: string): Promise<string | null>;
+  /** Whether a cleaning would be refused now, since a reply, a turn the provider owes, a command or a sub-agent may use the folder. */
+  isInUseAsync(chatId: string): Promise<boolean>;
+  /** Reads what is at the top of a chat's scratch folder; a folder that is a link isn't read. */
+  readAsync(params: ChatIdParams): Promise<ChatScratch>;
+  /** Counts the bytes of a chat's scratch folder or of one item in it; a count of the whole folder answers for a minute. */
+  measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
+  /** Moves the named items to the trash, one at a time, while no reply and nothing a reply left running can use them. */
+  cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** Answers from the folders on the disk; keeps only the counted sizes, in memory. */
+export declare class ChatScratchService implements IChatScratchService {
+  /**
+   * @param trash The system's trash; without it `cleanAsync` fails with `Unavailable`.
+   * @param log Where an item the trash failed on is noted, without its name.
+   */
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
+    log?: ILog | null, timer?: ITimer);
+  public listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public findLastUseAsync(chatId: string): Promise<string | null>;
+  public isInUseAsync(chatId: string): Promise<boolean>;
+  public readAsync(params: ChatIdParams): Promise<ChatScratch>;
+  public measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
+  public cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** The person's rules for cleaning the chats' scratch folders. */
+export interface IScratchRulesService {
+  /** Reads the rules; until the person chooses, none cleans anything. */
+  readAsync(): Promise<ScratchRules>;
+  /** Keeps the rules. */
+  saveAsync(rules: ScratchRules): Promise<ScratchRules>;
+  /** Lists the chats the rules would clean now, the one used longest ago first, without moving anything. */
+  planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /** Cleans the given chats, of those the rules still choose and nobody used since the plan that listed them. */
+  runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+}
+
+/** Keeps the rules among the preferences and cleans through the scratch folders' service, so the same guards hold. */
+export declare class ScratchRulesService implements IScratchRulesService {
+  /** @param log Where each time the rules are followed by themselves is noted, with counts only. */
+  public constructor(context: DatabaseContext, scratch: IChatScratchService, log?: ILog | null, timer?: ITimer);
+  public readAsync(): Promise<ScratchRules>;
+  public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
+  public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
+  public followAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** Keeps a cleaning of a chat's scratch folder and the runs that use the folder apart. */
+export declare class ScratchActivity {
+  /**
+   * Counts a run in, after the cleaning that holds the folder ends. An aborted run doesn't wait: it is on its way to its end.
+   * @param signal Ends the wait. Without one, `releaseWaiting` does.
+   * @returns Counts the run out; a second call does nothing.
+   */
+  public enterAsync(chatId: string, signal?: AbortSignal): Promise<() => void>;
+  /** Whether a run counts as a user of the chat's folder now. */
+  public isUsed(chatId: string): boolean;
+  /**
+   * Holds the folder for a cleaning.
+   * @returns Lets the folder go, or `null` when a run or another cleaning has it.
+   */
+  public tryClean(chatId: string): (() => void) | null;
+  /** Lets in the runs that wait now without a signal of their own, as the engine stops. */
+  public releaseWaiting(): void;
+}
+
+/** Counts what folders hold, one count at a time and a few items at once, without following links. */
+export declare class ScratchMeter {
+  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
+  /** Reads what is at a path, a link itself, or `null` when it can't be read. */
+  public static statAsync(path: string): Promise<Stats | null>;
+  /** Whether a folder can be read and holds something. */
+  public static holdsAsync(folder: string): Promise<boolean>;
+  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then. */
+  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<void>;
+}
+
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
 export interface IBranchPushesService {
   /** Lists the repositories teammates pushed to or have pull requests in. */
@@ -17751,16 +18509,22 @@ export declare class PushRecorder implements IEventListener {
   /**
    * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost, `BranchPushed` once per repository with
    * a new push, and `TeammatePullRequestsChanged` when a teammate's list may have changed.
+   * @param reader What reads the logs; a new one by default, which sees them as they are now.
    * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
    */
-  public recordAsync(reply: Message): Promise<boolean>;
-  /** Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log. */
-  public settleAsync(messageId: string): Promise<void>;
+  public recordAsync(reply: Message, reader?: PushLogReader): Promise<boolean>;
+  /**
+   * Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log.
+   * @param reader What reads the logs, unless the reply ended after it was made; a new one by default, which sees them as they are now.
+   */
+  public settleAsync(messageId: string, reader?: PushLogReader): Promise<void>;
 }
 
-/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. */
+/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. The run looks at the
+ * clones at most once a minute and reads a log again only when its file has changed. */
 export declare class EarlierPushes {
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default. */
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer, lookInterval?: number);
   /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }
@@ -18722,6 +19486,25 @@ export declare class ModeGate {
    * @param chatId The chat, or `null` for every chat.
    */
   public changed(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * Notes that the person turns a chat's Plan first on.
+   * @param chatId The chat.
+   */
+  public planFirst(chatId: string): void;
+
+  /**
+   * How many times Plan first was turned on, over all chats.
+   */
+  public get planVersion(): number;
+
+  /**
+   * Tells whether the person turned a chat's Plan first on after a decision.
+   * @param chatId The chat.
+   * @param version The {@link ModeGate.planVersion} when the decision arrived.
+   * @returns `true` only for a later request of that chat.
+   */
+  public plansAgainSince(chatId: string, version: number): boolean;
 
   /**
    * The version of an item's teammate and chat, which changes with every change {@link ModeGate.changed} notes.

@@ -132,8 +132,18 @@ export class WakeTurnTests {
     Assert.areEqual(3, interrupts);
 
     new WakeTurn({}).cancel();
-    void new WakeTurn({}).follow(listener, stopped.signal);
+    const ahead = new WakeTurn({});
+    void ahead.follow(listener, stopped.signal);
     Assert.areEqual(3, interrupts);
+    ahead.onInterrupt(() => { interrupts += 1; });
+    Assert.areEqual(4, interrupts);
+
+    const stopping = new AbortController();
+    const followed = new WakeTurn({});
+    void followed.follow(listener, stopping.signal);
+    stopping.abort();
+    followed.onInterrupt(() => { interrupts += 1; });
+    Assert.areEqual(5, interrupts);
   }
 
   @TestMethod

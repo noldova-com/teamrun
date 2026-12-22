@@ -14,7 +14,6 @@ import type { TurnRequest } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
-import type { ClaudeUserContent } from "../../types/claude-user-content.js";
 
 export class ClaudePrompt {
   public static create(request: TurnRequest, text: string, uuid: UUID): SDKUserMessage {
@@ -22,7 +21,7 @@ export class ClaudePrompt {
   }
 
   public static of(text: string, attachments: readonly MessageAttachment[], uuid: UUID): SDKUserMessage {
-    const images: Exclude<ClaudeUserContent, string> = [];
+    const images: Exclude<SDKUserMessage["message"]["content"], string> = [];
     for (const attachment of attachments) {
       const mediaType = attachment.mediaType;
       if (mediaType === Resources.pngMediaType || mediaType === Resources.jpegMediaType || mediaType === Resources.gifMediaType || mediaType === Resources.webpMediaType)
@@ -30,7 +29,7 @@ export class ClaudePrompt {
           type: Resources.base64SourceType, media_type: mediaType, data: readFileSync(attachment.path).toString(Resources.base64SourceType)
         } });
     }
-    const content: ClaudeUserContent = images.length === 0 ? text : [{ type: Resources.textInputType, text }, ...images];
+    const content: SDKUserMessage["message"]["content"] = images.length === 0 ? text : [{ type: Resources.textInputType, text }, ...images];
     return { type: Resources.userMessageType, message: { role: Resources.userMessageType, content }, parent_tool_use_id: null, uuid };
   }
 }

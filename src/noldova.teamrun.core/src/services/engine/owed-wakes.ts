@@ -26,6 +26,10 @@ export class OwedWakes {
     return this.owed.some(t => t.messageId === messageId);
   }
 
+  public owesChat(chatId: string): boolean {
+    return this.owed.some(t => t.chatId === chatId);
+  }
+
   public ownersOf(chatId: string, taskId: string | null): readonly string[] {
     return [...new Set(this.coveredBy(chatId, taskId).map(t => t.messageId))];
   }

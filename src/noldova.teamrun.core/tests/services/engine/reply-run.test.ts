@@ -1570,6 +1570,31 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async movesACommandWhosePayloadNamesNoCallByItsItemAndKeepsTheMarkOffTheOthers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.onCommandMovable(new MovableCommand("item-1", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { command: "npm test" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run build", { command: "npm run build" }, "item-2"));
+    run.onCommandMovable(new MovableCommand("item-2", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { command: "npm run lint" }, null));
+
+    await run.moveCommandAsync(0, null);
+    const unknown = await Assert.throwsAsync(() => run.moveCommandAsync(2, null), ServiceException);
+    await run.endStoppedAsync();
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 2), unknown.message);
+    Assert.areEqual(JSON.stringify([{ command: "npm test" }, { command: "npm run build", movable: true }, { command: "npm run lint" }]),
+      JSON.stringify(stored?.details.slice(0, 3).map(t => t.payload)));
+    Assert.areEqual(JSON.stringify({ source: "commandMoved", movedToolUseId: "item-1", byName: null }), JSON.stringify(stored?.details[3]?.payload));
+  }
+
+  @TestMethod
   public async takesACommandsOfferBeforeItMovesSoASecondMoveAtTheSameTimeIsRefused(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -1761,6 +1786,29 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatCommandMoved(null)]),
       JSON.stringify([stored?.status, stored?.details.map(t => t.text).join()]));
     Assert.areEqual(0, (await host.messages.findAsync(lost.id))?.details.length);
+  }
+
+  @TestMethod
+  public async reportsACommandThatWentToTheBackgroundWithAnotherAsSkipped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run dev", null, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", null, "item-2"));
+    run.onCommandMovable(new MovableCommand("item-1", async () => {
+      await run.onTaskStartedAsync(new TaskStart("item-2", "npm test", () => Promise.resolve()));
+      run.onCommandSettled("item-2");
+      return true;
+    }));
+    run.onCommandMovable(new MovableCommand("item-2", () => Promise.resolve(true)));
+
+    const result = await run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync);
+
+    Assert.areEqual(JSON.stringify({ moved: ["npm run dev"], ended: [], failed: [], skipped: ["npm test"], unrecorded: [], interrupted: false }),
+      JSON.stringify(result.toJson()));
   }
 
   @TestMethod
@@ -2424,6 +2472,48 @@ export class ReplyRunTests {
     for (const asked of asks)
       await Assert.throwsAsync(() => asked, ServiceException);
     Assert.areEqual("0,0", (await Promise.all(ids.map(t => host.approvals.listPendingAsync(t)))).map(t => t.length).join(","));
+  }
+
+  @TestMethod
+  public async saysInTheReplyThatStartedATaskWhyTeamRunEndedItWhileTheReplyRunsAndAfterIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("starting-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    for (const task of ["server", "watch", "tests", "build"])
+      await run.onTaskStartedAsync(new TaskStart(task, `npm ${task}`, () => Promise.resolve(), null, true, task === "watch" ? "Watch the files" : null));
+
+    await run.onTaskEndedAsync(new TaskEnd("server", BackgroundTaskStatus.Ended, null, "The model changed."));
+    await run.endStoppedAsync();
+    await Promise.all([run.onTaskEndedAsync(new TaskEnd("watch", BackgroundTaskStatus.Ended, null, "The effort changed.")),
+      run.onTaskEndedAsync(new TaskEnd("tests", BackgroundTaskStatus.Ended, null, "The effort changed.")),
+      run.onTaskEndedAsync(new TaskEnd("build", BackgroundTaskStatus.Ended)),
+      run.onTaskEndedAsync(new TaskEnd("unknown", BackgroundTaskStatus.Ended, null, "The effort changed."))]);
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(JSON.stringify([Resources.formatTaskEndedNote(null, "npm server", "The model changed."),
+      Resources.formatTaskEndedNote("Watch the files", "npm watch", "The effort changed."), Resources.formatTaskEndedNote(null, "npm tests", "The effort changed.")]
+      .map(t => [DetailKind.Note, t, { source: Resources.taskEndedSource }])), JSON.stringify(stored?.details.map(t => [t.kind, t.text, t.payload])));
+  }
+
+  @TestMethod
+  public async endsATaskWhoseNoteCantBeSavedAndLogsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.messages.updateFoundAsync = () => Promise.reject(new RangeError("The disk is full."));
+    for (const [index, log] of [host.log, null].entries()) {
+      const reply = new Message(`starting-reply-${index}`, chat.id, index, MessageAuthor.Provider, null, MessageStatus.Completed, [], ReplyRunTests.provenance, "t",
+        "t", "t", []);
+      await host.messages.insertAsync(reply);
+      const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path, null, log);
+      await run.onTaskStartedAsync(new TaskStart("server", "npm start", () => Promise.resolve()));
+
+      await run.onTaskEndedAsync(new TaskEnd("server", BackgroundTaskStatus.Ended, null, "The model changed."));
+    }
+
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatTaskEndNotRecorded(chat.id, "RangeError")).length);
   }
 
   @TestMethod

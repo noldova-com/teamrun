@@ -63,7 +63,7 @@ export class UniqueIndexNamesMigrationTests {
         await execute(statement);
       await execute("INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES ('p', 'fixture', ?, 't', 't')", [json]);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     const unique = (await connection.queryAsync(new SqlQuery(UniqueIndexNamesMigrationTests.SELECT_UNIQUE))).map(t => `${t.readString("name")}:${t.readString("sql")}`);
 
@@ -76,7 +76,7 @@ export class UniqueIndexNamesMigrationTests {
   @TestMethod
   public async leavesTheUxUniqueIndexesOfANewDatabaseAsTheyAre(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const unique = (await current.database.connection.queryAsync(new SqlQuery(UniqueIndexNamesMigrationTests.SELECT_UNIQUE)))
       .map(t => `${t.readString("name")}:${t.readString("sql")}`);
 

@@ -16,6 +16,7 @@ export class ApprovalKindTests {
     Assert.areEqual("Command", ApprovalKind.Command);
     Assert.areEqual("FileChange", ApprovalKind.FileChange);
     Assert.areEqual("Tool", ApprovalKind.Tool);
+    Assert.areEqual("Plan", ApprovalKind.Plan);
     Assert.areEqual("Question", ApprovalKind.Question);
     Assert.areEqual("Permission", ApprovalKind.Permission);
   }

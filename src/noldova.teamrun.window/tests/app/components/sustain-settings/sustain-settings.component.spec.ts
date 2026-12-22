@@ -95,9 +95,9 @@ describe("SustainSettingsComponent", () => {
     part.host.fallbacks.set([new TeammateFallback("a5", "opus", "high"), new TeammateFallback("a5", "gpt-5")]);
     await part.turnOnAsync();
 
-    await Wait.until(() => expect(part.host.fallbacks().map(t => [t.model, t.effort])).toEqual([["opus-5", "high"], ["gpt-5", null]]));
+    await Wait.until(() => expect(PartReads.text(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line")).toBe("Opus 5"));
 
-    expect(PartReads.text(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line")).toBe("Opus 5");
+    expect(part.host.fallbacks().map(t => [t.model, t.effort])).toEqual([["opus-5", "high"], ["gpt-5", null]]);
   });
 
   it("names the kind's default model for the teammate's own choice when the kind has one", async () => {

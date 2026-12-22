@@ -275,10 +275,10 @@ export class PushedPullRequests {
         new PullRequestHeadsQuery(host, path, ++page).toJson()));
       if (entry.isForgotten)
         return;
-      if (!listed.isSignedIn) {
+      if (!listed.isSignedIn || !listed.isVisible) {
         entry.open = null;
         entry.found.clear();
-        entry.failure = Resources.formatRepositorySignedOut(path);
+        entry.failure = listed.isSignedIn ? Resources.formatRepositoryUnseen(path) : Resources.formatRepositorySignedOut(path);
         return;
       }
       rows.push(...listed.rows);

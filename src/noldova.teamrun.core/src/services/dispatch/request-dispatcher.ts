@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
   AttachmentInput,
@@ -87,7 +87,11 @@ import {
   ChatResponder,
   ChatResponderParams,
   ChatRewindParams,
+  ChatScratchCleanParams,
+  ChatScratchMeasureParams,
   ChatSearchParams,
+  ScratchRules,
+  ScratchRulesRunParams,
   DataFolder,
   DraftDiscardParams,
   DraftReadParams,
@@ -144,6 +148,7 @@ import {
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
+import type { IChatScratchService } from "../../interfaces/i-chat-scratch.service.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
 import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -160,6 +165,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
 import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
+import type { IScratchRulesService } from "../../interfaces/i-scratch-rules.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -212,6 +218,8 @@ export class RequestDispatcher {
   private readonly instructions: IInstructionsService | null;
   private readonly personFlags: IPersonFlagsService | null;
   private readonly branchPushes: IBranchPushesService | null;
+  private readonly scratch: IChatScratchService | null;
+  private readonly scratchRules: IScratchRulesService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -237,12 +245,16 @@ export class RequestDispatcher {
     apiKeys: IApiKeysService | null = null,
     instructions: IInstructionsService | null = null,
     personFlags: IPersonFlagsService | null = null,
-    branchPushes: IBranchPushesService | null = null) {
+    branchPushes: IBranchPushesService | null = null,
+    scratch: IChatScratchService | null = null,
+    scratchRules: IScratchRulesService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
     this.personFlags = personFlags;
     this.branchPushes = branchPushes;
+    this.scratch = scratch;
+    this.scratchRules = scratchRules;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -464,6 +476,8 @@ export class RequestDispatcher {
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
         this.engine.modeChanged(null, params.chatId);
+        if (params.planFirst)
+          this.engine.planFirstRequested(params.chatId);
         const chat = await this.chats.setPlanFirstAsync(params);
         this.engine.modeChanged(null, params.chatId);
         if (params.planFirst) {
@@ -646,6 +660,22 @@ export class RequestDispatcher {
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();
       case MethodName.ChatRewindScope:
         return (await this.engine.rewindScopeAsync(ChatRewindParams.fromJson(payload))).toJson();
+      case MethodName.ChatScratchList:
+        return (await RequestDispatcher.require(this.scratch, method).listAsync(signal)).map(t => t.toJson());
+      case MethodName.ChatScratchRead:
+        return (await RequestDispatcher.require(this.scratch, method).readAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatScratchMeasure:
+        return await RequestDispatcher.require(this.scratch, method).measureAsync(ChatScratchMeasureParams.fromJson(payload), signal);
+      case MethodName.ChatScratchClean:
+        return (await RequestDispatcher.require(this.scratch, method).cleanAsync(ChatScratchCleanParams.fromJson(payload))).toJson();
+      case MethodName.ScratchRulesRead:
+        return (await RequestDispatcher.require(this.scratchRules, method).readAsync()).toJson();
+      case MethodName.ScratchRulesSave:
+        return (await RequestDispatcher.require(this.scratchRules, method).saveAsync(ScratchRules.fromJson(payload))).toJson();
+      case MethodName.ScratchRulesPlan:
+        return (await RequestDispatcher.require(this.scratchRules, method).planAsync(signal)).map(t => t.toJson());
+      case MethodName.ScratchRulesRun:
+        return (await RequestDispatcher.require(this.scratchRules, method).runAsync(ScratchRulesRunParams.fromJson(payload))).toJson();
       case MethodName.ChatSearch:
         return (await this.chats.searchAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:
@@ -705,7 +735,7 @@ export class RequestDispatcher {
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
-        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload), RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
       case MethodName.RunningRepliesStop:
         return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
@@ -881,6 +911,11 @@ export class RequestDispatcher {
     if (!windows.allows(contextWindow))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatContextWindowOutOfBounds(contextWindow,
         RequestDispatcher.windowNameOf(windows.minimum), RequestDispatcher.windowNameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
+  }
+
+  private static senderTokenOf(payload: JsonValue): string | null {
+    const reader = JsonReader.fromValue(payload);
+    return reader.hasField(ProtocolResources.senderTokenField) ? reader.readNonBlankString(ProtocolResources.senderTokenField) : null;
   }
 
   private static windowNameOf(tokens: number | null): string | null {

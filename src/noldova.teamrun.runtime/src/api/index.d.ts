@@ -20,6 +20,7 @@ import type {
   IModuleLog,
   IModuleSecrets,
   IModuleSettings,
+  IModuleTrash,
   IPermissionAnswerer,
   IPermissionDetail,
   IPermissionsContext,
@@ -53,6 +54,8 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IScratchTrash,
+  ScratchTrashOutcome,
   IApprovalsService,
   IChatsService,
   IEventListener,
@@ -1652,6 +1655,7 @@ export declare class Resources {
   public static readonly openChatIdArgument: string;
   public static readonly rewindWork: string;
   public static readonly moveWork: string;
+  public static readonly scratchCleanWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;
@@ -2586,9 +2590,10 @@ export declare class MethodTool implements IToolHandler {
    * `null` by default, for a change that creates none.
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
+   * @param senders What gives a running turn's sender token, sent with a change that names who made it; `null` by default, for one that doesn't.
    */
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
-    placer?: IMethodHandler | null, opener?: IMethodHandler | null);
+    placer?: IMethodHandler | null, opener?: IMethodHandler | null, senders?: ISenderTokens | null);
 
   /**
    * Makes the change for the caller its scope names.
@@ -4353,6 +4358,12 @@ export declare class RuntimePart implements IRuntimePart {
    * @throws RuntimePartException when a provider did not stop.
    */
   public deactivateAsync(): Promise<void>;
+}
+
+/** Moves a scratch folder's items to the system's trash: an item that isn't there is `Gone`, and any other refusal of the app `Refused`. */
+export declare class RuntimeScratchTrash implements IScratchTrash {
+  public constructor(trash: IModuleTrash);
+  public moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
 }
 
 /**

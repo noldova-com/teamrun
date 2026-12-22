@@ -1,6 +1,6 @@
 {
   "name": "@noldova/teamrun",
-  "version": "0.0.34",
+  "version": "0.0.35",
   "teamrun": {
     "protocolVersion": "0.2"
   },
@@ -28,6 +28,7 @@
     "install:app": "node scripts/app.ts install",
     "install:root": "node scripts/installs/root-install.ts --with-scripts",
     "lock:app": "node scripts/app.ts lock",
+    "outside-packages": "node scripts/outside-packages.ts",
     "package:app": "node scripts/app.ts package",
     "package:smoke": "node scripts/app.ts package-smoke",
     "relock:app": "npm run install:root && npm run build && npm run lock:app",
@@ -46,8 +47,8 @@
     "update-data": "node scripts/update-data.ts"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.263",
-    "@anthropic-ai/sdk": "1.24.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.354",
+    "@anthropic-ai/sdk": "0.127.0",
     "@csstools/css-tokenizer": "4.0.3",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@noldova/checkpoints": "0.0.21",
@@ -60,9 +61,9 @@
     "@noldova/context.exceptions": "0.0.20",
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
-    "@noldova/desktop.cli": "0.0.64",
-    "@noldova/desktop.protocol": "0.0.64",
-    "@noldova/desktop.runtime": "0.0.64",
+    "@noldova/desktop.cli": "0.0.66",
+    "@noldova/desktop.protocol": "0.0.66",
+    "@noldova/desktop.runtime": "0.0.66",
     "@noldova/terminal.protocol": "0.0.25",
     "parse5": "8.1.1"
   },
@@ -72,7 +73,7 @@
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
     "@openai/codex": "0.179.0",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "typescript": "6.0.3"
   },
   "allowScripts": {
@@ -81,5 +82,10 @@
     "fsevents": false,
     "lmdb": false,
     "msgpackr-extract": false
+  },
+  "overrides": {
+    "@vitest/coverage-v8": {
+      "ast-v8-to-istanbul": "1.1.0"
+    }
   }
 }

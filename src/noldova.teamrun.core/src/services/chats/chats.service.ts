@@ -145,7 +145,7 @@ export class ChatsService implements IChatsService {
     const id = Guid.createVersion7().toString();
     const folder = Object.isNull(params.projectId) ? this.context.chatFolders.prepare(id) : null;
     const chat = new Chat(id, params.projectId, title, now, now, false, null, null, false, folder, false, [], false, false, null,
-      organizationChat, params.place);
+      organizationChat, params.place, [], [], [], null, folder);
     const json = JSON.stringify(chat.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.insertChat, [chat.id, chat.projectId, json, now, now]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Insert, json, transaction);
@@ -482,7 +482,7 @@ export class ChatsService implements IChatsService {
       await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
     for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectApprovalsByChat, [chat.id], MessageReach.none), transaction))
       await this.context.recordDeletionAsync(ChangeEntity.Approval, record.readString(Resources.idColumn), transaction);
-    for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectMessagesByChat, [chat.id, -1], MessageReach.ofChat(chat.id)), transaction))
+    for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectMessageIdsByChat, [chat.id], MessageReach.none), transaction))
       await this.context.recordDeletionAsync(ChangeEntity.Message, record.readString(Resources.idColumn), transaction);
     await this.table.executeAsync(new MessageQuery(Resources.deleteApprovalsByChat, [chat.id], MessageReach.none), transaction);
     await this.table.deleteByChatAsync(chat.id, transaction);
@@ -647,8 +647,8 @@ export class ChatsService implements IChatsService {
     return this.changePlanFirstAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
   }
 
-  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
-    return this.changePlanFirstAsync(chatId, t => t.withPlanApproved(teammateId), transaction);
+  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent: () => boolean = () => true): Promise<Chat> {
+    return this.changePlanFirstAsync(chatId, t => isCurrent() ? t.withPlanApproved(teammateId) : t, transaction);
   }
 
   public async reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
@@ -800,7 +800,7 @@ export class ChatsService implements IChatsService {
   public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const query = params.query.trim();
+      const query = params.query;
       const short = [...query].length < Resources.trigramLength;
       const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);
       const window = short ? [Resources.shortSearchRows] : [];
@@ -914,7 +914,9 @@ export class ChatsService implements IChatsService {
 
   private read(record: DataRecord): Chat {
     const chat = Chat.fromJson(ChatsService.parse(record));
-    return Object.isNull(chat.projectId)
-      ? chat.withFolder(chat.attachedFolder ?? this.context.chatFolders.pathOf(chat.id)) : chat;
+    if (!Object.isNull(chat.projectId))
+      return chat;
+    const own = this.context.chatFolders.pathOf(chat.id);
+    return chat.withFolder(chat.attachedFolder ?? own).withOwnFolder(own);
   }
 }

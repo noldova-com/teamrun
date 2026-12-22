@@ -9,7 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { ChatIdParams, Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Message, MessageStatus, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -28,6 +28,16 @@ export class CancelCommandTests {
     Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, context.payloadsOf("teamrun.messageListOpen").length);
     Assert.areEqual(0, context.payloadsOf("teamrun.messageCancel").length);
+  }
+
+  @TestMethod
+  public async sendsTheTurnsTokenWithAStopATeammateMakesInItsShell(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync(SenderEnvironment.of("token-1"));
+    context.answer("teamrun.chatCancel", () => []);
+
+    await context.runAsync("teamrun.cancel", { chatId: "c1" });
+
+    Assert.areEqual(JSON.stringify([{ chatId: "c1", senderToken: "token-1" }]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
   }
 
   @TestMethod

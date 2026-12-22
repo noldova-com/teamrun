@@ -202,7 +202,7 @@ import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 @TestClass
 export class RuntimePartTests {
   private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5,
-    fx: 3, pi: 3, local: 3 };
+    fx: 3, pi: 3, local: 4 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
@@ -1723,6 +1723,36 @@ export class RuntimePartTests {
   @TestMethod
   @TestData(ShellClients.commandLine)
   @TestData("module/teamrun")
+  @TestData("teamrun.tools")
+  public async movesScratchFilesToTheSystemsTrashOnlyForTheAppsMainProcess(client: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.trash.answer("moveAsync", () => Promise.resolve());
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: null }));
+    const chatId = chat.readNonBlankString("id");
+    const folder = join(directory.path, "scratch", chatId);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "notes.md"), "notes");
+    const clean: JsonObject = { chatId, names: ["notes.md"] };
+
+    const refused = await RuntimePartTests.failureCodeAsync(context, "teamrun.chatScratchClean", clean, client);
+    const askedBefore = context.trash.callsOf("moveAsync").length;
+    const answer = await RuntimePartTests.callAsync(context, "teamrun.chatScratchClean", clean, ShellClients.mainProcess);
+    await part.deactivateAsync();
+
+    Assert.areEqual(FailureCode.Unauthorized, refused);
+    Assert.areEqual(0, askedBefore);
+    Assert.areEqual(JSON.stringify([[folder, "notes.md"]]), JSON.stringify(context.trash.callsOf("moveAsync")));
+    Assert.areEqual(JSON.stringify({ moved: ["notes.md"], refused: [] }), JSON.stringify(answer));
+  }
+
+  @TestMethod
+  @TestData(ShellClients.commandLine)
+  @TestData("module/teamrun")
   public async takesWindowReportsAndPanelAnswersOnlyFromTheAppsMainProcess(client: string): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -2790,6 +2820,7 @@ export class RuntimePartTests {
   @TestData("local", 0)
   @TestData("local", 1)
   @TestData("local", 2)
+  @TestData("local", 3)
   public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();

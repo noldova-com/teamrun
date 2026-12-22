@@ -86,11 +86,13 @@ export class PermissionAsks {
     return [...this.answers.keys()];
   }
 
-  public async decideAsync(asked: ApprovalDecideParams): Promise<Approval> {
+  public async decideAsync(asked: ApprovalDecideParams, planVersion: number): Promise<Approval> {
     const pending = await this.approvals.findAsync(asked.approvalId);
     const allows = pending?.status === ApprovalStatus.Pending && pending.kind !== ApprovalKind.Question
       && pending.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved);
     const reply = allows ? [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId) : undefined;
+    if (!Object.isUndefined(reply) && !Object.isNullOrUndefined(pending))
+      reply.notePlanDecision(pending, planVersion);
     const judgeAsync = async (): Promise<ModeGateVerdict | null> =>
       Object.isUndefined(reply) || Object.isNullOrUndefined(pending) ? null : await reply.decisionVerdictAsync(pending);
     let verdict = await judgeAsync();

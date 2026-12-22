@@ -12,6 +12,7 @@ import { Resources } from "@noldova/teamrun.core";
 import { ChatSearchParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { SnippetCase } from "../../fixtures/snippet-case.fixture.js";
 import { WholeReadSearch } from "../../fixtures/whole-read-search.fixture.js";
 
 @TestClass
@@ -59,6 +60,61 @@ export class ChatSearchTests {
     Assert.areEqual(`${pair.id} first: The tunnel from the north`, (await ChatSearchTests.findAsync(host, "tunnel")).join());
     Assert.areEqual([`${split.id} whole`, `${titled.id} null`].toSorted().join(),
       (await ChatSearchTests.findAsync(host, "release notes")).map(t => t.slice(0, t.indexOf(":"))).join());
+  }
+
+  @TestMethod
+  public async findsTheMessagesThatReadingEveryMessageFoundWithTheSpacesTypedAroundAText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Doors");
+    const texts = [["The main gate"], [`The main gate ${"stays shut ".repeat(12)}until the AI opens it`], ["AI"], ["Ask the AI"], ["AI first"], ["Two  AI spaces"],
+      ["A plan", "ai", "parts"], ["The\nAI\nline"], ["a b", "again"], ["\"AI\" quoted, and 100% AI"]];
+    for (const [index, parts] of texts.entries())
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, index, parts, "2026-01-01"));
+    const whole = new WholeReadSearch(host.context.database.connection);
+
+    for (const query of ["AI", " AI ", " ai", "AI ", "  AI", "AI  ", " main ", "main", " main", " a ", "a ", " a", "\"AI\" ", " 100% ", " gate\n", " nothing "]) {
+      const found = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 50));
+      const expected = await whole.findMessagesAsync(query);
+      Assert.areEqual(expected.join("\n"), found.hits.map(t => WholeReadSearch.describe(t.chatId, t.messageId, t.snippet)).join("\n"), query);
+      Assert.areEqual(expected.length, found.total, query);
+    }
+
+    const spaced = (await host.chats.searchMessagesAsync(new ChatSearchParams(" AI ", 50))).hits;
+    Assert.areEqual("m6,m5,m1", spaced.map(t => t.messageId).join());
+    Assert.isTrue(spaced.at(-1)?.snippet.endsWith("until the AI opens it") === true, spaced.at(-1)?.snippet);
+  }
+
+  @TestMethod
+  public async showsTheMatchItselfInTheSnippetWithTheWhitespaceTypedAroundAndInsideAText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const far = "x".repeat(150);
+    const greek = "\u03ba\u03cc\u03c3\u03bc\u03bf\u03c2 \u03c4\u03ad\u03bb\u03bf\u03c2";
+    const cases = [
+      new SnippetCase(" AI ", `The main gate ${far} AI `, `…${"x".repeat(39)} AI`),
+      new SnippetCase(" AI", ` AI starts, ${far} AI again`, `AI starts, ${"x".repeat(109)}…`),
+      new SnippetCase("  AI", `one AI here ${far} two  AI there`, `…${"x".repeat(35)} two AI there`),
+      new SnippetCase(" AI ", `a\tAI\nb ${far} AI b`, `…${"x".repeat(39)} AI b`),
+      new SnippetCase("AI\n", `AI b ${far} AI\nc`, `…${"x".repeat(39)} AI c`),
+      new SnippetCase("big\ngate", `big gate ${far} big\ngate end`, `…${"x".repeat(39)} big gate end`),
+      new SnippetCase("\u03c3 ", `${far} ${greek}`, `…${"x".repeat(34)} ${greek}`),
+      new SnippetCase(" SAFE", `safe ${far} \u017fafe b`, `…${"x".repeat(39)} \u017fafe b`),
+      new SnippetCase("[a-\\]^", `a-b ${far} [A-\\]^ b`, `…${"x".repeat(39)} [A-\\]^ b`)
+    ];
+    for (const [index, { query, text, snippet }] of cases.entries()) {
+      const chat = await host.createChatAsync(undefined, "Doors");
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, 0, [text], "2026-01-01"));
+      const single = (await host.chats.searchMessagesAsync(new ChatSearchParams(query, 50))).hits;
+      const grouped = (await host.chats.searchAsync(new ChatSearchParams(query, 50))).hits;
+
+      Assert.areEqual(snippet, single.find(t => t.chatId === chat.id)?.snippet, `messages, case ${index}`);
+      Assert.areEqual(snippet, grouped.find(t => t.chatId === chat.id)?.snippet, `chats, case ${index}`);
+    }
+  }
+
+  @TestMethod
+  public startsTheSnippetWhereTheTextDoesWithoutAMatch(): void {
+    Assert.areEqual("one two", Resources.formatSnippet("  one\n two", `${" ".repeat(60)}three`));
+    Assert.areEqual(`one ${"x".repeat(Resources.snippetLength - 4)}…`, Resources.formatSnippet(`one ${"x".repeat(200)}`, `${" ".repeat(60)}three`));
   }
 
   @TestMethod

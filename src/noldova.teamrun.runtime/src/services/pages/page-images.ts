@@ -18,6 +18,7 @@ import type { PageFile } from "../../models/pages/page-file.js";
 import type { PageFolders } from "../../models/pages/page-folders.js";
 import { PictureSize } from "../../models/pages/picture-size.js";
 import { FolderFiles } from "./folder-files.js";
+import { KeptPictures } from "./kept-pictures.js";
 import { PageMarkup } from "./page-markup.js";
 import { PagesResources } from "./pages-resources.js";
 
@@ -37,7 +38,8 @@ export class PageImages {
 
   public static embed(file: PageFile, folders: PageFolders): string {
     const images = new PageImages(file.path, folders);
-    const embedded = PageMarkup.embed(file.html, t => images.dataOf(t.trim()), t => images.refuseMerged(t.trim()));
+    const embedded = PageMarkup.embed(file.html, t => KeptPictures.refuseMark(t),
+      t => images.dataOf(t.trim()), t => images.refuseMerged(t.trim()));
     if (images.refusals.size > 0)
       throw new PageException(ToolFailureCode.Refused, PagesResources.formatImagesRefused([...images.refusals]));
     return embedded;

@@ -30,7 +30,7 @@ export class InstructionEditsMigrationTests {
   @TestMethod
   public async opensADatabaseWithAnEmptyTableKeyedByTheInstruction(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
 
     const columns = await connection.queryAsync(new SqlQuery(InstructionEditsMigrationTests.selectColumns));

@@ -12,8 +12,8 @@ import type { Server } from "node:http";
 import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type {
-  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions, SDKMessage,
-  SDKUserMessage, Settings
+  AccountInfo, EffortLevel, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions,
+  SDKMessage, SDKUserMessage, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
@@ -43,6 +43,7 @@ import type {
   SessionCompaction,
   SharedMcpFailure,
   SharedMcpRefusal,
+  SharedMcpValues,
   SignInCheck,
   SteerOutcome,
   TaskEnd,
@@ -67,6 +68,7 @@ import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanSte
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
+  ApprovalOption,
   ApprovalQuestion,
   ProviderSignInCommand,
   QuestionAnswer,
@@ -1102,7 +1104,7 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageS
    * Changes the open session's permission mode, as a plan-first turn does once the person approves its plan.
    * @param mode The permission mode.
    */
-  setPermissionMode(mode: PermissionMode): Promise<void>;
+  setPermissionMode(mode: PermissionMode): Promise<unknown>;
 
   /**
    * Takes back a message Claude Code hasn't read yet; the SDK has it but doesn't declare it.
@@ -1934,6 +1936,24 @@ export declare class ProcessExit {
  * The timeouts and grace periods the adapters use, in milliseconds.
  */
 /**
+ * Lets a set number of pieces of work run at once; the others wait, first come, first served.
+ */
+export declare class WorkSlots {
+  /**
+   * Creates the slots, all free.
+   * @param limit How many pieces of work run at once.
+   */
+  public constructor(limit: number);
+
+  /**
+   * Waits for a free slot and takes it.
+   * @param signal Gives up the place in the line, and rejects with its reason; `null` to wait however long it takes.
+   * @returns The slot, which is free again once disposed.
+   */
+  public takeAsync(signal: AbortSignal | null): Promise<Disposable>;
+}
+
+/**
  * Calls back once a given time passes since it last started, unless it is stopped first: a kept session's limit for sitting idle or silent.
  */
 export declare class Deadline {
@@ -2080,7 +2100,7 @@ export declare class ProviderTimings {
    */
   public readonly stopGrace: number;
   /**
-   * How long a terminated ACP agent may take to exit before stopping fails.
+   * How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    */
   public readonly killWait: number;
   /**
@@ -2140,7 +2160,7 @@ export declare class ProviderTimings {
    * @param interruptTimeout How long `turn/interrupt` may take.
    * @param interruptGrace The grace after an abort before a Codex turn is given up.
    * @param stopGrace The grace before a stopping app-server is terminated.
-   * @param killWait How long a terminated ACP agent may take to exit before stopping fails.
+   * @param killWait How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    * @param abortGrace The grace after an abort before a Claude Code process is aborted, and the wait
    * for Codex's answer to a sign-in's cancel.
    * @param streamInterval How often, at most, a streamed text is reported while it grows.
@@ -3040,7 +3060,7 @@ export declare class Resources {
   public static readonly codexToolsAwaitTasks: string;
   /** The note on a Codex turn or wake whose thread's sender token another reply still takes, so the shell's `teamrun` command doesn't act as it. */
   public static readonly codexSenderRefused: string;
-  /** The note on a Codex wake whose sub-agent's result a turn that started on the thread after the sub-agent ended took. */
+  /** The note on a Codex wake whose result, a sub-agent's or a command's, a turn that started on the thread after it ended took. */
   public static readonly codexWakeTaken: string;
   public static readonly grokAgentVersionField: string;
   public static readonly acpAuthMethodsField: string;
@@ -3688,7 +3708,10 @@ export declare class Resources {
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
    */
   public static readonly claudeMaxContextTokensVariable: string;
-  /** The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults and the sub-agent model. */
+  /**
+   * The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults, and every one of
+   * `claudeSettingVariables` that names a model: the sub-agents', the web search's and the one that checks calls in auto mode.
+   */
   public static readonly claudeServerModelVariables: readonly string[];
   /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
@@ -4275,6 +4298,7 @@ export declare class Resources {
   public static readonly agentMessageDeltaNotification: string;
   public static readonly deltaField: string;
   public static readonly userMessageItemType: string;
+  public static readonly clientIdField: string;
   public static readonly streamEventType: "stream_event";
   public static readonly messageStartEventType: "message_start";
   public static readonly messageStopEventType: "message_stop";
@@ -5078,7 +5102,7 @@ export declare class Resources {
   public static readonly claudeCredentialVariablePattern: RegExp;
   /**
    * The person's own Claude Code settings a chat turn keeps: the `CLAUDE_*` variables Claude Code's environment variables reference listed on
-   * Nov 4, 2026, ahead of the pinned Claude Code 2.1.263, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
+   * Dec 21, 2026, that of Claude Code 2.1.354, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
    * `CLAUDE_CODE_SESSION_ID`, those whose name holds a key, token, secret, password, credential, authentication or certificate, the routing switches
    * and the other switches that choose who serves Claude, such as `CLAUDE_CODE_USE_MANTLE`, the settings only the Agent SDK's mode reads, such as
    * `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_EFFORT_LEVEL`,
@@ -5639,6 +5663,10 @@ export declare class Resources {
    */
   public static readonly resumeRetryCount: number;
   /**
+   * How many app-servers of their own Codex turns and forks try a session on at once, after the shared one stopped under them.
+   */
+  public static readonly codexTrialLimit: number;
+  /**
    * Milliseconds between the tries of a busy thread's resume.
    */
   public static readonly resumeRetryDelay: number;
@@ -5662,6 +5690,11 @@ export declare class Resources {
    * Milliseconds a kept process with no session left stays open: 30 minutes.
    */
   public static readonly idleLimit: number;
+  /**
+   * How long a Codex turn with a command in the background reports nothing before TeamRun takes it to wait on that command, in milliseconds: Codex says
+   * nothing when its model starts to poll one.
+   */
+  public static readonly codexPollQuiet: number;
   /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
@@ -6042,6 +6075,26 @@ export declare class Resources {
   public static readonly cursorTodosField: string;
   /** The `cursor/create_plan` field that groups to-dos into named phases: `phases`. */
   public static readonly cursorPhasesField: string;
+  /** The fields of a Cursor to-do its step in a plan's approval says in words, or that only name it: its id, content and status. */
+  public static readonly cursorToDoOwnFields: readonly string[];
+  /** The fields of a phase of Cursor's plan its step in the plan's approval says in words: its name and to-dos. */
+  public static readonly cursorPhaseOwnFields: readonly string[];
+  /** The status of a Cursor to-do not started yet, which a plan's approval doesn't name: `pending`. */
+  public static readonly cursorPendingStatus: string;
+  /** The fields of an ACP agent's plan request its approval doesn't list again: the session's and the tool call's id, `_meta` and the plan itself. */
+  public static readonly planRequestOwnFields: readonly string[];
+  /** The field of a plan approval's payload with the steps the provider sent beside the plan, and their name on the card: `Steps`. */
+  public static readonly planStepsLabel: string;
+  /** The field of a plan approval's step with the first line of its text: `text`. */
+  public static readonly planStepTextField: string;
+  /** The field of a plan approval's step with the further lines of its text and whatever else it holds, one line for each: `details`. */
+  public static readonly planStepDetailsField: string;
+  /** The field of a plan approval's step that says where it stands, left out for one not started: `state`. */
+  public static readonly planStepStateField: string;
+  /** The field of a plan approval's step with the steps it groups, as a phase does: `steps`. */
+  public static readonly planStepStepsField: string;
+  /** What parts the lines of a step's text. */
+  public static readonly planStepLineBreak: RegExp;
   /** The notification Cursor sends its to-do list with as it works: `cursor/update_todos`. */
   public static readonly cursorUpdateToDosMethods: readonly string[];
   /** The `cursor/update_todos` field that says whether its to-dos update the list by id rather than replace it: `merge`. */
@@ -6654,10 +6707,66 @@ export declare class Resources {
   public static readonly claudeWakeToolsRefused: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because its tools refused the chat's kept token. */
   public static readonly claudeChatEndedForTools: string;
-  /** The note on a Claude turn that stopped the open chat, and its background tasks, because the tools TeamRun serves changed. */
-  public static readonly claudeChatEndedForToolsChange: string;
-  /** The note on a Claude turn that stopped the open chat, and its background tasks, because the person changed how many steps a reply may take. */
-  public static readonly claudeChatEndedForStepLimit: string;
+  /** Why TeamRun started Claude Code again: "the Claude Code program it runs changed". */
+  public static readonly claudeProgramCause: string;
+  /** Why TeamRun started Claude Code again: "the teammate's provider changed". */
+  public static readonly claudeProviderCause: string;
+  /** Why TeamRun started Claude Code again: "the provider's API key changed". */
+  public static readonly claudeApiKeyCause: string;
+  /** Why TeamRun started Claude Code again: "the provider's profile folder changed". */
+  public static readonly claudeProfileCause: string;
+  /** Why TeamRun started Claude Code again: "the provider's server address changed". */
+  public static readonly claudeServerAddressCause: string;
+  /** Why TeamRun started Claude Code again: "the provider's own MCP servers were turned on or off". */
+  public static readonly claudeOwnServersCause: string;
+  /** Why TeamRun started Claude Code again: "the chat's folder changed". */
+  public static readonly claudeWorkingDirectoryCause: string;
+  /** Why TeamRun started Claude Code again: "the teammate's instructions changed". */
+  public static readonly claudeInstructionsCause: string;
+  /** Why TeamRun started Claude Code again: "the model changed". */
+  public static readonly claudeModelCause: string;
+  /** Why TeamRun started Claude Code again: "the effort changed". */
+  public static readonly claudeEffortCause: string;
+  /** Why TeamRun started Claude Code again: "the speed changed". */
+  public static readonly claudeSpeedCause: string;
+  /** Why TeamRun started Claude Code again: "the permissions changed". */
+  public static readonly claudeModeCause: string;
+  /** Why TeamRun started Claude Code again: "Plan first was turned on or off". */
+  public static readonly claudePlanFirstCause: string;
+  /** Why TeamRun started Claude Code again: "the context window changed". */
+  public static readonly claudeContextWindowCause: string;
+  /** Why TeamRun started Claude Code again: "the environment TeamRun gives it changed". */
+  public static readonly claudeEnvironmentCause: string;
+  /** Why TeamRun started Claude Code again: "the shared MCP servers changed". */
+  public static readonly claudeSharedServersCause: string;
+  /** Why TeamRun started Claude Code again: "a saved value of a shared MCP server changed". */
+  public static readonly claudeSharedValuesCause: string;
+  /** Why TeamRun started Claude Code again: "the tools TeamRun serves changed, such as when computer use turned on". */
+  public static readonly claudeToolsCause: string;
+  /** Why TeamRun started Claude Code again: "the chat's scratch folder changed". */
+  public static readonly claudeScratchCause: string;
+  /** Why TeamRun started Claude Code again: "the chat's extra folders changed". */
+  public static readonly claudeExtraFoldersCause: string;
+  /** Why TeamRun started Claude Code again: "the teammate's memory setting changed". */
+  public static readonly claudeMemoryCause: string;
+  /** Why TeamRun started Claude Code again: "Steps per reply changed in Settings". */
+  public static readonly claudeStepLimitCause: string;
+  /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
+  public static readonly claudeSignOutCause: string;
+  /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */
+  public static readonly claudeEndedForSignOut: string;
+  /** Why TeamRun started Claude Code again: "it had started without the teammate's memory folder". */
+  public static readonly claudeMemoryFolderCause: string;
+  /** Why TeamRun started Claude Code again: "the next reply plans first". */
+  public static readonly claudePlanAgainCause: string;
+  /** Why TeamRun started Claude Code again: "TeamRun refused its token for TeamRun's tools". */
+  public static readonly claudeToolTokenCause: string;
+  /** Why TeamRun started Claude Code again: "it couldn't take the chat's next message". */
+  public static readonly claudeConnectionCause: string;
+  /** What stands before the last of several causes: " and ". */
+  public static readonly lastCauseSeparator: string;
+  /** The causes a cause already tells, so they aren't named beside it: a provider's own settings for another provider, and the saved values for changed servers. */
+  public static readonly claudeCoveredCauses: ReadonlyMap<string, readonly string[]>;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because its provider signed out while it ran. */
   public static readonly claudeChatEndedForSignOut: string;
   /**
@@ -7095,6 +7204,10 @@ export declare class Resources {
   public static readonly claudeExitPlanModeTool: string;
   public static readonly claudePlanInputField: string;
   /**
+   * What `ExitPlanMode`'s input says of the plan itself, the plan and the path of Claude Code's own plan file, which its approval doesn't list again.
+   */
+  public static readonly claudePlanOwnFields: readonly string[];
+  /**
    * How many Claude sessions' to-do lists the adapter keeps for the queries that resume them, the least recently used leaving first.
    */
   public static readonly maximumClaudePlans: number;
@@ -7379,6 +7492,10 @@ export declare class Resources {
    * @param phases Its phases, from `formatListingPhases`.
    */
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string;
+  /** Where a step of a plan to approve stands, in words, such as `In progress`. */
+  public static formatPlanStepState(status: string): string;
+  /** A further field of a step of a plan to approve, as a line of its details, such as `owner: Ann`. */
+  public static formatPlanStepField(name: string, value: JsonValue): string;
 
   /**
    * The phases a listing on Windows reached, from the lines its script printed: how long a new PowerShell took to start the script, then the CIM
@@ -8415,6 +8532,10 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string;
+  /** Why a stop failed: the process still ran that long after it was killed. */
+  public static formatProcessOutlivedKill(processId: number, milliseconds: number): string;
+  /** Why a program was refused, and that stopping it failed. */
+  public static formatRefusedStillRunning(reason: string, error: Error): string;
   public static formatProcessEnvironmentPath(processId: number): string;
 
   /**
@@ -8435,6 +8556,23 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
+
+  /**
+   * Formats a command for a text Codex reads: on one line in quotation marks, cut to `maximumInputValueLength`.
+   * @param command The command.
+   * @returns The text.
+   */
+  public static formatCodexCommandName(command: string): string;
+
+  /**
+   * Formats an ended Codex background command's result for a wake's prompt: the command, its exit code and its output, each line quoted with `> `. Only
+   * the last `maximumCodexResultLength` characters of a longer output are quoted, and the text says so.
+   * @param command The command.
+   * @param exitCode Its exit code, or `null` when Codex reported none.
+   * @param output Its output.
+   * @returns The text.
+   */
+  public static formatCodexCommandResult(command: string, exitCode: number | null, output: string): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
@@ -8535,6 +8673,27 @@ export declare class Resources {
   public static formatClaudeWakeModeRefused(mode: string, error: string): string;
 
   /**
+   * Formats the cause for a Claude Code that didn't switch its mode.
+   * @param mode The mode it was asked for.
+   * @returns The cause, which stands after "because".
+   */
+  public static formatClaudeModeCause(mode: string): string;
+
+  /**
+   * Formats why a background task ended when TeamRun started Claude Code again, as its row and its reply's note show it.
+   * @param causes The causes, at least one.
+   * @returns The sentence.
+   */
+  public static formatClaudeStartedAgain(causes: readonly string[]): string;
+
+  /**
+   * Formats the note on a Claude turn that stopped the open chat, and its background tasks, because what it was started with changed.
+   * @param causes The causes, at least one.
+   * @returns The note.
+   */
+  public static formatClaudeChatEndedForChange(causes: readonly string[]): string;
+
+  /**
    * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
    * so the reply starts a new Claude Code in its mode, resuming the same conversation.
    * @param mode The reply's mode.
@@ -8554,11 +8713,11 @@ export declare class Resources {
   public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
 
   /**
-   * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
+   * Formats the note for a reply, a wake's or a person's, stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
    */
-  public static formatClaudeWakePlanModeRefused(error: string): string;
+  public static formatClaudePlanModeRefused(error: string): string;
 
   /**
    * Explains that Claude Code didn't answer the request to leave its plan mode within the request time, in seconds.
@@ -10552,9 +10711,11 @@ export declare class ClaudeTasks {
    * other tasks still end.
    * @param wait How long to wait for the stops, in milliseconds.
    * @param log Where a task end the listener failed to take is logged; nowhere by default.
+   * @param reason Why TeamRun ends them, which each end carries, also one Claude Code reports as stopped meanwhile, but not a task whose Stop was asked
+   * for before; `null`, the default, for no reason. The first reason given stays.
    * @returns A promise that settles once every task ended; it never rejects for a task's end.
    */
-  public endAllAsync(wait: number, log?: ILog | null): Promise<void>;
+  public endAllAsync(wait: number, log?: ILog | null, reason?: string | null): Promise<void>;
 }
 
 /**
@@ -10774,7 +10935,7 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
  */
 export declare class ClaudeChat {
   /**
-   * @param key The settings the query was started with; a turn with other settings starts another query.
+   * @param launch What the query was started with; a turn with anything else starts another query.
    * @param wait How long a closing query waits for its tasks' stops, in milliseconds.
    * @param streamInterval How often a wake reply's streamed text is reported, in milliseconds.
    * @param wakeGrace How long an idle query stays open after a task ended, for the turn its end may start, in milliseconds.
@@ -10807,15 +10968,15 @@ export declare class ClaudeChat {
    * None by default, for a chat whose wakes all run.
    * @param stepLimit The most steps each of the query's replies may take, wakes included, or `null`, the default, for no limit.
    */
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+  public constructor(launch: ClaudeLaunch, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
     requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
     timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null);
 
   /**
-   * The settings the query was started with.
+   * What the query was started with.
    */
-  public readonly key: string;
+  public readonly launch: ClaudeLaunch;
   /**
    * The most steps each of the query's replies may take, or `null` for no limit.
    */
@@ -10997,6 +11158,14 @@ export declare class ClaudeChat {
   public returnToPlan(): Promise<void>;
 
   /**
+   * Returns the query to its plan mode after Claude Code left it by itself for a plan whose approval no longer counts, as `returnToPlan` does. When
+   * Claude Code refuses it or doesn't answer within the request timeout, the turn is stopped with a note that says why, and the query ends.
+   * @param turn The turn whose plan was approved.
+   * @returns When the query plans again or its turn was stopped.
+   */
+  public planAgainAsync(turn: ClaudeTurn): Promise<void>;
+
+  /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
    * @param mode The mode.
    * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
@@ -11100,9 +11269,10 @@ export declare class ClaudeChat {
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
    * take a task's end or a sub-agent's stop is logged and still lets the query close.
+   * @param reason Why TeamRun ends the query, which the tasks it ends carry; `null` by default.
    * @returns Settles once the query closed; it never rejects.
    */
-  public stop(): Promise<void>;
+  public stop(reason?: string | null): Promise<void>;
 
   /**
    * Closes the query as soon as it runs no turn, background task or wake, in place of starting the idle limit; an idle query closes now.
@@ -11153,11 +11323,14 @@ export declare class ClaudeTurn {
    * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
    * @param stepLimit The most steps the reply may take. A reply that reaches it fails with `Resources.formatStepLimitReached`, offering
    * `ReplyAction.RaiseStepLimit`; `null`, the default, for a turn the person's limit doesn't bound.
+   * @param planAgainAsync Returns Claude Code to its plan mode, which it leaves by itself once its `ExitPlanMode` call is allowed, when the
+   * listener's `onPlanLeavingAsync` then keeps the turn planning, unless the turn was stopped; the turn takes Claude Code's next message only once
+   * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null);
 
   /**
    * Where the turn reports.
@@ -12326,13 +12499,19 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
  * a task once Codex lists it among the thread's background terminals, and it ends when Codex completes its item, after the reply if it runs that long.
  */
 export declare class CodexTasks implements INotificationHandler, IExitHandler {
+  /** The thread whose commands it follows. */
+  public readonly threadId: string;
+
   /**
    * @param client The app-server client that runs the thread.
    * @param threadId The thread.
    * @param listener Receives the tasks' starts, output and ends.
    * @param requestTimeout How long a list or stop request may take, in milliseconds.
+   * @param woken Called with each command that ended without being stopped, its result for the model and whether a move told the model that a turn with that
+   * result starts, after the listener took its end; not called for a command the stopped turn still waited on.
    */
-  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number);
+  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
+    woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>);
 
   /**
    * Whether the turn ended and no task is running or waiting to be listed, or the app-server exited.
@@ -12366,15 +12545,102 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public stopAll(): Promise<void>;
 
   /**
-   * Marks the turn as interrupted: a token count Codex sends after that ends no model round, so a command still in its first wait is shown only if a
-   * listing of the background terminals finds it.
+   * Marks the turn as interrupted: a token count Codex sends after that ends no model round, and a command still in its first wait ends with the turn, once
+   * a listing of the background terminals finds it; one that can't be ended is shown and wakes no one. A command being moved counts as moved.
+   * @param waitedOn The commands past their first wait the turn still waits on, whose ends wake no one, or `null` for every one.
    */
-  public interrupt(): void;
+  public interrupt(waitedOn: readonly string[] | null): void;
+
+  /**
+   * Keeps the ends of commands from waking the teammate, as when the person stops a later turn that waited on one; a moved command still wakes it.
+   * @param ids The commands' item ids.
+   */
+  public silence(ids: readonly string[]): void;
+
+  /**
+   * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
+   * once {@link startMovedAsync} ran; a poll that ends before that was cut off by the move.
+   * @param ids The commands' item ids.
+   */
+  public markMoved(ids: readonly string[]): void;
+
+  /**
+   * Takes back {@link markMoved}, as when Codex refused the interruption.
+   * @param ids The commands' item ids.
+   */
+  public unmarkMoved(ids: readonly string[]): void;
+
+  /**
+   * Shows each moved command as a background task, if it isn't one yet.
+   * @returns A promise that resolves once the listener has taken the starts.
+   */
+  public startMovedAsync(): Promise<void>;
 
   /**
    * Stops tracking new commands at the end of the turn, and lists the background terminals once more if a command is still running.
    */
   public finishTurn(): void;
+}
+
+/**
+ * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
+ * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
+ * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
+ * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
+ */
+export declare class CodexMoves implements INotificationHandler {
+  /**
+   * @param turn The turn, whose asks it watches.
+   * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
+   * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
+   * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
+   */
+  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
+    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
+
+  /**
+   * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, also one an earlier turn started, or else the
+   * one started last, while no item runs. It can name one while the model thinks without a sign, since Codex reports nothing then either.
+   */
+  public get waitedOn(): readonly string[];
+
+  /**
+   * Follows the thread's items, polls and token counts.
+   * @param method The notification method.
+   * @param params The notification parameters.
+   * @returns A resolved promise.
+   */
+  public handleNotificationAsync(method: string, params: JsonReader): Promise<void>;
+
+  /**
+   * Withdraws every offer for good, as when the turn ended; a move that still waits for the turn's other work moves nothing.
+   */
+  public close(): void;
+}
+
+/**
+ * Keeps each message steered into a Codex turn until Codex reports that the model read it, since an interruption drops the ones it hasn't.
+ */
+export declare class CodexSteers {
+  /**
+   * Sends a message into the turn and keeps it as unread; a refused one is dropped.
+   * @param input The message's input items.
+   * @param sendAsync Sends it under the id Codex names once the model read it.
+   * @returns A promise that settles as the sending does.
+   */
+  public sendAsync(input: readonly JsonObject[], sendAsync: (id: string) => Promise<void>): Promise<void>;
+
+  /**
+   * Notes that the model read a message.
+   * @param id The id the message was sent under.
+   */
+  public noteRead(id: string): void;
+
+  /**
+   * Takes the messages the model hasn't read, in order, once Codex has answered each one's sending.
+   * @returns Their input items.
+   */
+  public takeUnreadAsync(): Promise<readonly JsonObject[]>;
 }
 
 /**
@@ -12391,6 +12657,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * The label of the API key the turn runs on, whose first refusal fails the turn and stops Codex's retries, or `null`.
    */
   public readonly keyLabel: string | null;
+
+  /**
+   * The messages steered into the turn that the model hasn't read.
+   */
+  public readonly steers: CodexSteers;
 
   /**
    * Initializes the turn.
@@ -12438,6 +12709,18 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public get followUpItems(): number;
 
   /**
+   * How many of the model's answers Codex has counted in the turn, by the token totals it reported; a total reported again counts once. An answer is counted
+   * once every tool call it made has returned, so of the answers counted after a command ended, the second was asked for after that end, and Codex
+   * tells the model with each request which of its commands have ended.
+   */
+  public get answeredSamples(): number;
+
+  /**
+   * Whether the turn waits for the person's answer to an approval or a question of its own.
+   */
+  public get isAsking(): boolean;
+
+  /**
    * Records the turn id so that `turn/completed` of other turns is ignored.
    * @param turnId The turn id.
    * @throws ArgumentException when the turn id is blank.
@@ -12451,6 +12734,30 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @returns The turn id once the turn has it, the first time; null after.
    */
   public requestInterrupt(): Promise<string> | null;
+
+  /**
+   * Waits until the turn has an id.
+   * @returns The id of the turn that runs, the newest one once the reply went on in another turn.
+   */
+  public waitForId(): Promise<string>;
+
+  /**
+   * Sets who hears of each change of {@link isAsking}.
+   * @param changed Called after an ask starts and after it ends.
+   */
+  public watchAsks(changed: () => void): void;
+
+  /**
+   * Keeps the turn unsettled when Codex next reports it interrupted, so that the reply can go on in another turn, whose id {@link begin} records.
+   * @returns Resolves true once Codex reported the interruption, and false when the turn ended in another way or was let go.
+   */
+  public hold(): Promise<boolean>;
+
+  /**
+   * Ends a {@link hold}, so an interruption settles the turn again; nothing when the turn isn't held.
+   * @param isInterrupted What the hold resolves with; false by default.
+   */
+  public letGo(isInterrupted?: boolean): void;
 
   /**
    * Waits until the turn ends.
@@ -12824,6 +13131,27 @@ export declare class PlanDetails {
    * @returns The detail, or `null` when the text isn't a non-blank string.
    */
   public static text(text: unknown, rejected?: boolean, approved?: boolean): TurnDetail | null;
+
+  /**
+   * What a plan's approval says beside the plan: whatever else the provider's request holds, as the payload's `input`.
+   * @param request The provider's request.
+   * @param ownFields The request's fields the approval already says, or that say nothing to a person.
+   * @returns The payload's `input`, or no field when nothing is left.
+   */
+  public static further(request: JsonObject | readonly JsonValue[], ownFields: readonly string[]): JsonObject;
+
+  /**
+   * An object without some of its fields.
+   */
+  public static without(fields: JsonObject | readonly JsonValue[], names: readonly string[]): JsonObject;
+
+  /**
+   * The two answers to a request to approve a plan: Approve plan and Keep planning.
+   * @param approveId The id of the option that approves the plan, as the provider's adapter reads it.
+   * @param keepId The id of the option that refuses it, so the provider plans on.
+   * @returns The options, each for this plan alone.
+   */
+  public static decisions(approveId: string, keepId: string): readonly ApprovalOption[];
 }
 
 /**
@@ -12862,6 +13190,16 @@ export declare class ClaudePlan {
    * person to approve.
    */
   public static tracks(name: string): boolean;
+
+  /**
+   * What to ask the person when Claude Code asks to run `ExitPlanMode`: whether to approve the plan, under its title.
+   * @param requestId The approval's request id.
+   * @param toolName The tool Claude Code asks to run.
+   * @param input The tool's input. Its `plan` becomes the payload's, and whatever else it holds beside the plan file's path stays the payload's `input`.
+   * @param further What else the payload says, such as the asking sub-agent.
+   * @returns The ask, or `null` for another tool or an input without a plan, which is asked about as any tool is.
+   */
+  public static askOf(requestId: string, toolName: string, input: JsonValue, further: JsonObject): ApprovalAsk | null;
 
   /**
    * Whether the tool call was a to-do tool's or `ExitPlanMode`'s, so its result belongs to the plan.
@@ -13844,7 +14182,8 @@ export declare class NodeProcessStarter implements IProcessStarter {
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for this platform.
    * @param directory The program's working directory, or `null` for this process's.
    * @param signal Stops the program when aborted; a secret is refused once it is, also while its write is pending, or when it can't be written, and
-   * the program is stopped with `ProcessTerminator.stopAsync` before the failure is reported, and its close after that.
+   * the program is stopped with `ProcessTerminator.stopAsync` before the failure is reported, which says so if it still runs then, and its close
+   * after that.
    * @returns The process.
    */
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
@@ -13889,8 +14228,9 @@ export declare class ProcessTerminator {
    * Initializes the terminator.
    * @param platform The platform, as `process.platform`.
    * @param stopGrace How long `stopAsync` waits for the process to exit after each step, in milliseconds; `Resources.processStopGrace` by default.
+   * @param timer Waits out that grace; the system's by default.
    */
-  public constructor(platform: string, stopGrace?: number);
+  public constructor(platform: string, stopGrace?: number, timer?: ITimer);
 
   /**
    * Terminates the process; a process that never started or already exited is left alone.
@@ -13900,8 +14240,9 @@ export declare class ProcessTerminator {
 
   /**
    * Terminates the process and waits for it to exit; one still running after the grace is killed, and waited for once more for the grace. A
-   * process that never started or already exited is left alone.
+   * process that never started or already exited is left alone. It returns only once the process has exited.
    * @param child The process.
+   * @throws InvalidOperationException The killed process is still running after the grace.
    */
   public stopAsync(child: ChildProcess): Promise<void>;
 }
@@ -14809,6 +15150,8 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly modes: readonly ProviderMode[];
   public readonly defaultMode: string | null;
   public readonly explorerMode: string;
+  public readonly planMode: string;
+  public readonly planExitKind: string;
   public readonly takesTeamRunTools: boolean;
   /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
@@ -14829,11 +15172,12 @@ export declare class LocalAdapter implements IProviderAdapter {
    * two minutes by default.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
-   * @param idleTimer Tells the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
+   * @param timer Tells the time a command has run, for `commandTimeout`, the time servers have had to connect, for `connectTimeout`,
+   * and the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
    * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
-    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, idleTimer?: ITimer, idleLimit?: number);
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -14845,6 +15189,12 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @throws Error when the session has no file.
    */
   public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  /**
+   * Switches the sessions' running turns to the plan mode at once: a tool that changes something is refused from then on, and the model is told
+   * with its next tool result.
+   * @returns The sessions whose turn hasn't begun its work yet, so it can't switch.
+   */
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
   /**
    * Refuses only a server that names the variable of TeamRun's own sender token.
@@ -14877,9 +15227,10 @@ export declare class MuseAdapter extends AcpAdapter {
    * @param log Takes the session lines, by default none.
    * @param platform The platform, by default this computer's.
    * @param launchDirectory The empty folder a run with no chat folder starts in; `teamrun-launch` in the temporary folder by default.
+   * @param processTree Ends what a stopped `muse` left running, as `AcpAdapter` takes it; a `ProcessTree` of this computer by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string, launchDirectory?: string);
+    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string, launchDirectory?: string, processTree?: IProcessTree);
 }
 
 export declare class OpencodeAdapter extends AcpAdapter {
@@ -15301,7 +15652,8 @@ export declare class CursorPlanReader implements IAcpPlanReader {
   public readonly leavesPlan: boolean;
   /**
    * The request's `plan` as the plan text, and its `todos`, then each phase's, as steps, a status Cursor's ACP documents don't name read as
-   * pending.
+   * pending. Its `further` lists each to-do and phase as a line of text, with its status and whatever else it holds, under `Steps`, and the rest of
+   * the request as the payload's `input`, so the person approves nothing unseen.
    * @throws JsonException when the plan is missing or blank, or a to-do list isn't an array of objects.
    */
   public read(params: JsonReader): AcpPlan;
@@ -16644,6 +16996,37 @@ export declare class AcpTerminalLaunch {
 }
 
 /**
+ * What a Claude Code process was started with, by the cause each part gives when it changed, so a reply that needs another process can say why.
+ * It holds the values in memory only and never writes them.
+ */
+export declare class ClaudeLaunch {
+  /**
+   * @param parts The parts, as JSON, by cause; none by default.
+   */
+  public constructor(parts?: ReadonlyMap<string, string>);
+
+  /**
+   * Reads what a request starts Claude Code with.
+   * @param executable The Claude Code program.
+   * @param request The request; its sender token is left out, since each turn passes its own.
+   * @param effort The effort.
+   * @param profileDir The profile folder, or `null`.
+   * @param tools The names of the tools TeamRun serves, or `null` for none.
+   * @param stepLimit The most steps a reply may take, or `null`.
+   * @returns The launch.
+   */
+  public static of(executable: string, request: TurnRequest, effort: EffortLevel | null, profileDir: string | null, tools: readonly string[] | null,
+    stepLimit: number | null): ClaudeLaunch;
+
+  /**
+   * Gives why another launch needs its own process.
+   * @param next The other launch.
+   * @returns The causes, each standing after "because", without those another one covers; none when the process can stay.
+   */
+  public causesOf(next: ClaudeLaunch): readonly string[];
+}
+
+/**
  * The servers and the account a provider's session launched with, which a later wake on that session must not reach beyond.
  */
 export declare class LaunchReach {
@@ -16671,6 +17054,10 @@ export declare class LaunchReach {
    * The definitions of the chat's shared MCP servers the session was given, as it was given them.
    */
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
+  /**
+   * The saved values the session was given for `sharedServers`. A wake exceeds the launch once one was added, replaced or removed since.
+   */
+  public readonly sharedValues: SharedMcpValues;
 
   /**
    * @param providerId The launch's account, or `null` when the turn ran on its kind's usual provider.
@@ -16679,9 +17066,10 @@ export declare class LaunchReach {
    * @param serverAddress The account's model server, or `null` for the provider's own.
    * @param ownServers Whether the session started the provider's own MCP servers.
    * @param sharedServers The shared MCP server definitions the session was given; the reach keeps its own copy.
+   * @param sharedValues The saved values the session was given for them; none by default.
    */
   public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
-    sharedServers: readonly SharedMcpServerDefinition[]);
+    sharedServers: readonly SharedMcpServerDefinition[], sharedValues?: SharedMcpValues);
 
   /**
    * Reads what a turn's session launches with.
@@ -16815,7 +17203,9 @@ export declare class AcpPlan {
   public readonly text: string;
   /** The plan's to-dos, in order; empty when the plan names none. */
   public readonly steps: readonly PlanStep[];
-  public constructor(text: string, steps: readonly PlanStep[]);
+  /** What the plan's approval says beside the plan, as fields of its payload; empty when the request holds nothing else. */
+  public readonly further: JsonObject;
+  public constructor(text: string, steps: readonly PlanStep[], further?: JsonObject);
 }
 
 /**
@@ -17804,8 +18194,9 @@ export declare class CursorAgent implements IAcpAgent {
  * is the person's own, made with `fx login` in a TeamRun terminal; signed out, its
  * `initialize` refuses with `-32600` naming `fx login`, which `isSignedOutRefusal` reads as signed out; any other refusal stays an error with fx's words. Its Auto, Ask and Full access modes, its `model` and `effort`
  * config options, a resumed session, images and team MCP servers over stdio and HTTP go through the shared adapter; its `provider` option stays
- * as the person's fx has it. It reports each reply's tokens with `FxUsageReader`; it can't fork, compact, report plan usage, follow sub-agents or
- * stop a background command, and TeamRun doesn't sign it out.
+ * as the person's fx has it. When fx lists `/compact`, TeamRun can ask it to compact its context and fx reports the result in its reply.
+ * It reports each reply's tokens with `FxUsageReader`. It can't fork, report plan usage, follow sub-agents or stop a background command,
+ * and TeamRun doesn't sign it out.
  */
 export declare class FxAgent implements IAcpAgent {
   /**
@@ -18911,8 +19302,8 @@ export declare class CodexKeyTicket {
 }
 
 /**
- * One app-server start of `CodexAdapter` and the tickets waiting for it. It never holds the provider's API key, and is wanted while one of its
- * tickets isn't withdrawn.
+ * One app-server start of `CodexAdapter`, the tickets waiting for it and the app-servers it launched. It never holds the provider's API key, and is
+ * wanted while one of its tickets isn't withdrawn.
  */
 export declare class CodexKeyStart {
   public readonly provider: Provider | null;
@@ -18920,11 +19311,25 @@ export declare class CodexKeyStart {
   public readonly generation: number;
   /** Whether the start signs Codex in with the provider's API key. */
   public readonly isKeyed: boolean;
-  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
+  /** Whether the start is for an app-server that tries one session alone, so that at most one of its app-servers runs at a time. */
+  public readonly isTrial: boolean;
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean, isTrial?: boolean);
   /** Whether a ticket still waits for the start. */
   public get isWanted(): boolean;
+  /** The app-servers the start launched, the one that failed before its replacement included. */
+  public get clients(): readonly AppServerClient[];
+  /** Whether every app-server the start launched has exited. */
+  public get hasAllExited(): boolean;
+  /** Whether the start was ended, so that it launches nothing more. */
+  public get isEnded(): boolean;
   /** Adds a caller that reuses the start. */
   public join(ticket: CodexKeyTicket): void;
+  /** Adds an app-server the start launches. */
+  public add(client: AppServerClient): void;
+  /** Waits until every app-server the start has launched so far has exited. */
+  public waitForExitAsync(): Promise<void>;
+  /** Ends the start: `CodexKeyDelivery.checkStart` refuses it from now on. */
+  public end(): void;
 }
 
 /**
@@ -18938,10 +19343,10 @@ export declare class CodexKeyDelivery {
   public static isKeyed(provider: Provider | null): boolean;
   /** A ticket at the provider's current generation. */
   public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
-  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial?: boolean): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;
-  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
+  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when the start was ended or no caller waits for a keyed one. */
   public checkStart(start: CodexKeyStart): void;
   /**
    * Checks, before Codex starts, that a keyed start's key can be read with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking
@@ -19216,10 +19621,11 @@ export declare class AntigravityAdapter extends AcpAdapter {
    * @param locate Lists the CLIs a launch may run, as `ExecutableLocator.locateAntigravityServers` does; an `AntigravityServerChoice` picks among them
    * at each launch.
    * @param installation How TeamRun installs the CLI, usually an `AntigravityInstaller`.
+   * @param processTree Ends what a stopped CLI left running, as `AcpAdapter` takes it; a `ProcessTree` of this computer by default.
    */
   public constructor(locate: (chosen: string | null) => readonly AntigravityServer[], installation: IProviderKindInstallation, platform: string,
     environment: NodeJS.ProcessEnv, defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, log?: ILog | null);
+    timings: ProviderTimings, timer?: ITimer, log?: ILog | null, processTree?: IProcessTree);
 
   /**
    * Lists the models, whose session names the plan, then reads the limits with `agy usage --json`.

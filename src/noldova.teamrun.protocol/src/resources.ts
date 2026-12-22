@@ -158,6 +158,7 @@ export class Resources {
   public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
   public static readonly defaultResponderField: string = "defaultResponder";
+  public static readonly ownFolderField: string = "ownFolder";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
@@ -228,6 +229,10 @@ export class Resources {
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly endingField: string = "ending";
+  public static readonly stopField: string = "stop";
+  public static readonly stoppedByField: string = "stoppedBy";
+  public static readonly askedField: string = "asked";
+  public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
   public static readonly wakeLostOpening: string = "TeamRun restarted before the work you sent to chat ";
@@ -398,6 +403,7 @@ export class Resources {
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
   public static readonly updatedAtField: string = "updatedAt";
+  public static readonly usedAtField: string = "usedAt";
   public static readonly parentField: string = "parent";
   public static readonly placementsField: string = "placements";
   public static readonly leaderIdField: string = "leaderId";
@@ -682,6 +688,20 @@ export class Resources {
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
   public static readonly movedField: string = "moved";
+  public static readonly refusedField: string = "refused";
+  public static readonly namesField: string = "names";
+  public static readonly itemsField: string = "items";
+  public static readonly existsField: string = "exists";
+  public static readonly cleansUnusedField: string = "cleansUnused";
+  public static readonly unusedDaysField: string = "unusedDays";
+  public static readonly limitsTotalField: string = "limitsTotal";
+  public static readonly totalGigabytesField: string = "totalGigabytes";
+  public static readonly isAutomaticField: string = "isAutomatic";
+  public static readonly chatsField: string = "chats";
+  public static readonly cleanedField: string = "cleaned";
+  public static readonly keptField: string = "kept";
+  public static readonly scratchRuleDays: number = 30;
+  public static readonly scratchRuleGigabytes: number = 30;
   public static readonly failedField: string = "failed";
   public static readonly skippedField: string = "skipped";
   public static readonly unrecordedField: string = "unrecorded";
@@ -702,6 +722,7 @@ export class Resources {
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly commandCutField: string = "commandCut";
+  public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 
