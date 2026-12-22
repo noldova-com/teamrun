@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -73,6 +73,20 @@ export class PageFilesTests {
 
     Assert.isTrue(existsSync(pages.copyOf("c1", page)));
     Assert.areEqual(0, pages.lines.length + pages.host.deleted.length);
+  }
+
+  @TestMethod
+  public async removesADeletedChatsPagesFromAPagesFolderThePersonLinkedElsewhere(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.html", "<p>a</p>");
+    const first = await pages.showAsync("a.html", "c1");
+    const second = await pages.showAsync("a.html", "c2");
+    renameSync(join(pages.data, "pages"), join(pages.data, "moved"));
+    symlinkSync(join(pages.data, "moved"), join(pages.data, "pages"), "junction");
+
+    await pages.pages.removeChatAsync("c1");
+
+    Assert.areEqual("false,true", [existsSync(pages.copyOf("c1", first)), existsSync(pages.copyOf("c2", second))].join());
   }
 
   @TestMethod

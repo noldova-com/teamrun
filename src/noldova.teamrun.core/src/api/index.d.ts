@@ -623,7 +623,8 @@ export declare class GuidFormatException extends CoreException {
 }
 
 /**
- * A place to remove files from isn't a plain one in TeamRun's data folder: a name leads out of it, or a link stands on the way.
+ * A place to remove files from isn't a plain one in TeamRun's data folder: a name leads out of it, or a link stands on the way below
+ * its top folders.
  */
 export declare class OutsideDataFolderException extends CoreException {
   /**
@@ -11840,7 +11841,7 @@ export declare class ChatFolders {
   /**
    * @param chatId The conversation id.
    * @returns The folder's path; `null` when it is missing.
-   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder or the `chats` folder is a link.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    */
   public find(chatId: string): string | null;
 
@@ -11884,7 +11885,7 @@ export declare class ChatFolders {
   /**
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param chatId The conversation id.
-   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder or the `chats` folder is a link.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    * @throws {Error} When the system refuses, after retrying a few times.
    */
   public remove(chatId: string): void;
@@ -11930,7 +11931,7 @@ export declare class ChatScratchFolders {
   /**
    * Removes the folder and what it holds, if it exists.
    * @param chatId The conversation id.
-   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder or the `scratch` folder is a link.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    * @throws {Error} When the system refuses to remove it.
    */
   public remove(chatId: string): void;
@@ -16052,7 +16053,8 @@ export declare class AttachmentStore {
    * Removes a file or folder of the store by its name, as `AttachmentNames` gives it, and the draft or waiting message's folder a removed file
    * leaves empty. One that is gone already counts as removed.
    * @param name The name, its parts separated by `Resources.attachmentNameSeparator`.
-   * @throws {OutsideDataFolderException} When a part isn't a plain name, or a link stands on the way; it is left alone.
+   * @throws {OutsideDataFolderException} When a part isn't a plain name, a link stands on the way below `attachments`, or
+   * `attachments` is a link to a share or a device; it is left alone.
    * @throws Error on filesystem failure.
    */
   public remove(name: string): void;
@@ -18420,15 +18422,17 @@ export declare class AttachmentNames {
 }
 
 /**
- * Finds files TeamRun may remove: only plain places in its data folder, reached by no link.
+ * Finds files TeamRun may remove: only plain places in its data folder. A top folder, such as `attachments`, may be a link the person made; below
+ * it, no link is followed.
  */
 export declare class OwnFiles {
   /** Refuses a text that isn't a plain file or folder name with an `OutsideDataFolderException`. */
   public static requireName(name: string): void;
   /**
-   * Finds a file or folder by its names below the data directory, without following a link.
+   * Finds a file or folder by its names below the data directory, the top folder first, which is resolved once when it is a link.
    * @returns Its path; `null` when it is missing.
-   * @throws {OutsideDataFolderException} When a name isn't plain, or it or a folder on the way is a link.
+   * @throws {OutsideDataFolderException} When a name isn't plain, or it or a folder on the way below the top folder is a link.
+   * @throws {Error} When the top folder is a link that leads nowhere now, such as to a drive that isn't there.
    */
   public static find(dataDirectory: string, names: readonly string[]): string | null;
 }

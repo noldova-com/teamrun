@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { DeleteFolderOutcome, DeleteFolderResult } from "@noldova/checkpoints.protocol";
@@ -156,6 +156,29 @@ export class OwedRemovalsTests {
     Assert.areEqual("true,true,true", ["loose.txt", "chats", "scratch"].map(t => existsSync(join(host.directory.path, t))).join());
     Assert.areEqual(0, host.checkpoints.deletes.length);
     Assert.areEqual("ChatFolder,Scratch,Project,Attachment", await OwedRemovalsTests.owedAsync(host));
+  }
+
+  @TestMethod
+  public async removesADeletedChatsFilesFromTopFoldersThePersonLinkedElsewhere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    using outside = new TemporaryDataDirectory();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const files = await OwedRemovalsTests.filesAsync(host, chat.id);
+    const kept = await OwedRemovalsTests.filesAsync(host, other.id);
+    for (const folder of ["attachments", "chats", "scratch"]) {
+      renameSync(join(host.directory.path, folder), join(outside.path, folder));
+      symlinkSync(join(outside.path, folder), join(host.directory.path, folder), "junction");
+    }
+    const linked = files.every(t => existsSync(t));
+
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+    await OwedRemovalsTests.sweepAsync(host);
+
+    Assert.isTrue(linked);
+    Assert.areEqual("", files.filter(t => existsSync(t)).join());
+    Assert.areEqual("", kept.filter(t => !existsSync(t)).join());
+    Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
   }
 
   @TestMethod

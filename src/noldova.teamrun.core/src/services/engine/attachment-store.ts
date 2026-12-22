@@ -17,6 +17,7 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type AttachmentInput, ErrorCode, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { OutsideDataFolderException } from "../../exceptions/outside-data-folder.exception.js";
 import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import { Guid } from "../../models/guid.js";
 import { LocatedAttachment } from "../../models/located-attachment.js";
@@ -95,6 +96,8 @@ export class AttachmentStore {
 
   public remove(name: string): void {
     const names = name.split(Resources.attachmentNameSeparator);
+    if (this.leadsAway(this.directory))
+      throw new OutsideDataFolderException();
     const path = OwnFiles.find(this.data, [Resources.attachmentsDirectoryName, ...names]);
     if (Object.isNull(path))
       return;

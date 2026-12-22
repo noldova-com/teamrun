@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -22,14 +22,17 @@ export class OwnFiles {
 
   public static find(dataDirectory: string, names: readonly string[]): string | null {
     let path = dataDirectory;
-    for (const name of names) {
+    for (const [index, name] of names.entries()) {
       OwnFiles.requireName(name);
       path = join(path, name);
       const found = lstatSync(path, { throwIfNoEntry: false });
       if (Object.isUndefined(found))
         return null;
-      if (found.isSymbolicLink())
+      if (!found.isSymbolicLink())
+        continue;
+      if (index > 0)
         throw new OutsideDataFolderException();
+      path = realpathSync(path);
     }
     return path;
   }
