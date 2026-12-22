@@ -120,7 +120,7 @@ LICENSE file in the root directory of this source tree.
           @if (request(); as shown) {
             <nol-permission-card [request]="shown" [detailLines]="resources.permissionDetailLines" [detailsExpanded]="controls.areDetailsShown(shown.id)"
               (detailsExpandedChange)="controls.showDetails(shown.id, $event)" (decide)="decide(row, $event)">
-              @if (plan(); as plan) {
+              @if (planOf(row); as plan) {
                 <ng-template nolPermissionDetails>
                   <nol-teamrun-plan-approval [plan]="plan" [further]="shown.details" [mentions]="mentions()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
                 </ng-template>
