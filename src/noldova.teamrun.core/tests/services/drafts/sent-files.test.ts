@@ -55,7 +55,7 @@ export class SentFilesTests {
   }
 
   @TestMethod
-  public async sweepsTheSentFilesNoMessageNamesAndKeepsTheOthersAndTheDraftsFiles(): Promise<void> {
+  public async keepsEveryFileAtAStartEvenOneNoMessageNames(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const sent = SentFilesTests.pathOf(await SentFilesTests.sendAsync(host, chat.id, "a.txt"));
@@ -65,28 +65,15 @@ export class SentFilesTests {
 
     await host.drafts.sweepAsync();
 
-    Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([sent, draft.attachments[0]?.path ?? "", stray].map(t => existsSync(t))));
+    Assert.areEqual(JSON.stringify([true, true, true]), JSON.stringify([sent, draft.attachments[0]?.path ?? "", stray].map(t => existsSync(t))));
   }
 
   @TestMethod
-  public async sweepsNoSentFileWhileAMessagesJsonIsNotValidSinceItMayNameOne(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync();
-    const result = await SentFilesTests.sendAsync(host, chat.id, "a.txt");
-    const sent = SentFilesTests.pathOf(result);
-    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET json = 'not json' WHERE id = ?", [result.sent.id]));
-
-    await host.drafts.sweepAsync();
-
-    Assert.isTrue(existsSync(sent));
-    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The sent files no message names were not removed: ")).length);
-  }
-
-  @TestMethod
-  @TestData("json_remove(json, '$.attachments[0].path')", "")
-  @TestData("json_set(json, '$.attachments[0].path', '')", "a message names a sent file by a blank path, so it may be any of them.")
-  @TestData("json_set(json, '$.attachments[0].path', ' ' || char(9))", "a message names a sent file by a blank path, so it may be any of them.")
-  public async sweepsNoSentFileWhileAMessagesAttachmentHasNoPathSinceItMayBeAnyOfThem(change: string, reason: string): Promise<void> {
+  @TestData("'not json'")
+  @TestData("json_remove(json, '$.attachments[0].path')")
+  @TestData("json_set(json, '$.attachments[0].path', '')")
+  @TestData("json_set(json, '$.attachments[0].path', ' ' || char(9))")
+  public async keepsTheFileOfAMessageThatNoLongerNamesItAtAStartAndWhenItsChatIsDeleted(change: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const result = await SentFilesTests.sendAsync(host, chat.id, "a.txt");
@@ -94,11 +81,25 @@ export class SentFilesTests {
     await host.context.database.connection.executeAsync(new SqlQuery(`UPDATE messages SET json = ${change} WHERE id = ?`, [result.sent.id]));
 
     await host.drafts.sweepAsync();
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+    await host.drafts.sweepAsync();
 
     Assert.isTrue(existsSync(sent));
-    const skipped = host.log.lines.filter(t => t.startsWith("The sent files no message names were not removed: "));
-    Assert.areEqual(1, skipped.length);
-    Assert.isTrue(skipped[0]?.endsWith(reason) ?? false);
+    Assert.areEqual(0, host.log.lines.length);
+  }
+
+  @TestMethod
+  public async removesTheRewoundMessagesOwnFileAtTheNextStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const first = await SentFilesTests.sendAsync(host, chat.id, "a.txt");
+    const second = await SentFilesTests.sendAsync(host, chat.id, "b.txt");
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
+    const kept = existsSync(SentFilesTests.pathOf(second));
+
+    await host.drafts.sweepAsync();
+
+    Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([kept, ...[first, second].map(t => existsSync(SentFilesTests.pathOf(t)))]));
   }
 
   @TestMethod
@@ -126,9 +127,11 @@ export class SentFilesTests {
     Assert.areEqual([
       `The sent files of the chat ending in "${deleted.id.slice(-12)}" were not removed: EBUSY.`,
       `The sent files of the chat ending in "${rewound.id.slice(-12)}" were not removed: EBUSY.`,
-      "The sent files no message names were not removed: EBUSY."
+      "Files that go with an earlier delete were not all removed, and the next start tries again: EBUSY."
     ].join("\n"), host.log.lines.join("\n"));
     Assert.areEqual(JSON.stringify([true, true]), JSON.stringify([existsSync(sent), existsSync(later)]));
+    await host.drafts.sweepAsync();
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify([existsSync(sent), existsSync(later)]));
   }
 
   private static async sendAsync(host: CoreHost, chatId: string, name: string): Promise<MessageSendResult> {

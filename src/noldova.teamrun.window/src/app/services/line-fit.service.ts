@@ -16,26 +16,28 @@ import { Resources } from "../../resources";
 export class LineFitService {
   private readonly injector: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly rows: Map<ICutLine, Element> = new Map();
-  private readonly rowSizes: ResizeObserver = new ResizeObserver(t => this.refit(t));
-  private readonly statsSizes: ResizeObserver = new ResizeObserver(t => this.reserve(t));
+  private readonly stats: Set<Element> = new Set();
+  private readonly sizes: ResizeObserver = new ResizeObserver(t => this.refit(t));
 
   public watchLine(line: ICutLine, row: Element): void {
     this.rows.set(line, row);
-    this.rowSizes.observe(row);
+    this.sizes.observe(row);
   }
 
   public leaveLine(line: ICutLine, row: Element): void {
     this.rows.delete(line);
     if (this.linesIn([row]).length === 0)
-      this.rowSizes.unobserve(row);
+      this.sizes.unobserve(row);
   }
 
   public watchStats(button: HTMLElement): void {
-    this.statsSizes.observe(button);
+    this.stats.add(button);
+    this.sizes.observe(button);
   }
 
   public leaveStats(button: HTMLElement, statsRow: HTMLElement): void {
-    this.statsSizes.unobserve(button);
+    this.stats.delete(button);
+    this.sizes.unobserve(button);
     statsRow.style.removeProperty(Resources.statsWidthProperty);
     const lines = this.linesBeside([statsRow]);
     if (lines.length > 0)
@@ -46,14 +48,13 @@ export class LineFitService {
   }
 
   private refit(entries: readonly ResizeObserverEntry[]): void {
-    LineFitService.fit(entries.flatMap(({ target }) => this.linesIn([target]).filter(t => !t.isCutFor(target.getBoundingClientRect()))));
-  }
-
-  private reserve(entries: readonly ResizeObserverEntry[]): void {
-    for (const { target, borderBoxSize } of entries)
+    const resized = entries.filter(t => !this.stats.has(t.target)).flatMap(({ target }) =>
+      this.linesIn([target]).filter(t => !t.isCutFor(target.getBoundingClientRect())));
+    const stats = entries.filter(t => this.stats.has(t.target));
+    for (const { target, borderBoxSize } of stats)
       for (const { inlineSize } of borderBoxSize)
         target.closest<HTMLElement>(Resources.statsRowSelector)?.style.setProperty(Resources.statsWidthProperty, `${inlineSize}px`);
-    LineFitService.fit(this.linesBeside(entries.map(t => t.target)));
+    LineFitService.fit([...new Set([...resized, ...this.linesBeside(stats.map(t => t.target))])]);
   }
 
   private linesBeside(parts: readonly Element[]): readonly ICutLine[] {
