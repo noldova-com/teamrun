@@ -3292,11 +3292,14 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData("Haiku", "Haiku")
-  @TestData("Haiku (1M context)", "Haiku (1M context)")
-  @TestData("Haiku (1M context)", "Haiku")
-  @TestData("Haiku", "Haiku (1M context)")
-  public async tellsTwoRowsWithOneValueApartByTheirContextAndMovesTheNameToTheOneItsMarkNamesInEitherOrder(base: string, long: string): Promise<void> {
+  @TestData("Haiku", "Haiku", "Haiku 4.5 (1M context)")
+  @TestData("Haiku (1M context)", "Haiku (1M context)", "Haiku 4.5 (1M context)")
+  @TestData("Haiku (1M context)", "Haiku", "Haiku 4.5 (1M context)")
+  @TestData("Haiku", "Haiku (1M context)", "Haiku 4.5 (1M context)")
+  @TestData("Haiku 4.5 with 1M context", "Haiku 4.5 with 1M context", "Haiku 4.5 with 1M context")
+  @TestData("Haiku (1M)", "Haiku (1M)", "Haiku 4.5 (1M)")
+  public async tellsTwoRowsWithOneValueApartByTheirContextAndMovesTheNameToTheOneItsMarkNamesInEitherOrder(base: string, long: string,
+    shown: string): Promise<void> {
     using host = new ClaudeTestHost();
     const rows: ModelInfo[] = [
       { value: "haiku", displayName: base, description: "", resolvedModel: "claude-haiku-4-5" },
@@ -3308,7 +3311,7 @@ export class ClaudeAdapterTests {
       return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).toSorted().join("|");
     };
 
-    const expected = "claude-haiku-4-5:Haiku 4.5:haiku|claude-haiku-4-5[1m]:Haiku 4.5 (1M context):|default:Haiku 4.5 (1M context):";
+    const expected = `claude-haiku-4-5:Haiku 4.5:haiku|claude-haiku-4-5[1m]:${shown}:|default:${shown}:`;
     Assert.areEqual(expected, await listed(rows));
     Assert.areEqual(expected, await listed(rows.toReversed()));
   }
