@@ -8,8 +8,10 @@
 
 export class MessageStateStep {
   public readonly state: string;
+  public readonly input: number | null;
 
-  public constructor(state: string) {
+  public constructor(state: string, input: number | null = null) {
     this.state = state;
+    this.input = input;
   }
 }

@@ -39,7 +39,7 @@ LICENSE file in the root directory of this source tree.
         <div class="name-fit" [attr.data-shortest]="nameTexts().at(-1)" [attr.data-worked]="nameWorked()"><div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div></div>
       }
       @if (waiting().length > 0) {
-        <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
+        <button type="button" class="line-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())"></button>
       }
       @if (stopsOnWorkLine() && canStop()) {
         <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -67,8 +67,8 @@ LICENSE file in the root directory of this source tree.
       [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, shown)" [nolPopoverSide]="below" [nolPopoverAlignment]="isPerson() ? end : start"></button>
   }
   @if (!stopsOnWorkLine() && waiting().length > 0) {
-    <button type="button" nolMessageFooterEnd class="line-waiting" [nolMessageFooterEndPlacement]="footerEnd" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true"
-      (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
+    <button type="button" nolMessageFooterEnd class="line-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" [nolMessageFooterEndPlacement]="footerEnd" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true"
+      (click)="rows()?.work?.toggleWaiting(waiting())"></button>
   }
   @if (!stopsOnWorkLine() && canStop()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -189,7 +189,7 @@ LICENSE file in the root directory of this source tree.
           <p class="activity-label">{{ activityLabel() }}</p>
         }
         @if (waiting().length > 0) {
-          <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
+          <button type="button" class="line-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())"></button>
         }
         @if (stopsOnWorkLine() && canStop()) {
           <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"

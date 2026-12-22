@@ -249,6 +249,8 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
+  public static readonly detachedField: string = "detached";
+  public static readonly holdField: string = "hold";
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly moveKind: string = "move";
   public static readonly jsonObjectStart: string = "{";

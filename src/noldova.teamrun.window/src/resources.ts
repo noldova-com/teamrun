@@ -10,7 +10,7 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -37,6 +37,8 @@ import type { ProviderAction } from "./app/types/provider-action";
 export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
+  public static readonly workWaits: string = " · waiting";
+  public static readonly waitingNamesShown: number = 2;
   public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
@@ -76,6 +78,7 @@ export class Resources {
   public static readonly textControlSelector: string = "a, button, input, pre, summary, [role=button], .nol-markdown-mention, nol-code-block";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
+  public static readonly cutNamesSlack: number = 0.02;
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
@@ -658,6 +661,8 @@ export class Resources {
     [MessageDelivery.Queue]: "library_add",
     [MessageDelivery.StopAndSend]: "arrow_upward"
   };
+  public static readonly stepDetachedNote: string = "Moved to the background";
+  public static readonly steererName: string = "the teammate";
   public static readonly steerTurnAction: string = "read a message during its reply";
   public static readonly deliveryLabels: Readonly<Record<MessageDelivery, string>> = {
     [MessageDelivery.Steer]: "Steer",
@@ -4229,6 +4234,17 @@ export class Resources {
 
   public static formatSteerWaits(refusal: string): string {
     return `Waits for the reply to end. ${refusal}`;
+  }
+
+  public static formatSteerHeld(hold: SteerHold, provider: string): string {
+    switch (hold) {
+      case SteerHold.Tool:
+        return `Waits until ${provider} uses a tool or the reply ends.`;
+      case SteerHold.Question:
+        return "Waits until the question is answered.";
+      case SteerHold.ReplyEnd:
+        return Resources.formatSteerWaits(`This version of ${provider} can't read a message during its reply.`);
+    }
   }
 
   public static formatProviderMenu(label: string): string {
