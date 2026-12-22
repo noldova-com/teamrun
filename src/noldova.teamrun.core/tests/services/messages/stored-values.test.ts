@@ -598,6 +598,18 @@ export class StoredValuesTests {
   }
 
   @TestMethod
+  public keepsApartOnlyTheLongTextInAListOfDifferentKindsOfValues(): void {
+    const reply = StoredValuesTests.withPayload("c1", 1, { none: [], mixed: [StoredValuesTests.OUTPUT, 1, null] });
+    const json = JSON.stringify(reply.toJson());
+
+    const prepared = new StoredValues().prepare(json);
+
+    Assert.areEqual(String(JSON.stringify(StoredValuesTests.OUTPUT).length), prepared.contents.map(t => t.length).join());
+    Assert.areEqual(json.length, prepared.storedLength);
+    Assert.isTrue(prepared.json.includes("\"none\":[]"));
+  }
+
+  @TestMethod
   public async leavesWhatTheListsAndTheSearchKnowOfAMessageAsItIsWhenTheReclaimStoresIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
