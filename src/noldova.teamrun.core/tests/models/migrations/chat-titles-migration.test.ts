@@ -65,7 +65,7 @@ export class ChatTitlesMigrationTests {
       await legacy.database.changeFeed.appendAsync("Conversation", "c4", ChangeOperation.Delete, JSON.stringify(older));
       await legacy.database.changeFeed.appendAsync("Message", "m1", ChangeOperation.Insert, JSON.stringify({ title: "New conversation" }));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT id, json, updatedAt FROM chats ORDER BY id"));
     const chats = rows.map(t => Chat.fromJson(JsonReader.parseValue(t.readString("json"))));
     const changes = await current.database.changeFeed.readAfterAsync(0);
@@ -86,7 +86,7 @@ export class ChatTitlesMigrationTests {
     using edits = new TemporaryDataDirectory();
     using directory = new TemporaryDataDirectory();
     {
-      await using earlier = await TestDatabase.openAsync(edits.path);
+      await using earlier = await TestDatabase.migrateAsync(edits.path);
       const execute = async (statement: string, parameters: readonly (string | number)[]): Promise<number> => earlier.database.connection.executeAsync(new SqlQuery(statement, parameters));
       for (const project of projects)
         await execute("INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [project.id, project.rootPath, JSON.stringify(project.toJson())]);
@@ -113,7 +113,7 @@ export class ChatTitlesMigrationTests {
       for (const change of edited)
         await legacy.database.changeFeed.appendAsync("Conversation", change.entityId, change.operation, change.payload);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const titles = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM chats ORDER BY id")))
       .map(t => Chat.fromJson(JsonReader.parseValue(t.readString("json"))).title);
     const changes = (await current.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === "Chat");

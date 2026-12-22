@@ -23,6 +23,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import { SteerOutcome } from "../../enums/steer-outcome.js";
 import { Guid } from "../../models/guid.js";
 import type { GroupPlace } from "../../models/group-place.js";
@@ -34,6 +35,8 @@ import { TurnSteer } from "../../models/turn-steer.js";
 import { WaitingEdit } from "../../models/waiting-edit.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
+import { AttachmentRemovals } from "../removals/attachment-removals.js";
 import { AttachmentStore } from "./attachment-store.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
@@ -51,6 +54,7 @@ export class WaitingSends {
   private readonly events: IEventSink;
   private readonly log: ILog | null;
   private readonly attachments: AttachmentStore;
+  private readonly removals: AttachmentRemovals;
   private readonly state: TurnState;
   private readonly waiting: WaitingMessages;
   private readonly steering: Map<string, Promise<void>> = new Map();
@@ -64,6 +68,7 @@ export class WaitingSends {
   private readonly refuseRaisedModeAsync: IEngineCallbacks["refuseRaisedModeAsync"];
   private readonly wakes: ChatWakes;
   private readonly findGroup: IEngineCallbacks["findGroup"];
+  private readonly followUrgent: IEngineCallbacks["followUrgent"];
   private readonly stopAsync: IEngineCallbacks["stopAsync"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly beginSending: IEngineCallbacks["beginSending"];
@@ -79,6 +84,7 @@ export class WaitingSends {
     this.events = services.events;
     this.log = services.log;
     this.attachments = services.attachments;
+    this.removals = new AttachmentRemovals(services.context, services.attachments, services.log);
     this.state = state;
     this.waiting = new WaitingMessages(services.context, services.log);
     this.wakes = wakes;
@@ -86,6 +92,7 @@ export class WaitingSends {
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
     this.findGroup = callbacks.findGroup;
+    this.followUrgent = callbacks.followUrgent;
     this.stopAsync = callbacks.stopAsync;
     this.isIdleAsync = callbacks.isIdleAsync;
     this.beginSending = callbacks.beginSending;
@@ -117,7 +124,7 @@ export class WaitingSends {
   public async editWaitingAsync(params: WaitingMessageEditParams, fromOutside: boolean): Promise<WaitingMessage> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
     let withdrew = false;
-    const { current, edited, kept } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
+    const { current, edited, dropped } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       if (params.message.chatId !== found.chatId)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatWaitingMessageOtherChat(found.id, params.message.chatId),
@@ -130,16 +137,21 @@ export class WaitingSends {
         this.state.agentStops.withdraw(found.id);
         withdrew = true;
       }
-      return new WaitingEdit(found, changed, kept.files);
+      const held = AttachmentNames.waiting(found.chatId, found.id, kept.files.map(t => t.path));
+      const dropped = AttachmentNames.waiting(found.chatId, found.id, found.message.attachments.map(t => t.path).filter(t => !Object.isNull(t)))
+        .filter(t => !held.includes(t));
+      await this.context.owedRemovals.settleAsync(OwedRemovalKind.Attachment, held, transaction);
+      await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, dropped, transaction);
+      return new WaitingEdit(found, changed, dropped);
     }).catch((error: unknown) => {
       if (withdrew)
         this.state.agentStops.restore(params.id);
       throw error;
     });
-    this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id, kept));
+    await this.removeWaitingFilesAsync(current, dropped);
     this.untaken.delete(edited.chatId);
     await this.publishWaitingAsync(edited.chatId);
-    await this.sendWaitingAsync(edited.chatId);
+    await this.sendChangedAsync(edited.chatId);
     return edited;
   }
 
@@ -147,13 +159,13 @@ export class WaitingSends {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
     const current = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.requireWaitingAsync(params.id, transaction);
-      await this.waiting.removeAsync(found.id, transaction);
+      await this.waiting.removeAsync(found, transaction);
       return found;
     });
-    this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id));
+    await this.removeWaitingFilesAsync(current);
     this.untaken.delete(current.chatId);
     await this.publishWaitingAsync(current.chatId);
-    this.track(current.chatId, this.sendWaitingAsync(current.chatId));
+    this.track(current.chatId, this.sendChangedAsync(current.chatId));
   }
 
   public async sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside: boolean): Promise<WaitingMessage> {
@@ -172,15 +184,26 @@ export class WaitingSends {
     return now;
   }
 
+  public async goesFirstAsync(reply: Message, waits: boolean): Promise<boolean> {
+    const { chatId, teammateId } = reply;
+    let goesFirst: boolean;
+    do {
+      if (waits)
+        await this.steering.get(chatId);
+      const chat = await this.requireChatAsync(chatId);
+      const waiting = (await this.waiting.listAsync(chatId)).filter(t => Object.isNull(t.failure) && this.state.agentStops.lets(t.id));
+      const answered = await this.context.personFlags.answeredAsync(chatId, waiting.flatMap(t => t.message.answeredFlagIds));
+      goesFirst = this.steering.has(chatId) || waiting.some(t => ReplyOrder.addresses(t, teammateId, chat, answered)
+        || t.delivery === MessageDelivery.Steer && WaitingSends.steersInto(t.message, reply, answered));
+    } while (waits && this.steering.has(chatId));
+    return goesFirst;
+  }
+
   public chatIdsAsync(): Promise<readonly string[]> {
     return this.waiting.chatIdsAsync();
   }
 
   public async resumeAsync(): Promise<void> {
-    const held = new Set(await this.waiting.idsAsync());
-    for (const folder of this.attachments.listWaitingFolders())
-      if (!held.has(folder.waitingId))
-        this.removeWaitingFiles(folder.waitingId, () => this.attachments.removeWaitingFiles(folder.chatId, folder.waitingId));
     for (const chatId of await this.waiting.chatIdsAsync())
       await this.sendWaitingAsync(chatId);
   }
@@ -220,7 +243,7 @@ export class WaitingSends {
     const next = taken;
     this.track(chatId, this.sendNextAsync(next).finally(() => this.endSending(chatId)).then(async () => {
       this.held.delete(next.id);
-      this.removeWaitingFiles(next.id, () => this.attachments.removeWaitingFiles(chatId, next.id));
+      await this.removeWaitingFilesAsync(next);
       if (!shown)
         await this.showWaitingAsync(chatId);
       await this.sendWaitingAsync(chatId);
@@ -244,12 +267,21 @@ export class WaitingSends {
     try {
       await this.sendNextAsync(next, place);
       this.held.delete(next.id);
-      this.removeWaitingFiles(next.id, () => this.attachments.removeWaitingFiles(chat.id, next.id));
+      await this.removeWaitingFilesAsync(next);
     }
     catch (error) {
       return await this.keepUnsentAsync(next, error, false);
     }
     return true;
+  }
+
+  private async sendChangedAsync(chatId: string): Promise<void> {
+    try {
+      await this.sendWaitingAsync(chatId);
+    }
+    finally {
+      this.followUrgent(chatId);
+    }
   }
 
   private async sendNextAsync(next: WaitingMessage, place: GroupPlace | null = null): Promise<void> {
@@ -289,7 +321,7 @@ export class WaitingSends {
       return !Object.isNull(found);
     });
     if (!waits)
-      this.removeWaitingFiles(next.id, () => this.attachments.removeWaitingFiles(next.chatId, next.id));
+      await this.removeWaitingFilesAsync(next);
   }
 
   private async findNextAsync(chatId: string, transaction: SqlTransaction): Promise<WaitingMessage | null> {
@@ -323,15 +355,20 @@ export class WaitingSends {
     const discarded = this.uncertainCopies.filter(t => t.chatId === chatId);
     this.uncertainCopies = this.uncertainCopies.filter(t => t.chatId !== chatId);
     for (const steer of discarded)
-      this.removeWaitingFiles(steer.waiting.id, () => this.attachments.discard(steer.attachments));
+      this.discardCopies(steer);
   }
 
-  private removeWaitingFiles(waitingId: string, remove: () => void): void {
+  private async removeWaitingFilesAsync(message: WaitingMessage,
+    names: readonly string[] = [AttachmentNames.waitingFolder(message.chatId, message.id)]): Promise<void> {
+    await this.removals.finishAsync(names, t => Resources.formatWaitingFilesNotRemoved(message.id, Resources.formatFailureKind(t)));
+  }
+
+  private discardCopies(steer: HandedSteer): void {
     try {
-      remove();
+      this.attachments.discard(steer.attachments);
     }
     catch (error) {
-      this.log?.write(Resources.formatWaitingFilesNotRemoved(waitingId, Resources.formatFailureKind(error)));
+      this.log?.write(Resources.formatWaitingFilesNotRemoved(steer.waiting.id, Resources.formatFailureKind(error)));
     }
   }
 
@@ -458,7 +495,7 @@ export class WaitingSends {
     }
     finally {
       this.steering.delete(chatId);
-      this.track(chatId, this.sendWaitingAsync(chatId));
+      this.track(chatId, this.sendChangedAsync(chatId));
     }
   }
 
@@ -530,9 +567,9 @@ export class WaitingSends {
     }
     this.held.delete(waiting.id);
     if (Object.isNull(steered))
-      this.removeWaitingFiles(waiting.id, () => this.attachments.discard(steer.attachments));
+      this.discardCopies(steer);
     else {
-      this.removeWaitingFiles(waiting.id, () => this.attachments.removeWaitingFiles(chatId, waiting.id));
+      await this.removeWaitingFilesAsync(waiting);
       this.events.publish(new Event(EventName.MessageCreated, steered.message.toJson()));
       if (!Object.isNull(steered.flags))
         this.events.publish(new Event(EventName.PersonFlagsChanged, steered.flags.toJson()));
@@ -554,7 +591,7 @@ export class WaitingSends {
       const message = new Message(Guid.createVersion7().toString(), chatId, await this.messages.nextSequenceAsync(chatId, transaction), MessageAuthor.User, null,
         MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, params.text, { [Resources.steeredIntoField]: steer.replyId }, steer.answeredAt)], null,
         steer.answeredAt, null, steer.answeredAt, steer.attachments, null, null, mentions, null);
-      await this.waiting.removeAsync(waiting.id, transaction);
+      await this.waiting.removeAsync(waiting, transaction);
       await this.messages.insertAsync(message, transaction);
       return new SteeredMessage(message,
         await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, [steer.replyTeammateId], transaction));

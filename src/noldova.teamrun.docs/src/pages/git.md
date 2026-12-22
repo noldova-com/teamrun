@@ -85,6 +85,7 @@ For a repository with 100 or more open pull requests, it asks at most every 30 m
 
 The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed; choose a title to open one.
 **This chat** shows the shown chat's, a group for each of its teammates, and **All chats** shows every teammate's and every chat's.
+A teammate's group shows its avatar, and a chat's own group a chat sign.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
 Changes without counted lines, such as only pictures, show no line numbers.
@@ -99,7 +100,8 @@ Each teammate above the chat has a count of its open pull requests, whichever ch
 Beside it stands how many have a failing check or, when none does, how many have checks running; a teammate with no open pull request has no count.
 Rest the pointer on the count, or reach it with `Tab`, for a card of them: failing ones first, each with its title, repository and number, its failed checks, and its review.
 Choose a title to open the pull request, or a failed check to open its page.
-TeamRun reads each open pull request again about every 3 minutes, and about every minute while its checks run.
+A push, a review, a merge or finished checks show within seconds when your GitHub account has access to GitHub's event streams, a preview GitHub grants to each account.
+Otherwise TeamRun reads each open pull request again about every 3 minutes, and about every minute while its checks run.
 With many open ones on a GitHub Enterprise server it reads each less often, with 30 about every 12 minutes.
 Opening a card reads that teammate's pull requests again when they are over a minute old.
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.

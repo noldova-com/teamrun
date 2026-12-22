@@ -45,6 +45,22 @@ export class ReplyWorkTests {
   }
 
   @TestMethod
+  public keepsTheLongerChainAndTheSendersOfAnUrgentMessageItTookIn(): void {
+    const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const reader = new ReplyWork(message, null, null, trigger, 2, null, null, null, 9);
+    const urgent = new ReplyWork(message, null, null, message, 4, null, null, null, 5);
+    urgent.sendFrom(new ReplyWork(trigger, null, null, trigger, 3));
+
+    reader.takeIn(urgent);
+
+    Assert.areEqual("4 9 m t", [reader.hop, reader.turns, reader.takenIn.map(t => t.id).join(), reader.sentBy.map(t => t.id).join()].join(" "));
+    Assert.areEqual(0, reader.handOffs.length);
+    reader.run.close();
+    urgent.run.close();
+  }
+
+  @TestMethod
   public holdsTheRunningReplyOnceItsTurnBegins(): void {
     const message = new Message("m", "c", 1, MessageAuthor.Provider, "t", MessageStatus.Pending, [],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", null, null);

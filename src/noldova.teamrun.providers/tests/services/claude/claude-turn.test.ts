@@ -704,6 +704,28 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async asksToApproveExitPlanModesPlanAsAPlanAndAsksAboutOneWithoutAPlanAsAnyTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = "allow";
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const plan = "# Move the cache\n\n1. Move it.";
+    const ask = (input: Record<string, unknown>, subAgent: string | null = null, reason: string | null = null): Promise<unknown> =>
+      turn.decide("ExitPlanMode", input, new AbortController().signal, "tu-1", subAgent, null, reason);
+
+    const answered = await ask({ plan, planFilePath: "/plans/a.md" });
+    await ask({ plan, allowedPrompts: ["run tests"] }, "Explorer", "To go on");
+    await ask({ plan: " " });
+
+    const [own, further, blank] = listener.asks;
+    Assert.areEqual(JSON.stringify({ behavior: "allow", updatedInput: { plan, planFilePath: "/plans/a.md" } }), JSON.stringify(answered));
+    Assert.areEqual("Plan ExitPlanMode Move the cache false", [own?.kind, own?.nativeKind, own?.summary, own?.isSummaryWhole].join(" "));
+    Assert.areEqual(JSON.stringify({ plan }), JSON.stringify(own?.payload));
+    Assert.areEqual("allow=Approve plan:Approved,deny=Keep planning:Denied", own?.options.map(t => `${t.id}=${t.label}:${t.outcome}`).join(","));
+    Assert.areEqual(JSON.stringify({ plan, input: { allowedPrompts: ["run tests"] }, subAgent: "Explorer", askReason: "To go on" }), JSON.stringify(further?.payload));
+    Assert.areEqual(JSON.stringify([ApprovalKind.Tool, { tool: "ExitPlanMode", input: { plan: " " } }]), JSON.stringify([blank?.kind, blank?.payload]));
+  }
+
+  @TestMethod
   public async sendsExitPlanModesPlanAgainAsRefusedOnlyWhenThePersonDeniesIt(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));

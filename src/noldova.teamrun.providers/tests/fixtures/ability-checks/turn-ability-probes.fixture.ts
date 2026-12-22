@@ -157,7 +157,7 @@ export class TurnAbilityProbes {
     const turn = await this.adapterFor(TurnAbilityProbes.plain).runTurn(new TurnRequest(plain.provider, plain.workingDirectory, "/compact", plain.requested, session, [], null, null, {}, true),
       listener, new AbortController().signal);
     const kind = this.adapter.descriptor.displayName;
-    return turn.outcome === TurnOutcome.Completed
+    return turn.outcome === TurnOutcome.Completed && turn.isSent && listener.starts.length > 0
       && !listener.details.some(t => t.text === Resources.formatCannotCompact(kind) || t.text === Resources.formatCompactionUnreported(kind));
   }
 

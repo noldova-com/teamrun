@@ -14,12 +14,15 @@ import "@noldova/context.core";
 import { type IProviderApiKeys, TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { CommandRunner, NodeProcessStarter, type NpmFoundInstallation, PiAdapter, PiRpcClient, ProcessCommand, ProcessTerminator, ProviderTimings }
+import { CommandRunner, type IProcessStarter, NodeProcessStarter, type NpmFoundInstallation, PiAdapter, PiRpcClient, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
 
+import { FakePi } from "./fake-pi.fixture.js";
+import { InProcessStarter } from "./in-process-starter.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
+import { WatchingProcessStarter } from "./watching-process-starter.fixture.js";
 
 export class PiTestHost implements AsyncDisposable {
   public static readonly FAKE_PI_PATH: string = fileURLToPath(new URL("./fake-pi.fixture.js", import.meta.url));
@@ -27,16 +30,18 @@ export class PiTestHost implements AsyncDisposable {
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
   public readonly log: string = this.directory.resolve("pi.log");
   public readonly command: ProcessCommand = new ProcessCommand(process.execPath, [PiTestHost.FAKE_PI_PATH]);
-  public readonly starter: NodeProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+  public readonly starter: IProcessStarter;
   public readonly programs: ProgramRecorder = new ProgramRecorder();
   public readonly timings: ProviderTimings = new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20);
-  public readonly versionReader: StampedVersionReader = new StampedVersionReader();
+  public readonly versionReader: StampedVersionReader;
   public readonly environment: NodeJS.ProcessEnv;
   public readonly idleTimer: ManualTimer = new ManualTimer();
   private readonly adapters: PiAdapter[] = [];
   private readonly clients: PiRpcClient[] = [];
 
-  public constructor(scenario: Readonly<Record<string, string>> = {}) {
+  public constructor(scenario: Readonly<Record<string, string>> = {}, starter: IProcessStarter = new InProcessStarter(PiTestHost.FAKE_PI_PATH, t => new FakePi(t).run())) {
+    this.starter = starter;
+    this.versionReader = new StampedVersionReader(new WatchingProcessStarter(() => undefined, starter));
     this.environment = { ...process.env, TEAMRUN_FAKE_PI_LOG: this.log, TEAMRUN_FAKE_PI_SESSIONS: this.directory.path, ...scenario };
   }
 
@@ -44,12 +49,16 @@ export class PiTestHost implements AsyncDisposable {
     return existsSync(this.log) ? readFileSync(this.log, "utf8").split("\n").filter(t => t.length > 0).map(t => JSON.parse(t) as Record<string, unknown>) : [];
   }
 
+  public static withProcesses(scenario: Readonly<Record<string, string>> = {}): PiTestHost {
+    return new PiTestHost(scenario, new NodeProcessStarter(new ProcessTerminator(process.platform)));
+  }
+
   public commands(type: string): readonly Record<string, unknown>[] {
     return this.records.filter(t => t["type"] === type);
   }
 
   public createAdapter(command: ProcessCommand | null = this.command, timings: ProviderTimings = this.timings,
-    locate?: () => ProcessCommand | null, promptTimeout?: number, starter: NodeProcessStarter = this.starter, npm: NpmFoundInstallation | null = null,
+    locate?: () => ProcessCommand | null, promptTimeout?: number, starter: IProcessStarter = this.starter, npm: NpmFoundInstallation | null = null,
     apiKeys: IProviderApiKeys | null = null): PiAdapter {
     const runner = new CommandRunner(this.programs.wrap(starter));
     const adapter = new PiAdapter(command, this.environment, this.directory.resolve("extension"), this.programs.wrap(starter), runner, timings,

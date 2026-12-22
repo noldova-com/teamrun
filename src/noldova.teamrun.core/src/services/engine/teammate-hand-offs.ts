@@ -88,7 +88,7 @@ export class TeammateHandOffs {
     const mentions = MentionResolver.resolveTeammateText(text, available);
     if (mentions.length === 0)
       return null;
-    const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.sentTo]);
+    const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.takenIn.map(t => t.sender?.teammateId), ...item.sentTo]);
     const others = MentionResolver.resolveAddressed(text, available).filter(t => !skipped.has(t.teammateId))
       .flatMap(t => teammates.filter(u => u.id === t.teammateId));
     const limit = this.readHopLimit();

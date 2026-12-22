@@ -20,6 +20,7 @@ import type {
   IModuleLog,
   IModuleSecrets,
   IModuleSettings,
+  IModuleTrash,
   IPermissionAnswerer,
   IPermissionDetail,
   IPermissionsContext,
@@ -53,6 +54,8 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IScratchTrash,
+  ScratchTrashOutcome,
   IApprovalsService,
   IChatsService,
   IEventListener,
@@ -90,6 +93,7 @@ import type {
   TeammateCommand,
   ToolCallRecord,
   IPushRemotes,
+  OwedRemovalStore,
   PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
@@ -111,6 +115,7 @@ import type {
   ProviderModelList,
   ServedCall,
   SharedMcpAccount,
+  UrgentDelivery,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
 import type { ExecutableLocator, IProcessStarter, ProcessCommand, ProcessOrigin, StartedProcess } from "@noldova/teamrun.providers";
@@ -1192,6 +1197,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly wakeWhenDoneArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly urgentArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly contextWindowArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly orderArgument: string;
@@ -1267,6 +1274,12 @@ export declare class Resources {
   public static readonly messageTextDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly wakeWhenDoneDescription: string;
+  /** The field of a send tool's answer that tells the sending teammate in words where its urgent message went. */
+  public static readonly urgentNoteField: string;
+  /** What a send tool's answer says for each place an urgent message can go. */
+  public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>>;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly urgentDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly teammateNameDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1652,6 +1665,7 @@ export declare class Resources {
   public static readonly openChatIdArgument: string;
   public static readonly rewindWork: string;
   public static readonly moveWork: string;
+  public static readonly scratchCleanWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;
@@ -2450,12 +2464,14 @@ export declare class TeamRunChanges {
   /**
    * `teamrun_send_message`: sends `text` to `chat_id` as from the calling teammate's turn, without waiting for its replies; it asks nothing.
    * With `wake_when_done`, the turn is woken with a new turn once the replies, and their hand-offs in that chat, have ended.
+   * With `urgent`, the message goes into the reply its teammate is writing, when the provider takes one there.
    */
   public static readonly send: IToolDescriptor;
   /**
    * `teamrun_message_report`: sends `text` to the Organization chat of `teammate_id`, a direct report of the calling teammate, in
    * `organization_id` or the first organization where it reports to the caller, making the chat when there is none; it asks as `send` does,
    * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
+   * It takes `urgent` as `send` does.
    */
   public static readonly messageReport: IToolDescriptor;
   /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
@@ -2664,10 +2680,11 @@ export declare class SendTool implements IToolHandler {
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
+   * @param isUrgent Whether the message goes into the reply its teammate is writing: the call's `urgent`.
    * @returns The send's result.
    * @throws ToolFailureException as `handleAsync` does.
    */
-  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject>;
+  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean, isUrgent: boolean): Promise<JsonObject>;
 }
 
 /**
@@ -3441,14 +3458,15 @@ export declare class ChatPagesRemover implements IEventListener {
 
 /**
  * TeamRun's side of the Pages API: a call's chat and teammate come from its scope, `<chatId>/<teammateId>` or `<chatId>/default` for the
- * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; a chat exists while TeamRun finds it.
+ * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; the deleted chats come from `owedRemovals`.
  */
 export declare class TeamRunPagesHost implements IPagesHost {
   /**
    * Initializes the host.
    * @param chats The chats.
+   * @param removals The files each delete left to remove.
    */
-  public constructor(chats: IChatLookup);
+  public constructor(chats: IChatLookup, removals: OwedRemovalStore);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -3466,7 +3484,16 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
+  public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /** @inheritdoc */
   public hasChatAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
+  public deletedChatsAsync(): Promise<readonly string[]>;
+
+  /** @inheritdoc */
+  public pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -4356,6 +4383,12 @@ export declare class RuntimePart implements IRuntimePart {
   public deactivateAsync(): Promise<void>;
 }
 
+/** Moves a scratch folder's items to the system's trash: an item that isn't there is `Gone`, and any other refusal of the app `Refused`. */
+export declare class RuntimeScratchTrash implements IScratchTrash {
+  public constructor(trash: IModuleTrash);
+  public moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
+}
+
 /**
  * Starts a turn's background commands in the person's current environment, which the process starter's `readEnvironmentAsync`
  * reads, through the shell it names, `ComSpec` or `cmd.exe` with `/d /s /c` and the command in quotes, as verbatim arguments,
@@ -4513,8 +4546,8 @@ export declare class WorkingMethod implements IMethodHandler {
 }
 
 /**
- * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which chats
- * still exist. Pages takes nothing else from the app.
+ * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which
+ * deleted chats still have pages to remove. Pages takes nothing else from the app.
  */
 export interface IPagesHost {
   /**
@@ -4547,11 +4580,31 @@ export interface IPagesHost {
   authorOf(call: ToolCall): PageAuthor;
 
   /**
-   * Whether a chat still exists; Pages removes the pages of one that doesn't when it sweeps.
+   * Finds files Pages may remove: a plain place in the data folder, whose top folder may be a link the person made.
+   * @param dataDirectory The data folder.
+   * @param names The names below it, the top folder first.
+   * @returns The path; `null` when it is missing.
+   * @throws {Error} When a name leads out of the folder, or a link stands on the way below the top folder.
+   */
+  findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /**
+   * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.
    * @param chatId The chat's id.
-   * @returns `true` while the chat exists.
    */
   hasChatAsync(chatId: string): Promise<boolean>;
+
+  /**
+   * The chats deleted whose pages may still be there, as each delete wrote them down; Pages removes only these when it sweeps.
+   * @returns The chats' ids.
+   */
+  deletedChatsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Notes that a deleted chat's pages are gone.
+   * @param chatId The chat's id.
+   */
+  pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -4677,13 +4730,13 @@ export declare class Pages {
   public closeAsync(): Promise<void>;
 
   /**
-   * Removes a chat's pages, their versions and their copies.
+   * Removes a chat's pages, their versions and their copies, then tells the host they are gone.
    * @param chatId The chat's id.
    */
   public removeChatAsync(chatId: string): Promise<void>;
 
   /**
-   * Removes the pages of every chat the host no longer has, such as one deleted while Pages couldn't hear it; a chat it can't sweep is
+   * Removes the pages of the deleted chats the host names, such as one deleted right before a crash, and no other; a chat it can't sweep is
    * logged with the failure's kind, and the rest are still swept; a listing of the chats that fails is logged and ends the sweep.
    */
   public sweepAsync(): Promise<void>;

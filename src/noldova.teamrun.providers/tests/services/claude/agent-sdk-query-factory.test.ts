@@ -82,6 +82,34 @@ export class AgentSdkQueryFactoryTests {
   }
 
   @TestMethod
+  public async handsTheSettingsToClaudeCodeOnItsCommandLineWhichEveryVersionReads(): Promise<void> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 10_000);
+    const starter = new WatchingProcessStarter(() => undefined);
+    const query = new AgentSdkQueryFactory(starter).start("hello", {
+      env: { ...process.env },
+      pathToClaudeCodeExecutable: ClaudeTestHost.FAKE_CLAUDE_PATH,
+      abortController: abort,
+      settingSources: [],
+      strictMcpConfig: true,
+      mcpServers: {},
+      settings: { fastMode: true }
+    }, new ProcessOrigin("claude", null), null);
+
+    try {
+      await Assert.throwsAsync(() => AgentSdkQueryFactoryTests.drain(query), Error);
+    }
+    finally {
+      clearTimeout(timer);
+      query.close();
+    }
+
+    const sent = starter.started[0]?.arguments ?? [];
+    Assert.isTrue(/ --settings[= ]\{"fastMode":true\}/.test(sent.join(" ")), sent.join(" "));
+    Assert.isFalse(sent.includes("--await-initialize"), sent.join(" "));
+  }
+
+  @TestMethod
   public async passesOnTheErrorOutputThatComesAfterTheQueryHasFailed(): Promise<void> {
     const errors: string[] = [];
     const started = new StartedProcess();

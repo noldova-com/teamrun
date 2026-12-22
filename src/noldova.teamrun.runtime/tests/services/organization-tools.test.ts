@@ -112,12 +112,12 @@ export class OrganizationToolsTests {
 
     const result = await OrganizationToolsTests.toolOf(handler, sends).handleAsync(call);
     await OrganizationToolsTests.toolOf(handler, sends).handleAsync(OrganizationToolsTests.callOf("c1/t1",
-      { teammate_id: "t2", text: "Next", organization_id: "o1" }, permissions));
+      { teammate_id: "t2", text: "Next", organization_id: "o1", urgent: true }, permissions));
 
     Assert.areEqual(JSON.stringify([{ teammateId: "t1", reportId: "t2", organizationId: null }, { teammateId: "t1", reportId: "t2", organizationId: "o1" }]),
       JSON.stringify(handler.payloads));
-    Assert.areEqual(JSON.stringify([["c7", "Please review @Bo", ["t2"], "token-1", true], ["c7", "Next", [], "token-1", true]]),
-      JSON.stringify(sends.sent.map(t => [t.chatId, t.text, t.mentionedTeammateIds, t.senderToken, t.wakeWhenDone])));
+    Assert.areEqual(JSON.stringify([["c7", "Please review @Bo", ["t2"], "token-1", true, false], ["c7", "Next", [], "token-1", true, true]]),
+      JSON.stringify(sends.sent.map(t => [t.chatId, t.text, t.mentionedTeammateIds, t.senderToken, t.wakeWhenDone, t.urgent])));
     Assert.areEqual("teamrun.messageReport,teamrun.messageReport", permissions.requests.map(t => t.action).join(","));
     Assert.areEqual(JSON.stringify({ organizationId: "o1", chatId: "c7", made: true, sent: sends.result.toJson() }), result.content[0]?.value);
     Assert.areEqual("teamrun:teamrun_message_report", result.content[0]?.origin);

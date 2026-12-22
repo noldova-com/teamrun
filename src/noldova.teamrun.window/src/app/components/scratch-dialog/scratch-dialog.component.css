@@ -1,0 +1,116 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.nol-teamrun-scratch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-3);
+}
+
+.nol-teamrun-scratch-muted {
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-scratch-place {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-3);
+}
+
+.nol-teamrun-scratch-path {
+  flex: auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  font-family: var(--nol-font-mono);
+  font-size: var(--nol-text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-teamrun-scratch-show {
+  flex: none;
+}
+
+.nol-teamrun-scratch-list {
+  overflow: hidden;
+  border: var(--nol-border-width) solid var(--nol-menu-border);
+  border-radius: var(--nol-radius-medium);
+}
+
+.nol-teamrun-scratch-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 5.5rem 7.5rem;
+  align-items: center;
+  gap: var(--nol-space-3);
+  padding: var(--nol-space-2) var(--nol-space-3);
+}
+
+.nol-teamrun-scratch-row + .nol-teamrun-scratch-row {
+  border-top: var(--nol-border-width) solid var(--nol-menu-border);
+}
+
+.nol-teamrun-scratch-head,
+.nol-teamrun-scratch-changed {
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-scratch-summary {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.nol-teamrun-scratch-name {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.nol-teamrun-scratch-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nol-teamrun-scratch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-teamrun-scratch-line {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.nol-teamrun-scratch-refused {
+  color: var(--nol-error);
+}
+
+.nol-teamrun-scratch-size {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.nol-teamrun-scratch-changed {
+  white-space: nowrap;
+}
+
+.nol-teamrun-scratch-more {
+  align-self: flex-start;
+}
+
+.nol-teamrun-scratch-empty {
+  margin: 0;
+  padding-block: var(--nol-space-6);
+  color: var(--nol-text-muted);
+  text-align: center;
+}

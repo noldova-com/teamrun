@@ -27,7 +27,7 @@ export class ApiKeysMigrationTests {
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"id\")") ?? false);
     Assert.isFalse(statements[0]?.includes("value") ?? true);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     const insert = new SqlQuery("INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES ('k1', '{}', 'teamrun.apiKey0', 't', 't')");
     await context.database.connection.executeAsync(insert);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(insert), Error);

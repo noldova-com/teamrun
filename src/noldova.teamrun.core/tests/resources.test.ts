@@ -41,6 +41,15 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesAnEndedTaskByItsDescriptionElseByItsCommandsFirstLineAndSaysWhyItEnded(): void {
+    const reason = "TeamRun started Claude Code again because the model changed.";
+
+    Assert.areEqual(`The background task Run the probes ended. ${reason}`, Resources.formatTaskEndedNote("Run the probes\nand log them", "node probe.ts", reason));
+    Assert.areEqual(`The background task \`npm start\` ended. ${reason}`, Resources.formatTaskEndedNote(null, "npm start", reason));
+    Assert.areEqual(`The background task \`cd app &&…\` ended. ${reason}`, Resources.formatTaskEndedNote(null, "cd app &&\n  npm start", reason));
+  }
+
+  @TestMethod
   public namesTheDefaultTeammateInTeamRunsOwnCompactionNotesWhenTheReplyNamesNone(): void {
     Assert.isTrue(Resources.formatOwnCompaction(null).startsWith("TeamRun compacted the default teammate's session:"));
     Assert.isTrue(Resources.formatOwnCompactionReplaced(null).startsWith("TeamRun compacted the default teammate's session: its tool can't rewrite"));
@@ -338,7 +347,7 @@ export class ResourcesTests {
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
     Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
     Assert.areEqual("The scratch folder of the chat c1 was kept: EBUSY.", Resources.formatScratchFolderKept("c1", "EBUSY"));
-    Assert.areEqual("The chats' scratch folders weren't checked for gone chats: EACCES.", Resources.formatScratchFoldersNotSwept("EACCES"));
+    Assert.areEqual("The folders that go with an earlier delete were not read, and the next start tries again: EACCES.", Resources.formatOwedFoldersNotRead("EACCES"));
   }
 
   @TestMethod

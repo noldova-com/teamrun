@@ -93,6 +93,25 @@ export class ChatTests {
   }
 
   @TestMethod
+  public keepsTheFolderTeamRunKeepsForItThroughEveryCopyAndJsonApartFromTheFolderItWorksInUntilItMovesIntoAProject(): void {
+    const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "E:/site" }).withOwnFolder("D:/data/chats/conv-1").withPlanFirst(true);
+    const copies = [own.withTitle("Renamed", "t4"), own.withFolder("F:/company"), own.withAttachedFolder("E:/site", "t4"), own.withAttachedFolder(null, "t4"),
+      own.withExtraFolders(["E:/api"], "t4"), own.withSessionReset(true, "t4"), own.withForkedSession(null, "t4"), own.withResponder(new ChatResponder("bob")),
+      own.withResponder(null), own.withoutOrganizationChat(), own.withPlace(null, "t4"), own.asEdited(), own.withChosenTitle("Chosen", "t4"),
+      own.withGitHubAccountAnswer("ada", true, "t4"), own.withPlanApproved("bob"), own.withPlanApproved(null).withPlanReopened(null), own.withPlanFirst(false),
+      Chat.fromJson(own.toJson())];
+
+    Assert.areEqual("E:/site", own.folder);
+    Assert.areEqual("D:/data/chats/conv-1", own.toJson()["ownFolder"]);
+    Assert.areEqual(JSON.stringify(copies.map(() => "D:/data/chats/conv-1")), JSON.stringify(copies.map(t => t.ownFolder)));
+    Assert.isNull(own.withProjectId("prj-2", "t5").ownFolder);
+    Assert.isNull(Chat.fromJson(ChatTests.json).ownFolder);
+    Assert.isFalse(Object.hasOwn(Chat.fromJson(ChatTests.json).toJson(), "ownFolder"));
+    Assert.throws(() => own.withOwnFolder(" "), ArgumentException);
+    Assert.areEqual("$.ownFolder", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, ownFolder: " " }), JsonException).path);
+  }
+
+  @TestMethod
   public keepsAnAttachedFolderThroughEveryCopyAndJsonUntilItIsDetachedOrTheChatMovesIntoAProject(): void {
     const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "D:/data/chats/conv-1" });
     const attached = own.withAttachedFolder("E:/site", "t3").withPlanFirst(true);

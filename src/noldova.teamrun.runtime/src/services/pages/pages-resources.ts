@@ -32,7 +32,6 @@ export class PagesResources {
   public static readonly selectTeammatePages: string = "SELECT json FROM pages "
     + "WHERE json_extract(json, '$.madeBy.teammateId') = ? OR json_extract(json, '$.editedBy.teammateId') = ? ORDER BY (SELECT MAX(rowid) FROM pageVersions WHERE pageId = pages.id) DESC";
   public static readonly teammatePageLimit: number = 20;
-  public static readonly selectChats: string = "SELECT DISTINCT chatId FROM pages";
   public static readonly selectPageSizes: string = "SELECT id, json_extract(json, '$.bytes') AS bytes FROM pages WHERE chatId = ?";
   public static readonly insertPageVersion: string =
     "INSERT INTO pageVersions (pageId, version, chatId, json, html, createdAt) VALUES (?, ?, ?, ?, ?, ?)";
@@ -100,7 +99,9 @@ export class PagesResources {
   public static readonly keptPicture: RegExp = /data:image\/[a-z+-]+;name=([\w%.!~-]*);base64,([A-Za-z0-9+/]*={0,2})/gu;
   public static readonly pictureMark: RegExp =
     /kept-image:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes|(?<![\w-])kept-image:[0-9a-f]{16}[^\s"'()<>\\,;#&]*/gu;
+  public static readonly elementStart: string = "<";
   public static readonly keptAddress: string = "data:";
+  public static readonly maskedAddress: RegExp = /data:[A-Za-z0-9_-]{22}/gu;
   public static readonly pictureAddress: RegExp = /^kept-image:[^\s"'()<>\\,;#&]*/iu;
   public static readonly addressBreaks: RegExp = /[\t\n\r]/gu;
   public static readonly pictureHashLength: number = 16;

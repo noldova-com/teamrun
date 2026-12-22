@@ -37,6 +37,7 @@ export class LocalChatCommands {
   private listener: ITurnListener;
   private isBusy: boolean = false;
   private isWaking: boolean = false;
+  private wasStopped: boolean = false;
 
   public constructor(sources: LocalSources, search: LocalModuleSearch, wakes: LocalWakes, request: TurnRequest, listener: ITurnListener) {
     this.sources = sources;
@@ -58,6 +59,7 @@ export class LocalChatCommands {
 
   public endTurn(isStopped: boolean): void {
     this.isBusy = false;
+    this.wasStopped = isStopped;
     if (isStopped)
       this.refuse(this.ends);
     this.telling = [];
@@ -229,7 +231,8 @@ export class LocalChatCommands {
       return;
     const waiting = this.ends;
     this.isWaking = true;
-    void this.wakes.startAsync(new TurnWake(first.taskId, first.text, false, null, false, true), first.listener, this.request, () => this.ends.length > 0)
+    const reason = new TurnWake(first.taskId, first.text, false, null, false, true, [first.taskId], this.wasStopped);
+    void this.wakes.startAsync(reason, first.listener, this.request, () => this.ends.length > 0)
       .catch(LocalChatCommands.failed).then(hasRun => {
         this.isWaking = false;
         if (!hasRun) {

@@ -16,6 +16,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageDetail } from "@noldova/teamrun.protocol";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
+import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 
@@ -36,7 +37,7 @@ export class MessageChangeCutTests {
     await host.copyAsync("kept", ChangeOperation.Delete);
     await host.context.database.changeFeed.appendAsync(ChangeEntity.Chat, "kept", ChangeOperation.Insert, "{\"title\":\"Chat\"}");
     await host.oweAsync();
-    const cut = new MessageChangeCut(host.connection);
+    const cut = new MessageChangeCut(host.connection, RecordedRests.pace());
 
     const isDone = await cut.runAsync(new AbortController().signal);
 
@@ -73,7 +74,7 @@ export class MessageChangeCutTests {
     await host.waitAsync("stepAsHeader", header, step);
     await host.waitAsync("headerAsStep", 1, MessageChangeHost.headerOf("headerAsStep"));
     await host.oweAsync();
-    const cut = new MessageChangeCut(host.connection);
+    const cut = new MessageChangeCut(host.connection, RecordedRests.pace());
 
     await cut.runAsync(new AbortController().signal);
 
@@ -86,10 +87,7 @@ export class MessageChangeCutTests {
   public async stopsBetweenStepsAndTheNextRunCarriesOnWithTheMessagesAsTheyAreThen(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const count = Resources.indexStepRows + 2;
-    for (let i = 1; i <= count; i++) {
-      await host.saveAsync(`m${i}`, i);
-      await host.copyAsync(`m${i}`);
-    }
+    await host.saveAllWithCopiesAsync(Array.from({ length: count }, (_, i) => `m${i + 1}`));
     await host.oweAsync();
     const stop = new AbortController();
     let isDone = true;
@@ -98,7 +96,7 @@ export class MessageChangeCutTests {
         stop.abort();
         return t;
       });
-      isDone = await new MessageChangeCut(host.connection).runAsync(stop.signal);
+      isDone = await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(stop.signal);
     }
     const position = await host.readPositionAsync();
     const owed = await host.readOwedAsync();
@@ -106,7 +104,7 @@ export class MessageChangeCutTests {
     await host.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [`m${count}`]));
     await host.connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [MessageChangeHost.jsonOf(`m${count - 1}`, "Edited"), `m${count - 1}`]));
 
-    Assert.isTrue(await new MessageChangeCut(host.connection).runAsync(new AbortController().signal));
+    Assert.isTrue(await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal));
 
     Assert.isFalse(isDone);
     Assert.areEqual(`${Resources.changesWork},${Resources.vacuumWork}`, owed);
@@ -124,7 +122,7 @@ export class MessageChangeCutTests {
     await host.oweAsync();
     using trap = new StatementTrap(host.connection);
 
-    await new MessageChangeCut(host.connection).runAsync(new AbortController().signal);
+    await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal);
 
     const marks = [Resources.commitWithoutFlush, Resources.cutMessageChanges, Resources.commitWithFlush, Resources.forgetReclaim];
     Assert.areEqual([
@@ -149,7 +147,7 @@ export class MessageChangeCutTests {
           copies.push(host.copyAsync("m2"));
         return t;
       });
-      Assert.isTrue(await new MessageChangeCut(host.connection).runAsync(new AbortController().signal));
+      Assert.isTrue(await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal));
     }
     await Promise.all(copies);
 
@@ -174,7 +172,7 @@ export class MessageChangeCutTests {
           ends.push(Number(t.parameters[1]));
         return t;
       });
-      Assert.isTrue(await new MessageChangeCut(host.connection).runAsync(new AbortController().signal));
+      Assert.isTrue(await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal));
     }
 
     Assert.areEqual("1,2,3", ends.join());
@@ -190,7 +188,7 @@ export class MessageChangeCutTests {
     await host.oweAsync();
     using trap = new StatementTrap(host.connection);
 
-    Assert.isTrue(await new MessageChangeCut(host.connection).runAsync(new AbortController().signal));
+    Assert.isTrue(await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal));
 
     Assert.areEqual(0, trap.count(Resources.selectMessageChangeStepRows));
     Assert.areEqual("", await host.readOwedAsync());
@@ -224,10 +222,7 @@ export class MessageChangeCutTests {
     const timer = new ManualTimer();
     await using host = await MessageChangeHost.createAsync(null, timer);
     const ids = Array.from({ length: Resources.indexStepRows + 2 }, (_, i) => `m${i + 1}`);
-    for (const [i, id] of ids.entries()) {
-      await host.saveAsync(id, i + 1);
-      await host.copyAsync(id);
-    }
+    await host.saveAllWithCopiesAsync(ids);
     await host.oweAsync();
     const resting = timer.delayed;
     host.context.reclaimOwedSpace();

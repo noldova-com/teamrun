@@ -9,9 +9,11 @@
 export class UnsentMessage {
   public readonly providerId: string | null;
   public readonly teammateId: string | null;
+  public readonly isHeldBack: boolean;
 
-  public constructor(providerId: string | null, teammateId: string | null) {
+  public constructor(providerId: string | null, teammateId: string | null, isHeldBack: boolean = false) {
     this.providerId = providerId;
     this.teammateId = teammateId;
+    this.isHeldBack = isHeldBack;
   }
 }

@@ -9,7 +9,8 @@
 
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostAccount, HostCheck, HostingNames, HostPullRequestBatch, HostPullRequestBatchEntry,
-  HostReference, HostSignIn, PullRequestBatchQuery, PullRequestReadFailure, ReferenceState } from "@noldova/git.hosting.protocol";
+  HostReference, HostReferenceList, HostSignIn, PullRequestBatchQuery, PullRequestFollow,
+  PullRequestReadFailure, ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
@@ -729,6 +730,94 @@ describe("PullRequestWatch", () => {
 
     await Wait.until(() => expect(read()?.failure).toBe("Couldn't read the pull request of noldova-com/app feature: Not Found"));
     expect(read()?.pullRequest).toBeNull();
+  });
+
+  it("reads a live pull request at once when something happens to it, once more at the usual pace, and then only rarely", async () => {
+    const cloud = new PullRequestBranch("github.com", "noldova-com/app", "feature");
+    const seven = new HostReferenceList([new HostReference("git-github", "noldova-com", "app", 7)]).toJson();
+    context.activeDependencies.add("git-github");
+    context.answerModule("git-github.followPullRequests", () => seven);
+    PullRequestBatches.serve(context);
+    watch.follow(cloud);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 180_000]));
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(2)).toEqual([1_800_000]));
+
+    checks = [new HostCheck("build", CheckState.Running, null)];
+    context.emitModule("git-github.pullRequestsChanged", seven);
+    await Wait.until(() => expect(timer.waits.slice(3)).toEqual([60_000]));
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(4)).toEqual([300_000]));
+
+    context.emitModule("git-github.pullRequestsChanged", new HostReferenceList([new HostReference("git-github", "noldova-com", "app", 8)]).toJson());
+    context.emitModule("git-github.livePullRequestsChanged", new HostReferenceList([]).toJson());
+    await Wait.until(() => expect(timer.waits.slice(5)).toEqual([60_000]));
+    expect([PullRequestBatches.sizes(context).length, timer.pending]).toEqual([5, 1]);
+  });
+
+  it("tries a live pull request again as soon as any other when a read of it fails, and reads it rarely once one succeeds", async () => {
+    const seven = new HostReferenceList([new HostReference("git-github", "noldova-com", "app", 7)]).toJson();
+    context.activeDependencies.add("git-github");
+    context.answerModule("git-github.followPullRequests", () => seven);
+    PullRequestBatches.serve(context);
+    watch.follow(new PullRequestBranch("github.com", "noldova-com/app", "feature"));
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 180_000]));
+
+    failure = PullRequestSamples.failure("offline");
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(2)).toEqual([360_000]));
+    failure = null;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(3)).toEqual([1_800_000]));
+  });
+
+  it("reads each live pull request once at once when the computer wakes or is online again, and no other", async () => {
+    context.activeDependencies.add("git-github");
+    context.answerModule("git-github.followPullRequests",
+      () => new HostReferenceList([new HostReference("git-github", "noldova-com", "app", 7)]).toJson());
+    PullRequestBatches.serve(context);
+    context.answerModule(method, t => new BranchPullRequest(PullRequestSamples.item("app", BranchQuery.fromJson(t).branch === "feature" ? 7 : 8, state),
+      checks).toJson());
+    watch.follow(new PullRequestBranch("github.com", "noldova-com/app", "feature"));
+    watch.follow(new PullRequestBranch("github.com", "noldova-com/app", "next"));
+    await Wait.until(() => expect(PullRequestBatches.sizes(context)).toEqual([[2, 0], [1, 0]]));
+    await Wait.until(() => expect(timer.pending).toBe(2));
+
+    timer.comeBack();
+    await Wait.until(() => expect([PullRequestBatches.sizes(context), timer.pending]).toEqual([[[2, 0], [1, 0], [1, 0]], 2]));
+    expect(context.requests.filter(t => t.method === method).map(t => BranchQuery.fromJson(t.parameters).branch))
+      .toEqual(["feature", "next", "feature", "feature"]);
+  });
+
+  it("follows the open pull requests on github.com it shows, those with running checks first, then the newest, and none while hidden", async () => {
+    const items = new Map([["a", PullRequestSamples.item("app", 1, ReferenceState.Open)], ["b", PullRequestSamples.item("app", 2, ReferenceState.Draft)],
+      ["c", PullRequestSamples.item("app", 3, ReferenceState.Merged)], ["d", PullRequestSamples.item("app", 4, ReferenceState.Open)]]);
+    const newest = new PullRequestBranch("github.com", "noldova-com/app", "d");
+    const cloud = [...["a", "b", "c", "none"].map(t => new PullRequestBranch("github.com", "noldova-com/app", t)), newest];
+    const followed = (): string | undefined => context.requests.filter(t => t.method === "git-github.followPullRequests")
+      .map(t => PullRequestFollow.fromJson(t.parameters).references.map(u => u.number).join(" ")).at(-1);
+    context.activeDependencies.add("git-github");
+    context.answerModule("git-github.followPullRequests", () => new HostReferenceList([]).toJson());
+    PullRequestBatches.serve(context);
+    context.answerModule(method, t => {
+      const { branch } = BranchQuery.fromJson(t);
+      const item = items.get(branch) ?? (branch === "feature" ? PullRequestSamples.item("app", 7, state) : null);
+      return new BranchPullRequest(item, Object.isNull(item) ? []
+        : [new HostCheck("build", branch === "b" ? CheckState.Running : CheckState.Succeeded, null)]).toJson();
+    });
+    watch.follow(feature);
+    for (const branch of cloud)
+      watch.follow(branch);
+    await Wait.until(() => expect(followed()).toBe("2 4 1"));
+
+    watch.unfollow(newest);
+    await Wait.until(() => expect(followed()).toBe("2 1"));
+    timer.hide();
+    await Wait.until(() => expect(followed()).toBe(""));
+    timer.show();
+    await Wait.until(() => expect(followed()).toBe("2 1"));
+    watch.stop();
+    await Wait.until(() => expect(followed()).toBe(""));
   });
 
   it("keeps one watch for each window until the window releases it", () => {
