@@ -164,11 +164,6 @@ export class PagesStore {
     return this.files.pathOf(page.chatId, page.id);
   }
 
-  public async chatIdsAsync(): Promise<readonly string[]> {
-    const records = await this.connection.queryAsync(new SqlQuery(PagesResources.selectChats));
-    return [...new Set([...records.map(t => t.readString(PagesResources.chatIdColumn)), ...this.files.list()])];
-  }
-
   public async removeChatAsync(chatId: string): Promise<void> {
     await this.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(PagesResources.deletePageVersionsByChat, [chatId]));

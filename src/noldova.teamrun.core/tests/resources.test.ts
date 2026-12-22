@@ -272,8 +272,11 @@ export class ResourcesTests {
       + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
       + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.\n"));
     Assert.isTrue(note.includes("\nA read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.\n"));
-    Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-      + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.\n`teamrun_list_messages` lists a chat's latest messages: "));
+    Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, "
+      + "model, effort and mode each of its teammates uses there, which can differ from the teammate's own, and `teamrun_list_teammates` lists every "
+      + "teammate with its own provider, model, chats, usage, and its department and manager in each organization you are placed in. "
+      + "`teamrun_own_settings` gives the provider, model, effort, speed and mode you run with now: "
+      + "take the model and effort of a signature from it each time you sign.\n`teamrun_list_messages` lists a chat's latest messages: "));
     Assert.isTrue(note.includes("\n`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, "
       + "a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.\n"));
     Assert.isTrue(note.includes("\n`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
@@ -347,7 +350,7 @@ export class ResourcesTests {
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
     Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
     Assert.areEqual("The scratch folder of the chat c1 was kept: EBUSY.", Resources.formatScratchFolderKept("c1", "EBUSY"));
-    Assert.areEqual("The chats' scratch folders weren't checked for gone chats: EACCES.", Resources.formatScratchFoldersNotSwept("EACCES"));
+    Assert.areEqual("The folders that go with an earlier delete were not read, and the next start tries again: EACCES.", Resources.formatOwedFoldersNotRead("EACCES"));
   }
 
   @TestMethod
@@ -371,13 +374,16 @@ export class ResourcesTests {
   public composesATeammatesInstructionsWithTheNoteOnOtherChats(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun");
 
-    Assert.areEqual(12, note.split("\n").length);
+    Assert.areEqual(13, note.split("\n").length);
     Assert.isTrue(note.includes("\n`acme teamrun flag-for-person <line>` puts one line in front of the person, "));
     Assert.isTrue(note.startsWith(`${Resources.planToolInstructions}\n`));
     Assert.isTrue(note.includes("\nTo hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
       + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.\nTeamRun's command line"));
-    Assert.isTrue(note.includes("`acme teamrun list-chats` lists each chat with its teammates and whether a reply is running, "
-      + "and `acme teamrun list-teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization."));
+    Assert.isTrue(note.includes("`acme teamrun list-chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
+      + "each of its teammates uses there, which can differ from the teammate's own, and `acme teamrun list-teammates` "
+      + "lists every teammate with its own provider, model, chats, usage, and its department and manager in each organization.\n"
+      + "`acme teamrun own-settings` gives the provider, model, effort, speed and mode you run with now: "
+      + "take the model and effort of a signature from it each time you sign.\n"));
     Assert.isFalse(note.includes("teamrun_"));
     Assert.isTrue(note.includes("`acme teamrun list-messages <chatId>` lists a chat's latest messages: `User` is the person, and a message a teammate sent from "
       + "another chat names it and that chat, such as `@<name> in chat \"<title>\" (<chatId>)`, or `the default teammate (<provider>) in chat \"<title>\" (<chatId>)`."));

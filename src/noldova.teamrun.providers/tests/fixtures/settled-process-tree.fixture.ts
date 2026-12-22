@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IProcessTree } from "@noldova/teamrun.providers";
+import type { ILeftoverSweep, IProcessTree, LeftProcess } from "@noldova/teamrun.providers";
 
-export class SettledProcessTree implements IProcessTree {
+export class SettledProcessTree implements IProcessTree, ILeftoverSweep {
   public readonly asked: string[] = [];
+  public readonly startedBy: number[] = [];
+  public readonly left: LeftProcess[] = [];
 
   public endTree(): Promise<boolean> {
     this.asked.push("endTree");
@@ -17,8 +19,9 @@ export class SettledProcessTree implements IProcessTree {
     return Promise.resolve(true);
   }
 
-  public endOwnTree(): Promise<boolean> {
+  public endOwnTree(_processId: number, startedBy: number): Promise<boolean> {
     this.asked.push("endOwnTree");
+    this.startedBy.push(startedBy);
 
     return Promise.resolve(true);
   }
@@ -31,6 +34,13 @@ export class SettledProcessTree implements IProcessTree {
 
   public endLeftovers(): Promise<void> {
     this.asked.push("endLeftovers");
+
+    return Promise.resolve();
+  }
+
+  public endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void> {
+    this.asked.push("endAllLeftovers");
+    this.left.push(...exits);
 
     return Promise.resolve();
   }
