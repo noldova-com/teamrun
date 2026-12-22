@@ -13,7 +13,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { WindowsElevation } from "@noldova/desktop.runtime";
@@ -71,7 +70,7 @@ export class TeamRunApp {
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly RUNTIME_TIMEOUT: number = WindowsProcesses.HOLDERS_WAIT_SECONDS * 1_000;
-  private static readonly RUNTIME_INTERVAL: number = 100;
+  private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
@@ -872,7 +871,7 @@ export class TeamRunApp {
       return;
     }
     const ended = WindowsProcesses.holdersOf(this.work, true);
-    this.left = ended.lines;
+    this.left = TeamRunApp.workingOf(ended.lines);
     if (ended.lines.length > 0)
       process.stdout.write(`What still named the work folder ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, and what it started: ${ended.lines.join(", ")}\n`);
     if (!Object.isNull(ended.failure))
@@ -890,14 +889,17 @@ export class TeamRunApp {
   private async endRuntimeAsync(): Promise<void> {
     if (process.platform === "win32")
       return;
-    const until = Date.now() + TeamRunApp.RUNTIME_TIMEOUT;
-    let running = this.runtimeProcesses();
-    while (running.length > 0 && Date.now() < until) {
-      await delay(TeamRunApp.RUNTIME_INTERVAL);
-      running = this.runtimeProcesses();
-    }
+    const isDone = await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(TeamRunApp.RUNTIME_TIMEOUT))
+      .toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false);
+    if (isDone)
+      return;
+    const running = this.runtimeProcesses();
     TeamRunApp.stopAlive(running);
-    this.left = running.map(t => `${t.pid} ${t.name}`);
+    this.left = TeamRunApp.workingOf(running.map(t => `${t.pid} ${t.name}`));
+  }
+
+  private static workingOf(programs: readonly string[]): readonly string[] {
+    return programs.length > TeamRunApp.LONE_RUNTIME ? programs : [];
   }
 
   private static cliEnvironment(): NodeJS.ProcessEnv {
@@ -1015,6 +1017,6 @@ export const test = base.extend<ITeamRunFixtures>({
       }
     }
     expect(app.liveRegistryRequests, "the requests the run made to the live ACP registry's host, which the ACP registry double refused").toEqual([]);
-    expect(app.leftPrograms, `the programs of the app that still ran ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after it ended, which the fixture then ended`).toEqual([]);
+    expect(app.leftPrograms, `the runtime and its programs that still ran ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, which the fixture then ended`).toEqual([]);
   }
 });

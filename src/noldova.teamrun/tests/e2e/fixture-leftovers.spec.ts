@@ -9,6 +9,7 @@
 import { expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const sendHeldAsync = async (app: TeamRunApp): Promise<void> => {
@@ -23,6 +24,8 @@ test("ends and names the programs of an app that left a reply running", async ()
   try {
     await sendHeldAsync(app);
     started = app.runtimeProcesses();
+    ProcessControl.stop(Number(app.electronApp.process().pid));
+    await app.waitForExitAsync();
   }
   finally {
     await app.closeAsync(false);
