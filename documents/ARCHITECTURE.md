@@ -1424,7 +1424,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The `20261221220000_MessageContents` migration only makes the tables and the column and owes `compact` in `owedReclaims`, so it rewrites no message while the database opens.
   The reclaim then rewrites the older messages with `MessageCompaction`, after `changes` and before `vacuum`, in steps like the search index's, each in its own transaction with its rests, and records how far it got, so a quit, a crash or a full disk leaves every message readable, whole or short, and the next start carries on from there; it owes `vacuum`, which rewrites the file only once all are done, since a rewrite can renumber the rows the recorded place counts on.
   While the work can't finish, `vacuum` still gives the free pages back in small steps, so deleting chats makes room on a full disk.
-  On APFS that room comes only once Desktop's copy from before the migration is replaced, since the copy is a clone and keeps the deleted chats' blocks.
+  On APFS that room, and what the smaller file saves, comes only once Desktop removes its copy from before the migration, since the copy is a clone and keeps the old blocks; Desktop removes it after a later migration's copy has passed its check.
   Before each step `DiskRoom` reads the disk's free space, and with less than 100 MB, `Resources.compactionReserveBytes`, the work stops and stays owed, since a disk filled to its end keeps the next start from opening the database.
   The reclaim writes only the JSON, never through `saveFactsAsync`, so a message's row of `messageFacts` and its entry in `messageText` stay as they are, and the index grows by nothing.
   A message whose JSON can't be read stays as it is, and the log says how many did.
