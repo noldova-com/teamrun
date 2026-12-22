@@ -64,7 +64,7 @@ export class LocalQuestions {
     }
     const answers = await this.listener.onQuestionsAsked(ask, this.signal);
     return LocalToolResult.ok(Object.isNull(answers) ? LocalResources.questionsSkipped
-      : ask.questions.map(t => LocalQuestions.tell(t, answers.find(u => u.questionId === t.id))).join("\n\n"));
+      : JSON.stringify({ answers: ask.questions.map(t => LocalQuestions.tell(t, answers.find(u => u.questionId === t.id))) }));
   }
 
   private static read(reader: JsonReader, index: number): ApprovalQuestion {
@@ -78,10 +78,8 @@ export class LocalQuestions {
     return reader.hasField(field) ? reader.readString(field) : String.empty;
   }
 
-  private static tell(question: ApprovalQuestion, answer: QuestionAnswer | undefined): string {
-    const given = Object.isUndefined(answer) ? [LocalResources.questionUnanswered] : [
-      ...answer.choices.length === 0 ? [] : [LocalResources.formatChosen(answer.choices)],
-      ...Object.isNull(answer.text) ? [] : [LocalResources.formatWritten(answer.text)]];
-    return [question.text, ...given].join("\n");
+  private static tell(question: ApprovalQuestion, answer: QuestionAnswer | undefined): JsonObject {
+    return Object.isUndefined(answer) ? { question: question.text, answered: false }
+      : { question: question.text, answered: true, chosen: [...answer.choices], written: answer.text };
   }
 }

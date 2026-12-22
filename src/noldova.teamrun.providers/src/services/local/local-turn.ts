@@ -124,13 +124,16 @@ export class LocalTurn {
       if (answer.toolCalls.length === 0 || this.request.isolated)
         return;
       const results: LocalToolResult[] = [];
-      for (const call of answer.toolCalls)
+      for (const call of answer.toolCalls) {
         results.push(await this.callAsync(call));
+        this.save();
+      }
       const times = this.repeats.add(answer.toolCalls, results);
       const images = results.flatMap(t => t.images);
-      if (images.length > 0)
+      if (images.length > 0) {
         this.history.push(LocalChatMessage.user(LocalResources.toolImagesIntro, images));
-      this.save();
+        this.save();
+      }
       if (times >= LocalResources.maxRepeats) {
         await this.endAsync(LocalResources.formatRepeated(answer.toolCalls.map(t => t.name), times));
         return;

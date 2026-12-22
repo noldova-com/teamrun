@@ -114,7 +114,7 @@ export class LocalResources {
   public static readonly planKept: string = "The person wants you to keep planning, so you still can't change anything. End your reply by asking what the plan should do differently.";
   public static readonly questionsMissing: string = "Give at least one question with its text in questions. The person was asked nothing.";
   public static readonly questionsSkipped: string = "The person skipped your questions. Decide by yourself and say what you decided.";
-  public static readonly questionUnanswered: string = "Not answered.";
+  public static readonly callUnfinished: string = "No result: the reply ended before this call did. What it does may be done, or done in part.";
   public static readonly planApproved: string = "The person approved the plan, and you can now change files and run commands as far as this chat's mode allows. Carry it out.";
   public static readonly allowAllMode: string = "allow-all";
   public static readonly allowDecision: string = "allow";
@@ -340,14 +340,6 @@ export class LocalResources {
 
   public static formatSessionUnknown(file: string): string {
     return `There's no local session at ${file}.`;
-  }
-
-  public static formatChosen(choices: readonly string[]): string {
-    return `Chosen: ${choices.join("; ")}`;
-  }
-
-  public static formatWritten(text: string): string {
-    return `In their own words: ${text}`;
   }
 
   public static formatNoTool(name: string): string {
