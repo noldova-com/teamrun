@@ -1,0 +1,119 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (run().entries.length > 0) {
+  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="checked().length > 0">
+  <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
+    <span class="work-words">
+      <span class="sent-toggle">
+        @if (namesFirst()) {
+          <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
+        }
+        <span class="work-cut work-count" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span
+          class="work-fixed">{{ count() }}@if (run().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
+        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span></span></span>
+        @if (namesWork()) {
+          <span class="work-joint">{{ resources.workSeparator }}</span>
+          <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
+        }
+        <span class="work-last">
+          <span class="work-cut" [attr.data-least]="resources.leastCutOf(joint() + work())"><span class="work-room"><span class="work-fixed">@if (joint().length > 0) {<span class="work-joint">{{ joint() }}</span>}{{ work() }}</span></span></span>
+        </span>
+      </span>
+      <span class="work-time">{{ time() }}</span>
+    </span>
+    <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+  </button>
+  @if (checked().length > 0) {
+    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="checked()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
+  }
+  @if (part() !== null) {
+    <span class="work-tools" [class.shown]="showsTools()">
+      @if (tools.isCopyable() && clipboard; as writer) {
+        <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
+          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(writer)"></button>
+      }
+      @if (stats(); as stats) {
+        @if (statsLabel(); as label) {
+          <button type="button" nol-button class="work-stats" nolTeamrunStatsWidth #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
+            [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
+        } @else {
+          <button type="button" nol-icon-button class="work-stats" #statsTrigger="nolPopoverTrigger" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
+            [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start"></button>
+        }
+        <ng-template #statsPanel><nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="stats" /></ng-template>
+      }
+    </span>
+  }
+  </div>
+}
+@if (showsWork()) {
+  <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
+    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())" />
+}
+@if (shown().length > 0) {
+  <ol class="work-entries" #entries>
+    @for (entry of shown(); track entry.key) {
+      @let queued = queuedOf(entry);
+      @let opens = needsOpening(entry);
+      @let opened = opens && isEntryOpen(entry);
+      <li #row class="work-entry" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
+        <ng-template #words>
+          <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
+          <span class="work-mark" [class.running]="isRunning(entry)" aria-hidden="true">@if (isRunning(entry)) {<span class="running-dot"></span>}</span>
+          <span class="work-said"><span class="work-text" [class.waits]="waits(entry)" [attr.data-entry]="entry.key" [attr.data-words]="waits(entry) ? wordsOf(entry) : null">@if (waits(entry)) {<span class="work-sender">@let from = fromWordOf(entry);<span class="work-from-word" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ from }}</span><span class="work-named"><span class="work-name" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead.slice(from.length) }}</span><span class="work-waits">{{ resources.workWaits }}</span></span></span>} @else {<span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>}@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
+          @if (opens) {<span class="work-arrow material-symbols-rounded" aria-hidden="true">{{ opened ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>
+        </ng-template>
+        @if (opens) {
+          <button type="button" class="work-row" data-nol-resizes-row [attr.aria-expanded]="opened" (click)="toggleEntry(entry)">
+            <ng-container [ngTemplateOutlet]="words" />
+          </button>
+        } @else {
+          <div class="work-row plain"><ng-container [ngTemplateOutlet]="words" /></div>
+        }
+        @let movable = movableOf(entry);
+        @if (movable !== null) {
+          <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
+            (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
+        }
+        @if (queued !== null) {
+          <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
+            [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
+        }
+        @if (opened) {
+          <div class="work-body" role="region" [attr.aria-label]="entry.lead">
+            @if (entry.text; as text) {
+              <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+                [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"
+                [nolTeamrunTextClick]="isNote(entry) ? row : null" [selectable]="true" />
+            }
+            @if (clipOf(entry); as clip) {
+              <p class="clipped-note nol-teamrun-note-line" role="status">
+                <span class="nol-teamrun-note-line-text">{{ clipStateOf(entry, clip) === loading ? resources.loadingRestLabel : clip.text }}</span>
+                @if (clipStateOf(entry, clip) === failed) {
+                  <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClip(entry, clip)">{{ resources.retryLabel }}</button>
+                }
+              </p>
+            }
+            @if (entry.output; as output) {
+              @let call = outputOf(entry, output);
+              <nol-tool-call class="raw-output" [nolTeamrunOutputStart]="hasFailed(entry)" [call]="call" [views]="viewsOf(call)" [titleTooltip]="null" />
+            }
+            @if (entry.files.length > 0) {
+              <nol-teamrun-edited-files class="work-files" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
+            }
+            @if (entry.steps.length > 0 && !entry.isThought) {
+              <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="entry.message" [entries]="entry.steps" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"
+                [expansion]="expansionOf(entry)" [mentions]="mentions()" [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+}

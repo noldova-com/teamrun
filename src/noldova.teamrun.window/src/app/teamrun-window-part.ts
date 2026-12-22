@@ -67,7 +67,6 @@ export class TeamRunWindowPart implements IWindowPart {
   private releaseGitFolder: (() => void) | null = null;
   private releasePages: (() => void) | null = null;
   private chatTerminals: ChatTerminals | null = null;
-  private pushedPullRequests: PushedPullRequests | null = null;
 
   public get context(): IWindowPartContext | null {
     return this.activeContext;
@@ -77,6 +76,7 @@ export class TeamRunWindowPart implements IWindowPart {
     this.activeContext = context;
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     const store = ChatStoreService.watch(context);
+    PersonFlagStoreService.of(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
     AbilitySettingsRows.register(context, store);
@@ -84,9 +84,7 @@ export class TeamRunWindowPart implements IWindowPart {
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
     ChatDetails.register(context);
-    const pushed = new PushedPullRequests(context);
-    this.pushedPullRequests = pushed;
-    void pushed.startAsync();
+    void PushedPullRequests.of(context).startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = ChatGitRoots.provide(context, store);
     this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
@@ -100,7 +98,7 @@ export class TeamRunWindowPart implements IWindowPart {
     context.registerView(new ViewContribution(Resources.pagesViewName, Resources.pagesTitle, Resources.pagesViewIcon, DockSide.Right, true,
       () => Promise.resolve(PagesViewComponent), ContentPadding.None, new ViewPlace(0, 15)));
     context.registerView(new ViewContribution(Resources.chatChangesViewName, Resources.chatChangesTitle, Resources.chatChangesViewIcon, DockSide.Right, true,
-      () => import("./components/chat-changes-view/chat-changes-view.component").then(t => t.ChatChangesViewComponent), ContentPadding.None,
+      () => import("./components/work-view/work-view.component").then(t => t.WorkViewComponent), ContentPadding.None,
       new ViewPlace(0, 20)));
     context.registerView(new ViewContribution(Resources.planViewName, Resources.plansTitle, Resources.planViewIcon, DockSide.Right, true,
       () => import("./components/plan-view/plan-view.component").then(t => t.PlanViewComponent), ContentPadding.None, new ViewPlace(1, 10)));
@@ -196,14 +194,13 @@ export class TeamRunWindowPart implements IWindowPart {
     this.releaseGitFolder = null;
     this.releasePages?.();
     this.releasePages = null;
-    this.pushedPullRequests?.stop();
-    this.pushedPullRequests = null;
     const terminals = this.chatTerminals;
     this.chatTerminals = null;
     if (!Object.isNull(this.activeContext)) {
       PanelRequests.release(this.activeContext);
       SubAgentsBadge.release(this.activeContext);
       ChatPullRequests.release(this.activeContext);
+      PushedPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);

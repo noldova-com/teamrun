@@ -14,6 +14,20 @@ With **Unlimited**, no hand-off stops for how deep it goes, so a lead and its re
 Your own messages are never limited.
 A change applies from the next hand-off.
 
+**Teammate turns**, 50 by default, from 1 to 500: how many replies may follow one another from your message, counting each one a teammate starts or is woken for.
+Past it, no further reply starts.
+
+**Steps per reply**, 400 by default, from 1 to 10,000 or **Unlimited**: how many steps one Claude reply may take.
+A step is one answer of the model with the tools it calls, so a long task takes hundreds.
+At the limit the reply stops and says so; your next message continues it.
+With **Unlimited**, a reply runs until it's done.
+It bounds the work inside one reply, while **Teammate turns** bounds how many replies follow one another.
+It applies to Claude only: TeamRun sets no such limit for the other providers.
+A change applies from the next message, with no restart.
+It never interrupts a reply: one that is working ends first, with the limit it started with.
+If a Claude background task still runs in the chat, the next message ends it, and the reply says so.
+A reply that such a task wakes before that message keeps the earlier limit.
+
 **Prevent sleeping**, on by default: while any teammate is replying, including while a reply waits for you to answer a permission card, the computer doesn't go to sleep on its own, and it can sleep again as soon as the last reply ends.
 Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock.
 Turning it off lets the computer sleep at once, even mid-reply.
@@ -34,36 +48,39 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line at the reply's top.
-  A reply that ended on a thought, without a text, shows that line and the messages it sent, and the thought only once you open the line.
-  Off, a reply's live step and then its **Working for** line sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
-  On, the line sits at the reply's top, under its name; when several replies stand under one name, it sits at the top of the newest.
-- **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
+- **Show only a reply's last text**, on by default, shows one answer under each name: the last text of each finished reply, with their steps and earlier texts folded under the name row.
+  The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
+  The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
+  A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
+  Off, its texts and steps stay in their place, and nothing opens from **Worked for**.
+- **Live step**, on by default, shows under a running reply's newest text or step what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
-- **Why a reply started**, off by default, opens a reply you didn't ask for with what started it, such as "Started when the background task Run the probes ended.", or a session compacted while it sat idle.
-- **Token counts**, off by default, shows the tokens in and out in a reply's footer.
-  Off, the footer keeps the stats button as an icon, and its panel still lists the tokens.
+- **Token counts**, off by default, shows the tokens in and out beside a reply's time, on its name row or on the line it stands right under.
+  Off, the row keeps the stats button as an icon, and its panel still lists the tokens.
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
-- **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
-  It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
+- **Messages from other chats** sets how the **Reply to** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
+  It sets the same for the lines that messages and answers from another chat fold into: **Open** shows each line's rows, while a long message in it still opens on its own.
   One you opened or folded yourself keeps that state while its chat is open.
-- **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that only send messages to other chats.
-- **Group messages sent to other chats in a row**, on by default, folds two or more **To** lines in a row in a reply into [one line](messages.md#messages-to-other-chats) that opens to all of them.
-  Off, each message has its own line.
+  Messages from other chats in a row always fold into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read, and the line says what such a reply does while it works.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
-  A reply to your own message always keeps its text.
+  With **Show only a reply's last text** on, every finished reply shows only its last text that isn't one of them, and no text when all of its texts are, whichever message it answers.
+  When it ran steps but wrote nothing else, only its steps and its name row show.
+  With that setting off, a reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
+  On a line of several messages, or of a finished sub-agent or background command, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
+  The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
-- **Show a message's footer**, **On hover** by default or **Always**, shows the footer line under each message, with how long a reply worked, Copy, the stats button and Rewind to here, only while you point at or focus the message, or always.
-  A working reply's **Stop** shows either way.
+- **Questions from other chats**, 3 by default, from 1 to 100, sets how many [flags](messages.md#flags-for-you) that a chat's teammates raised in other chats show above its message box before **Show more**.
+- **Show a message's footer**, **On hover** by default or **Always**, shows what stands beside or under each message only while you point at or focus it, or always: **Copy** and the stats button on a reply's name row or on the line it stands right under, and the time, **Copy** and **Rewind to here** under your own message.
+  A reply's time, how long it worked when it ran steps, and a working reply's **Stop** show either way.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
 
-![Builder's reply that ended on a thought, showing only its Worked for 9s line and its To Bob in Website line](/screenshots/settings-last-text-only.png)
+![A request, then Builder's reply that ended on a thought, folded to its name row: Worked for 9s and 1 message to Bob](/screenshots/settings-last-text-only.png)
 
 ![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
 

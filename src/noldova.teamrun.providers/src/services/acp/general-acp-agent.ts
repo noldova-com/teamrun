@@ -16,7 +16,6 @@ import { InstructionKey, type Provider, ProviderKind, ProviderMode, type Provide
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpQuestionReader } from "../../interfaces/i-acp-question.reader.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpToDoReader } from "../../interfaces/i-acp-to-do.reader.js";
@@ -79,7 +78,6 @@ export class GeneralAcpAgent implements IAcpAgent {
   public readonly toDos: IAcpToDoReader | null = null;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = false;
-  public readonly turnModels: IAcpModelStore | null = null;
   public readonly permissionSwitch: AcpPermissionSwitch | null = null;
   public readonly launchMode: string | null = null;
 

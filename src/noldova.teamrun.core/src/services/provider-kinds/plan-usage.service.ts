@@ -7,13 +7,16 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PlanUsage, type PlanWindow } from "@noldova/teamrun.protocol";
+import { Event, EventName, PlanUsage, PlanWindow, type Provider } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { LimitStop } from "../../models/limit-stop.js";
+import { LimitedAccount } from "../../models/limited-account.js";
 import { Resources } from "../../resources.js";
 import { NodeTimer } from "../node-timer.js";
+import type { AccountLimits } from "../sustain/account-limits.js";
 
 export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly events: IEventSink;
@@ -21,6 +24,9 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly usages: Map<string, PlanUsage> = new Map();
   private readonly planReads: Map<string, string> = new Map();
   private readonly resets: Map<string, AbortController> = new Map();
+  private readonly stops: Map<string, LimitStop> = new Map();
+  private limits: AccountLimits | null = null;
+  private writes: Promise<void> = Promise.resolve();
 
   public constructor(events: IEventSink, timer: ITimer = new NodeTimer()) {
     this.events = events;
@@ -28,23 +34,40 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage {
-    const key = JSON.stringify([kind, providerId]);
-    const kept = this.usages.get(key);
-    const latest = Object.isUndefined(kept) || kept.readAt <= readAt ? { windows, readAt } : kept;
-    const planned = !Object.isUndefined(plan) && (this.planReads.get(key) ?? "") <= readAt;
-    if (!Object.isUndefined(kept) && latest === kept && !planned)
-      return kept;
-    if (planned)
-      this.planReads.set(key, readAt);
-    const until = this.usedUpUntil(latest.windows);
-    const usage = new PlanUsage(kind, providerId, latest.windows, latest.readAt, (planned ? plan : kept?.plan) ?? null, !Object.isUndefined(until), until ?? null);
-    this.keep(key, usage);
-    this.watchReset(key, usage);
+    const recorded = [...new Set(windows.map(t => t.pool))]
+      .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan));
+    return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan);
+  }
 
-    return usage;
+  public stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void {
+    const now = this.timer.now();
+    const seenAt = new Date(now).toISOString();
+    const reset = Object.isNull(resetsAt) ? null : Date.parse(resetsAt);
+    const held = this.stops.get(PlanUsageService.keyOf(kind, providerId, pool));
+    const stop = Object.isUndefined(held) || held.isOver(now) ? LimitStop.at(seenAt, reset, now) : held.afterNotice(seenAt, reset, now);
+    if (!Object.isNull(stop))
+      this.hold(kind, providerId, pool, stop);
+  }
+
+  public async restoreAsync(limits: AccountLimits, providers: readonly Provider[]): Promise<void> {
+    for (const [account, stop] of await limits.listStopsAsync()) {
+      const provider = providers.find(t => t.id === account.providerId);
+      if (Object.isUndefined(provider) || stop.isOver(this.timer.now()))
+        await limits.forgetAsync(account);
+      else
+        this.hold(provider.kind, provider.id, account.pool, stop);
+    }
+    this.limits = limits;
+  }
+
+  public whenKeptAsync(): Promise<void> {
+    return this.writes;
   }
 
   public list(): readonly PlanUsage[] {
+    for (const [key, stop] of [...this.stops])
+      if (stop.isOver(this.timer.now()))
+        this.release(key, this.usages.get(key)!);
     return [...this.usages.values()];
   }
 
@@ -54,15 +77,53 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.resets.clear();
   }
 
-  private usedUpUntil(windows: readonly PlanWindow[]): string | null | undefined {
-    const usedUp = windows.filter(t => t.isUsedUp);
-    if (usedUp.length === 0)
-      return undefined;
-    const resets = usedUp.flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]);
-    if (resets.length < usedUp.length)
-      return null;
-    const until = Math.max(...resets);
-    return until > this.timer.now() ? new Date(until).toISOString() : undefined;
+  private recordPool(kind: string, providerId: string | null, pool: string | null, windows: readonly PlanWindow[], readAt: string,
+    plan: string | null | undefined): PlanUsage {
+    const key = PlanUsageService.keyOf(kind, providerId, pool);
+    const kept = this.usages.get(key);
+    const latest = Object.isUndefined(kept) || kept.readAt <= readAt ? { windows, readAt } : kept;
+    const planned = !Object.isUndefined(plan) && (this.planReads.get(key) ?? "") <= readAt;
+    if (!Object.isUndefined(kept) && latest === kept && !planned)
+      return kept;
+    if (planned)
+      this.planReads.set(key, readAt);
+    const held = this.stops.get(key);
+    const stop = Object.isUndefined(held) ? LimitStop.of(latest.windows, latest.readAt, this.timer.now())
+      : held.afterRead(latest.windows, latest.readAt, this.timer.now());
+    return this.show(key, new PlanUsage(kind, providerId, latest.windows, latest.readAt, (planned ? plan : kept?.plan) ?? null, false, null, pool), stop);
+  }
+
+  private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
+    const key = PlanUsageService.keyOf(kind, providerId, pool);
+    const kept = this.usages.get(key) ?? new PlanUsage(kind, providerId, [], stop.seenAt, null, false, null, pool);
+    this.show(key, kept, stop);
+  }
+
+  private show(key: string, read: PlanUsage, stop: LimitStop | null): PlanUsage {
+    const resetsAt = stop?.resetsAt ?? null;
+    const windows = Object.isNull(read.pool) ? read.windows : PlanUsageService.settled(read.windows, stop);
+    const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool);
+    if (!Object.isNull(read.pool))
+      this.remember(key, read.providerId, read.pool, stop);
+    this.keep(key, usage);
+    this.watchReset(key, usage);
+
+    return usage;
+  }
+
+  private remember(key: string, providerId: string | null, pool: string, stop: LimitStop | null): void {
+    if ((this.stops.get(key) ?? null) === stop)
+      return;
+    if (Object.isNull(stop))
+      this.stops.delete(key);
+    else
+      this.stops.set(key, stop);
+    const limits = this.limits;
+    if (Object.isNull(limits) || Object.isNull(providerId))
+      return;
+    const account = new LimitedAccount(providerId, pool);
+    this.writes = this.writes.then(() => Object.isNull(stop) ? limits.forgetAsync(account) : limits.recordAsync(account, stop.seenAt, stop.resetsAt))
+      .catch(() => undefined);
   }
 
   private keep(key: string, usage: PlanUsage): void {
@@ -81,9 +142,34 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private async clearAtReset(key: string, usage: PlanUsage, until: number, signal: AbortSignal): Promise<void> {
-    while (this.timer.now() < until)
+    while (this.timer.now() < until) {
       await this.timer.delayAsync(Math.min(until - this.timer.now(), Resources.usedUpCheckInterval), signal);
-    this.resets.delete(key);
-    this.keep(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan));
+      signal.throwIfAborted();
+    }
+    this.release(key, usage);
+  }
+
+  private release(key: string, usage: PlanUsage): void {
+    this.show(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan, false, null, usage.pool), null);
+  }
+
+  private static keyOf(kind: string, providerId: string | null, pool: string | null): string {
+    return JSON.stringify([kind, providerId, pool]);
+  }
+
+  private static settled(windows: readonly PlanWindow[], stop: LimitStop | null): readonly PlanWindow[] {
+    if (Object.isNull(stop))
+      return windows.filter(t => !t.isUsedUp);
+    const until = Object.isNull(stop.resetsAt) ? Number.NEGATIVE_INFINITY : Date.parse(stop.resetsAt);
+    const keeps = windows.some(t => t.isUsedUp && PlanUsageService.resetOf(t) === until);
+    return windows.map(t => !t.isUsedUp || keeps && PlanUsageService.resetOf(t) <= until ? t : PlanUsageService.resetAt(t, stop.resetsAt));
+  }
+
+  private static resetOf(window: PlanWindow): number {
+    return Object.isNull(window.resetsAt) ? Number.POSITIVE_INFINITY : Date.parse(window.resetsAt);
+  }
+
+  private static resetAt(t: PlanWindow, resetsAt: string | null): PlanWindow {
+    return new PlanWindow(t.name, t.usedPercent, resetsAt, t.used, t.allowance, t.unlimited, t.balance, t.pool);
   }
 }

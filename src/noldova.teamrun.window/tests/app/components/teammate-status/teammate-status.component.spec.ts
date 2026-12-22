@@ -17,6 +17,7 @@ import { TeammateStatusComponent } from "../../../../src/app/components/teammate
 import { TeammateStatus } from "../../../../src/app/enums/teammate-status";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
+import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
@@ -98,14 +99,14 @@ describe("TeammateStatusComponent", () => {
       .toEqual([["img", "Idle", null, null], "Working", colour("--nol-status-ok")]);
   });
 
-  it("fades a working dot to a quarter and back every 1.6 seconds, and holds every other dot, and a working one while motion is reduced, still", async () => {
+  it("fades a working dot to a quarter and back every 1.6 seconds in 32 steps, and holds every other dot, and a working one while motion is reduced, still", async () => {
     await render("alice");
     const idle = getComputedStyle(dot()).animationName;
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
     const style = getComputedStyle(dot());
     const effect = dot().getAnimations().at(0)?.effect;
-    const keyframes = effect instanceof KeyframeEffect ? effect.getKeyframes().map(t => [t.offset, t["opacity"]]) : null;
+    const keyframes = effect instanceof KeyframeEffect ? effect.getKeyframes().map(t => [t.offset, t["opacity"]]) : [];
     const timing = [style.animationDuration, style.animationTimingFunction, style.animationIterationCount, style.boxShadow];
     let reduced = "";
     try {
@@ -116,7 +117,16 @@ describe("TeammateStatusComponent", () => {
       await EmulatedMediaFixture.resetAsync();
     }
 
-    expect([idle, keyframes, timing, reduced]).toEqual(["none", [[0, "1"], [0.5, "0.25"], [1, "1"]], ["1.6s", "ease-in-out", "infinite", "none"], "none"]);
+    expect([idle, keyframes.length, keyframes.filter(t => [0, 0.5, 1].includes(Number(t[0]))), timing, reduced])
+      .toEqual(["none", 33, [[0, "1"], [0.5, "0.25"], [1, "1"]], ["1.6s", "steps(1)", "infinite", "none"], "none"]);
+  });
+
+  it("stops a working dot while its tab is hidden, though its view isn't rendered again, and pulses it once it shows", async () => {
+    await render("alice");
+    context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
+    await fixture.whenStable();
+
+    expect(ConcealedTab.motionsOf(fixture, dot)).toEqual([1, 0, 1]);
   });
 
   it("marks a teammate whose provider can't serve with a red ring, and says why on hover", async () => {
@@ -159,7 +169,7 @@ describe("TeammateStatusComponent", () => {
     await fixture.whenStable();
 
     expect([still, told]).toEqual([["For you, no rush", colour("--nol-accent"), "none"], "For you, no rushWhich branch? · Two tests are slow."]);
-    expect([label(), getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", true]);
+    expect([label(), getComputedStyle(dot()).animationName === "nol-motion-pulse"]).toEqual(["For you, no rush", true]);
     expect([heard, spoken()]).toEqual([["img", "For you, no rush: Which branch? · Two tests are slow."],
       ["img", "For you, no rush, still working: Which branch? · Two tests are slow."]]);
   });
@@ -180,7 +190,8 @@ describe("TeammateStatusComponent", () => {
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
 
-    expect([bare, told, still, getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
+    expect([bare, told, still, getComputedStyle(dot()).animationName === "nol-motion-pulse"])
+      .toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
     expect([heard, dot().getAttribute("aria-label")]).toEqual(["For you, no rush: Which branch?", "For you, no rush, still working: Which branch?"]);
   });
 

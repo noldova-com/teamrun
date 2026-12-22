@@ -16,6 +16,10 @@ import { inspect } from "node:util";
 import "@noldova/context.core";
 import type { DiscoveredTestClass, DiscoveredTestMethod, TestClassResult, TestConsoleReporter, TestRunResult } from "@noldova/context.testing";
 
+import { PackageTestTimes } from "../parts/package-test-times.ts";
+import { SizedSpec } from "../parts/sized-spec.ts";
+import { SpecPart } from "../parts/spec-part.ts";
+import { TestIdentity } from "../totals/test-identity.ts";
 import { ModuleLoadException } from "./module-load.exception.ts";
 import { PackageTestMethod } from "./package-test-method.ts";
 import { PackageTestPrograms } from "./package-test-programs.ts";
@@ -30,6 +34,8 @@ export class PackageTestEntry {
   public static readonly CLAIMS_VARIABLE: string = "NOLDOVA_TEST_CLAIMS";
   public static readonly CLAIMING_VARIABLE: string = "NOLDOVA_TEST_CLAIMING_MILLISECONDS";
   public static readonly ISOLATED_VARIABLE: string = "NOLDOVA_TEST_ISOLATED";
+  public static readonly PART_VARIABLE: string = "NOLDOVA_TEST_PART";
+  public static readonly TIMES_VARIABLE: string = "NOLDOVA_TEST_TIMES_FILE";
   public static readonly ALONE_VARIABLE: string = "NOLDOVA_TEST_ALONE";
   public static readonly COVERAGE_VARIABLE: string = "NODE_V8_COVERAGE";
   public static readonly BUDGET_VARIABLE: string = "NOLDOVA_TEST_BUDGET";
@@ -48,6 +54,8 @@ export class PackageTestEntry {
   private static readonly SHUTDOWN_GRACE_MILLISECONDS: number = 1000;
   private static readonly STANDARD_ERROR: number = 2;
   private static readonly FAILED_EXIT_CODE: number = 1;
+  private static readonly LONG_MILLISECONDS: number = 5_000;
+  private static readonly PART_INVALID: string = `${PackageTestEntry.PART_VARIABLE} must hold a part and the parts, such as 1/2.`;
   private static readonly CLAIM_FLAGS: string = "wx";
   private static readonly CLAIMED_CODE: string = "EEXIST";
 
@@ -109,13 +117,14 @@ export class PackageTestEntry {
     return `${testClass.packageName}/${testClass.filePath}`;
   }
 
-  private static groupByFile(testClasses: readonly DiscoveredTestClass[]): DiscoveredTestClass[][] {
+  private static groupByFile(testClasses: readonly DiscoveredTestClass[], times: PackageTestTimes | null): Map<SizedSpec, DiscoveredTestClass[]> {
     const groups = new Map<string, DiscoveredTestClass[]>();
     for (const testClass of testClasses) {
       const file = PackageTestEntry.fileOf(testClass);
       groups.set(file, [...groups.get(file) ?? [], testClass]);
     }
-    return [...groups].sort(([t, u], [v, w]) => PackageTestEntry.countMethods(w) - PackageTestEntry.countMethods(u) || t.localeCompare(v)).map(([, t]) => t);
+    return new Map([...groups].map(([t, u]) => ({ spec: new SizedSpec(t, times?.secondsOf(t, PackageTestEntry.countMethods(u)) ?? PackageTestEntry.countMethods(u)), group: u }))
+      .sort((t, u) => u.spec.size - t.spec.size || t.spec.name.localeCompare(u.spec.name)).map(t => [t.spec, t.group]));
   }
 
   private static timeoutOf(method: DiscoveredTestMethod): number {
@@ -132,6 +141,12 @@ export class PackageTestEntry {
     const filePath = alone.slice(project.name.length + 1);
     const moduleExports: object = await import(pathToFileURL(path.join(project.folder, filePath)).href);
     return new testing.TestDiscovery().discoverModuleExports(moduleExports, filePath, project.name);
+  }
+
+  private static tellLong(group: readonly DiscoveredTestClass[], milliseconds: number): void {
+    const first = group[0];
+    if (milliseconds >= PackageTestEntry.LONG_MILLISECONDS && !Object.isUndefined(first))
+      process.stdout.write(`${PackageTestEntry.fileOf(first)} took ${(milliseconds / 1000).toFixed(1)} s.\n`);
   }
 
   private static async executeAsync(testing: typeof import("@noldova/context.testing"), testClasses: readonly DiscoveredTestClass[],
@@ -175,6 +190,7 @@ export class PackageTestEntry {
     const claims = this.environment[PackageTestEntry.CLAIMS_VARIABLE];
     let result: TestRunResult;
     let wanted: number;
+    let tests: readonly string[];
     let stoppedClaiming = false;
     programs.start();
     try {
@@ -186,6 +202,7 @@ export class PackageTestEntry {
         : await PackageTestEntry.discoverAloneAsync(testing, projects, alone));
       const selected = new testing.TestRunner(new testing.TestDiscovery(), new testing.TestExecutor(PackageTestEntry.TIMEOUT_MILLISECONDS)).select(discovered, filters);
       wanted = PackageTestEntry.countMethods(selected);
+      tests = discovered.flatMap(t => t.methods.map(u => TestIdentity.of(PackageTestEntry.fileOf(t), [`${t.className}.${u.displayName}`])));
       reporter.start();
       let ran: readonly DiscoveredTestClass[] = selected;
       let classResults: TestClassResult[];
@@ -196,8 +213,13 @@ export class PackageTestEntry {
         const claiming = Number(this.environment[PackageTestEntry.CLAIMING_VARIABLE]);
         const claimed: DiscoveredTestClass[] = [];
         classResults = [];
-        const groups = PackageTestEntry.groupByFile(selected);
         const isIsolated = (group: readonly DiscoveredTestClass[]): boolean => group.some(t => isolated.has(PackageTestEntry.fileOf(t)));
+        const times = this.environment[PackageTestEntry.TIMES_VARIABLE];
+        const sized = PackageTestEntry.groupByFile(selected, Object.isUndefined(times) ? null : await PackageTestTimes.readAsync(times));
+        const part = this.readPart();
+        const chosen = part?.select([...sized].filter(([, t]) => !isIsolated(t)).map(([t]) => t), PackageTestTimes.OTHER_CHECKS_SECONDS);
+        const groups = [...sized].filter(([t, u]) => Object.isUndefined(chosen) || chosen.includes(t.name) || (part?.isLast === true && isIsolated(u))).map(([, t]) => t);
+        wanted = groups.reduce((total, t) => total + PackageTestEntry.countMethods(t), 0);
         for (const [index, group] of groups.entries()) {
           if (progress.isStopping)
             break;
@@ -208,7 +230,9 @@ export class PackageTestEntry {
           if (isIsolated(group) || !PackageTestEntry.claim(claims, index))
             continue;
           claimed.push(...group);
+          const taken = Date.now();
           classResults.push(...await PackageTestEntry.executeAsync(testing, group, progress));
+          PackageTestEntry.tellLong(group, Date.now() - taken);
         }
         ran = claimed;
       }
@@ -236,6 +260,7 @@ export class PackageTestEntry {
     const skips = methods.filter(t => t.method.outcome === testing.TestOutcome.Skipped)
       .map(t => ({ file: t.file, names: [t.method.displayName], reason: String(t.method.skipReason) }));
     const resultFile = this.environment[PackageTestEntry.RESULT_VARIABLE];
+    const inventory = Object.isUndefined(this.environment[PackageTestEntry.ALONE_VARIABLE]) ? { tests } : {};
     if (!Object.isUndefined(resultFile))
       await writeFile(resultFile, JSON.stringify({
         discovered: result.selection.discovered,
@@ -247,7 +272,8 @@ export class PackageTestEntry {
         unreached,
         skips,
         files: [...new Set(methods.map(t => t.file))],
-        stoppedClaiming
+        stoppedClaiming,
+        ...Object.isNull(this.readPart()) ? {} : { ...inventory, ran: methods.map(t => TestIdentity.of(t.file, [t.method.displayName])) }
       }));
     const resultsFile = this.environment[PackageTestEntry.RESULTS_VARIABLE];
     if (!Object.isUndefined(resultsFile))
@@ -278,6 +304,16 @@ export class PackageTestEntry {
     if (!Array.isArray(list) || list.some(t => !Object.isString(t)))
       throw new TypeError(invalid);
     return list.map(String);
+  }
+
+  private readPart(): SpecPart | null {
+    const label = this.environment[PackageTestEntry.PART_VARIABLE];
+    if (Object.isUndefined(label))
+      return null;
+    const part = SpecPart.parse(label);
+    if (Object.isNull(part))
+      throw new TypeError(PackageTestEntry.PART_INVALID);
+    return part;
   }
 
   private readProjects(): readonly PackageTestProject[] {

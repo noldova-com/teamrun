@@ -108,6 +108,7 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ProviderModelList,
   ServedCall,
   SharedMcpAccount,
   WindowIdParams
@@ -350,9 +351,11 @@ export interface IProviderKindRegistryFactory {
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null,
+    readStepLimit?: () => number | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -1070,6 +1073,10 @@ export declare class Resources {
   public static readonly lineArgument: string;
   /** The description of `teamrun_flag_for_person`'s `line`. */
   public static readonly flagLineDescription: string;
+  /** The argument with a flag's suggested answer: `suggested_answer`. */
+  public static readonly suggestedAnswerArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `suggested_answer`. */
+  public static readonly suggestedAnswerDescription: string;
   /** The name of the tool that takes a flag back. */
   public static readonly removeFlagTool: string;
   /** The title of `teamrun_remove_flag`. */
@@ -1532,6 +1539,11 @@ export declare class Resources {
   public static readonly permissionWithdrawn: string;
   /** A change tool's answer when its method answers nothing: "Done." */
   public static readonly changeDone: string;
+  public static readonly stoppedField: string;
+  public static readonly toolTextBytes: number;
+  public static readonly toolTextPartLength: number;
+  public static readonly toolAnswerBytes: number;
+  public static readonly toolAnswerCut: string;
   public static readonly clientName: string;
   public static readonly clientTitle: string;
   /**
@@ -1596,6 +1608,10 @@ export declare class Resources {
    * The setting bounding how many turns a chain of teammates takes from the person's message.
    */
   public static readonly chainTurnLimitSetting: string;
+  /**
+   * The setting bounding how many steps one Claude reply takes.
+   */
+  public static readonly replyStepLimitSetting: string;
   /**
    * The setting naming the model that titles a new chat.
    */
@@ -1769,6 +1785,20 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatSessionStopFailed(kind: string): string;
+
+  /**
+   * The log line for a stop of every agent that TeamRun couldn't carry out to its end.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatStopFailed(kind: string): string;
+
+  /**
+   * The log line for a resume of every agent that couldn't let each chat go on.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatResumeFailed(kind: string): string;
 
   /**
    * The log line for an error the MCP endpoint's server raised once it listened.
@@ -2198,6 +2228,65 @@ export declare class PanelTool implements IToolHandler {
 }
 
 /**
+ * Keeps a tool's answer within what Noldova Desktop takes: 256 KiB for each text and 2 MiB for the whole answer.
+ */
+export declare class FittedTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param tool The tool's own handler.
+   */
+  public constructor(tool: IToolHandler);
+
+  /**
+   * Runs the tool.
+   * @param call The call.
+   * @returns The tool's answer, with each text over 256 KiB in several texts, cut at a line's end where one is near and never inside a
+   * character; neighbouring texts of one origin that are over it together are cut as one text, each on lines of its own; an answer over the
+   * whole limit ends with a text that says the rest was left out.
+   * @throws ToolFailureException The tool's own failure.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+
+  /**
+   * Puts the texts of an answer this class gave together again where it cut them.
+   * @param content The answer's content.
+   * @returns The content with each cut text whole, with nothing added where it was cut, and every other part as it is.
+   */
+  public static join(content: readonly ToolContent[]): readonly ToolContent[];
+}
+
+/**
+ * Registers tools whose answers are kept within Noldova Desktop's limits.
+ */
+export declare class FittedTools implements IPageToolRegistry {
+  /**
+   * Initializes the registry.
+   * @param tools The registry the tools go to.
+   */
+  public constructor(tools: IPageToolRegistry);
+
+  /**
+   * Registers a tool behind a `FittedTool`.
+   * @param descriptor The tool.
+   * @param handler Its own handler.
+   * @returns The registration.
+   */
+  public register(descriptor: IToolDescriptor, handler: IToolHandler): Registration;
+}
+
+/**
+ * What `teamrun_cancel_replies` answers.
+ */
+export declare class StoppedReplies {
+  /**
+   * The short answer for the replies a cancel stopped.
+   * @param result The stopped replies' messages, as `MethodName.ChatCancel` gives them.
+   * @returns `stopped`, with each reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate.
+   */
+  public static answerOf(result: JsonValue): JsonObject;
+}
+
+/**
  * Handles a tool's calls by running its command-line command.
  */
 export declare class CommandTool implements IToolHandler {
@@ -2327,9 +2416,17 @@ export declare class TeamRunChange {
    * @param guard The change it refuses; `None` by default.
    * @param defaults The payload fields given when their arguments are left out; none by default.
    * @param asksInOwnChat Whether it asks in the caller's own chat too; true by default.
+   * @param answer Makes the tool's answer from the method's result; the result itself by default.
    */
   public constructor(descriptor: IToolDescriptor, method: MethodName, fields: ReadonlyMap<string, string>, asks?: boolean, guard?: ChangeGuard,
-    defaults?: Readonly<Record<string, JsonValue>>, asksInOwnChat?: boolean);
+    defaults?: Readonly<Record<string, JsonValue>>, asksInOwnChat?: boolean, answer?: (result: JsonValue) => JsonValue);
+
+  /**
+   * The text the tool answers with.
+   * @param result The method's result.
+   * @returns The answer as JSON, or `Done.` when the method gives none.
+   */
+  public answerOf(result: JsonValue): string;
 
   /**
    * The method's payload for a call's arguments: the defaults, then the current values, then each argument the call gives.
@@ -2489,9 +2586,10 @@ export declare class MethodTool implements IToolHandler {
    * `null` by default, for a change that creates none.
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
+   * @param senders What gives a running turn's sender token, sent with a change that names who made it; `null` by default, for one that doesn't.
    */
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
-    placer?: IMethodHandler | null, opener?: IMethodHandler | null);
+    placer?: IMethodHandler | null, opener?: IMethodHandler | null, senders?: ISenderTokens | null);
 
   /**
    * Makes the change for the caller its scope names.
@@ -2680,13 +2778,15 @@ export declare class PersonFlagTool implements IToolHandler {
    * @param descriptor The tool's descriptor.
    * @param handler The method's handler.
    * @param senders The source of the calling turn's token.
-   * @param argument The tool's one argument.
+   * @param argument The tool's required argument.
    * @param field The method's parameter that takes it.
+   * @param optionals The tool's optional arguments, each with the method's parameter that takes it; none by default.
    */
-  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string);
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string,
+    optionals?: ReadonlyMap<string, string>);
 
   /**
-   * Calls the method with the argument.
+   * Calls the method with the arguments.
    * @param call The call.
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
@@ -3467,6 +3567,13 @@ export declare class TitleModelSetting {
    * @returns A function giving the value: empty for the chat's own model, or the provider's id and the model's.
    */
   public static readerOf(settings: IModuleSettings): () => string;
+
+  /**
+   * Makes a function that saves the exact model when the setting names one of a provider's models by a name that can move, such as `opus`.
+   * @param settings The module's settings.
+   * @returns A function taking the provider's id and its catalog.
+   */
+  public static keeperOf(settings: IModuleSettings): (providerId: string, list: ProviderModelList) => void;
 }
 
 /**
@@ -3492,6 +3599,18 @@ export declare class ClaudeMemorySetting {
    * @returns A function giving `false` only when the person chose the usual folder, and `true` otherwise.
    */
   public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
+ * Reads `teamrun.replyStepLimit`, how many steps one Claude reply may take.
+ */
+export declare class ReplyStepLimitSetting {
+  /**
+   * Makes a reader of the setting's current value, so a change applies from the next message on.
+   * @param settings The module's settings.
+   * @returns A function giving the number the person set, `null`, no limit, for Unlimited, and 400 for any other value.
+   */
+  public static readerOf(settings: IModuleSettings): () => number | null;
 }
 
 /**
@@ -3552,8 +3671,8 @@ export declare class HostedMigrations {
 
 /**
  * The method `teamrun.attachmentShare`: it shares the attachment the method it wraps finds, through Noldova Desktop's
- * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers only the share's grant, so neither the file's
- * path nor its bytes reach the window, which loads the file by the grant's address.
+ * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers the share's grant and, for a picture, the
+ * size it shows at, so neither the file's path nor its bytes reach the window, which loads the file by the grant's address.
  */
 export declare class FileShareMethod implements IMethodHandler {
   /**
@@ -3566,7 +3685,7 @@ export declare class FileShareMethod implements IMethodHandler {
   /**
    * Shares the attachment the method answers with the asking page, as its own media type.
    * @param request The window part's request.
-   * @returns An `AttachmentShare` with the share's grant.
+   * @returns An `AttachmentShare` with the share's grant and the size a picture shows at, null when it can't be read.
    * @throws MethodFailureException whatever the method throws, and Noldova Desktop's refusals of the share as they are: `Unauthorized` outside
    * a request from a window's page, `InvalidParams` for a file outside the module's folders, `NotFound` for one that can't be read, and
    * `Conflict` when the window holds 256 live grants and shares.
@@ -3608,11 +3727,13 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * Initializes the method.
    * @param method The method that sends the message.
    * @param engine The engine that checks the requested mode.
-   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there.
+   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there, and a request
+   * that carries no message, such as Send now for a waiting message, reads as none and goes on unchecked.
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside, or a send without a sender token as from the command line; by default, the method answers every client.
+   * outside, a send without a sender token as from the command line, or a Send now as one the person didn't ask for in the window; by
+   * default, the method answers every client.
    */
-  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams | null,
     outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
 
   /**
@@ -3970,10 +4091,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.

@@ -438,7 +438,7 @@ export class DatabaseContextTests {
         MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof CoalescedChangesMigration)));
       for (const payload of ["a".repeat(100 * 4096), "b"])
         await legacy.database.connection.executeAsync(new SqlQuery(
-          "INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Message', 'm1', 'Update', ?, 't')", [payload]));
+          "INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Chat', 'm1', 'Update', ?, 't')", [payload]));
     }
     let free = 0;
     {
@@ -888,6 +888,37 @@ export class DatabaseContextTests {
     Assert.areEqual(0, trap.count(Resources.beginMessageTextMerge));
     Assert.areEqual(0, await DatabaseContextTests.countIndexedAsync(connection));
     Assert.areEqual([Resources.formatMessageTextNotRemade("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
+  public async givesFreeSpaceBackInStepsWithoutRewritingTheFileWhileTheCompactionCannotFinish(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log, new RecordedRests());
+    const connection = context.database.connection;
+    await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
+    await DatabaseContextTests.oweBothAsync(context);
+    await connection.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.compactWork]));
+    const freed = await DatabaseContextTests.countFreeAsync(connection);
+    const trap = new StatementTrap(connection, t => {
+      if (t.text === Resources.selectCompactionStepRows)
+        throw new DataException("The disk is full.");
+      return t;
+    });
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    trap[Symbol.dispose]();
+    const owed = await DatabaseContextTests.owedAsync(connection);
+    const free = await DatabaseContextTests.countFreeAsync(connection);
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+
+    Assert.isTrue(freed > 0);
+    Assert.areEqual(`0 0 ${Resources.compactWork}`, `${trap.count(Resources.vacuumStatement)} ${free} ${owed}`);
+    Assert.isTrue(trap.count(Resources.passiveCheckpoint) > 0);
+    Assert.areEqual(Resources.formatMessagesNotCompacted("DataException"), log.lines.join("|"));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
   }
 

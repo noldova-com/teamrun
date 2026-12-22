@@ -15,21 +15,22 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 @TestClass
 export class SustainAttemptReasonsMigrationTests {
   @TestMethod
-  public async addsEachAttemptsReasonGivesARowWithoutOneALimitAndLetsALimitReplaceNoRoomButNotTheOtherWay(): Promise<void> {
+  public async addsEachAttemptsReasonALimitForTheRowsBeforeItAndLetsALimitReplaceNoRoomButNotTheOtherWay(): Promise<void> {
     const migration = new SustainAttemptReasonsMigration();
     const builder = new MigrationBuilder();
     migration.apply(builder);
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
-    await connection.executeAsync(new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId) VALUES ('r', 't', 'p', ?)", [chat.id]));
-    await connection.executeAsync(new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId, reason) VALUES ('r', 't', 'q', ?, ?)",
+    await connection.executeAsync(new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, pool, chatId, reason) VALUES ('r', 't', 'p', '', ?, ?)",
+      [chat.id, Resources.sustainAttemptLimit]));
+    await connection.executeAsync(new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, pool, chatId, reason) VALUES ('r', 't', 'q', '', ?, ?)",
       [chat.id, Resources.sustainAttemptNoRoom]));
     const later: readonly (readonly [string, string])[] = [["p", Resources.sustainAttemptNoRoom], ["q", Resources.sustainAttemptLimit],
       ["r", Resources.sustainAttemptNoRoom], ["r", Resources.sustainAttemptLimit], ["r", Resources.sustainAttemptNoRoom]];
 
     for (const [provider, reason] of later)
-      await connection.executeAsync(new SqlQuery(Resources.insertSustainAttempt, ["r", "t", provider, chat.id, reason]));
+      await connection.executeAsync(new SqlQuery(Resources.insertSustainAttempt, ["r", "t", provider, "", chat.id, reason]));
     const rows = (await connection.queryAsync(new SqlQuery("SELECT providerId, reason FROM sustainAttempts ORDER BY providerId", [])))
       .map(t => `${t.readString("providerId")}:${t.readString("reason")}`);
 

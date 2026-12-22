@@ -43,6 +43,7 @@ export class Resources {
   public static readonly piExtensionSegments: readonly string[] = ["providers", "pi"];
   public static readonly chainHopLimitSetting: string = "teamrun.chainHopLimit";
   public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
+  public static readonly replyStepLimitSetting: string = "teamrun.replyStepLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
@@ -371,14 +372,14 @@ export class Resources {
   public static readonly lengthDescription: string = "How many characters to read at most, up to 1,048,576; 100,000 when left out.";
   public static readonly openPanelDescription: string = "Opens the Teammates or Providers page, a chat, or a view, for the person, in the window that "
     + "shows your chat, or else the window they focused last, and the person's focus moves into it. "
-    + "A view shows where the person keeps it, and its dock shows too; Activity, Changes, Edited files, Plan, Sub-agents and Background tasks show the chat "
+    + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
     + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
-  public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Changes, "
-    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Changes the Changes view of the chat's pull requests and "
-    + "uncommitted lines, and EditedFiles the Edited files view.";
+  public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Work, "
+    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Work the Work view of open pull requests and the chat's "
+    + "uncommitted lines, which Changes, its earlier name, still opens, and EditedFiles the Edited files view.";
   public static readonly panelChatIdDescription: string = "The id of the chat, with the panels Chat and Page only.";
   public static readonly openProjectTool: string = "teamrun_open_project";
   public static readonly forgetProjectTool: string = "teamrun_forget_project";
@@ -469,15 +470,17 @@ export class Resources {
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
   public static readonly attachChatFolderDescription: string = "Attaches a folder as the main folder of a chat without a project, replacing the one it has, "
     + "after the person allows it; the chat's next reply runs in it. Name chat_id, or teammate_id for a direct report's Organization chat, "
-    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat or a turn runs in that folder "
-    + "or its repository, your own included.";
+    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat, your own included; "
+    + "a turn of another chat in that folder doesn't stop it, and a rewind there makes it wait until the rewind ends.";
   public static readonly addChatFolderDescription: string = "Adds an extra folder to a chat, after the person allows it; the chat's next reply can read and write it. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat, which opens when it doesn't exist yet.";
   public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat.";
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
+    + "a new turn tells you by itself when a reply to it fails or is stopped, and why; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
-  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it.";
+  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it. "
+    + "Answers with the id and the teammate of each reply it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
@@ -547,7 +550,8 @@ export class Resources {
   public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
     + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
     + "when it ends, and the chat shows that you moved it. Only a provider that can move a running command, such as Claude Code, offers one. "
-    + "It answers with the commands that moved, the ones that had already ended, the ones someone else was already moving, the ones that couldn't "
+    + "It answers with the commands that moved, the ones that had already ended, the ones already in the background, moved by "
+    + "someone else or together with another command, the ones that couldn't "
     + "move, with why, and whether it stopped midway because you can no longer move them.";
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
@@ -556,9 +560,13 @@ export class Resources {
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
     + "status, the chat's row, and above the message box, until the person is done with it or you remove it. Use it only for that, never for a report, "
-    + "and never for a question you can't go on without. You can have 5 open flags. It answers with the flag and its id.";
+    + "and never for a question you can't go on without. When you recommend an answer, give it as suggested_answer, and then don't write \"Write \u2026 to \u2026\" in the line. "
+    + "You can have 5 open flags. It answers with the flag and its id.";
   public static readonly lineArgument: string = "line";
   public static readonly flagLineDescription: string = "What to decide or look at, in one line of at most 200 characters.";
+  public static readonly suggestedAnswerArgument: string = "suggested_answer";
+  public static readonly suggestedAnswerDescription: string = "The answer you recommend, in the person's words, in one line of at most 200 characters: "
+    + "the person's Answer puts it into their message box, selected, and nothing is sent until they send it. Leave it out when no answer is clear.";
   public static readonly removeFlagTool: string = "teamrun_remove_flag";
   public static readonly removeFlagTitle: string = "Remove a flag";
   public static readonly removeFlagDescription: string = "Removes one of your open flags for the person, once the person answered it or it no longer matters.";
@@ -765,6 +773,11 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+  public static readonly stoppedField: string = "stopped";
+  public static readonly toolTextBytes: number = 256 * 1024;
+  public static readonly toolTextPartLength: number = 80_000;
+  public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
+  public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
 
   public static formatCreatedPullRequestUnread(reason: string): string {
     return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;
@@ -1034,6 +1047,14 @@ export class Resources {
     return `TeamRun could not post a ${kind} notification: ${failure}.`;
   }
 
+  public static formatStopFailed(kind: string): string {
+    return `TeamRun couldn't stop every agent (${kind}).`;
+  }
+
+  public static formatResumeFailed(kind: string): string {
+    return `TeamRun couldn't let every chat go on after agents were resumed (${kind}).`;
+  }
+
   public static formatSessionStopFailed(kind: string): string {
     return `TeamRun couldn't end the turn of a tool session a module stopped (${kind}).`;
   }
@@ -1079,8 +1100,8 @@ export class Resources {
   }
 
   public static formatAttachRefused(reason: string): string {
-    return `${reason} A chat's main folder changes only while no reply runs in the chat and no turn runs in that folder or its repository, `
-      + "so TeamRun didn't ask the person; attach it after this turn ends, or ask the person to.";
+    return `${reason} A chat's main folder changes only while no reply runs in that chat, `
+      + "so TeamRun didn't ask the person; attach it once that chat's reply ends, or ask the person to.";
   }
 
   public static formatProgramRefused(program: string): string {

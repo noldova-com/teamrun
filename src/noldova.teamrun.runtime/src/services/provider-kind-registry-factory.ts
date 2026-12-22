@@ -75,7 +75,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
   }
 
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log: ILog | null = null,
-    apiKeys: IProviderApiKeys | null = null): ProviderKindRegistry {
+    apiKeys: IProviderApiKeys | null = null, readStepLimit?: () => number | null): ProviderKindRegistry {
     const registry = new ProviderKindRegistry();
     const timings = ProviderTimings.createDefault();
     const runner = new CommandRunner(starter);
@@ -122,7 +122,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateClaude(null)),
       fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log, undefined, apiKeys,
-      join(dataDirectory, ...Resources.claudeKeySegments)),
+      join(dataDirectory, ...Resources.claudeKeySegments), undefined, readStepLimit),
       tool(ProviderResources.claudeKindId, () => this.locator.locateClaude(null), ProviderResources.claudePosixInstallCommand, ProviderResources.claudeWindowsInstallCommand,
         ProviderResources.claudeSubscribeUrl, UpdateHints.unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
           ProviderResources.formatUpdateWith(ProviderResources.claudeSelfUpdateCommand)))));
@@ -191,7 +191,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log, undefined, launchDirectory),
       tool(ProviderResources.museKindId, locateMuse, ProviderResources.musePosixInstallCommand, ProviderResources.museWindowsInstallCommand, ProviderResources.museSubscribeUrl,
         hints(null, null, ProviderResources.updatesItselfHint)));
-    registry.register(new LocalAdapter(this.baseEnvironment, starter));
+    registry.register(new LocalAdapter(this.baseEnvironment, starter, clientInfo));
 
     return registry;
   }

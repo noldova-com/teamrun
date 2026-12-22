@@ -181,6 +181,10 @@ export class SdkMessages {
     };
   }
 
+  public static messageStop(sessionId: string, uuid: Uuid): SDKPartialAssistantMessage {
+    return { type: "stream_event", event: { type: "message_stop" }, parent_tool_use_id: null, uuid, session_id: sessionId };
+  }
+
   public static textDelta(sessionId: string, uuid: Uuid, index: number, text: string, parentToolUseId: string | null = null): SDKPartialAssistantMessage {
     const event: BetaRawContentBlockDeltaEvent = { type: "content_block_delta", index, delta: { type: "text_delta", text } };
     return { type: "stream_event", event, parent_tool_use_id: parentToolUseId, uuid, session_id: sessionId };

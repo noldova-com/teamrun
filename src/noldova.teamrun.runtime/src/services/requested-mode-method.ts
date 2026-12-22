@@ -18,10 +18,10 @@ import { DispatchedMethod } from "./dispatched-method.js";
 export class RequestedModeMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
   private readonly engine: IRaisedModeRefuser;
-  private readonly read: (payload: JsonValue) => MessageSendParams;
+  private readonly read: (payload: JsonValue) => MessageSendParams | null;
   private readonly outside: ((request: RequestContext) => Promise<JsonValue>) | null;
 
-  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams | null,
     outside: ((request: RequestContext) => Promise<JsonValue>) | null = null) {
     this.method = method;
     this.engine = engine;

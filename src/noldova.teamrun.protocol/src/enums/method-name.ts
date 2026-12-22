@@ -117,6 +117,7 @@ export enum MethodName {
   CreatedPullRequestList = "CreatedPullRequestList",
   PushedRepositoryList = "PushedRepositoryList",
   PullRequestsMatch = "PullRequestsMatch",
+  TeammatePullRequestList = "TeammatePullRequestList",
   MessageSearch = "MessageSearch",
   MessageList = "MessageList",
   MessageListOpen = "MessageListOpen",
@@ -136,6 +137,7 @@ export enum MethodName {
   MessageApprovePlan = "MessageApprovePlan",
   MessageCommandMove = "MessageCommandMove",
   ChatCancel = "ChatCancel",
+  RunningRepliesStop = "RunningRepliesStop",
   ApprovalList = "ApprovalList",
   ApprovalListPending = "ApprovalListPending",
   ApprovalContentRead = "ApprovalContentRead",
@@ -188,5 +190,6 @@ export enum MethodName {
   WaitingMessageSendNow = "WaitingMessageSendNow",
   OutsideConnectionRead = "OutsideConnectionRead",
   OutsideTokenReset = "OutsideTokenReset",
-  TeammateWorkRead = "TeammateWorkRead"
+  TeammateWorkRead = "TeammateWorkRead",
+  TeammateChatSettingsList = "TeammateChatSettingsList"
 }

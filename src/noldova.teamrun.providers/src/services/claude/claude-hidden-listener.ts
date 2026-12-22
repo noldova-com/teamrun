@@ -8,9 +8,9 @@
 
 
 import "@noldova/context.core";
-import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer,
+import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer, type SteerOutcome,
   TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalOption, HiddenRequest, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
+import { ApprovalOption, HiddenRequest, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage, type SteerHold } from "@noldova/teamrun.protocol";
 
 import { ClaudeOutputScope } from "../../models/claude-output-scope.js";
 import { ClaudeShownQuestions } from "../../models/claude-shown-questions.js";
@@ -104,7 +104,7 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply,
-      wake.waitsItsTurn);
+      wake.waitsItsTurn, wake.endedTaskIds, wake.followsStop);
     const turn = await this.#listener.onWakeAsync(hidden);
     return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics, this.#outputScope), this.#diagnostics);
   }
@@ -118,8 +118,8 @@ export class ClaudeHiddenListener implements ITurnListener {
     await this.#listener.onTitleAsync?.(this.#diagnostics.hide(title));
   }
 
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void {
-    this.#listener.onSteerable?.(Object.isNull(steer) ? null : t => this.steerAsync(steer, t));
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
+    this.#listener.onSteerable?.(Object.isNull(steer) ? null : t => this.steerAsync(steer, t), hold);
   }
 
   public onRetrying(retry: TurnRetry | null): void {
@@ -173,7 +173,7 @@ export class ClaudeHiddenListener implements ITurnListener {
     }
   }
 
-  private async steerAsync(steer: (steer: TurnSteer) => Promise<boolean>, turn: TurnSteer): Promise<boolean> {
+  private async steerAsync(steer: (steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>, turn: TurnSteer): Promise<boolean | SteerOutcome.Held> {
     try {
       return await steer(turn);
     }

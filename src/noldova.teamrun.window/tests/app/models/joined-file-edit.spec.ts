@@ -6,20 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileChangeSummary, FileEdit } from "@noldova/teamrun.protocol";
+import { DiffLine, DiffLineKind, FileEdit } from "@noldova/teamrun.protocol";
 
 import { JoinedFileEdit } from "../../../src/app/models/joined-file-edit";
 
 describe("JoinedFileEdit", () => {
-  const kinds = [["update"], ["add", "update"], ["update", "delete"], ["update", "delete", "add"], ["add", "delete", "add"],
-    ["delete", "add"], ["delete", "add", "update"]];
+  it("takes the file's path and word, and knows where each later reply's lines start, but for replies without lines", () => {
+    const reply = (...lines: readonly string[]): readonly DiffLine[] => lines.map(t => new DiffLine(DiffLineKind.Added, t));
 
-  it.each(kinds.map(t => t.join(", ")))("counts and names a file's changes %s the same with their lines and with only their counts", names => {
-    const edits = names.split(", ").map(t => new FileEdit("a.ts", t, []));
+    const joined = new JoinedFileEdit(new FileEdit("b.ts", "move", [], ["a.ts"]), [reply(), reply("one", "two"), reply(), reply("three"), reply("four")]);
 
-    const [full] = JoinedFileEdit.of(edits);
-    const [counted] = JoinedFileEdit.of(edits.map(t => FileChangeSummary.fromEdit(t)));
-
-    expect([counted?.path, counted?.kind, counted?.additions, counted?.deletions]).toEqual([full?.path, full?.kind, full?.additions, full?.deletions]);
+    expect([joined.path, joined.kind, joined.earlierPaths, joined.lines.map(t => t.text)]).toEqual(["b.ts", "move", ["a.ts"], ["one", "two", "three", "four"]]);
+    expect([...joined.laterStarts]).toEqual([2, 3]);
   });
 });

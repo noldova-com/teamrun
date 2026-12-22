@@ -324,8 +324,8 @@ describe("UsageFormatterService", () => {
     expect([copilot.text, copilot.icon, copilot.tooltip]).toEqual(["Premium 285/300 (95%) · Chat Unlimited", "warning",
       "GitHub Copilot. Near the plan limit. Monthly premium requests: 285 of 300 used (95%), no reset time reported. Monthly chat requests: Unlimited. "
       + "Monthly completions: Unlimited."]);
-    expect([codex.text, codex.icon, codex.tooltip]).toEqual(["5h 20% · Credits 12.5 left", "data_usage",
-      "Codex. 5-hour: 20% used, no reset time reported. Credits: 12.5 left."]);
+    expect([codex.text, codex.icon, codex.tooltip]).toEqual(["5h 20% · Credits 12 left", "data_usage",
+      "Codex. 5-hour: 20% used, no reset time reported. Credits: 12 left."]);
   });
 
   it("puts a window used in full first in the status bar, ahead of unlimited ones, and keeps the tooltip in the windows' order", () => {
@@ -397,7 +397,79 @@ describe("UsageFormatterService", () => {
     expect(limits(usage, plan(new PlanWindow(PlanWindowName.Weekly, null, null, 225, 300))))
       .toEqual([["Week", 25, "75 of 300 left", UsageLevel.Warning, "Weekly: 225 of 300 used, no reset time reported"]]);
     expect(limits(usage, words))
-      .toEqual([["5h", null, "Unlimited", UsageLevel.Normal, "5-hour: Unlimited"], ["Week", null, "12.5 left", UsageLevel.Normal, "Weekly: 12.5 left"]]);
+      .toEqual([["5h", null, "Unlimited", UsageLevel.Normal, "5-hour: Unlimited"], ["Week", null, "12 left", UsageLevel.Normal, "Weekly: 12 left"]]);
+  });
+
+  it("shows credits whole, rounded down, says less than 1 for a part of one, and repeats neither them nor Unlimited in the hover text", () => {
+    const usage = formatter();
+    const credits = (balance: number | null): unknown =>
+      limits(usage, plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, Object.isNull(balance), balance)))[0];
+
+    expect([0, 0.004, 0.999, 1, 1_234.567, 1_234_567, null].map(t => credits(t)))
+      .toEqual(["0 left", "Less than 1 left", "Less than 1 left", "1 left", "1,234 left", "1,234,567 left", "Unlimited"]
+        .map(t => ["Credits", null, t, UsageLevel.Normal, ""]));
+    expect(usage.planStatus(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 1_234.567)), "Codex").text).toBe("Credits 1,234 left");
+  });
+
+  it("names the pool a limit belongs to on its meters, its other lines and its used-up note", () => {
+    const usage = formatter();
+    const shown = new PlanUsage("antigravity", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0)), new PlanWindow(PlanWindowName.Weekly, 20, null),
+      new PlanWindow(PlanWindowName.WeeklyOpus, 5, null)], "2026-10-22T09:00:00.000Z", null, true);
+
+    expect(usage.limitsOf(shown, "Gemini").map(t => [t.label, t.description])).toEqual([["Gemini 5h", "Gemini: 5-hour: 100% used, resets 3:00 PM"],
+      ["Gemini week", "Gemini: Weekly: 20% used, no reset time reported"]]);
+    expect(usage.otherLines(shown, "Gemini")).toEqual(["Gemini: Weekly Opus: 5% used, no reset time reported"]);
+    expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up \u00B7 resets 3:00 PM");
+  });
+
+  const pooled = (name: PlanWindowName, used: number, resetsAt: string | null): PlanWindow =>
+    new PlanWindow(name, used, resetsAt, null, null, false, null, "gemini");
+  const readings = new Map<string, readonly PlanWindow[]>([
+    ["none, as after a restart or a failed read", []],
+    ["only the five-hour one, with room", [pooled(PlanWindowName.FiveHour, 20, at(22, 11, 0))]],
+    ["only the weekly one, with room", [pooled(PlanWindowName.Weekly, 20, at(27, 14, 0))]]
+  ]);
+  const placesOf = (shown: PlanUsage): readonly string[] => {
+    const usage = formatter();
+    const meters = usage.limitsOf(shown, "Gemini");
+    const state = usage.planStatus(shown, "Antigravity");
+    return [meters.map(t => `${t.label} ${t.percent} ${t.text} ${t.description}`).join(), usage.otherLines(shown, "Gemini").join(),
+      usage.usedUpNote(shown, "Gemini"), usage.usedUpLabel(shown), usage.usedUpTimeOf(shown), usage.leftLabel(shown), state.text,
+      state.tooltip].map(t => t ?? "-");
+  };
+
+  it.each([...readings].flatMap(([name, windows]) => [[name, null, windows], [name, at(22, 15, 0), windows]] as const))(
+    "says a pool's stop in every place, over windows that don't show it: %s, until %s", (_name, until, windows) => {
+      const said = Object.isNull(until) ? "Used up" : "Used up, resets 3:00 PM";
+      const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, until, "gemini"));
+
+      expect([places[0], ...places.slice(2, 7)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`,
+        `Gemini: Used up${Object.isNull(until) ? "" : " \u00B7 resets 3:00 PM"}`, said, Object.isNull(until) ? "-" : "3:00 PM", said, said]);
+      expect(places[1]?.split(",").filter(t => t.includes("% used"))).toHaveLength(windows.length);
+      expect(places[7]?.startsWith(`Antigravity. ${said}.`)).toBe(true);
+      expect(places.join().includes("% left")).toBe(false);
+    });
+
+  it("leaves the reset of a pool's stop unknown where a used-up window says none, and counts the window used up", () => {
+    const windows = [pooled(PlanWindowName.FiveHour, 100, null), pooled(PlanWindowName.Weekly, 25, null)];
+    const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, null, "gemini"));
+
+    expect(places.slice(2, 7)).toEqual(["Gemini: 5-hour limit used up", "Used up", "-", "Used up", "Used up"]);
+    expect(places.join().includes("resets")).toBe(false);
+  });
+
+  it("takes a pool's reset from its stop alone, also where a used-up window names one", () => {
+    const usage = formatter();
+    const shown = new PlanUsage("antigravity", "a1", [pooled(PlanWindowName.FiveHour, 100, at(22, 11, 0))], at(22, 9, 0), "pro", true, null, "gemini");
+
+    expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up");
+  });
+
+  it.each([...readings])("leaves nothing of a pool's stop in any place once it's over: %s", (_name, windows) => {
+    const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", false, null, "gemini"));
+
+    expect([places.slice(2, 5), /\b0% left|Used up/.test(places.join())]).toEqual([["-", "-", "-"], false]);
+    expect(places[5]).toBe(windows.length === 0 ? "-" : "80% left");
   });
 
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {
@@ -405,7 +477,7 @@ describe("UsageFormatterService", () => {
 
     expect(usage.otherLines(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 12.5), new PlanWindow(PlanWindowName.Weekly, 20, null),
       new PlanWindow(PlanWindowName.WeeklyOpus, 5, null), new PlanWindow(PlanWindowName.FiveHour, 10, null))))
-      .toEqual(["Weekly Opus: 5% used, no reset time reported", "Credits: 12.5 left"]);
+      .toEqual(["Weekly Opus: 5% used, no reset time reported", "Credits: 12 left"]);
     expect(usage.otherLines(plan(new PlanWindow(PlanWindowName.FiveHour, 10, null), new PlanWindow(PlanWindowName.Weekly, 20, null), new PlanWindow(PlanWindowName.WeeklyOpus, 100, null))))
       .toEqual(["Weekly: 20% used, no reset time reported"]);
     expect(usage.otherLines(plan(new PlanWindow(PlanWindowName.FiveHour, 10, null)))).toEqual([]);

@@ -11,7 +11,10 @@ import type { SDKAssistantMessage, SDKPartialAssistantMessage, SDKResultMessage 
 export class StampedStep {
   public readonly message: SDKAssistantMessage | SDKPartialAssistantMessage | SDKResultMessage;
 
-  public constructor(message: SDKAssistantMessage | SDKPartialAssistantMessage | SDKResultMessage) {
+  public readonly inputs: readonly number[];
+
+  public constructor(message: SDKAssistantMessage | SDKPartialAssistantMessage | SDKResultMessage, inputs: readonly number[] = []) {
     this.message = message;
+    this.inputs = inputs;
   }
 }

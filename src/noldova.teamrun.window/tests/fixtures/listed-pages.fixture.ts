@@ -8,13 +8,15 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Message, MessagePage, MessagePageParams } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, MessagePage, MessagePageParams } from "@noldova/teamrun.protocol";
 
 export class ListedPages {
   private readonly messages: () => readonly Message[];
+  private readonly asked: ReadonlySet<string>;
 
-  public constructor(messages: () => readonly Message[]) {
+  public constructor(messages: () => readonly Message[], asked: ReadonlySet<string> = new Set()) {
     this.messages = messages;
+    this.asked = asked;
   }
 
   public pageOf(parameters: JsonValue): JsonValue {
@@ -27,7 +29,7 @@ export class ListedPages {
     const first = slice[0];
     const last = slice.at(-1);
 
-    return new MessagePage(slice, !Object.isUndefined(first) && first.sequence > 0, !Object.isUndefined(last) && last.sequence < listed.length - 1, listed.length)
-      .toJson();
+    return new MessagePage(slice, !Object.isUndefined(first) && first.sequence > 0, !Object.isUndefined(last) && last.sequence < listed.length - 1,
+      listed.length, slice.filter(t => t.author === MessageAuthor.Provider && this.asked.has(t.id)).map(t => t.id)).toJson();
   }
 }

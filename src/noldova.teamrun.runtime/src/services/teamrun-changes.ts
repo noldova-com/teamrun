@@ -13,6 +13,7 @@ import { Harness, MethodName, Resources as ProtocolResources } from "@noldova/te
 import { ChangeGuard } from "../enums/change-guard.js";
 import { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
+import { StoppedReplies } from "./stopped-replies.js";
 
 export class TeamRunChanges {
   private static readonly DEADLINE: number = 30_000;
@@ -88,7 +89,7 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.cancelRepliesTool,
       Resources.cancelRepliesTitle, Resources.cancelRepliesDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.Medium),
-    MethodName.ChatCancel, TeamRunChanges.CHAT, true, ChangeGuard.None, {}, false),
+    MethodName.ChatCancel, TeamRunChanges.CHAT, true, ChangeGuard.None, {}, false, t => StoppedReplies.answerOf(t)),
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.createTeammateTool,
       Resources.createTeammateTitle, Resources.createTeammateDescription,
       TeamRunChanges.teammate({}), [Resources.nameArgument, Resources.providerIdArgument], ToolRisk.Medium),
@@ -190,7 +191,8 @@ export class TeamRunChanges {
 
   public static readonly flag: IToolDescriptor = TeamRunChanges.changing(Resources.removeFlagTool, Resources.flagTool, Resources.flagTitle,
     Resources.flagDescription, { [Resources.lineArgument]: { type: "string", minLength: 1, maxLength: ProtocolResources.maximumPersonFlagLength,
-      description: Resources.flagLineDescription } }, [Resources.lineArgument]);
+      description: Resources.flagLineDescription }, [Resources.suggestedAnswerArgument]: { type: "string", minLength: 1,
+      maxLength: ProtocolResources.maximumPersonFlagLength, description: Resources.suggestedAnswerDescription } }, [Resources.lineArgument]);
 
   public static readonly removeFlag: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.removeFlagTool, Resources.removeFlagTitle,
     Resources.removeFlagDescription, { [Resources.flagIdArgument]: TeamRunChanges.text(Resources.flagIdDescription) }, [Resources.flagIdArgument]);

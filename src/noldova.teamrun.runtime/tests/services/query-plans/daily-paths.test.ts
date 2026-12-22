@@ -22,6 +22,7 @@ import {
   ChatDeleteParams,
   ChatFindParams,
   ChatIdParams,
+  DraftReadParams,
   ChatListParams,
   ChatSearchParams,
   ChatWrittenFoldersParams,
@@ -68,13 +69,13 @@ export class DailyPathsTests {
   ];
 
   private static readonly SMALL: readonly AllowedRead[] = [
-    new AllowedRead("messages", CoreResources.selectAttachmentPaths, "IX_messages_chatId_sequence_attachments"),
+    new AllowedRead("messageFacts", CoreResources.selectAttachmentPaths, "IX_messageFacts_chatId_sequence_attachments"),
     new AllowedRead("messages", CoreResources.selectOpenReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.endUnreadReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectUnjoinedReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectChatsMatching, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectChatsContaining, "IX_messages_chatId_sequence_open"),
-    new AllowedRead("messages", CoreResources.selectRepliesWithRunningSubAgents, "IX_messages_chatId_sequence_runningSubAgents"),
+    new AllowedRead("messageFacts", CoreResources.selectRepliesWithRunningSubAgents, "IX_messageFacts_chatId_sequence_runningSubAgents"),
     new AllowedRead("approvals", CoreResources.selectUnsentAnswers, "IX_approvals_id_unsent"),
     new AllowedRead("pages", "SELECT DISTINCT chatId FROM pages", "IX_pages_chatId")
   ];
@@ -103,6 +104,7 @@ export class DailyPathsTests {
     try {
       recorder.startPath("Starting TeamRun");
       await part.activateAsync(daily);
+      await daily.giveWindowKeysAsync(new Set(["main"]));
       await DailyPathsTests.readCatalogAsync(daily, project);
       recorder.startPath("Opening a chat");
       const reply = await DailyPathsTests.openChatAsync(daily, chat);
@@ -151,8 +153,9 @@ export class DailyPathsTests {
     const page = MessagePage.fromJson(await DailyPathsTests.callAsync(context, MethodName.MessagePage, params));
     for (const method of [MethodName.MessageActivityPage, MethodName.MessageChangesPage, MethodName.MessagePlanPage, MethodName.MessageSubAgentsPage])
       await DailyPathsTests.callAsync(context, method, params);
-    for (const method of [MethodName.ChatListMembers, MethodName.RunOutputList, MethodName.DraftRead, PageMethodName.PageList])
+    for (const method of [MethodName.ChatListMembers, MethodName.RunOutputList, PageMethodName.PageList])
       await DailyPathsTests.callAsync(context, method, new ChatIdParams(chat).toJson());
+    await DailyPathsTests.callAsync(context, MethodName.DraftRead, new DraftReadParams(chat, "main").toJson());
     await DailyPathsTests.callAsync(context, MethodName.ApprovalList, new ApprovalListParams(chat).toJson());
     await DailyPathsTests.callAsync(context, MethodName.BackgroundTaskList, new BackgroundTaskListParams(chat, null, DailyPathsTests.PAGE).toJson());
     await DailyPathsTests.callAsync(context, MethodName.WaitingMessageList, new WaitingListParams(chat).toJson());

@@ -107,10 +107,10 @@ export class GrokAdapterTests {
   }
 
   private static readonly hooks: JsonObject = { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } };
-  private static readonly turnCases: number = 17;
+  private static readonly turnCases: number = 18;
   private static readonly turnAbilities: readonly ProviderAbility[] = [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,
     ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.SteerTurn, ProviderAbility.PermissionCards, ProviderAbility.Questions, ProviderAbility.PlanChecklist,
-    ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.GeneratedImages, ProviderAbility.BackgroundSubAgents,
+    ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.MoveCommand, ProviderAbility.GeneratedImages, ProviderAbility.BackgroundSubAgents,
     ProviderAbility.StopSubAgent, ProviderAbility.ApprovedTools];
   private static readonly editRefused: string = Resources.formatReadOnlyChatRefused(Resources.grokDisplayName, "Edit notes.md");
 
@@ -1767,6 +1767,26 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  @TestData("exhausted", "hello", false)
+  @TestData("", "exhausted", true)
+  public async endsATurnStoppedWhileItReadsThePlanUseAfterAUsageLimitAsStoppedAndSentOnlyOnceItsPromptWent(newSession: string, prompt: string,
+    sent: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const controller = new AbortController();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_NEW: newSession, TEAMRUN_FAKE_ACP_BILLING: "hang" });
+
+    const turn = adapter.runTurn(host.request(prompt), new RecordingTurnListener(), controller.signal);
+    await Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0 && GrokAdapterTests.usageRequests(host).includes("billing"),
+      "The agent did not read the plan use.", 20_000);
+    controller.abort();
+    const result = await turn;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, null, null, sent]), JSON.stringify([result.outcome, result.error, result.limit, result.isSent]));
+    await host.programs.endedAt(host.programs.started.length);
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
   public async readsThePlanUseAfterEachReplySoASecondReplyMovesItAndNothingWhenGrokCannotSay(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter(host.environment);
@@ -1804,6 +1824,7 @@ export class GrokAdapterTests {
   @TestData(ProviderAbility.ReplyUsage)
   @TestData(ProviderAbility.SubAgentRows)
   @TestData(ProviderAbility.BackgroundCommands)
+  @TestData(ProviderAbility.MoveCommand)
   @TestData(ProviderAbility.GeneratedImages)
   @TestData(ProviderAbility.BackgroundSubAgents)
   @TestData(ProviderAbility.StopSubAgent)
@@ -1836,6 +1857,7 @@ export class GrokAdapterTests {
       ...turns.probes({ [ProviderAbility.Questions]: "grok-question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
         [ProviderAbility.SubAgentRows]: "background-sub-agent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: "image",
         [ProviderAbility.PermissionCards]: "approve", [ProviderAbility.SteerTurn]: "cancel" }),
+      ...turns.move("movable"),
       ...turns.subAgents("background-sub-agent"),
       [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: Resources.grokRoutedMcpTool,
         rawInput: { variant: "UseTool", tool_name: `teamrun__${TurnAbilityProbes.approvedTool}`, tool_input: {} } })

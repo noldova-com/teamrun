@@ -7,8 +7,10 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 
 import { ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ProviderListComponent } from "../../../../src/app/components/provider-list/provider-list.component";
@@ -130,6 +132,20 @@ describe("ProviderListComponent", () => {
         colors.map(t => [t === AppearanceFixture.readColor(FixtureTheme.theme, mode, "error"), t === AppearanceFixture.readColor(FixtureTheme.theme, mode, "avatar-amber-text")])])
         .toEqual([null, 1, true, [false, true, false], true, [[false, false], [true, false], [false, true]]]);
     });
+  });
+
+  it("shows a limit's hover text only when it has one", async () => {
+    const limits = [new UsageMeter("5h", 50, "50% left", UsageLevel.Normal, "Five hours"), new UsageMeter("Credits", null, "12 left", UsageLevel.Normal, "")];
+    const row = new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Signed in", "nol-teamrun-status-dot", "me@example.com", "", false, false, false, null,
+      null, "Pro", limits, null, null, null);
+    fixture.componentInstance.groups.set([ProviderListHost.group([row])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-limit")).toHaveLength(2));
+    const tooltips = fixture.debugElement.queryAll(By.css(".nol-teamrun-limit")).map(t => t.injector.get(TooltipDirective));
+
+    for (const tooltip of tooltips)
+      tooltip.show();
+
+    expect(tooltips.map(t => t.isShown)).toEqual([true, false]);
   });
 
   it("lays a row out as name, plan, limits and then its step before its menu, all inside the row", async () => {

@@ -33,6 +33,16 @@ describe("ApprovalPermission", () => {
   const served = (module: string, tool: string): Approval =>
     asking("Commit 2 files to dev8/1719-gemini-folder-trust", new PermissionPayload(module, "teamrun", RequestRisk.Medium, [], { tool, input: { message: "Fix" } }));
 
+  it("heads a request by the words that say its keys are hidden, and leaves their own row out then", () => {
+    const own = asking("Send keys to a terminal", new PermissionPayload("terminal", null, RequestRisk.High,
+      [new PermissionDetail("Terminal", PermissionDetailKind.Text, "Build"), new PermissionDetail("Keys", PermissionDetailKind.Secret, null)]));
+    const requests = [own, SampleData.approval].flatMap(t => [null, "Keys hidden"].map(words =>
+      ApprovalPermission.toRequest(t, "Alice", null, null, null, words)));
+
+    expect(requests.map(t => [t.heading, t.details])).toEqual([["Send keys to a terminal", "Terminal: Build\nKeys: hidden"], ["Keys hidden", "Terminal: Build"],
+      ["Run a command", "run tests\nKind: exec"], ["Run a command", "Keys hidden\nKind: exec"]]);
+  });
+
   it("asks for what the provider wants to do, in the teammate's name, with each option", () => {
     const request = ApprovalPermission.toRequest(SampleData.approval, "Alice", null, "Codex");
 
@@ -290,6 +300,19 @@ describe("ApprovalPermission", () => {
     expect([cut, whole].map(t => ApprovalPermission.toRequest(t, "Alice", null).description)).toEqual([Resources.approvalPartialNote, null]);
   });
 
+  it("says that the provider didn't say what it will do when the request's step has neither an input nor changes", () => {
+    const ask = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Tool, "other", "summary", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const unsaid = [{ toolCall: { toolCallId: "t1" } }, { toolCall: { rawInput: {}, content: [] } }, { toolCall: { rawInput: " ", content: null } }];
+    const said = [{ toolCall: { rawInput: { path: "a.txt" } } }, { toolCall: { content: [{ type: "diff", path: "a.txt", newText: "b" }] } },
+      { toolCall: "t1" }, { other: 1 }, null];
+
+    expect(unsaid.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description))
+      .toEqual(unsaid.map(() => Resources.formatApprovalUnsaid("Gemini")));
+    expect(ApprovalPermission.toRequest(ask(unsaid[0] ?? null), "Alice", null).description).toBe(Resources.formatApprovalUnsaid(Resources.approvalUnnamedProvider));
+    expect(said.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description)).toEqual(said.map(() => null));
+  });
+
   it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
       new PermissionDetail("Message", PermissionDetailKind.AgentText, "Fix the header\u202E", true),
@@ -306,6 +329,19 @@ describe("ApprovalPermission", () => {
       new PermissionDetail("Files", PermissionDetailKind.Code, "M src/keys.ts", true)]), "Alice", null, "Codex");
 
     expect(request.details).toBe("\u2502 Tidy up\n\u2502 \n\u2502 M src/safe.ts\n\u2502 D src/keys.ts\n\nM src/keys.ts");
+  });
+
+  it("sets every line of a bare file list apart with a bar when a name in it starts with a space, so it never reads as the rest of the name above", () => {
+    const shown = (files: string): string => String(ApprovalPermission.toRequest(permission(RequestRisk.Low,
+      [new PermissionDetail("Files", PermissionDetailKind.Code, files, true), new PermissionDetail("Hooks", PermissionDetailKind.Text, "None")]),
+      "Alice", null, "Codex").details);
+
+    expect(shown("notes/a trail.md\n    b.md\nc.md")).toBe("\u2502 notes/a trail.md\n\u2502     b.md\n\u2502 c.md\n\nHooks: None");
+    expect(shown("a.md\n\u3000b.md")).toBe("\u2502 a.md\n\u2502 \u3000b.md\n\nHooks: None");
+    expect(shown("a.md\n\u2800\u2800b.md")).toBe("\u2502 a.md\n\u2502 \u2800\u2800b.md\n\nHooks: None");
+    expect(["\u3164", "\u115f", "\u1160", "\uffa0"].map(t => shown(`a.md\n${t}b.md`)))
+      .toEqual(["3164", "115F", "1160", "FFA0"].map(t => `a.md\n\\u{${t}}b.md\n\nHooks: None`));
+    expect([shown("a.md\nb c.md"), shown("    b.md")]).toEqual(["a.md\nb c.md\n\nHooks: None", "    b.md\n\nHooks: None"]);
   });
 
   it("keeps the label of a bare detail whose value is blank, and lines up details one under another when none shows bare", () => {

@@ -48,6 +48,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public settingsThrow: Error | null = null;
   public settingsGate: GateStep | null = null;
   public settingsCount: number = 0;
+  public writeGate: GateStep | null = null;
   public contextUsageResult: unknown = {};
   public contextUsageFailure: Error | null = null;
   public contextUsageHang: boolean = false;
@@ -72,6 +73,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public readonly modesAtInputs: string[] = [];
   public serversFailure: Error | null = null;
   public serversErrors: Record<string, string> = {};
+  public serversHang: boolean = false;
+  public serversGate: GateStep | null = null;
   public readonly servers: Record<string, McpServerConfig>[] = [];
   public serverStatuses: McpServerStatus[] = [];
   public readonly laterServerStatuses: McpServerStatus[][] = [];
@@ -81,6 +84,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public serverStatusAnswers: number = 0;
   public readonly stoppedTasks: string[] = [];
   public readonly stderrLines: string[] = [];
+  public readonly takenBack: string[] = [];
+  public takeBack: Promise<boolean> = Promise.resolve(true);
   public interruptCount: number = 0;
   public closeCount: number = 0;
   private readonly interrupted: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -114,13 +119,17 @@ export class FakeClaudeQuery implements IClaudeQuery {
         await this.waitForCloseOrAbort();
         continue;
       }
+      if (step instanceof StampedStep && step.inputs.length > 0) {
+        yield { ...step.message, user_message_uuids: step.inputs.map(t => this.uuidOf(t)) };
+        continue;
+      }
       if (step instanceof StampedStep) {
         const uuid = this.inputs[this.answered - 1]?.uuid ?? this.inputs.at(-1)?.uuid;
         yield Object.isUndefined(uuid) ? step.message : { ...step.message, user_message_uuid: uuid };
         continue;
       }
       if (step instanceof MessageStateStep) {
-        yield SdkMessages.messageState(this.inputs[this.answered - 1]?.uuid ?? String.empty, step.state);
+        yield SdkMessages.messageState(this.uuidOf(step.input ?? this.answered - 1), step.state);
         continue;
       }
       if (step instanceof ToolAskStep) {
@@ -164,6 +173,11 @@ export class FakeClaudeQuery implements IClaudeQuery {
     return this.stopTaskGate?.opened ?? Promise.resolve();
   }
 
+  public cancelAsyncMessage?(messageUuid: string): Promise<boolean> {
+    this.takenBack.push(messageUuid);
+    return this.takeBack;
+  }
+
   public backgroundTasks(toolUseId?: string): Promise<boolean> {
     this.backgroundedTools.push(toolUseId ?? String.empty);
     return Promise.resolve(true);
@@ -195,7 +209,14 @@ export class FakeClaudeQuery implements IClaudeQuery {
       return Promise.reject(this.serversFailure);
 
     this.servers.push(servers);
-    return Promise.resolve({ added: Object.keys(servers).filter(t => !Object.hasOwn(this.serversErrors, t)), removed: [], errors: this.serversErrors });
+    if (this.serversHang)
+      return new Promise(() => {});
+
+    const result = { added: Object.keys(servers).filter(t => !Object.hasOwn(this.serversErrors, t)), removed: [], errors: this.serversErrors };
+    if (!Object.isNull(this.serversGate))
+      return this.serversGate.opened.then(() => result);
+
+    return Promise.resolve(result);
   }
 
   public async mcpServerStatus(): Promise<McpServerStatus[]> {
@@ -260,6 +281,10 @@ export class FakeClaudeQuery implements IClaudeQuery {
     return this.planUsageHang ? new Promise(() => {}) : Promise.resolve(this.planUsageResult as SDKControlGetUsageResponse);
   }
 
+  private uuidOf(input: number): string {
+    return this.inputs[input]?.uuid ?? String.empty;
+  }
+
   private async read(prompt: AsyncIterable<SDKUserMessage>): Promise<void> {
     for await (const message of prompt) {
       this.modesAtInputs.push(this.permissionModes.join(","));
@@ -267,6 +292,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
       const changed = this.inputChanged;
       this.inputChanged = Promise.withResolvers<void>();
       changed.resolve();
+      await this.writeGate?.opened;
     }
   }
 

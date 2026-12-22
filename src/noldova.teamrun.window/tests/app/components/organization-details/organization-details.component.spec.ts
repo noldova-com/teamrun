@@ -105,7 +105,7 @@ describe("OrganizationDetailsComponent", () => {
     data.teammates.push(data.reviewer);
     configure(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
-      { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
+      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
     fixture = TestBed.createComponent(OrganizationViewComponent);
     element().style.width = "100rem";
     element().style.height = "70rem";
@@ -206,6 +206,17 @@ describe("OrganizationDetailsComponent", () => {
 
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([[], "Offline"]);
   });
+
+  it.each([[null, "100% used \u00B7 Limit"], [20, "100% used \u00B7 Limit"], [100, "100% used \u00B7 5h"]] as const)(
+    "shows a used-up account as used up whatever its windows say: %s%%", async (used, shown) => {
+      const windows = Object.isNull(used) ? [] : [new PlanWindow(PlanWindowName.FiveHour, used, null)];
+      await create(context => context.answer(MethodName.PlanUsageList, () =>
+        [new PlanUsage("codex", "a1", windows, SampleData.timestamp, null, true).toJson()]));
+
+      await focus("Alice");
+
+      expect(fact("Usage")).toBe(shown);
+    });
 
   it("says when a teammate has no model of its own, no usage with a percent, and nothing said yet, and that a stopped one runs nothing", async () => {
     await create(context => context.answer(MethodName.PlanUsageList, () =>

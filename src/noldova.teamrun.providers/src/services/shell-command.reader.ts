@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../enums/shell-dialect.js";
 import { Resources } from "../resources.js";
@@ -31,7 +32,7 @@ export class ShellCommandReader {
     if (Object.isNull(script))
       return null;
     const isPowerShell = Resources.powerShellNames.includes(shell);
-    const inner = isPowerShell ? script.replace(Resources.powerShellEncodingLinePattern, String.empty) : script;
+    const inner = isPowerShell ? script.replace(ProtocolResources.powerShellEncodingLinePattern, String.empty) : script;
     if (String.isNullOrWhitespace(inner))
       return null;
     const dialect = isPowerShell ? ShellDialect.PowerShell : shell === Resources.cmdShellName ? ShellDialect.Cmd : ShellDialect.Posix;

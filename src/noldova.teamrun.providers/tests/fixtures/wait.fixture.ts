@@ -49,6 +49,11 @@ export class Wait {
       await Wait.delay(Wait.POLL_INTERVAL);
   }
 
+  public static async forAsync(condition: () => boolean): Promise<void> {
+    while (!condition())
+      await Wait.delay(Wait.POLL_INTERVAL);
+  }
+
   public static delay(milliseconds: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, milliseconds));
   }

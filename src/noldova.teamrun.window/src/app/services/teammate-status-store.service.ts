@@ -193,17 +193,17 @@ export class TeammateStatusStoreService {
       return status ?? TeammateStatus.Working;
     if (this.chats.isTeammateUnavailable(teammateId))
       return TeammateStatus.CannotWork;
-    if (this.chats.teammates().some(t => t.id === teammateId && this.isUsedUp(t.providerId) && !this.sustainHasRoom(t)))
+    if (this.chats.teammates().some(t => t.id === teammateId && this.isUsedUp(t.providerId, t.model) && !this.sustainHasRoom(t)))
       return TeammateStatus.UsageLimit;
     return status ?? TeammateStatus.Idle;
   }
 
   private sustainHasRoom(teammate: Teammate): boolean {
-    return teammate.sustain && teammate.fallbacks.some(t => Object.isNull(this.chats.providerStopReason(t.providerId)) && !this.isUsedUp(t.providerId));
+    return teammate.sustain && teammate.fallbacks.some(t => Object.isNull(this.chats.providerStopReason(t.providerId)) && !this.isUsedUp(t.providerId, t.model));
   }
 
-  private isUsedUp(providerId: string): boolean {
-    return this.chats.planUsageOfProvider(providerId)?.usedUp === true;
+  private isUsedUp(providerId: string, model: string | null): boolean {
+    return this.chats.planUsageOfProvider(providerId, model)?.usedUp === true;
   }
 
   private repliesOf(teammateId: string): readonly Message[] {

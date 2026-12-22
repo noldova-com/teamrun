@@ -26,6 +26,7 @@ import {
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
+  AccountLimits,
   ApprovalsService,
   BackgroundTasksService,
   AttachmentStore,
@@ -69,7 +70,7 @@ import {
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
-  WaitingMessageEditParams } from "@noldova/teamrun.protocol";
+  WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -81,12 +82,14 @@ import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
+import { ReplyStepLimitSetting } from "./reply-step-limit-setting.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
 import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
+import { FittedTools } from "./fitted-tools.js";
 import { FileShareMethod } from "./file-share-method.js";
 import { GrantedAttachmentMethod } from "./granted-attachment-method.js";
 import { HopLimitSetting } from "./hop-limit-setting.js";
@@ -181,6 +184,7 @@ export class RuntimePart implements IRuntimePart {
   private sweeping: Promise<void> = Promise.resolve();
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
+  private agentStops: Registration[] = [];
   private subscriptions: EventSubscription[] = [];
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
@@ -216,6 +220,9 @@ export class RuntimePart implements IRuntimePart {
     this.answerer = null;
     this.sessionStops?.[Symbol.dispose]();
     this.sessionStops = null;
+    for (const registration of this.agentStops)
+      registration[Symbol.dispose]();
+    this.agentStops = [];
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -229,8 +236,6 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
-    this.planUsage?.[Symbol.dispose]();
-    this.planUsage = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -253,6 +258,9 @@ export class RuntimePart implements IRuntimePart {
       }
       finally {
         this.tasks = null;
+        this.planUsage?.[Symbol.dispose]();
+        await this.planUsage?.whenKeptAsync();
+        this.planUsage = null;
         try {
           await this.database?.[Symbol.asyncDispose]();
         }
@@ -276,7 +284,8 @@ export class RuntimePart implements IRuntimePart {
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
-    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
+    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
+      ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
@@ -293,7 +302,8 @@ export class RuntimePart implements IRuntimePart {
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
-    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log);
+    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log,
+      TitleModelSetting.keeperOf(context.settings));
     const accounts = new SharedMcpAccounts(() => context.findService(Resources.gitHubAccessService, SharedMcpAccounts.isGitHubAccess),
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
     const sharedServers = new SharedMcpServersService(database, providers, teammates, registry, () => context.readEnvironmentAsync(), context.secrets,
@@ -319,10 +329,19 @@ export class RuntimePart implements IRuntimePart {
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
+    this.agentStops = [
+      context.tools.onStopped(() => void engine.stopAgentsAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatStopFailed(CoreResources.formatFailureKind(error))))),
+      context.tools.onResumed(() => void engine.resumeAgentsAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
+    ];
+    if (context.tools.isStopped)
+      await engine.stopAgentsAsync();
     await drafts.sweepAsync();
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
+    await planUsage.restoreAsync(new AccountLimits(database), await providers.listAsync());
     await engine.reconcileAsync();
     await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
@@ -358,6 +377,7 @@ export class RuntimePart implements IRuntimePart {
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));
+    context.onWindowKeys(t => drafts.sweepWritesAsync(t));
     const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
       () => this.endpoints(context.log), context.log, context.appWindows);
     this.outside = outside;
@@ -372,7 +392,7 @@ export class RuntimePart implements IRuntimePart {
       methods.set(name, handler);
     }
     await this.registerToolsAsync(context, methods, windows);
-    pages.register(context.moduleId, context.tools);
+    pages.register(context.moduleId, new FittedTools(context.tools));
     RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization), chats, engine, teammates,
       organization);
     const work = new ReplyWork(context, engine);
@@ -396,36 +416,39 @@ export class RuntimePart implements IRuntimePart {
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {
     const commands = new InProcessCliContext(context.moduleId, methods, context.secrets);
     await new CliPart({}, Readable.from([])).activateAsync(commands);
+    const tools = new FittedTools(context.tools);
     for (const tool of TeamRunTools.all)
-      context.tools.register(tool.descriptor, new CommandTool(context.moduleId, tool, RuntimePart.handlerAt(commands.commands, tool.command)));
-    context.tools.register(TeamRunTools.openPanel, new PanelTool(context.moduleId, windows, true));
-    context.tools.register(TeamRunTools.closePanel, new PanelTool(context.moduleId, windows, false));
+      tools.register(tool.descriptor, new CommandTool(context.moduleId, tool, RuntimePart.handlerAt(commands.commands, tool.command)));
+    tools.register(TeamRunTools.openPanel, new PanelTool(context.moduleId, windows, true));
+    tools.register(TeamRunTools.closePanel, new PanelTool(context.moduleId, windows, false));
   }
 
   private static registerChanges(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, subjects: ChangeSubjects,
     chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
+    const tools = new FittedTools(context.tools);
     for (const change of TeamRunChanges.all)
-      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
+      tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
         change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
-        change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null));
+        change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null,
+        change.method === MethodName.ChatCancel ? engine : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
-    context.tools.register(TeamRunChanges.send, send);
-    context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
-    context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
+    tools.register(TeamRunChanges.send, send);
+    tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
+    tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
-    context.tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
-    context.tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
-      Resources.lineArgument, ProtocolResources.lineField));
-    context.tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
+    tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
+    tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
+      Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
+    tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
-    context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
+    tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
-    context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
-    context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
+    tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
+    tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)
-      context.tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
-    context.tools.register(CommandTools.run, new CommandStartTool(context.moduleId, engine, engine));
+      tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
+    tools.register(CommandTools.run, new CommandStartTool(context.moduleId, engine, engine));
   }
 
   public static handlerAt<T>(handlers: ReadonlyMap<string, T>, name: string): T {
@@ -487,6 +510,15 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.WaitingMessageEdit, request.payload, edited.toJson());
   }
 
+  private static noSend(): null {
+    return null;
+  }
+
+  private static async sendWaitingNowOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const sent = await engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageSendNow, request.payload, sent.toJson());
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
@@ -501,6 +533,8 @@ export class RuntimePart implements IRuntimePart {
         t => RuntimePart.addWaitingOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
         t => RuntimePart.editWaitingOutsideAsync(engine, t))
+      : method === MethodName.WaitingMessageSendNow ? new RequestedModeMethod(dispatched, engine, RuntimePart.noSend,
+        t => RuntimePart.sendWaitingNowOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);

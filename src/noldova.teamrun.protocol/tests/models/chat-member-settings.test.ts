@@ -23,4 +23,14 @@ export class ChatMemberSettingsTests {
     Assert.areEqual(JSON.stringify(settings.toJson()), JSON.stringify(read.toJson()));
     Assert.areEqual("$.settings.model", bad.path);
   }
+
+  @TestMethod
+  public fillsEachSettingLeftOutFromTheTeammatesOwn(): void {
+    const own = new ChatMemberSettings("opus", "high", "fast");
+    const chosen = [new ChatMemberSettings("haiku", null), new ChatMemberSettings(null, "low"), new ChatMemberSettings(null, null, "standard")];
+
+    const used = chosen.map(t => t.filledFrom(own));
+
+    Assert.areEqual("haiku high fast,opus low fast,opus high standard", used.map(t => [t.model, t.effort, t.speed].join(" ")).join());
+  }
 }

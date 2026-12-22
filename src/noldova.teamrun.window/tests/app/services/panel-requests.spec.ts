@@ -130,7 +130,8 @@ describe("PanelRequests", () => {
 
   it("shows each view without instances for an open and hides the dock that holds it for a close, opening and closing no document", () => {
     const views: ReadonlyMap<PanelName, string> = new Map([[PanelName.Projects, Resources.projectsViewName],
-      [PanelName.Activity, Resources.activityViewName], [PanelName.Changes, Resources.chatChangesViewName], [PanelName.EditedFiles, Resources.changesViewName],
+      [PanelName.Activity, Resources.activityViewName], [PanelName.Changes, Resources.chatChangesViewName], [PanelName.Work, Resources.chatChangesViewName],
+      [PanelName.EditedFiles, Resources.changesViewName],
       [PanelName.Plan, Resources.planViewName], [PanelName.SubAgents, Resources.subAgentsViewName],
       [PanelName.BackgroundTasks, Resources.backgroundTasksViewName]]);
 

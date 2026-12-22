@@ -7,18 +7,21 @@
  */
 
 import {
-  ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
+  AttachmentContent, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, FileChangeSummary, Message, MessageContentReadParams, MessageDetail,
+  MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
@@ -31,6 +34,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
   const secondDiff = "@@ -2 +2 @@\n-three\n+four\n";
   const grownDiff = "@@ -1 +1,3 @@\n-one\n-zero\n+two\n+three\n+four\n";
   const firstLines = ["@@ -1 +1,2 @@", "-one", "+two", "+three"];
+  const secondLines = ["next reply: @@ -2 +2 @@", "-three", "+four"];
   const edited = new FileChangeSummary("a.ts", "update", 2, 1, true);
   const editedTwice = new FileChangeSummary("a.ts", "update", 3, 2, true);
   let newer: DeferredResponse;
@@ -45,6 +49,16 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
   afterEach(() => feed.release());
 
+  const lengthOf = (value: string): number => {
+    const probe = Required.of(Required.of(feed.all("nol-teamrun-edited-files").at(-1)).parentElement).appendChild(document.createElement("span"));
+    probe.style.cssText = `display: block; margin-block-start: ${value}`;
+    const length = Number.parseFloat(getComputedStyle(probe).marginBlockStart);
+    probe.remove();
+    return length;
+  };
+
+  const cardRoom = (): number => lengthOf("calc(var(--nol-teamrun-part-gap) - var(--nol-space-2))");
+
   it("shows one card, under the last of the replies, that lists each file once with its counts added up", async () => {
     joined.reply("I fixed the link.", 1, first).reply("I checked it.", 2).reply("I added a test.", 3, second, added);
     await feed.openAsync();
@@ -54,6 +68,33 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
     expect([joined.owners, joined.summaries, folded]).toEqual([["m3"], ["Added 1 file, edited 1 file +4 -2"], 0]);
     expect(joined.files).toEqual(["a.ts Edited +3 -2", "b.ts Added +1 -0"]);
+  });
+
+  it("shows no line counts in the joined card for files without lines, and the sums once another reply's file has some", async () => {
+    joined.reply("I drew the chart.", 1, JoinedFiles.edit("north.png", String.empty, "add")).reply("I drew it again.", 2, JoinedFiles.edit("north.png", String.empty));
+    await feed.openAsync();
+    const folded = joined.summaries;
+    await joined.openListAsync();
+    const pictures = [folded, joined.summaries, joined.files];
+
+    await feed.playAsync(JoinedFiles.momentOf("writes", 3, [added, JoinedFiles.said("I added a test.", 2)], MessageStatus.Completed));
+    const summaries = joined.summaries;
+    if (joined.files.length === 0)
+      await joined.openListAsync();
+
+    expect(pictures).toEqual([["Added 1 file"], ["Added 1 file"], ["north.png Added"]]);
+    expect([summaries, joined.files]).toEqual([["Added 2 files +1 -0"], ["north.png Added", "b.ts Added +1 -0"]]);
+  });
+
+  it("lines up the numbers, the words and the arrows of the files several replies edited", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("I drew the chart.", 2, JoinedFiles.edit("north.png", String.empty, "add")).reply("I added a test.", 3, second, added);
+    await feed.openAsync();
+    await joined.openListAsync();
+    const edgesOf = (selector: string, edge: "left" | "right"): readonly number[] =>
+      [...new Set(feed.all(`nol-teamrun-edited-files .file ${selector}`).map(t => Math.round(t.getBoundingClientRect()[edge] * 4) / 4))];
+
+    expect(joined.files).toEqual(["a.ts Edited +3 -2", "north.png Added", "b.ts Added +1 -0"]);
+    expect([edgesOf(".added", "right"), edgesOf(".removed", "right"), edgesOf(".kind", "left"), edgesOf(".arrow", "right")].map(t => t.length)).toEqual([1, 1, 1, 1]);
   });
 
   it("shows the card under the last reply also when that one edited nothing, and with Show only a reply's last text on", async () => {
@@ -66,7 +107,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect([open, [joined.owners, joined.summaries]]).toEqual([[["m2"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +2 -1"]]]);
   });
 
-  it.each([1, 3])("keeps the gap between two texts from the last text to the card, and from the card to the footer, with %i replies", async count => {
+  it.each([1, 3])("puts the card the copy's part gap below the last text, and the gap between two texts above the footer, with %i replies", async count => {
     for (let minute = 1; minute <= count; minute++)
       joined.reply("I fixed the link.", minute, first);
     await feed.openAsync();
@@ -74,21 +115,38 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
     const lastTextOnly = joined.gaps;
 
+    const partGap = lengthOf("var(--nol-teamrun-part-gap)");
+
+    expect([cardRoom() > 0, partGap > AppearanceFixture.measureLook("message-block-gap")]).toEqual([true, true]);
     for (const gaps of [open, lastTextOnly]) {
       expect(gaps.expected).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
-      AppearanceFixture.expectPixels(gaps.text, gaps.expected);
+      AppearanceFixture.expectPixels(gaps.text, partGap);
       AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
     }
   });
 
-  it("keeps that gap under the reply above too, while the reply with the card has no text yet", async () => {
+  it.each([["inline in its last sentence", "See ![the chart](out/chart.png) here."], ["alone in its last paragraph", "Visitors rose:\n\n![the chart](out/chart.png)"]])(
+    "puts the card the copy's part gap below a picture %s, as below a text", async (_, words) => {
+      feed.context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, ImagePixels.png(160, 90, "teal")).toJson());
+      joined.reply(words, 1, JoinedFiles.edit("D:\\repo\\out\\chart.png", String.empty, "add", 0), JoinedFiles.edit("D:\\repo\\notes.md", "+a\n", "add", 1));
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".nol-teamrun-image-frame img")).toHaveLength(1));
+      const frame = Required.of(feed.all(".markdown-image .nol-teamrun-image-frame")[0]).getBoundingClientRect();
+      const card = Required.of(feed.all("nol-teamrun-edited-files").at(-1)).getBoundingClientRect();
+
+      AppearanceFixture.expectPixels(card.top - frame.bottom, lengthOf("var(--nol-teamrun-part-gap)"));
+    });
+
+  it("puts the card the card's room under the header of the reply it is in, while that reply runs with no text yet", async () => {
     joined.reply("I checked it.", 1);
     await feed.openAsync();
     await feed.playAsync(JoinedFiles.momentOf("edits", 2, [first], MessageStatus.Running));
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+    const card = Required.of(feed.all("nol-teamrun-edited-files").at(-1)).getBoundingClientRect().top;
+    const header = Required.of(feed.all("[data-message-id=m2] .nol-message-content")[0]).getBoundingClientRect().top;
 
     expect(joined.owners).toEqual(["m2"]);
-    AppearanceFixture.expectPixels(joined.gaps.text, joined.gaps.expected);
+    expect(Math.abs(card - header - cardRoom())).toBeLessThan(1);
   });
 
   it("starts a new card after another teammate's reply and after a message from the person", async () => {
@@ -110,6 +168,120 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await joined.openFileAsync("a.ts");
 
     expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]);
+  });
+
+  it("keeps a file that replies moved and edited in one row at its last path, and a new file at its old path in a row of its own", async () => {
+    const moved = (to: string): string => JSON.stringify({ type: "update", move_path: to });
+    joined.reply("I fixed the link.", 1, first).reply("I moved it.", 2, JoinedFiles.edit("a.ts", String.empty, moved("b.ts")))
+      .reply("I fixed it again.", 3, JoinedFiles.edit("b.ts", secondDiff), JoinedFiles.edit("b.ts", String.empty, moved("c.ts"), 1))
+      .reply("I added a new one.", 4, JoinedFiles.edit("a.ts", "new\n", "add"));
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("c.ts");
+    const open = [joined.summaries, joined.files, joined.lines];
+    await joined.openFileAsync("c.ts");
+
+    await joined.openFileAsync("a.ts");
+
+    expect(open).toEqual([["Added 1 file, moved 1 file +4 -2"], ["c.ts Moved +3 -2", "a.ts Added +1 -0"], [...firstLines, ...secondLines]]);
+    expect(joined.lines).toEqual(["+new"]);
+  });
+
+  it("keeps an open and wrapped diff with its file while replies move files, swap them and reuse their paths", async () => {
+    const moved = (from: string, to: string): MessageDetail => JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to }));
+    const grown = (sequence: number, ...steps: readonly MessageDetail[]): readonly (readonly [number, readonly MessageDetail[]])[] => steps.map((_, last) =>
+      [sequence, steps.slice(0, last + 1).map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt))]);
+    const updates = [
+      ...grown(2, moved("a.ts", "b.ts"), JoinedFiles.edit("a.ts", "new\n", "add"), moved("a.ts", "t.ts"), moved("b.ts", "a.ts"), moved("t.ts", "b.ts")),
+      ...grown(3, JoinedFiles.edit("b.ts", String.empty, "delete"), JoinedFiles.edit("b.ts", "again\n", "add"), moved("a.ts", "c.ts"))
+    ];
+    const seen: (readonly string[])[] = [];
+    joined.reply("I fixed the link.", 1, first);
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await feed.clickAsync("nol-teamrun-edited-files button.wrap");
+
+    for (const [sequence, details] of updates) {
+      await feed.playAsync(JoinedFiles.momentOf("moves", sequence, details, MessageStatus.Running));
+      seen.push([...joined.openFiles, ...joined.lines]);
+    }
+
+    const at = (path: string): readonly string[] => [`${path} wrapped`, ...firstLines];
+    expect(seen).toEqual(["b.ts", "b.ts", "b.ts", "a.ts", "a.ts", "a.ts", "a.ts", "c.ts"].map(at));
+    await joined.openFileAsync("c.ts");
+    expect([joined.openFiles, joined.lines]).toEqual([[], []]);
+  });
+
+  it("lists nothing for a file that only moved away and back, but counts the file it replaced there as part of it", async () => {
+    const moves = [["a.ts", "b.ts"], ["b.ts", "a.ts"]].map(([from = String.empty, to]) =>
+      JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to })));
+    joined.reply("I tried another name.", 1, ...moves);
+    feed.own("Go on.", 2);
+    joined.reply("I fixed it.", 3, JoinedFiles.edit("b.ts", firstDiff)).reply("I tried another name.", 4, ...moves);
+    feed.own("Go on.", 5);
+    joined.reply("I fixed it.", 6, JoinedFiles.edit("b.ts", firstDiff))
+      .shortened("I tried another name.", 7, new FileChangeReader().summariesIn(moves), ...moves);
+    await feed.openAsync();
+
+    expect([joined.owners, joined.summaries]).toEqual([["m4", "m7"], ["Edited 1 file +2 -1", "Edited 1 file +2 -1"]]);
+  });
+
+  it.each<[string, readonly number[]]>([["one reply", [6]], ["a reply that moved the file onto the other", [3, 2, 1]], ["replies that moved it there over another place", [3, 1, 2]],
+    ["a reply for each step", [1, 1, 1, 1, 1, 1]]])(
+    "shows the lines of two files that became one in the order of the steps, with a line only between replies, in %s", async (_, counts) => {
+    const moved = (from: string, to: string, sequence: number): MessageDetail => JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to }), sequence);
+    const steps = [JoinedFiles.edit("a.ts", "+one\n", "update", 1), JoinedFiles.edit("b.ts", "+two\n", "update", 2), JoinedFiles.edit("a.ts", "+three\n", "update", 3),
+      moved("a.ts", "t.ts", 4), moved("t.ts", "b.ts", 5), JoinedFiles.edit("b.ts", "+four\n", "update", 6)];
+    const texts = ["+one", "+two", "+three", "+four"];
+    const places = [0, 1, 2, 5];
+    const starts = counts.map((_count, index) => counts.slice(0, index).reduce((sum, t) => sum + t, 0));
+    for (const [index, start] of starts.entries())
+      joined.reply(`Step ${index + 1}.`, index + 1, ...steps.slice(start, start + (counts[index] ?? 0)));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+
+    const replyOf = (place: number): number => starts.findLastIndex(t => t <= place);
+    expect(joined.files).toHaveLength(1);
+    expect(joined.lines).toEqual(texts.map((text, index) =>
+      index > 0 && replyOf(places[index] ?? 0) !== replyOf(places[index - 1] ?? 0) ? `next reply: ${text}` : text));
+  });
+
+  it("shows them in that order also once the diffs of a shortened reply are read", async () => {
+    const diffs = new Map([[1, "+one\n"], [2, "+two\n"], [3, "+three\n"]]);
+    feed.context.answer(MethodName.MessageContentRead, payload => {
+      const diff = diffs.get(MessageContentReadParams.fromJson(payload).sequence) ?? String.empty;
+      return new ContentRange(diff, diff.length, true).toJson();
+    });
+    joined.shortened("I fixed both.", 1, [new FileChangeSummary("a.ts", "update", 2, 0, true), new FileChangeSummary("b.ts", "update", 1, 0, true)],
+      JoinedFiles.cut("a.ts", "+one\n", 1), JoinedFiles.cut("b.ts", "+two\n", 2), JoinedFiles.cut("a.ts", "+three\n", 3))
+      .reply("I made them one.", 2, JoinedFiles.edit("a.ts", String.empty, JSON.stringify({ type: "update", move_path: "b.ts" })));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+
+    await Wait.until(() => expect(joined.lines).toEqual(["+one", "+two", "+three"]));
+  });
+
+  it("reads only the diffs of a moved file's own changes, under the path each reply had it at", async () => {
+    const diff = "@@ -1 +1 @@\n-a\n+b\n";
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(diff, diff.length, true).toJson());
+    const moved = new FileChangeSummary("b.ts", "move", 1, 1, true, false, ["a.ts"]);
+    joined.shortened("I moved it.", 1, [moved, new FileChangeSummary("d.ts", "update", 1, 1, true)],
+      JoinedFiles.cutMove("a.ts", "b.ts", diff), JoinedFiles.cut("d.ts", diff, 1))
+      .shortened("I fixed it.", 2, [new FileChangeSummary("b.ts", "update", 1, 1, true)], JoinedFiles.cut("b.ts", diff));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1 @@", "-a", "+b", "next reply: @@ -1 +1 @@", "-a", "+b"]));
+    const reads = feed.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters)).map(t => `${t.messageId} ${t.sequence}`);
+
+    expect([joined.files, reads]).toEqual([["b.ts Moved +2 -2", "d.ts Edited +1 -1"], ["m1 0", "m2 0"]]);
   });
 
   it("shows no line between the replies' changes when the later one deleted the file and brings none of its lines", async () => {
@@ -140,7 +312,8 @@ describe("HistoryComponent with the edited files of replies joined under one hea
       "ended: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px"]);
   });
 
-  it("moves the card under a woken reply that only ran steps and then edits, changes in order, with Show only a reply's last text on", async () => {
+  it("keeps the card under the reply above while a woken reply runs and edits on the line, and after it ends lists its files with its own change on the line, with Show only a reply's last text on",
+    async () => {
     const woken = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
     feed.set(Resources.showLastTextOnlySetting, true);
@@ -148,16 +321,30 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.playAsync(JoinedFiles.momentOf("edits", 1, [first, JoinedFiles.said("I fixed the link.")], MessageStatus.Running));
     await feed.playAsync(new ReplyMoment("looks", 2, "m1", woken, MessageStatus.Running));
     const looked = [joined.owners, joined.summaries];
-    await feed.playAsync(new ReplyMoment("edits too", 2, "m1", [...woken, JoinedFiles.edit("a.ts", secondDiff, "update", 2)], MessageStatus.Running));
-    const moved = [joined.owners, joined.summaries];
+    const edited = [...woken, JoinedFiles.edit("a.ts", secondDiff, "update", 2)];
+    await feed.playAsync(new ReplyMoment("edits too", 2, "m1", edited, MessageStatus.Running));
+    const running = [joined.owners, joined.summaries];
+    await feed.playAsync(new ReplyMoment("ends", 2, "m1", edited, MessageStatus.Completed));
+    const kept = [joined.owners, joined.summaries];
     await joined.openListAsync();
     await joined.openFileAsync("a.ts");
     const lines = joined.lines;
     await feed.reopenAsync();
+    const reopened = [joined.owners, joined.summaries];
+    await feed.clickAsync(".activity-toggle");
+    await feed.clickAsync("nol-teamrun-work-line .work-open");
 
-    expect([looked, moved]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +3 -2"]]]);
-    expect(lines).toEqual([...firstLines, "next reply: @@ -2 +2 @@", "-three", "+four"]);
-    expect([joined.owners, joined.summaries]).toEqual(moved);
+    expect([looked, running, kept, reopened]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +3 -2"]],
+      [["m1"], ["Edited 1 file +3 -2"]]]);
+    expect(lines).toEqual([...firstLines, ...secondLines]);
+    expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:files']").map(t => t.textContent.trim())).toEqual(["Edited 1 file"]);
+    await feed.clickAsync("nol-teamrun-work-line .work-row:has([data-entry='m2:files'])");
+    for (const folded of feed.all("nol-teamrun-work-line .work-files button.header[aria-expanded=false]"))
+      folded.click();
+    await feed.view.settleAsync();
+    await feed.clickAsync("nol-teamrun-work-line .work-files button.name");
+
+    await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-files .diff > div").map(t => t.textContent)).toEqual(["@@ -2 +2 @@", "-three", "+four"]));
   });
 
   it("keeps what the person opened when another reply joins, and what they folded", async () => {

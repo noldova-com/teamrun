@@ -12,6 +12,7 @@ There are two places:
   It lists the provider's modes with what each allows, marks the default, and offers **Plan first**.
   When a teammate answers in the chat, its last row, such as **Change Codex's default…**, opens the teammate to change its default.
 - **As the teammate's default, everywhere:** **Permission mode** in the teammate's dialog; see [Teammates](teammates.md#add-a-teammate).
+  A chat with its own mode for the teammate keeps it, and the dialog [names that chat](teammates.md#change-or-delete-a-teammate).
 
 ![Permissions in this chat open, with Codex's modes, the default marked, and Plan first](/screenshots/permissions-menu.png)
 

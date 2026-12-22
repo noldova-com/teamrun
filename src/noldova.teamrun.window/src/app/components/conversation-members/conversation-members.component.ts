@@ -32,11 +32,12 @@ import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
+import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammate-pull-requests.component";
 
 @Component({
   selector: "nol-teamrun-conversation-members",
   imports: [IconButtonComponent, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
-    TeammateAvatarComponent, TooltipDirective],
+    TeammateAvatarComponent, TeammatePullRequestsComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
@@ -185,7 +186,7 @@ export class ConversationMembersComponent {
   }
 
   protected description(teammate: Teammate): string {
-    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId));
+    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
     const state = this.store.isTeammateProviderDisabled(teammate.id) ? [Resources.providerDisabledLabel]
       : this.store.isTeammateUnavailable(teammate.id) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === teammate.providerId);
@@ -219,13 +220,8 @@ export class ConversationMembersComponent {
     return this.currentSettingsOf(teammate).speed ?? catalog.defaultSpeedOf(model);
   }
 
-  protected isChosenModel(teammate: Teammate, model: ProviderModel): boolean {
-    const chosen = this.chosenModelOf(teammate);
-    return Object.isNull(chosen) ? model.isDefault : model.matches(chosen);
-  }
-
   protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: ProviderModel): void {
-    if (this.isChosenModel(teammate, model))
+    if (catalog.isChosen(model, this.chosenModelOf(teammate)))
       return;
     const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, model.id, catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed));
@@ -250,10 +246,7 @@ export class ConversationMembersComponent {
   }
 
   private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
-    const chosen = this.memberSettingsOf(teammate);
-    if (Object.isNull(chosen))
-      return new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
-    return new ChatMemberSettings(chosen.model ?? teammate.model, chosen.effort ?? teammate.effort, chosen.speed ?? teammate.speed);
+    return teammate.settingsWith(this.memberSettingsOf(teammate));
   }
 
   private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {

@@ -45,6 +45,7 @@ export enum InstructionKey {
   SubAgentsAcp = "SubAgentsAcp",
   SubAgentsCopilot = "SubAgentsCopilot",
   CodexWake = "CodexWake",
+  CodexMove = "CodexMove",
   ClaudeTaskEnded = "ClaudeTaskEnded",
   RolePrompt = "RolePrompt",
   RoleNone = "RoleNone",

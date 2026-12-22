@@ -9,10 +9,19 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Teammate, TeammateFallback, Harness } from "@noldova/teamrun.protocol";
+import { ChatMemberSettings, Teammate, TeammateFallback, Harness } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class TeammateTests {
+  @TestMethod
+  public givesItsOwnSettingsForAChatWithNoneAndFillsWhatAChatLeavesOut(): void {
+    const alice = new Teammate("id-1", "Alice", null, "providerId-1", Harness.Provider, "opus", "high", "t", "t", "fast");
+
+    const used = [alice.settingsWith(null), alice.settingsWith(new ChatMemberSettings(null, "low"))];
+
+    Assert.areEqual("opus high fast,opus low fast", used.map(t => [t.model, t.effort, t.speed].join(" ")).join());
+  }
+
   @TestMethod
   public preservesItsFieldsAndRejectsMalformedValues(): void {
     const value = new Teammate("id-1",

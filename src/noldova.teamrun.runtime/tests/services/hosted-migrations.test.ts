@@ -51,7 +51,12 @@ export class HostedMigrationsTests {
       "20261213130000-pageteammates",
       "20261214110000-openreplysteps",
       "20261214210000-personflags",
-      "20261215100000-branchpushes"
+      "20261215100000-branchpushes",
+      "20261215190000-messagechangeids",
+      "20261216020000-draftwrites",
+      "20261219000000-limitpools",
+      "20261221210000-messagefacts",
+      "20261221220000-messagecontents"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }

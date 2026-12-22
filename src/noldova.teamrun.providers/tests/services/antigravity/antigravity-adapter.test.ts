@@ -11,17 +11,21 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type ITimer, OfferedSettings, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { AuthStatus, ChatMemberSettings, Provider, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
+import { ForkRequest, type ITimer, OfferedSettings, PlanUsageService, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest,
+  type TurnResult }
+  from "@noldova/teamrun.core";
+import { AuthStatus, ChatMemberSettings, type PlanWindow, Provider, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
-import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInstallation, AntigravityInstaller, AntigravityProfile, AntigravityServer, CommandRunner,
+import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInstallation, AntigravityInstaller, AntigravityServer, CommandRunner,
   ExecutableSource, type IProcessStarter, ProviderAbilityTable, type ProviderTimings, Resources,
   UnsupportedVersionException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { ArgumentMissingStarter } from "../../fixtures/argument-missing-starter.fixture.js";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
+import { AntigravityLimitsRecording } from "../../fixtures/antigravity-limits.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
@@ -35,6 +39,7 @@ const model = { id: "model", name: "Model", category: "model", type: "select", c
   { group: "gemini", name: "Gemini", options: [{ value: "gemini-fast", name: "Gemini Fast" }, { value: "gemini-pro", name: "Gemini Pro" }] },
   { group: "partners", name: "Partners", options: [{ value: "partner-large", name: "Partner Large" }] }
 ] };
+const resetDelay = 12_050_000;
 const platforms = [Resources.windowsPlatform, Resources.linuxPlatform, Resources.macPlatform];
 const hydrogen = { id: "model", name: "Model", category: "model", type: "select", currentValue: "gemini-4-hydrogen",
   options: [{ value: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }] };
@@ -229,6 +234,24 @@ export class AntigravityAdapterTests {
       Assert.areEqual(TurnOutcome.Failed, effort.outcome);
       Assert.areEqual(Resources.formatUnknownEffort("high", "Gemini Fast"), effort.error);
     });
+  }
+
+  @TestMethod
+  public givesTheChatsExtraFoldersOnTheSessionAndOnEachResumeWhenOneIsAddedReplacedOrRemoved(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
+      const api = host.directory.resolve("api");
+      const docs = host.directory.resolve("docs");
+      const opened = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [], null);
+      const added = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [api], opened.nativeSessionId);
+      const replaced = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [docs], added.nativeSessionId);
+      const both = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [api, docs], replaced.nativeSessionId);
+      const removed = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [], both.nativeSessionId);
+
+      const turns = [opened, added, replaced, both, removed];
+      Assert.isTrue(turns.every(t => t.outcome === TurnOutcome.Completed && t.nativeSessionId === opened.nativeSessionId), JSON.stringify(turns.map(t => t.error)));
+      Assert.areEqual(`session/new []|session/resume ${JSON.stringify([api])}|session/resume ${JSON.stringify([docs])}|session/resume ${JSON.stringify([api, docs])}`
+        + "|session/resume []", readFileSync(join(provider.profileDir, "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
+    }, { TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(AntigravityCliRecording.initialize) });
   }
 
   @TestMethod
@@ -468,38 +491,333 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public async listsTheModelsTheProvidersLastFreshTurnNamedWithNoEffortAndAwaitsATurnBeforeTheFirstOnEveryPlatform(): Promise<void> {
-    for (const platform of platforms) {
+  public async listsTheModelsOfASessionItOpensItselfRightAfterTheSignInOnEveryPlatform(): Promise<void> {
+    for (const platform of platforms)
       await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
-        const before = await adapter.listModels(provider);
+        const listed = await adapter.listModels(provider);
 
-        Assert.areEqual(0, host.programs.started.length, platform);
-        Assert.areEqual(0, before.models.length, platform);
-        Assert.isNull(before.signedIn, platform);
-        Assert.areEqual(true, before.awaitsTurn, platform);
-        Assert.areEqual(false, before.empty, platform);
+        Assert.areEqual("gemini-fast:Gemini Fast,gemini-pro:Gemini Pro,partner-large:Partner Large", listed.models.map(t => `${t.id}:${t.displayName}`).join(","), platform);
+        Assert.areEqual("gemini-fast", listed.models.filter(t => t.isDefault).map(t => t.id).join(","), platform);
+        Assert.isTrue(listed.models.every(t => t.effortLevels?.length === 0 && t.supportsImages === true), platform);
+        Assert.areEqual(true, listed.signedIn, platform);
+        Assert.areEqual(1, host.programs.started.length, platform);
       }, {}, platform);
+  }
+
+  @TestMethod
+  public listsTheModelsAgainEachTimeAndSaysWhyWhenItCant(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, _host, provider) => {
+      const refused = await Assert.throwsAsync(() => adapter.listModels(provider), Error);
+
+      Assert.isTrue(refused.message.includes("Session refused"), refused.message);
+    }, { TEAMRUN_FAKE_ACP_NEW: "fail" });
+  }
+
+  @TestMethod
+  public listsNoModelsForASignedOutProvider(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, _host, provider) => {
+      const listed = await adapter.listModels(provider);
+
+      Assert.areEqual("0 false", `${listed.models.length} ${listed.signedIn}`);
+    }, { TEAMRUN_FAKE_ACP_SIGNED_OUT: "1" });
+  }
+
+  @TestMethod
+  public givesEachModelOnlyTheThinkingLevelsTheCliListsForIt(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, _host, provider) => {
+      const listed = await adapter.listModels(provider);
+
+      Assert.areEqual([
+        "gemini-4-neon:low/medium/high/xhigh:high", "gemini-4-carbon:low/medium/high:null", "gemini-helium:low/medium/high/xhigh:null",
+        "gemini-4-hydrogen:low/medium/high/xhigh:null", "gemini-pro-orchestrator-neon::null", "gemini-pro-orchestrator::null",
+        "claude-opus-5-5:low/medium/high:null", "claude-sonnet-5-5:low/medium/high:null"
+      ].join(","), listed.models.map(t => `${t.id}:${t.effortLevels?.join("/")}:${t.defaultEffort}`).join(","));
+    });
+  }
+
+  @TestMethod
+  public async givesEachModelTheSameThinkingLevelsWhicheverModelIsCurrent(): Promise<void> {
+    const options = JsonReader.fromValue(AntigravityLimitsRecording.sessionNew).readObjectArray("configOptions").map(t => t.toJson());
+    const levels = { id: "thought_level", name: "Thinking Level", category: "thought_level", type: "select", currentValue: "medium",
+      options: [{ value: "low", name: "Low" }, { value: "medium", name: "Medium" }, { value: "high", name: "High" }] };
+    const currentOf = (id: string): JsonObject[] => options.filter(t => t["category"] !== "thought_level")
+      .map(t => t["category"] === "model" ? { ...t, currentValue: id } : t);
+    for (const [current, usual, shown] of [["gemini-4-carbon", "medium", [...currentOf("gemini-4-carbon"), levels]],
+      ["gemini-pro-orchestrator", null, currentOf("gemini-pro-orchestrator")]] as const)
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, _host, provider) => {
+        const listed = await adapter.listModels(provider);
+        const neon = listed.models.find(t => t.id === "gemini-4-neon");
+
+        Assert.areEqual([
+          "gemini-4-neon:low/medium/high/xhigh", "gemini-4-carbon:low/medium/high", "gemini-helium:low/medium/high/xhigh",
+          "gemini-4-hydrogen:low/medium/high/xhigh",
+          "gemini-pro-orchestrator-neon:", "gemini-pro-orchestrator:", "claude-opus-5-5:low/medium/high", "claude-sonnet-5-5:low/medium/high"
+        ].join(","), listed.models.map(t => `${t.id}:${t.effortLevels?.join("/")}`).join(","), current);
+        Assert.areEqual("Extra", neon?.effortNames["xhigh"], current);
+        const recommended = listed.models.filter(t => t.isDefault || !Object.isNull(t.defaultEffort));
+        Assert.areEqual(`${current}:${usual}`, recommended.map(t => `${t.id}:${t.defaultEffort}`).join(), current);
+      }, { TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify(shown),
+        TEAMRUN_FAKE_ACP_SESSION: JSON.stringify({ ...AntigravityLimitsRecording.sessionNew, configOptions: shown }) });
+  }
+
+  @TestMethod
+  public readsTheLimitsOfBothGroupsAndThePlansNameOfASignedInProvider(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const reading = await adapter.readPlanUsage(provider);
+
+      Assert.areEqual("Google AI Pro", reading?.plan);
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(reading?.windows));
+      Assert.areEqual("usage --json", host.programs.started.at(-1)?.arguments.slice(-2).join(" "));
+    });
+  }
+
+  @TestMethod
+  public async readsNoLimitsWhenSignedOutOrWhenTheCliGivesNone(): Promise<void> {
+    const started: number[] = [];
+    for (const extra of [{ TEAMRUN_FAKE_ACP_SIGNED_OUT: "1" }, { TEAMRUN_FAKE_ACP_NEW: "fail" }, { TEAMRUN_FAKE_AGY_USAGE: "fail" }, { TEAMRUN_FAKE_AGY_USAGE: "{}" }])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        Assert.isNull(await adapter.readPlanUsage(provider), JSON.stringify(extra));
+        started.push(host.programs.started.length);
+      }, extra);
+
+    Assert.areEqual("1,1,2,2", started.join(","));
+  }
+
+  @TestMethod
+  public readsTheLimitsOfTheComputersOwnSignInWithoutAProvider(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host) => {
+      const reading = await adapter.readPlanUsage(null);
+
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(reading?.windows));
+      Assert.areEqual("usage --json", host.programs.started.at(-1)?.arguments.slice(-2).join(" "));
+    });
+  }
+
+  @TestMethod
+  public readsNoLimitsWhenTheProgramThatReadsThemCantStart(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, _host, provider) => {
+      Assert.isTrue((await adapter.listModels(provider)).signedIn ?? false);
+      Assert.isNull(await adapter.readPlanUsage(provider));
+    }, {}, t => new ArgumentMissingStarter(t.terminator, "usage", t.directory.resolve("missing-agy")));
+  }
+
+  @TestMethod
+  public endsATurnWhoseListenerFailsToTakeTheLimits(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      let offered = 0;
+      listener.onPlanUsageAsync = () => {
+        offered += 1;
+        return Promise.reject(new Error("The limits weren't kept"));
+      };
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), listener, new AbortController().signal);
+      await Wait.until(() => offered === 1, "The limits were not offered after the turn.");
+      await adapter.shutdown();
+
+      Assert.areEqual(`${TurnOutcome.Completed} null`, `${turn.outcome} ${turn.error}`);
+    });
+  }
+
+  @TestMethod
+  public stopsReadingTheLimitsWhenItShutsDown(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const reading = adapter.readPlanUsage(provider);
+      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+      await adapter.shutdown();
+
+      Assert.isNull(await reading);
+      await host.programs.endedAt(host.programs.started.length);
+    }, { TEAMRUN_FAKE_AGY_USAGE: "hold" });
+  }
+
+  @TestMethod
+  public readsTheLimitsOnceForAReaderThatComesWhileTheyAreRead(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const first = adapter.readPlanUsage(provider);
+      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+      const second = adapter.readPlanUsage(provider);
+      await host.programs.endedAt(2);
+      await adapter.listModels(provider);
+      const reads = host.programs.started.filter(t => t.arguments.at(-2) === "usage").length;
+      await adapter.shutdown();
+
+      Assert.areEqual(1, reads);
+      Assert.areEqual("[null,null]", JSON.stringify(await Promise.all([first, second])));
+    }, { TEAMRUN_FAKE_AGY_USAGE: "hold" });
+  }
+
+  @TestMethod
+  public reportsTheLimitsAfterATurnWithoutHoldingItsEnd(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), listener, new AbortController().signal);
+      await Wait.until(() => listener.planUsages.length === 1, "The limits were not reported after the turn.");
+
+      Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(listener.planUsages[0]));
+    });
+  }
+
+  @TestMethod
+  public endsATurnTheCliStoppedAtItsLimitAsAUsageLimitWithItsResetAndWithoutTheNoticeAsText(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      const before = Date.now();
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h20m50s.`,
+        `${turn.outcome} ${turn.error}`);
+      AntigravityAdapterTests.resetsBetween(turn.limit?.resetsAt, before + resetDelay, Date.now() + resetDelay);
+      Assert.areEqual(0, listener.texts.length, listener.texts.join("|"));
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)));
+    });
+  }
+
+  @TestMethod
+  public keepsWhatATurnWroteBeforeTheCliStoppedItAtItsLimit(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} false`, `${turn.outcome} ${Object.isNull(turn.limit)}`);
+      Assert.areEqual("I looked at the build.", listener.texts.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async takesTheLaterResetWhereAWeeklyLimitIsUsedUpToo(): Promise<void> {
+    const later = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const buckets = [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0, reset_time: later }, { id: "gemini-5h", window: "5h", remaining_fraction: 0 }];
+    await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(later, turn.limit?.resetsAt);
+    }, { TEAMRUN_FAKE_AGY_USAGE: JSON.stringify({ command: { data: { groups: [{ buckets }] } } }) });
+  }
+
+  @TestMethod
+  public async givesTheReplyTheStatusAndALaterReadOneResetWhereTheNoticeAndTheWindowsDiffer(): Promise<void> {
+    const at = (milliseconds: number): string => new Date(Date.now() + milliseconds).toISOString();
+    const cases = [["3h", at(3_600_000)], ["3h", at(-3_600_000)], ["3h", null], ["1h", at(3 * 3_600_000)], [null, at(3 * 3_600_000)]] as const;
+    for (const [resets, fiveHour] of cases) {
+      const buckets = [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.5 },
+        { id: "gemini-5h", window: "5h", remaining_fraction: 0, reset_time: fiveHour }];
+      const name = `notice ${resets}, window ${fiveHour}`;
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        using service = new PlanUsageService({ publish: () => undefined });
+        const before = Date.now();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
+        service.record("antigravity", provider.id, listener.planUsages.at(-1) ?? [], new Date(before).toISOString());
+        service.stop("antigravity", provider.id, "gemini", turn.limit?.resetsAt ?? null);
+        const stopped = AntigravityAdapterTests.statusText(service);
+        const read = await adapter.readPlanUsage(provider);
+        service.record("antigravity", provider.id, read?.windows ?? [], new Date(Date.now() + 1_000).toISOString());
+
+        AntigravityAdapterTests.resetsBetween(turn.limit?.resetsAt, before + 3 * 3_600_000 - 60_000, Date.now() + 3 * 3_600_000);
+        Assert.areEqual(`gemini true ${turn.limit?.resetsAt}`, stopped, name);
+        Assert.areEqual(stopped, AntigravityAdapterTests.statusText(service), name);
+      }, { TEAMRUN_FAKE_AGY_RESETS: Object.isNull(resets) ? "" : ` Resets in ${resets}.`,
+        TEAMRUN_FAKE_AGY_USAGE: JSON.stringify({ command: { data: { groups: [{ buckets }] } } }) });
     }
-    await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
-      const empty = new Provider("a2", "antigravity", "Home", host.directory.resolve("empty"), AuthStatus.Unknown, null, null, null, null,
-        "2026-09-09T00:00:00.000Z");
+  }
 
-      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete", null, "gemini-pro"), new RecordingTurnListener(),
-        new AbortController().signal);
-      const after = await adapter.listModels(provider);
-      const signedOut = await adapter.listModels(empty);
+  @TestMethod
+  public namesNoResetWhereNeitherTheNoticeNorAReadDoes(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
 
-      Assert.areEqual(TurnOutcome.Completed, turn.outcome);
-      Assert.areEqual("gemini-fast,gemini-pro,partner-large", after.models.map(t => t.id).join(","));
-      Assert.areEqual("Gemini Fast,Gemini Pro,Partner Large", after.models.map(t => t.displayName).join(","));
-      Assert.areEqual("gemini-fast", after.models.filter(t => t.isDefault).map(t => t.id).join(","));
-      Assert.isTrue(after.models.every(t => t.effortLevels?.length === 0 && t.supportsImages === true));
-      Assert.isNull(after.signedIn);
-      Assert.areEqual(false, after.awaitsTurn);
-      Assert.areEqual(0, signedOut.models.length);
-      Assert.isNull(signedOut.signedIn);
-      Assert.areEqual(true, signedOut.awaitsTurn);
-    }, {}, Resources.windowsPlatform);
+      Assert.areEqual(`${TurnOutcome.Failed} null`, `${turn.outcome} ${turn.limit?.resetsAt}`);
+      Assert.areEqual(0, listener.planUsages.length);
+    }, { TEAMRUN_FAKE_AGY_RESETS: "", TEAMRUN_FAKE_AGY_USAGE: "fail" });
+  }
+
+  @TestMethod
+  public judgesAStopByAReadItStartsAfterTheNoticeAndNotByOneThatStillRuns(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      const older = adapter.readPlanUsage(provider);
+      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
+      writeFileSync(join(provider.profileDir, "usage-released.txt"), "");
+      const read = await older;
+
+      Assert.areEqual(`${TurnOutcome.Failed} false`, `${turn.outcome} ${Object.isNull(turn.limit)}`);
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)));
+      Assert.areEqual("gemini FiveHour 0,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(read?.windows));
+    }, { TEAMRUN_FAKE_AGY_USAGE: "room-first" });
+  }
+
+  @TestMethod
+  public async takesAReadWithoutAllOfTheModelsOwnWindowsForNoSignOfRoom(): Promise<void> {
+    let checked = 0;
+    const groups = [["3p-5h", "3p-weekly"], ["gemini-weekly", "3p-5h", "3p-weekly"], ["gemini-5h"]];
+    for (const usage of [...groups.map(t => JSON.stringify({ command: { data: { groups: [{ buckets: t.map(u => (
+      { id: u, window: u.slice(u.indexOf("-") + 1), remaining_fraction: 1 })) }] } } })), "fail"])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
+
+        Assert.areEqual(`${TurnOutcome.Failed} false`, `${turn.outcome} ${Object.isNull(turn.limit)}`, usage);
+        checked++;
+      }, { TEAMRUN_FAKE_AGY_USAGE: usage });
+
+    Assert.areEqual(4, checked);
+  }
+
+  @TestMethod
+  public async keepsTheNoticesWordsAsTextWhereTheyOnlyEndAMessage(): Promise<void> {
+    for (const extra of [{}, { TEAMRUN_FAKE_AGY_USAGE: "fail" }])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-in-message"), listener, new AbortController().signal);
+
+        Assert.areEqual(`${TurnOutcome.Completed} null`, `${turn.outcome} ${turn.limit}`);
+        Assert.areEqual("I looked at the build.\n\u26A0 Individual quota reached. Please upgrade your subscription to increase your limits."
+          + " Resets in 3h20m50s.\n", listener.texts.at(-1));
+      }, extra);
+  }
+
+  @TestMethod
+  public async marksOnlyTheStoppedModelsGroupUsedUpWhereTheCliShowsNoUsedUpLimit(): Promise<void> {
+    const shown: string[] = [];
+    for (const extra of [{}, { TEAMRUN_FAKE_AGY_USAGE: "fail" }])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        const before = Date.now();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached", null, "claude-sonnet-5-5"), listener,
+          new AbortController().signal);
+
+        AntigravityAdapterTests.resetsBetween(turn.limit?.resetsAt, before + resetDelay, Date.now() + resetDelay);
+        using service = new PlanUsageService({ publish: () => undefined });
+        service.record("antigravity", provider.id, listener.planUsages.at(-1) ?? [], new Date(before).toISOString());
+        service.stop("antigravity", provider.id, "3p", turn.limit?.resetsAt ?? null);
+        shown.push(AntigravityAdapterTests.statusText(service).replace(String(turn.limit?.resetsAt), "the notice's"));
+      }, extra);
+
+    Assert.areEqual("gemini false null,3p true the notice's|null false null,3p true the notice's", shown.join("|"));
+  }
+
+  @TestMethod
+  public async showsTheSameWordsAsTextInAnAnswerAModelWrote(): Promise<void> {
+    const words = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in";
+    for (const prompt of ["limit-quoted", "limit-quoted-whole", "limit-then-more"])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, prompt, null, "claude-sonnet-5-5"), listener, new AbortController().signal);
+
+        const text = String(listener.texts.at(-1));
+        Assert.areEqual(`${TurnOutcome.Completed} null true`, `${turn.outcome} ${turn.limit} ${Object.isNull(turn.error)}`, prompt);
+        Assert.areEqual(2, text.split(words).length, `${prompt}: ${text}`);
+        Assert.areEqual(prompt === "limit-then-more", text.endsWith("Then it went on."), `${prompt}: ${text}`);
+      });
   }
 
   @TestMethod
@@ -523,37 +841,8 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public keepsNoModelsFromAResumedSession(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
-      const resumed = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete", "old-session"), new RecordingTurnListener(),
-        new AbortController().signal);
-      const listed = await adapter.listModels(provider);
-
-      Assert.areEqual(TurnOutcome.Completed, resumed.outcome);
-      Assert.areEqual("old-session", resumed.nativeSessionId);
-      Assert.areEqual(0, listed.models.length);
-      Assert.areEqual(true, listed.awaitsTurn);
-    });
-  }
-
-  @TestMethod
-  public completesATurnWhoseModelsCantBeKeptAndStillAwaitsOne(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
-      mkdirSync(join(provider.profileDir, ".teamrun-models.json"));
-
-      const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
-      const listed = await adapter.listModels(provider);
-
-      Assert.areEqual(TurnOutcome.Completed, result.outcome);
-      Assert.isNull(result.error);
-      Assert.areEqual(true, listed.awaitsTurn);
-    });
-  }
-
-  @TestMethod
   public sendsTheModelChosenFromTheListWithTheTurnAndOffersNoEffortForIt(): Promise<void> {
     return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
-      await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
       const listed = await adapter.listModels(provider);
       const chosen = listed.models.find(t => t.id === "gemini-pro");
       Assert.isDefined(chosen);
@@ -583,24 +872,15 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public async listsWithoutStartingTheServerOnAnyPlatformAndChecksTheSignInWithNoAuthenticateWhenASignInWouldHang(): Promise<void> {
-    for (const platform of platforms) {
-      await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
-        new AntigravityProfile(provider.profileDir, host.directory.resolve("tmp")).keepModels([new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true)]);
-
-        const listed = await adapter.listModels(provider);
-
-        Assert.areEqual("gemini-pro", listed.models.map(t => t.id).join(","), platform);
-        Assert.isNull(listed.signedIn, platform);
-        Assert.areEqual(0, host.programs.started.length, platform);
-      }, { TEAMRUN_FAKE_ACP_SIGNIN_HANG: "1", BROWSER: "firefox" }, platform);
-    }
-    await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
+  public checksTheSignInAndListsWithNoAuthenticateWhenASignInWouldHang(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const checked = await adapter.checkSignIn(provider);
+      const listed = await adapter.listModels(provider);
 
       Assert.areEqual(AuthStatus.LoggedIn, checked.authStatus);
       Assert.isNull(checked.error);
       Assert.areEqual("1.5.28", checked.harnessVersion);
+      Assert.areEqual(3, listed.models.length);
       Assert.isFalse(existsSync(join(provider.profileDir, "auth-browser.txt")));
       Assert.isTrue(host.programs.started.length > 0);
       await host.programs.endedAt(host.programs.started.length);
@@ -743,6 +1023,41 @@ export class AntigravityAdapterTests {
     await test(adapter, host, provider);
   }
 
+  private static async withLimitsAsync(test: (adapter: AntigravityAdapter, host: GrokTestHost, provider: Provider) => Promise<void>,
+    extra: NodeJS.ProcessEnv = {}, starter: (host: GrokTestHost) => IProcessStarter = t => t.starter): Promise<void> {
+    await using host = new GrokTestHost();
+    const profile = host.directory.resolve("profile");
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, ".teamrun-managed-profile"), Resources.antigravityProfileMarkerValue);
+    const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { resume: {} } },
+      authMethods: [{ id: "oauth-personal", name: "Google" }], agentInfo: { name: "Antigravity ACP Server", version: "1.6.1" } };
+    const environment = { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify(AntigravityLimitsRecording.sessionNew["configOptions"]),
+      TEAMRUN_FAKE_ACP_SESSION: JSON.stringify(AntigravityLimitsRecording.sessionNew), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities), ...extra };
+    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter), 1000);
+    const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, environment,
+      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(starter(host)), host.timings, host.timer);
+    const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    try {
+      await test(adapter, host, provider);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  private static windowsText(windows: readonly PlanWindow[] | undefined): string {
+    return (windows ?? []).map(t => `${t.pool} ${t.name} ${t.usedPercent}`).join(",");
+  }
+
+  private static statusText(service: PlanUsageService): string {
+    return service.list().map(t => `${t.pool} ${t.usedUp} ${t.usedUpUntil}`).join();
+  }
+
+  private static resetsBetween(resetsAt: string | null | undefined, first: number, last: number): void {
+    const at = Date.parse(resetsAt ?? "");
+    Assert.isTrue(at >= first && at <= last, `${resetsAt} is not between ${new Date(first).toISOString()} and ${new Date(last).toISOString()}.`);
+  }
+
   private static fresh(host: GrokTestHost, folder: string, binaryPath: string | null): Provider {
     return new Provider("a2", "antigravity", "Fresh", host.directory.resolve(folder), AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z", true,
       false, binaryPath);
@@ -751,6 +1066,11 @@ export class AntigravityAdapterTests {
   private static request(host: GrokTestHost, provider: Provider, prompt: string, resume: string | null = null, model: string | null = null,
     effort: string | null = null, compacts: boolean = false, mode: string | null = null): TurnRequest {
     return new TurnRequest(provider, host.directory.path, prompt, new RequestedSettings("antigravity", model, effort, null, mode), resume, [], null, null, {}, compacts);
+  }
+
+  private static foldersTurnAsync(adapter: AcpAdapter, host: GrokTestHost, provider: Provider, extras: readonly string[], resume: string | null): Promise<TurnResult> {
+    return adapter.runTurn(new TurnRequest(provider, host.directory.path, "methods", new RequestedSettings("antigravity", null, null), resume, [], null, null, {}, false,
+      null, [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras), new RecordingTurnListener(), new AbortController().signal);
   }
 
   private static optionsText(session: JsonReader): string {

@@ -11,7 +11,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
   TurnStart, TurnSteer, TurnTools, TurnWake, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, HiddenRequest,
-  ObservedSettings, Provider, QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+  ObservedSettings, Provider, QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
@@ -27,7 +27,11 @@ export class ClaudeHiddenListenerTests {
     const key = ClaudeHiddenListenerTests.key;
     const inner = new RecordingTurnListener();
     const steers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
-    inner.onSteerable = t => void steers.push(t);
+    const holds: (SteerHold | null | undefined)[] = [];
+    inner.onSteerable = (t, hold) => {
+      steers.push(t);
+      holds.push(hold);
+    };
     inner.wakeTurn = new WakeTurn({});
     const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
 
@@ -60,7 +64,7 @@ export class ClaudeHiddenListenerTests {
       (error: unknown) => error instanceof ProviderRefusedException ? error.message : null);
     hidden.onSteerable(() => Promise.resolve(true));
     const accepted = await steers.at(-1)!(new TurnSteer("more", []));
-    hidden.onSteerable(null);
+    hidden.onSteerable(null, SteerHold.Question);
     const stopped = await inner.taskStarts[0]!.stop().then(() => String.empty,
       (error: unknown) => error instanceof ProviderRefusedException ? error.message : null);
     const shown = JSON.stringify({ details: inner.details.map(t => [t.text, t.payload]),
@@ -75,6 +79,7 @@ export class ClaudeHiddenListenerTests {
     Assert.areEqual(`steer refused ${Resources.hiddenProcessSecret}`, steered);
     Assert.isTrue(accepted);
     Assert.isNull(steers.at(-1));
+    Assert.areEqual(SteerHold.Question, holds.at(-1));
     const secret = Resources.hiddenProcessSecret;
     Assert.areEqual(JSON.stringify([`note ${secret}`, { [secret]: [`payload ${secret}`, 1] }]),
       JSON.stringify([inner.details[0]!.text, inner.details[0]!.payload]));
@@ -95,9 +100,10 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTitleAsync("title");
     hidden.onRetrying(new TurnRetry(1, 3, "busy"));
     hidden.onSteerable(null);
-    const wake = await hidden.onWakeAsync(new TurnWake(null, null));
+    const wake = await hidden.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["task-1", "task-2"]));
 
     Assert.isNull(wake);
+    Assert.areEqual("task-1,task-2", inner.wakes.flatMap(t => t.endedTaskIds).join());
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
   }
 
@@ -323,6 +329,12 @@ export class ClaudeHiddenListenerTests {
     const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
     wake!.onCommandMovable(new MovableCommand("tool-3", refuse));
     wake!.onCommandSettled("tool-3");
+    wake!.onSteerable(null, SteerHold.Tool);
+    const wakeHolds: (SteerHold | null | undefined)[] = [];
+    wakeTarget.onSteerable = (_, hold) => {
+      wakeHolds.push(hold);
+    };
+    wake!.onSteerable(null, SteerHold.Question);
     wake!.onWakeOwed("task-2");
     wake!.onWakeDropped("task-2");
     const moved = await inner.movables[0]!.move();
@@ -332,6 +344,7 @@ export class ClaudeHiddenListenerTests {
     wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
     await wakeResult;
 
+    Assert.areEqual(SteerHold.Question, wakeHolds.join());
     Assert.areEqual(JSON.stringify([["tool-1", "tool-2"], ["tool-1"], ["tool-3"], ["tool-3"], true]),
       JSON.stringify([inner.movables.map(t => t.toolUseId), inner.settledCommands, wakeTarget.movables.map(t => t.toolUseId), wakeTarget.settledCommands,
         moved]));

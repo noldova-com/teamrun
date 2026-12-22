@@ -437,18 +437,32 @@ describe("TeamRun's commands", () => {
 
   it("stops the selected conversation's running reply, and is offered only while one runs", async () => {
     await load(t => t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-      .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]));
+      .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]));
     const stop = command(Resources.stopReplyCommand);
-    expect(stop.isEnabled(null)).toBe(false);
+    expect([store.screenConversationId(), stop.isEnabled(null)]).toEqual([null, false]);
+    await stop.runAsync(null);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
 
     await store.selectConversation("c1");
     expect(stop.isEnabled(null)).toBe(true);
     await stop.runAsync(null);
 
-    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+    expect(context.parametersOf(MethodName.RunningRepliesStop)).toEqual({ messageIds: ["m2"] });
     expect(stop.isEnabled(null)).toBe(false);
     await stop.runAsync(null);
-    expect(context.count(MethodName.ChatCancel)).toBe(1);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
+  });
+
+  it.each([MessageStatus.Pending, MessageStatus.AwaitingApproval])("offers no Stop while the selected conversation's only open reply is %s", async status => {
+    const open = SampleData.withStatus(SampleData.reply, status);
+    await load(t => t.answer(MethodName.MessageListOpen, () => [open.toJson()])
+      .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, open], false, false).toJson()));
+    const stop = command(Resources.stopReplyCommand);
+
+    await store.selectConversation("c1");
+    await stop.runAsync(null);
+
+    expect([store.runningReply()?.id, stop.isEnabled(null), context.count(MethodName.RunningRepliesStop)]).toEqual(["m2", false, 0]);
   });
 
   describe("while an opened project sets aside the chat on screen", () => {
@@ -470,7 +484,7 @@ describe("TeamRun's commands", () => {
       await load(t => {
         opening([])(t);
         t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-          .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+          .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
       });
       const stop = command(Resources.stopReplyCommand);
       await setAside(null);
@@ -478,7 +492,7 @@ describe("TeamRun's commands", () => {
       expect(stop.isEnabled(null)).toBe(true);
       await stop.runAsync(null);
 
-      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+      expect(context.parametersOf(MethodName.RunningRepliesStop)).toEqual({ messageIds: ["m2"] });
     });
 
     it("shows and focuses the composer of the chat on screen, not the opened project's first chat it selects", async () => {

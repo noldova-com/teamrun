@@ -7,7 +7,14 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CodexAppServerProgram, type CodexServerChoice, CommandRunner, NodeProcessStarter, ProcessCommand, ProcessTerminator, Resources } from "@noldova/teamrun.providers";
+import {
+  CodexAppServerProgram,
+  type CodexServerChoice,
+  CommandRunner,
+  NodeProcessStarter,
+  ProcessCommand,
+  ProcessTerminator
+} from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
@@ -72,67 +79,45 @@ export class CodexAppServerProgramTests {
   }
 
   @TestMethod
-  public async noticesNothingWhenTheHelpNamesTheOptionAndDownloadsNothing(): Promise<void> {
+  public async downloadsNothingWhenTheHelpNamesTheOption(): Promise<void> {
     const setup = CodexAppServerProgramTests.create();
 
-    const notice = await setup.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment({ TEAMRUN_FAKE_CODEX_SESSION_SOURCE: "true" }), true);
+    await setup.program.startDownload(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment({ TEAMRUN_FAKE_CODEX_SESSION_SOURCE: "true" }));
 
-    Assert.isNull(notice);
+    Assert.areEqual(0, setup.versionReader.reads);
     Assert.areEqual(0, setup.download.fetched.length);
   }
 
   @TestMethod
-  public async noticesNothingOnceTheVersionsDownloadIsInPlace(): Promise<void> {
-    const setup = CodexAppServerProgramTests.create();
-    setup.download.program = "/downloads/0.171.0/bin/codex-app-server";
-
-    const notice = await setup.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment(), true);
-
-    Assert.isNull(notice);
-    Assert.areEqual(0, setup.download.fetched.length);
-  }
-
-  @TestMethod
-  public async startsTheVersionsDownloadWhenAskedToAndNoticesThatChatsShowUntilItIsInPlace(): Promise<void> {
+  public async startsTheVersionsDownloadWhileItIsMissing(): Promise<void> {
     const setup = CodexAppServerProgramTests.create();
 
-    const notice = await setup.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment(), true);
+    await setup.program.startDownload(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment());
 
-    Assert.areEqual(Resources.codexThreadsListedNotice, notice);
     Assert.areEqual("0.171.0", setup.download.fetched.join(","));
     Assert.isFalse(setup.download.signals[0]?.aborted ?? true);
   }
 
   @TestMethod
-  public async downloadsNothingWhenNotAskedToAndNoticesThatChatsShow(): Promise<void> {
-    const setup = CodexAppServerProgramTests.create();
-
-    const notice = await setup.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment(), false);
-
-    Assert.areEqual(Resources.codexThreadsListedNotice, notice);
-    Assert.areEqual(0, setup.download.fetched.length);
-  }
-
-  @TestMethod
-  public async noticesThatChatsShowWithoutDownloadingWhenTheVersionIsUnknownOrTheDownloadWasRefused(): Promise<void> {
+  public async downloadsNothingWhenTheVersionIsUnknownOrItsDownloadIsInPlaceOrWasRefused(): Promise<void> {
     const unknown = CodexAppServerProgramTests.create();
+    const inPlace = CodexAppServerProgramTests.create();
     const refused = CodexAppServerProgramTests.create();
+    inPlace.download.program = "/downloads/0.171.0/bin/codex-app-server";
     refused.download.program = "/downloads/0.171.0/bin/codex-app-server";
     refused.program.refuse("/downloads/0.171.0/bin/codex-app-server", "it exited with code 3");
 
-    const notices = [
-      await unknown.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment({ TEAMRUN_FAKE_CODEX_VERSION: "unknown" }), true),
-      await refused.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment(), true)
-    ];
+    await unknown.program.startDownload(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment({ TEAMRUN_FAKE_CODEX_VERSION: "unknown" }));
+    await inPlace.program.startDownload(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment());
+    await refused.program.startDownload(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment());
 
-    Assert.areEqual(`${Resources.codexThreadsListedNotice}|${Resources.codexThreadsListedNotice}`, notices.join("|"));
-    Assert.areEqual(0, unknown.download.fetched.length + refused.download.fetched.length);
+    Assert.areEqual("0 0 0", [unknown, inPlace, refused].map(t => t.download.fetched.length).join(" "));
   }
 
   @TestMethod
   public async stopsTheDownloadsItStartedWhenStopped(): Promise<void> {
     const setup = CodexAppServerProgramTests.create();
-    await setup.program.readNotice(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment(), true);
+    await setup.program.startDownload(CodexAppServerProgramTests.CODEX, CodexAppServerProgramTests.environment());
 
     setup.program.stop();
 

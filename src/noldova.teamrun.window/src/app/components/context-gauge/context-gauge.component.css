@@ -33,16 +33,12 @@
   }
 }
 
-.nol-teamrun-context-track-only {
+.nol-teamrun-context-text-only {
   position: relative;
   overflow: hidden;
 }
 
-.nol-teamrun-context-track-only .nol-teamrun-context-track {
-  margin-inline-end: var(--nol-space-1);
-}
-
-.nol-teamrun-context-track-only .nol-teamrun-context-text {
+.nol-teamrun-context-text-only .nol-teamrun-context-track {
   position: absolute;
   inset-inline-start: 0;
   visibility: hidden;

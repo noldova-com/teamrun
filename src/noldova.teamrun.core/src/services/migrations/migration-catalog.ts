@@ -18,6 +18,7 @@ import { ChatLayoutNamesMigration } from "../../models/migrations/chat-layout-na
 import { ChatNamesMigration } from "../../models/migrations/chat-names-migration.js";
 import { ChatTitlesMigration } from "../../models/migrations/chat-titles-migration.js";
 import { ChatWakesMigration } from "../../models/migrations/chat-wakes-migration.js";
+import { DraftWritesMigration } from "../../models/migrations/draft-writes-migration.js";
 import { DraftsMigration } from "../../models/migrations/drafts-migration.js";
 import { ForgottenSessionsMigration } from "../../models/migrations/forgotten-sessions-migration.js";
 import { InitialMigration } from "../../models/migrations/initial-migration.js";
@@ -30,6 +31,7 @@ import { ReplyCheckpointsMigration } from "../../models/migrations/reply-checkpo
 import { SharedMcpServersMigration } from "../../models/migrations/shared-mcp-servers-migration.js";
 import { TeammatesMigration } from "../../models/migrations/teammates-migration.js";
 import { RunOutputsMigration } from "../../models/migrations/run-outputs-migration.js";
+import { MessageFactsMigration } from "../../models/migrations/message-facts-migration.js";
 import { MessageTextMigration } from "../../models/migrations/message-text-migration.js";
 import { WaitingMessagesMigration } from "../../models/migrations/waiting-messages-migration.js";
 import { HandoverSummariesMigration } from "../../models/migrations/handover-summaries-migration.js";
@@ -51,10 +53,13 @@ import { ApiKeysMigration } from "../../models/migrations/api-keys-migration.js"
 import { RemovedApiKeyDigestsMigration } from "../../models/migrations/removed-api-key-digests-migration.js";
 import { InstructionEditsMigration } from "../../models/migrations/instruction-edits-migration.js";
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
+import { LimitPoolsMigration } from "../../models/migrations/limit-pools-migration.js";
+import { MessageContentsMigration } from "../../models/migrations/message-contents-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
 import { OwedReclaimsMigration } from "../../models/migrations/owed-reclaims-migration.js";
 import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
 import { HistoryIndexesMigration } from "../../models/migrations/history-indexes-migration.js";
+import { MessageChangeIdsMigration } from "../../models/migrations/message-change-ids-migration.js";
 import { OpenReplyStepsMigration } from "../../models/migrations/open-reply-steps-migration.js";
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PersonFlagsMigration } from "../../models/migrations/person-flags-migration.js";
@@ -77,5 +82,6 @@ export class MigrationCatalog {
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
-    new PersonFlagsMigration(), new BranchPushesMigration()];
+    new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration(),
+    new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration()];
 }

@@ -203,7 +203,8 @@ export class ReplyTurns {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped, edits)}${Resources.transcriptSeparator}${asked}`;
         };
-        run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+        run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
+          this.log));
         await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
@@ -261,7 +262,7 @@ export class ReplyTurns {
         : state === FolderState.Missing
           ? isAttached ? Resources.formatAttachedFolderMissing(folder.path) : Resources.formatWorkFolderMissing(folder.path)
           : isAttached ? Resources.formatAttachedFolderUnreachable(folder.path) : Resources.formatWorkFolderUnreachable(folder.path);
-    if (Object.isNull(reason) || item.isEnded)
+    if (Object.isNull(reason) || item.isEnded || item.run.isCancelled)
       return;
     const now = new Date().toISOString();
     const note = new MessageDetail(item.message.details.length, DetailKind.Error, reason, null, now);
@@ -286,7 +287,7 @@ export class ReplyTurns {
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {
     try {
-      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && t.watchedIds.includes(reply.id));
+      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && !t.isQuiet && t.watchedIds.includes(reply.id));
     }
     catch (error) {
       this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));

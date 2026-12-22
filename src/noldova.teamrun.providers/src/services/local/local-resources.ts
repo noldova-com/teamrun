@@ -51,8 +51,43 @@ export class LocalResources {
   public static readonly startTimeout: number = 180000;
   public static readonly commandTimeout: number = 120000;
   public static readonly probeTimeout: number = 1500;
+  public static readonly mcpConnectTimeout: number = 30000;
+  public static readonly mcpCallTimeout: number = 1800000;
+  public static readonly mcpCloseGrace: number = 2000;
+  public static readonly mcpMessageLimit: number = 16_000_000;
+  public static readonly mcpListMethod: "tools/list" = "tools/list";
+  public static readonly mcpCallMethod: "tools/call" = "tools/call";
+  public static readonly mcpCancelledMethod: string = "notifications/cancelled";
+  public static readonly mcpMessageTooLong: string = "The server sent a message over 16 MB.";
+  public static readonly contentTypeHeader: string = "content-type";
+  public static readonly eventStreamType: string = "text/event-stream";
+  public static readonly deleteMethod: string = "DELETE";
+  public static readonly carriageReturn: number = 13;
+  public static readonly lineFeed: number = 10;
+  public static readonly base64Encoding: "base64" = "base64";
+  public static readonly searchedValueLength: number = 8;
+  public static readonly patternCharacters: RegExp = /[\\^$.*+?()[\]{}|/]/gu;
+  public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
+  public static readonly unauthorizedStatus: number = 401;
+  public static readonly structuredContentField: string = "structuredContent";
   public static readonly streamInterval: number = 50;
-  public static readonly maxSteps: number = 24;
+  public static readonly maxRepeats: number = 5;
+  public static readonly imageTokens: number = 1600;
+  public static readonly windowShare: number = 4;
+  public static readonly keptShare: number = 2;
+  public static readonly resultShare: number = 3;
+  public static readonly transcriptShare: number = 2;
+  public static readonly transcriptParts: number = 8;
+  public static readonly transcriptShares: readonly number[] = [1, 2, 4, 8];
+  public static readonly leastSummary: number = 256;
+  public static readonly refusedWindowShare: number = 0.75;
+  public static readonly contextRefusalPattern: RegExp =
+    /exceed_context_size|exceeds? (?:the |this model's )?(?:available |maximum )?context|maximum context length|context length exceeded|context the overflows|greater than the context length|context_length_exceeded/iu;
+  public static readonly transcriptOmitted: string = "[Earlier messages are left out here.]";
+  public static readonly roomMade: string =
+    "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
+  public static readonly noRoom: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
+  public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.";
   public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
   public static readonly thinkingOff: string = "off";
   public static readonly toolTextNote: string =
@@ -65,7 +100,19 @@ export class LocalResources {
   public static readonly effortModels: RegExp = /gpt-oss/iu;
   public static readonly thinkingOn: string = "on";
   public static readonly thinkingLevels: readonly string[] = ["off", "on"];
-  public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on" };
+  public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on", none: "Thinking off",
+    xhigh: "Extra high" };
+  public static readonly noneEffort: string = "none";
+  public static readonly switchLevels: readonly string[] = ["none", "off", "on"];
+  public static readonly effortOrder: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly claudeEfforts: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
+  public static readonly codexEfforts: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly highEffort: string = "high";
+  public static readonly templateCapabilitiesField: string = "chat_template_caps";
+  public static readonly templateLevelsField: string = "reasoning_effort_levels";
+  public static readonly applyTemplatePath: string = "/apply-template";
+  public static readonly templatePromptField: string = "prompt";
+  public static readonly templateCheckText: string = "Hello";
   public static readonly helperFilePattern: RegExp = /^(mmproj|mtp|dflash)-/iu;
   public static readonly projectorFilePattern: RegExp = /^mmproj-/iu;
   public static readonly quantSuffix: RegExp = /-(Q\d[\w]*|IQ\d[\w]*|BF16|F16|F32|MXFP4)$/iu;
@@ -88,6 +135,9 @@ export class LocalResources {
   public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
   public static readonly studioModelsPath: string = "/api/v0/models";
+  public static readonly studioListPath: string = "/api/v1/models";
+  public static readonly studioKeyField: string = "key";
+  public static readonly studioOptionsField: string = "allowed_options";
   public static readonly studioTypeField: string = "type";
   public static readonly studioVisionType: string = "vlm";
   public static readonly studioStateField: string = "state";
@@ -96,6 +146,9 @@ export class LocalResources {
   public static readonly ollamaShowPath: string = "/api/show";
   public static readonly ollamaRunningPath: string = "/api/ps";
   public static readonly ollamaCapabilitiesField: string = "capabilities";
+  public static readonly ollamaThinkingField: string = "thinking";
+  public static readonly ollamaValuesField: string = "values";
+  public static readonly ollamaDefaultField: string = "default";
   public static readonly ollamaVisionCapability: string = "vision";
   public static readonly ollamaModelsField: string = "models";
   public static readonly ollamaNameField: string = "name";
@@ -144,7 +197,8 @@ export class LocalResources {
   public static readonly lineTooLong: string = "The model server sent a line longer than 16 MB, so TeamRun stopped reading its answer.";
   public static readonly answerCut: string = "The model server's answer ended before it finished.";
   public static readonly turnIdField: string = "teamrun_turn_id";
-  public static readonly typeField: string = "type";
+  public static readonly summaryStartField: string = "teamrun_summary_start";
+  public static readonly typeField: "type" = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";
   public static readonly nameField: string = "name";
@@ -158,6 +212,12 @@ export class LocalResources {
   public static readonly urlField: string = "url";
   public static readonly objectType: string = "object";
   public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly defaultField: string = "default";
+  public static readonly examplesField: string = "examples";
+  public static readonly schemaTextWords: ReadonlySet<string> = new Set(["title", "description", "$comment"]);
+  public static readonly schemaDataWords: ReadonlySet<string> = new Set(["enum", "const"]);
+  public static readonly schemaNamedWords: ReadonlySet<string> = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas",
+    "dependentRequired", "dependencies"]);
   public static readonly annotationsField: string = "annotations";
   public static readonly readOnlyHintField: string = "readOnlyHint";
   public static readonly isErrorField: string = "isError";
@@ -182,6 +242,18 @@ export class LocalResources {
   public static readonly ggufIntegerTypes: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11];
   public static readonly ggufSignedTypes: readonly number[] = [1, 3, 5, 11];
   public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
+
+  public static formatMcpTool(server: string, tool: string): string {
+    return `mcp__${server}__${tool}`;
+  }
+
+  public static formatMcpNumberedTool(tool: string, number: number): string {
+    return `${tool}_${String(number)}`;
+  }
+
+  public static formatHiddenValue(name: string): string {
+    return `[saved value of ${name}]`;
+  }
 
   public static formatImageUrl(mediaType: string, data: string): string {
     return `data:${mediaType};base64,${data}`;
@@ -283,6 +355,7 @@ export class LocalResources {
 
   public static readonly imageDropped: string = "[image: this model can't see images]";
   public static readonly imageAttached: string = "[image: shown in the next message]";
+  public static readonly imageHidden: string = "[image: left out, since it holds a saved value]";
 
   public static formatPartDropped(type: string, uri: string | null = null): string {
     return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;
@@ -296,8 +369,31 @@ export class LocalResources {
     return `On this PC · ${size} · started by TeamRun`;
   }
 
-  public static formatTooManySteps(steps: number): string {
-    return `Stopped after ${String(steps)} tool steps in one reply.`;
+  public static formatRepeated(names: readonly string[], times: number): string {
+    return `Stopped: the model called ${[...new Set(names)].join(", ")} ${String(times)} times in a row and got the same result each time.`;
+  }
+
+  public static formatSummaryFailed(reason: string): string {
+    return `Stopped: this reply filled the model's context, and asking the model for a summary failed: ${reason}`;
+  }
+
+  public static formatCurrentMessage(text: string): string {
+    return `The message being answered:\n${text}`;
+  }
+
+  public static formatTranscriptPart(role: string, text: string): string {
+    return `${role}:\n${text}`;
+  }
+
+  public static formatCall(name: string, args: string): string {
+    return `Called ${name} with ${args}`;
+  }
+
+  public static shorten(text: string, length: number): string {
+    if (text.length <= length)
+      return text;
+    const half = Math.floor(length / 2);
+    return `${text.slice(0, half)}\n[${String(text.length - half - half)} characters are left out here.]\n${text.slice(text.length - half)}`;
   }
 
   public static formatAttachmentsDropped(count: number): string {

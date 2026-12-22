@@ -11,6 +11,10 @@ import path from "node:path";
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { DocsWords } from "./docs-words.ts";
+import type { IDocsFrame } from "./i-docs-frame.ts";
+import { PointerPlace } from "./pointer-place.ts";
+
 export class DocsShot {
   public static readonly FOLDER_VARIABLE: string = "TEAMRUN_DOCS_SHOTS";
   public static readonly DARK_SUFFIX: string = "-dark";
@@ -18,6 +22,7 @@ export class DocsShot {
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
   private static readonly ABOVE: number = 12;
+  private static readonly AROUND: number = 4;
 
   public static get folder(): string | null {
     const folder = process.env[DocsShot.FOLDER_VARIABLE];
@@ -30,9 +35,9 @@ export class DocsShot {
 
   public static async takeAsync(page: Page, name: string, target: Locator | null = null,
     showAsync: (() => Promise<void>) | null = null): Promise<void> {
-    await DocsShot.shootAsync(page, name, showAsync, () => Object.isNull(target)
+    await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
       ? page.screenshot({ animations: "disabled", caret: "hide" })
-      : target.screenshot({ animations: "disabled", caret: "hide" }));
+      : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }));
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
@@ -45,7 +50,23 @@ export class DocsShot {
       async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }));
   }
 
-  private static async fromAsync(target: Locator, from: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  public static async takeSpanAsync(page: Page, name: string, first: Locator, last: Locator): Promise<void> {
+    await DocsShot.shootAsync(page, name, null,
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.spanAsync(first, last) }));
+  }
+
+  private static async insideAsync(target: Locator): Promise<IDocsFrame> {
+    await target.scrollIntoViewIfNeeded();
+    return target.evaluate(t => {
+      const box = t.getBoundingClientRect();
+      const scale = window.devicePixelRatio;
+      const x = Math.ceil(box.left * scale - 0.01) / scale;
+      const y = Math.ceil(box.top * scale - 0.01) / scale;
+      return { x, y, width: Math.floor(box.right * scale + 0.01) / scale - x, height: Math.floor(box.bottom * scale + 0.01) / scale - y };
+    });
+  }
+
+  private static async fromAsync(target: Locator, from: Locator): Promise<IDocsFrame> {
     const box = await target.boundingBox();
     const start = await from.boundingBox();
     if (Object.isNull(box) || Object.isNull(start))
@@ -54,7 +75,17 @@ export class DocsShot {
     return { x: box.x, y: top, width: box.width, height: box.y + box.height - top };
   }
 
-  private static async rowOfAsync(message: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  private static async spanAsync(first: Locator, last: Locator): Promise<IDocsFrame> {
+    const start = await first.boundingBox();
+    const end = await last.boundingBox();
+    if (Object.isNull(start) || Object.isNull(end))
+      throw new Error("The docs shot's first or last element isn't shown.");
+    const top = Math.min(start.y, end.y) - DocsShot.AROUND;
+    const bottom = Math.max(start.y + start.height, end.y + end.height) + DocsShot.AROUND;
+    return { x: start.x - DocsShot.AROUND, y: top, width: end.x + end.width - start.x + 2 * DocsShot.AROUND, height: bottom - top };
+  }
+
+  private static async rowOfAsync(message: Locator): Promise<IDocsFrame> {
     return message.evaluate(t => {
       const box = t.getBoundingClientRect();
       const style = getComputedStyle(t);
@@ -79,7 +110,9 @@ export class DocsShot {
         await document.fonts.ready;
         await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
       });
-      const shot = await shootAsync();
+      const words = await DocsWords.holdAsync(page);
+      const shot = await PointerPlace.keepAsync(page, shootAsync);
+      await DocsWords.releaseAsync(words);
       expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
       if (!Object.isNull(folder)) {
         mkdirSync(folder, { recursive: true });

@@ -17,17 +17,17 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
+  Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
-  type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
+  Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, Deadline, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -56,7 +56,10 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
+import { SteeredClaude } from "../../fixtures/steered-claude.fixture.js";
+import { SteeredTool } from "../../fixtures/steered-tool.fixture.js";
 import { StampedVersionReader } from "../../fixtures/stamped-version-reader.fixture.js";
+import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -1520,6 +1523,105 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async runsEachReplyWithTheStepLimitSetWhenItStartsAndResumesTheChatOnANewQueryOnlyWhenItChanged(): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => limit);
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-kept", "Second")),
+      new WaitForCloseStep()
+    ]);
+    const answering = (): FakeClaudeQuery => new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Done")), new WaitForCloseStep()]);
+    host.factory.queued.push(answering(), answering());
+    const runs: StepLimitRun[] = [];
+    const runAsync = async (resume: string | null): Promise<void> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Go on", null, resume), listener, new AbortController().signal);
+      const options = host.factory.lastOptions;
+      runs.push(new StepLimitRun(host.factory.queries.length, options?.maxTurns ?? null, options?.resume ?? null,
+        listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|")));
+    };
+
+    try {
+      await runAsync(null);
+      await runAsync("s-kept");
+      limit = null;
+      await runAsync("s-kept");
+      limit = 3;
+      await runAsync("s-kept");
+
+      Assert.areEqual(JSON.stringify([new StepLimitRun(1, 500, null, ""), new StepLimitRun(1, 500, null, ""),
+        new StepLimitRun(2, null, "s-kept", Resources.claudeChatEndedForStepLimit), new StepLimitRun(3, 3, "s-kept", "")]), JSON.stringify(runs));
+      Assert.isFalse("maxTurns" in (host.factory.optionsList[1] ?? { maxTurns: 0 }));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async letsAWorkingWakeReplyEndBeforeAMessageWithAChangedStepLimitEndsItsQueryAlsoWhenThatMessageIsStopped(stopped: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const changedRead = Promise.withResolvers<void>();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => {
+      if (Object.isNull(limit))
+        changedRead.resolve();
+      return limit;
+    });
+    const reply = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "tests", undefined, true, "npm test"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      SdkMessages.taskNotification("s-kept", "tests", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The tests passed")], "claude-opus-5"),
+      reply,
+      SdkMessages.success("s-kept", "Done"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Answered")), new WaitForCloseStep()]));
+    const first = new RecordingTurnListener();
+    const woken = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const following = first.wakeTurn.follow(woken, new AbortController().signal);
+    const stopping = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("Test"), first, new AbortController().signal);
+      await woken.textAsync("The tests passed");
+      limit = null;
+      const next = adapter.runTurn(host.createRequest("Next", null, "s-kept"), new RecordingTurnListener(), stopping.signal);
+      await changedRead.promise;
+      await new Promise(resolve => setImmediate(resolve));
+      if (stopped) {
+        stopping.abort();
+        await next;
+      }
+      const during = [host.factory.queries.length, query.interruptCount, query.closeCount].join();
+      reply.open();
+      const wake = await following;
+      const answered = await next;
+
+      Assert.areEqual("1,0,0", during);
+      Assert.areEqual(TurnOutcome.Completed, wake.outcome);
+      Assert.areEqual(stopped ? TurnOutcome.Interrupted : TurnOutcome.Completed, answered.outcome);
+      Assert.areEqual(stopped ? 1 : 2, host.factory.queries.length);
+      Assert.areEqual(stopped, "maxTurns" in (host.factory.lastOptions ?? {}));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async releasesAKeptChatWhoseNextTurnFailsBeforeSendingSoItClosesAtItsIdleLimitWithoutASecondQuery(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -1684,7 +1786,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async releasesAKeptChatWhenTheNoteThatItEndsForExpiredToolsFailsSoItsSilenceLimitStarts(): Promise<void> {
+  public async releasesAKeptChatWhenTheNoteThatItEndsForRefusedToolsFailsSoItsSilenceLimitStarts(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     let now = 0;
@@ -1705,7 +1807,8 @@ export class ClaudeAdapterTests {
       const listener = new RecordingTurnListener();
       listener.refusedDetail = Resources.claudeChatEndedForTools;
 
-      const failure = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-kept", new RecordingMcpEndpoint(tokens, "turn-2")), listener,
+      const added = new RecordingMcpEndpoint(tokens, "turn-2", "c1/t2");
+      const failure = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-kept", added), listener,
         new AbortController().signal).then(() => null, (error: unknown) => error);
 
       Assert.areEqual("The listener refused the detail.", failure instanceof Error ? failure.message : null);
@@ -2157,7 +2260,7 @@ export class ClaudeAdapterTests {
     const turn = new RecordingMcpEndpoint(tokens, "turn");
     const wake = new RecordingMcpEndpoint(tokens, "wake", expired ? "c1/t1" : "c1/t2");
     const next = new RecordingMcpEndpoint(tokens, "next");
-    host.factory.next = new FakeClaudeQuery([
+    const open = new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-refused", "none", null, []),
       SdkMessages.taskStarted("s-refused", "server", undefined, true, "npm start"),
@@ -2168,6 +2271,7 @@ export class ClaudeAdapterTests {
       SdkMessages.success("s-refused", "Stopped"),
       new WaitForCloseStep()
     ]);
+    host.factory.next = open;
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-refused", "none", null, []), SdkMessages.success("s-refused", "Again")]));
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({});
@@ -2176,8 +2280,10 @@ export class ClaudeAdapterTests {
 
     await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
     tokens.close("turn");
-    if (expired)
+    if (expired) {
       now = CoreResources.sessionTokenLifetime;
+      open.serversFailure = new Error("The servers weren't set.");
+    }
     await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
     const reply = await woken;
     const again = new RecordingTurnListener();
@@ -2186,7 +2292,8 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.areEqual(Resources.claudeWakeToolsRefused, follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
-    Assert.areEqual(JSON.stringify([Resources.formatClaudeWakeTokenRefused("s-refused")]), JSON.stringify(log.lines));
+    const unset = expired ? [Resources.formatClaudeServerNotSet("teamrun", "The servers weren't set.")] : [];
+    Assert.areEqual(JSON.stringify([...unset, Resources.formatClaudeWakeTokenRefused("s-refused")]), JSON.stringify(log.lines));
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(2, host.factory.queries.length);
     Assert.areEqual("s-refused", host.factory.optionsList[1]?.resume);
@@ -2195,13 +2302,297 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async resumesTheSessionOnANewQueryWithANewTokenWhenTheOpenChatsTokenHasExpired(): Promise<void> {
+  public async givesTheOpenChatANewTokenInAWakeWhoseTokenHasExpiredSoItsToolsAndTasksRunOn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, log);
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const turn = new RecordingMcpEndpoint(tokens, "turn");
+    const wake = new RecordingMcpEndpoint(tokens, "wake");
+    const next = new RecordingMcpEndpoint(tokens, "next");
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-renewed", "none", null, []),
+      SdkMessages.taskStarted("s-renewed", "server", undefined, true, "npm start"),
+      SdkMessages.taskStarted("s-renewed", "watcher", undefined, true, "npm run watch"),
+      new StampedStep(SdkMessages.success("s-renewed", "Started")),
+      SdkMessages.taskNotification("s-renewed", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-renewed", "Stopped"),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-renewed", "Again")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    now = CoreResources.sessionTokenLifetime;
+    await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
+    const reply = await woken;
+    const reached = tokens.find(wake.lastIssued);
+    tokens.close("wake");
+    const again = new RecordingTurnListener();
+    const result = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-renewed", next), again, new AbortController().signal);
+    const later = tokens.find(wake.lastIssued);
+    const stopped = open.stoppedTasks.length;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, "wake", "next"]),
+      JSON.stringify([reply.outcome, result.outcome, reached, later]));
+    Assert.areEqual(JSON.stringify([1, 1, 1, 0, 0]),
+      JSON.stringify([host.factory.queries.length, turn.issued.length, wake.issued.length, next.issued.length, stopped]));
+    Assert.areEqual(0, [...follower.details, ...again.details].filter(t => t.kind === DetailKind.Note).length);
+    Assert.areEqual(0, log.lines.length);
+    Assert.isNull(tokens.find(wake.lastIssued));
+  }
+
+  @TestMethod
+  public async holdsTheWakesFirstToolCallUntilTheOpenChatHasTakenItsNewTokenWhenTheWakesToolsComeLate(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const turn = new RecordingMcpEndpoint(tokens, "turn");
+    const wake = new RecordingMcpEndpoint(tokens, "wake");
+    const ended = new GateStep();
+    const held = new GateStep();
+    const servers = new GateStep();
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-late", "none", null, []),
+      SdkMessages.taskStarted("s-late", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-late", "Started")),
+      ended,
+      SdkMessages.taskNotification("s-late", "server", "completed", host.directory.resolve("missing.output")),
+      held,
+      SdkMessages.assistant("55555555-5555-5555-5555-555555555555", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-late", "Stopped"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    now = CoreResources.sessionTokenLifetime;
+    open.serversGate = servers;
+    ended.open();
+    await Wait.until(() => open.inputs.length === 2, "The wake never sent its prompt.");
+    let answered = false;
+    const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-late",
+      transcript_path: String.empty, cwd: host.directory.path, tool_name: "mcp__teamrun__teamrun_list_chats", tool_input: {}, tool_use_id: "tu-late" },
+    "tu-late", { signal: new AbortController().signal })?.finally(() => {
+      answered = true;
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeTools = answered;
+    const asked = open.servers.length;
+    const supplied = listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
+    await Wait.until(() => open.servers.length === asked + 1, "Claude Code was not asked to take the new token.");
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeToken = answered;
+    servers.open();
+    await supplied;
+    const answer = await decided;
+    const reached = tokens.find(wake.lastIssued);
+    held.open();
+    const reply = await listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([false, false, {}, "wake", TurnOutcome.Completed]),
+      JSON.stringify([beforeTools, beforeToken, answer, reached, reply.outcome]));
+  }
+
+  @TestMethod
+  public async holdsASubAgentsToolCallUntilTheOpenChatHasTakenItsNewTokenWhenTheWakeWasFollowedWithItsToolsBeforeItOpened(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const turn = new RecordingMcpEndpoint(tokens, "turn");
+    const wake = new RecordingMcpEndpoint(tokens, "wake");
+    const ended = new GateStep();
+    const servers = new GateStep();
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-early", "none", null, []),
+      SdkMessages.taskStarted("s-early", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-early", "Started")),
+      ended,
+      SdkMessages.taskNotification("s-early", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("66666666-6666-6666-6666-666666666666", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-early", "Stopped"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    now = CoreResources.sessionTokenLifetime;
+    await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    open.serversGate = servers;
+    const asked = open.servers.length;
+    ended.open();
+    await Wait.until(() => open.servers.length === asked + 1, "Claude Code was not asked to take the new token.");
+    let answered = false;
+    const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-early",
+      transcript_path: String.empty, cwd: host.directory.path, tool_name: "mcp__teamrun__teamrun_list_chats", tool_input: {}, tool_use_id: "tu-early",
+      agent_id: "agent-1" }, "tu-early", { signal: new AbortController().signal })?.finally(() => {
+      answered = true;
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeToken = answered;
+    servers.open();
+    const answer = await decided;
+    const reached = tokens.find(wake.lastIssued);
+    const reply = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([false, {}, "wake", TurnOutcome.Completed]), JSON.stringify([beforeToken, answer, reached, reply.outcome]));
+  }
+
+  @TestMethod
+  public async releasesTheWakesHeldToolCallsWhenCoreFollowsAWakeThatHasNoTools(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const turn = new RecordingMcpEndpoint(tokens, "turn");
+    const ended = new GateStep();
+    const held = new GateStep();
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-toolless", "none", null, []),
+      SdkMessages.taskStarted("s-toolless", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-toolless", "Started")),
+      ended,
+      SdkMessages.taskNotification("s-toolless", "server", "completed", host.directory.resolve("missing.output")),
+      held,
+      SdkMessages.assistant("77777777-7777-7777-7777-777777777777", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-toolless", "Stopped"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    now = CoreResources.sessionTokenLifetime;
+    const asked = open.servers.length;
+    ended.open();
+    await Wait.until(() => open.inputs.length === 2, "The wake never sent its prompt.");
+    let answered = false;
+    const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-toolless",
+      transcript_path: String.empty, cwd: host.directory.path, tool_name: "mcp__teamrun__teamrun_list_chats", tool_input: {}, tool_use_id: "tu-toolless",
+      agent_id: "agent-1" }, "tu-toolless", { signal: new AbortController().signal })?.finally(() => {
+      answered = true;
+    });
+    await listener.wakeTurn.useToolsAsync(null);
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeFollow = answered;
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const answer = await decided;
+    held.open();
+    const reply = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([false, {}, asked, TurnOutcome.Completed]), JSON.stringify([beforeFollow, answer, open.servers.length, reply.outcome]));
+  }
+
+  @TestMethod
+  public async givesTheOpenChatANewTokenForATurnWhoseTokenHasExpiredSoItsTasksRunOn(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     let now = 0;
     const tokens = new SessionTokens(() => now);
     const first = new RecordingMcpEndpoint(tokens, "turn-1");
     const second = new RecordingMcpEndpoint(tokens, "turn-2");
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-renewed", "none", null, []),
+      SdkMessages.taskStarted("s-renewed", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-renewed", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-renewed", "Again")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, first), new RecordingTurnListener(), new AbortController().signal);
+    tokens.close("turn-1");
+    now = CoreResources.sessionTokenLifetime;
+    const again = new RecordingTurnListener();
+    const result = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-renewed", second), again, new AbortController().signal);
+    const live = tokens.find(second.lastIssued);
+    const stopped = open.stoppedTasks.length;
+    const isOldKnown = !Object.isNull(tokens.renew(first.lastIssued, "turn-2"));
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, "turn-2", 0, false]),
+      JSON.stringify([result.outcome, host.factory.queries.length, live, stopped, isOldKnown]));
+    Assert.areEqual("1,1", [first.issued.length, second.issued.length].join(","));
+    Assert.areEqual(JSON.stringify([first, second].map(t => ({ teamrun: { type: "http", url: t.url, headers: { Authorization: `Bearer ${t.lastIssued}` },
+      timeout: Resources.claudeToolTimeout } }))), JSON.stringify(open.servers));
+    Assert.areEqual(0, again.details.filter(t => t.kind === DetailKind.Note).length);
+    Assert.isNull(tokens.find(second.lastIssued));
+  }
+
+  @TestMethod
+  public async endsATurnStoppedWhileClaudeCodeTakesTheNewTokenAndKeepsTheChatsTasks(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const first = new RecordingMcpEndpoint(tokens, "turn-1");
+    const second = new RecordingMcpEndpoint(tokens, "turn-2");
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-renewed", "none", null, []),
+      SdkMessages.taskStarted("s-renewed", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-renewed", "Started")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, first), new RecordingTurnListener(), new AbortController().signal);
+    tokens.close("turn-1");
+    now = CoreResources.sessionTokenLifetime;
+    open.serversHang = true;
+    const stop = new AbortController();
+    const listener = new RecordingTurnListener();
+    const running = adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-renewed", second), listener, stop.signal);
+    await Wait.until(() => open.servers.length === 2, "Claude Code was not asked to take the new token.");
+    stop.abort();
+    const result = await running;
+    const seen = [open.stoppedTasks.length, host.factory.queries.length, listener.details.length];
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual("0,1,0", seen.join(","));
+    Assert.isNull(tokens.find(second.lastIssued));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async resumesTheSessionOnANewQueryWithANewTokenWhenTheOpenChatCantTakeOne(isAddedAgain: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const first = new RecordingMcpEndpoint(tokens, "turn-1");
+    const second = new RecordingMcpEndpoint(tokens, "turn-2", isAddedAgain ? "c1/t2" : "c1/t1");
     const open = new FakeClaudeQuery([
       SdkMessages.init("s-expired", "none", null, []),
       SdkMessages.taskStarted("s-expired", "server", undefined, true, "npm start"),
@@ -2219,6 +2610,7 @@ export class ClaudeAdapterTests {
     await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, first), new RecordingTurnListener(), new AbortController().signal);
     tokens.close("turn-1");
     now = CoreResources.sessionTokenLifetime;
+    open.serversErrors = { teamrun: "refused" };
     const again = new RecordingTurnListener();
     const result = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-expired", second), again, new AbortController().signal);
     await Wait.until(() => open.closeCount === 1, "The open query was not closed.");
@@ -2228,7 +2620,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(2, host.factory.queries.length);
     Assert.areEqual("s-expired", host.factory.optionsList[1]?.resume);
-    Assert.areEqual("1,1", [first.issued.length, second.issued.length].join(","));
+    Assert.areEqual(isAddedAgain ? "1,1" : "1,2", [first.issued.length, second.issued.length].join(","));
     Assert.areEqual("turn-2", live);
     Assert.areEqual("server", open.stoppedTasks.join(","));
     Assert.areEqual(Resources.claudeChatEndedForTools, again.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
@@ -2745,20 +3137,217 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("default:Opus 5.5|opus:Opus 5.5|sonnet:Sonnet 5.5|haiku:Haiku 4|claude-opus-4-6:Opus 4.6|custom:Custom|other:Other|fable:Fable",
+    Assert.areEqual("default:Opus 5.5|claude-opus-5-5:Opus 5.5|claude-sonnet-5-5:Sonnet 5.5|claude-haiku-4-20251001:Haiku 4|claude-opus-4-6:Opus 4.6|custom:Custom|other:Other|fable:Fable",
       models.map(t => `${t.id}:${t.displayName}`).join("|"));
+  }
+
+  @TestMethod
+  public async listsAModelUnderItsExactIdSoOnlyTheDefaultMovesWhenAnUpdateBringsANewerOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listed = async (version: string): Promise<readonly ProviderModel[]> => {
+      host.factory.next.models = [
+        { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: `claude-opus-${version}` },
+        { value: "opus", displayName: "Opus", description: "", resolvedModel: `claude-opus-${version}` },
+        { value: "claude-opus-5-5", displayName: "Opus 5.5", description: "", resolvedModel: "claude-opus-5-5" }
+      ];
+      return (await adapter.listModels(host.createProvider())).models;
+    };
+
+    const before = await listed("5-5");
+    const picked = ProviderModel.exactIdIn(before, "opus");
+    const after = await listed("5-6");
+
+    Assert.areEqual("default:claude-opus-5-5:|claude-opus-5-5:claude-opus-5-5:opus", before.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).join("|"));
+    Assert.areEqual("default:Opus 5.6:|claude-opus-5-6:Opus 5.6:opus|claude-opus-5-5:Opus 5.5:", after.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+    Assert.areEqual("Opus 5.5 Opus 5.6", `${ProviderModel.findIn(after, picked)?.displayName} ${ProviderModel.findIn(after, null)?.displayName}`);
+  }
+
+  @TestMethod
+  public async listsOneRowForTwoMovingNamesOfOneModelAndNoVersionForANameItCantMakeExact(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = [
+      { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "best", displayName: "Opus 5.5", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "fable[1m]", displayName: "Fable", description: "Fable 5.1 · Most capable", resolvedModel: "claude-fable-5-1" },
+      { value: "sonnet", displayName: "Sonnet", description: "Sonnet 5.5 · Everyday" }
+    ];
+
+    const models = (await host.createAdapter().listModels(host.createProvider())).models;
+
+    Assert.areEqual("claude-opus-5-5:Opus 5.5:opus,best|claude-fable-5-1[1m]:Fable 5.1:fable[1m]|sonnet:Sonnet:",
+      models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+  }
+
+  @TestMethod
+  public async showsNoVersionOnARowWhoseModelItCantName(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = [
+      { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "opus", displayName: "Opus 5.5", description: "" },
+      { value: "sonnet", displayName: "Sonnet 5.5 (1M context)", description: "", resolvedModel: "sonnet" },
+      { value: "haiku", displayName: "5.5", description: "", resolvedModel: "haiku" }
+    ];
+
+    const models = (await host.createAdapter().listModels(host.createProvider())).models;
+
+    Assert.areEqual("default:Opus 5.5:|claude-opus-5-5:Opus 5.5:|opus:Opus:|sonnet:Sonnet (1M context):|haiku:haiku:",
+      models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+  }
+
+  @TestMethod
+  public async listsOneRowForAModelItAlsoListsByIdWithNoResolvedModelInEitherOrder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const rows: ModelInfo[] = [
+      { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "claude-opus-5-5", displayName: "Opus", description: "By id" },
+      { value: "haiku", displayName: "Haiku", description: "", resolvedModel: "claude-haiku-4-5-20251001" },
+      { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "By id" }
+    ];
+    const listed = async (models: readonly ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [...models];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}:${t.resolvedModel}:${t.movingIds.join()}`).join("|");
+    };
+
+    Assert.areEqual("claude-opus-5-5:Opus 5.5:claude-opus-5-5:opus|claude-haiku-4-5:Haiku 4.5:claude-haiku-4-5-20251001:haiku", await listed(rows));
+    Assert.areEqual("claude-haiku-4-5:Haiku 4.5:claude-haiku-4-5-20251001:haiku|claude-opus-5-5:Opus 5.5:claude-opus-5-5:opus", await listed(rows.toReversed()));
+  }
+
+  @TestMethod
+  public async listsEachModelOnceAndFindsAndKeepsEverySavedExactIdWhateverMixOrderAndLongContextMarkClaudeCodeLists(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const [undated, dated, mark] = ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "[1m]"];
+    const rowOf = (value: string, displayName: string, resolvedModel: string | undefined): ModelInfo =>
+      ({ value, displayName, description: "", ...Object.isUndefined(resolvedModel) ? {} : { resolvedModel } });
+    const variants = (value: string, displayName: string, ...resolved: (string | undefined)[]): readonly (readonly ModelInfo[])[] =>
+      [[], ...resolved.map(t => [rowOf(value, displayName, t)])];
+    const ordersOf = (models: readonly ModelInfo[]): readonly (readonly ModelInfo[])[] =>
+      models.length < 2 ? [models] : models.flatMap((t, index) => ordersOf(models.toSpliced(index, 1)).map(u => [t, ...u]));
+    const mixes = variants("haiku", "Haiku", undefined, undated, dated).flatMap(name => variants(undated, "Haiku 4.5", undefined, undated, dated)
+      .flatMap(byId => variants(dated, "Haiku 4.5", undefined, undated, dated).flatMap(byDate => variants("default", "Default", undated, dated, `${dated}${mark}`)
+        .map(chosen => [...name, ...byId, ...byDate, ...chosen]))));
+    const markOf = (id: string): string => id.endsWith(mark) ? mark : "";
+    const exactOf = ({ value, resolvedModel }: ModelInfo): string | null => {
+      if (value.startsWith(undated))
+        return value;
+      return Object.isUndefined(resolvedModel) ? null : `${resolvedModel.replace(mark, "")}${markOf(resolvedModel) || markOf(value)}`;
+    };
+    const wrong: string[] = [];
+    const check = async (models: readonly ModelInfo[]): Promise<void> => {
+      host.factory.next.models = [...models];
+      const listed = (await adapter.listModels(provider)).models;
+      const known = [undated, dated].filter(t => models.some(u => [u.value, u.resolvedModel ?? ""].some(v => v.replace(mark, "") === t)));
+      const marks = ["", mark].filter(t => models.map(exactOf).some(u => !Object.isNull(u) && markOf(u) === t));
+      const contextsOf = (name: string): readonly string[] => marks.filter(t => models.filter(u => u.value === name).map(exactOf).some(u => !Object.isNull(u) && markOf(u) === t));
+      const namesOf = (context: string): string => [...new Set(models.map(t => t.value).filter(t => t.startsWith("haiku")))]
+        .filter(t => contextsOf(t).length > 1 ? markOf(t) === context : contextsOf(t).includes(context)).toSorted().join();
+      const expected = marks.map(t => `${known[0]}${t}:${known.at(-1)}${t}:${namesOf(t)}`).toSorted().join(" ");
+      const actual = listed.filter(t => t.id.startsWith("claude-")).map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.toSorted().join()}`).toSorted().join(" ");
+      const lost = marks.flatMap(t => known.map(u => `${u}${t}`)).filter(t => ProviderModel.exactIdIn(listed, t) !== t
+        || ProviderModel.findIn(listed, t)?.id !== `${known[0]}${markOf(t)}`);
+      const labels = listed.filter(t => !t.isDefault).map(t => t.displayName);
+      const chosen = listed.find(t => t.isDefault);
+      const isClear = new Set(labels).size === labels.length && labels.every(t => t.split("1M").length < 3)
+        && (Object.isUndefined(chosen) || chosen.displayName === listed.find(t => !t.isDefault && t.resolvedModel === chosen.resolvedModel)?.displayName);
+      if (actual !== expected || lost.length > 0 || !isClear)
+        wrong.push(`${models.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${actual}, not ${expected}, loses ${lost.join()} and shows ${labels.join()} and ${chosen?.displayName}`);
+    };
+
+    for (const mix of mixes) {
+      for (const order of ordersOf(mix))
+        await check(order);
+      const own = mix.filter(t => t.value !== "default");
+      const marked = [own.map(t => ({ ...t, value: `${t.value}${mark}` })), own.map(t => rowOf(t.value, t.displayName, `${t.resolvedModel ?? undated}${mark}`)),
+        own.map(t => rowOf(`${t.value}${mark}`, t.displayName, `${t.resolvedModel ?? undated}${mark}`))];
+      const noted = marked.map(t => t.map(u => ({ ...u, displayName: `${u.displayName} (1M context)` })));
+      for (const long of [...marked, ...noted]) {
+        await check([...mix, ...long]);
+        await check([...long.toReversed(), ...mix.toReversed()]);
+      }
+    }
+
+    Assert.areEqual(256, mixes.length);
+    Assert.areEqual("", wrong.slice(0, 5).join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTwoDatesOfOneVersionApartAndGivesTheUndatedIdTheDateItsOwnRowNames(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listed = async (...models: ModelInfo[]): Promise<string> => {
+      host.factory.next.models = models;
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).toSorted().join("|");
+    };
+    const rowOf = (value: string, resolvedModel?: string): ModelInfo =>
+      ({ value, displayName: "Haiku 4.5", description: "", ...Object.isUndefined(resolvedModel) ? {} : { resolvedModel } });
+    const [first, second] = ["claude-haiku-4-5-20250901", "claude-haiku-4-5-20251001"];
+    const named = [rowOf("haiku", "claude-haiku-4-5"), rowOf("claude-haiku-4-5", second), rowOf(first), rowOf(second)];
+    const unnamed = [rowOf("haiku", "claude-haiku-4-5"), rowOf(first), rowOf(second)];
+
+    Assert.areEqual(`${first}:${first}:|claude-haiku-4-5:${second}:haiku`, await listed(...named));
+    Assert.areEqual(await listed(...named), await listed(...named.toReversed()));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:|claude-haiku-4-5:claude-haiku-4-5:haiku`, await listed(...unnamed));
+    Assert.areEqual(await listed(...unnamed), await listed(...unnamed.toReversed()));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:`, await listed(rowOf("haiku", first), rowOf("haiku", second)));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:`, await listed(rowOf("haiku", second), rowOf("haiku", first)));
+  }
+
+  @TestMethod
+  @TestData("Haiku", "Haiku", "Haiku 4.5 (1M context)")
+  @TestData("Haiku (1M context)", "Haiku (1M context)", "Haiku 4.5 (1M context)")
+  @TestData("Haiku (1M context)", "Haiku", "Haiku 4.5 (1M context)")
+  @TestData("Haiku", "Haiku (1M context)", "Haiku 4.5 (1M context)")
+  @TestData("Haiku 4.5 with 1M context", "Haiku 4.5 with 1M context", "Haiku 4.5 with 1M context")
+  @TestData("Haiku (1M)", "Haiku (1M)", "Haiku 4.5 (1M)")
+  public async tellsTwoRowsWithOneValueApartByTheirContextAndMovesTheNameToTheOneItsMarkNamesInEitherOrder(base: string, long: string,
+    shown: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const rows: ModelInfo[] = [
+      { value: "haiku", displayName: base, description: "", resolvedModel: "claude-haiku-4-5" },
+      { value: "haiku", displayName: long, description: "", resolvedModel: "claude-haiku-4-5[1m]" },
+      { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-haiku-4-5[1m]" }
+    ];
+    const listed = async (models: readonly ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [...models];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).toSorted().join("|");
+    };
+
+    const expected = `claude-haiku-4-5:Haiku 4.5:haiku|claude-haiku-4-5[1m]:${shown}:|default:${shown}:`;
+    Assert.areEqual(expected, await listed(rows));
+    Assert.areEqual(expected, await listed(rows.toReversed()));
+  }
+
+  @TestMethod
+  public async keepsAModelAndItsLongContextApartWhicheverOfThemIsTheDefault(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listed = async (resolvedModel: string, ...others: ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel }, ...others];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}`).join("|");
+    };
+
+    const base = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" });
+    const long = await listed("claude-opus-5[1m]", { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5" });
+    const both = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" },
+      { value: "claude-opus-5", displayName: "Opus 5", description: "" });
+    const unread = await listed("vendor.claude-next-v9");
+
+    Assert.areEqual("default:Default (recommended)", unread);
+    Assert.areEqual("default:Opus 5|claude-opus-5:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)", base);
+    Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", long);
+    Assert.areEqual("default:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", both);
   }
 
   @TestMethod
   public async namesADefaultNoOtherRowSharesByTheModelItResolvesToAndOneItCantReadByClaudeCodesName(): Promise<void> {
     using host = new ClaudeTestHost();
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-fable-5-1" }];
-    const resolved = (await host.createAdapter().listModels(host.createProvider())).models.map(t => t.displayName);
+    const resolved = (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id} ${t.displayName}`);
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "future-model" }];
 
-    const unread = (await host.createAdapter().listModels(host.createProvider())).models.map(t => t.displayName);
+    const unread = (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id} ${t.displayName}`);
 
-    Assert.areEqual("Fable 5.1|Default (recommended)", [...resolved, ...unread].join("|"));
+    Assert.areEqual("default Fable 5.1|claude-fable-5-1 Fable 5.1|default Default (recommended)", [...resolved, ...unread].join("|"));
   }
 
   @TestMethod
@@ -2775,8 +3364,8 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("default:Opus 5 (1M context)|opus[1m]:Opus 5 (1M context)|claude-fable-5-1[1m]:Fable 5.1|sonnet:Sonnet 5|haiku:Haiku 4.5"
-      + "|sonnet[1m]:Sonnet 5 (1M context)", models.map(t => `${t.id}:${t.displayName}`).join("|"));
+    Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-fable-5-1[1m]:Fable 5.1|claude-sonnet-5:Sonnet 5"
+      + "|claude-haiku-4-5-20251001:Haiku 4.5|claude-sonnet-5[1m]:Sonnet 5 (1M context)", models.map(t => `${t.id}:${t.displayName}`).join("|"));
   }
 
   @TestMethod
@@ -2793,7 +3382,7 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("low,medium,high,xhigh,max|low,medium,high,xhigh|low,medium,high|null", models.map(t => t.effortLevels?.join(",") ?? "null").join("|"));
+    Assert.areEqual("low,medium,high,xhigh,max|low,medium,high,xhigh,max|low,medium,high,xhigh|low,medium,high|null", models.map(t => t.effortLevels?.join(",") ?? "null").join("|"));
     Assert.isTrue(models.every(t => Object.keys(t.effortNames).length === 0 && Object.isNull(t.defaultEffort)));
   }
 
@@ -3011,6 +3600,18 @@ export class ClaudeAdapterTests {
     Assert.areEqual("", listed(await adapter.listOwnMcpServers(host.createProvider("acc-2", "missing"))));
     writeFileSync(join(provider.profileDir, ".claude.json"), JSON.stringify({ theme: "dark" }));
     Assert.areEqual("", listed(await adapter.listOwnMcpServers(provider)));
+  }
+
+  @TestMethod
+  public tellsWhichModelNamesAnUpdateCanMoveAndThatAModelServersNeverDo(): void {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const served = Provider.fromJson({ ...provider.toJson(), serverAddress: "http://127.0.0.1:11434" });
+
+    const answers = ["opus", "opus[1m]", "default", "claude-opus-5-5", "claude-opus-5-5[1m]"].map(t => adapter.isMovingModel(provider, t));
+
+    Assert.areEqual("true,true,false,false,false false", `${answers.join()} ${adapter.isMovingModel(served, "opus")}`);
   }
 
   @TestMethod
@@ -6099,10 +6700,13 @@ export class ClaudeAdapterTests {
       SdkMessages.user("44444444-4444-4444-4444-444444444444", [SdkMessages.toolResult("toolu_agent", [SdkMessages.textParam("Async agent launched successfully.")])], null,
         { isAsync: true, status: "async_launched", agentId: "agent-task", description: "Run sleep 20", resolvedModel: "claude-opus-5" }),
       new StampedStep(SdkMessages.success("s-agent", "Launched")), new WaitForCloseStep()]);
+    using steer = new ClaudeTestHost();
+    steer.factory.next = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.uses([new SteeredTool("tu-steer", "WebFetch")]), new WaitForInterruptStep(),
+      SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]), new WaitForCloseStep()]);
     const approved = new ToolAskStep(`mcp__teamrun__${TurnAbilityProbes.approvedTool}`, {}, "tu-approved");
     tools.factory.next = new FakeClaudeQuery([SdkMessages.init("s-tools", "none", null, []), approved, SdkMessages.success("s-tools", "done")]);
     const scenarios = new Map([["usage", usage.createAdapter()], ["permission", permission.createAdapter()], ["question", question.createAdapter()],
-      ["plan", plan.createAdapter()], ["background", background.createAdapter()], ["subAgent", subAgent.createAdapter()], ["tools", tools.createAdapter()]]);
+      ["plan", plan.createAdapter()], ["background", background.createAdapter()], ["subAgent", subAgent.createAdapter()], ["tools", tools.createAdapter()], ["steer", steer.createAdapter()]]);
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => new TurnRequest(provider, host.directory.path, prompt,
       new RequestedSettings("claude", null, null), resume, attachments), host.directory.path, prompt => scenarios.get(prompt) ?? adapter);
 
@@ -6112,7 +6716,7 @@ export class ClaudeAdapterTests {
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
           [ProviderAbility.SubAgentRows]: "subAgent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain,
-          [ProviderAbility.PermissionCards]: "permission", [ProviderAbility.SteerTurn]: TurnAbilityProbes.plain }),
+          [ProviderAbility.PermissionCards]: "permission", [ProviderAbility.SteerTurn]: "steer" }),
         [ProviderAbility.Images]: () => turns.sendsAsync("images", "image.png", "image/png",
           () => host.factory.queries.some(t => t.inputs.some(u => typeof u.message.content !== "string" && u.message.content.some(v => v.type === "image")))),
         [ProviderAbility.Files]: () => turns.sendsAsync("files", "notes.txt", "text/plain", () => host.factory.promptTexts.some(t => t.includes("notes.txt"))),
@@ -6359,12 +6963,19 @@ export class ClaudeAdapterTests {
   @TestData(false)
   @TestData(true)
   public async keepsAWakeThatARealClaudeCodeSessionStartsOnItsOwnFromAServerItConnectedOnceTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
+    const begun = performance.now();
+    const marks: string[] = [];
+    const elapsed = (): number => Math.round(performance.now() - begun);
+    const mark = (what: string): void => {
+      marks.push(`${String(elapsed())} ms ${what}`);
+    };
     using host = new ClaudeTestHost();
     await using model = await ScriptedMessagesServer.start();
     await using docs = await CountingMcpServer.start();
     await using command = await HeldCommand.start();
     const tool = `mcp__docs__${CountingMcpServer.TOOL}`;
-    model.answer = (tools, conversation) => tools.length === 0 ? [{ type: "text", text: "Title" }]
+    const answer = (tools: readonly string[], conversation: string): readonly Record<string, unknown>[] => tools.length === 0
+      ? [{ type: "text", text: "Title" }]
       : conversation.includes(`toolu_${tool}`) ? [{ type: "text", text: "Wrote" }]
         : tools.includes(tool) && conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
           ? [model.toolUse(tool, { text: "hello" })]
@@ -6372,12 +6983,19 @@ export class ClaudeAdapterTests {
             : tools.includes("Bash") && conversation.includes("Start the server")
               ? [model.toolUse("Bash", { command: command.text, description: "Serve", run_in_background: true })]
               : [{ type: "text", text: "Done." }];
+    model.answer = (tools, conversation) => {
+      mark(`model request with ${String(tools.length)} tools`);
+      return answer(tools, conversation);
+    };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
     const processes: StartedProcess[] = [];
     const exits: Promise<unknown>[] = [];
     const starter = new WatchingProcessStarter((_, started) => {
       processes.push(started);
+      const number = processes.length;
+      mark(`Claude Code ${String(number)} started`);
+      started.once(Resources.exitEvent, () => mark(`Claude Code ${String(number)} exited`));
       exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent));
     });
     const factory = new AbortRecordingQueryFactory(starter);
@@ -6391,41 +7009,56 @@ export class ClaudeAdapterTests {
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("claude", LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, false, 32768);
 
-    const diagnostic = (step: string) => (): string => `${step}: ${JSON.stringify([docs.methods, follower.details.map(t => t.text)])}`;
+    const seen = (): string => JSON.stringify({ marks, methods: docs.methods, details: follower.details.map(t => t.text) });
+    const step = async <T>(name: string, work: Promise<T>, by: number): Promise<T> => {
+      mark(name);
+      const failed = work.catch((error: unknown) => {
+        throw new Error(`${name} failed: ${String(error)} ${seen()}`);
+      });
+      const done = await Wait.within(failed, Math.max(1, by - elapsed()), () => `${name} had not ended ${String(by)} ms into the test: ${seen()}`);
+      mark(`${name} ended`);
+      return done;
+    };
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
     let again: TurnResult | null = null;
     let aborted = false;
     let ownExit = false;
+    let finished = false;
     try {
-      first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {}, false, null,
-        [definition]), listener, AbortSignal.timeout(20_000));
+      first = await step("the first turn", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
+        false, null, [definition]), listener, AbortSignal.timeout(20_000)), 25_000);
       command.release();
-      reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
+      reply = await step("the wake", woken, 25_000);
       aborted = factory.aborts.at(0)?.aborted === true;
       if (readOnly) {
-        await Wait.within(exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 10_000,
-          diagnostic("the refused session's process never exited"));
+        await step("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 25_000);
         ownExit = true;
       }
-      again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null),
-        new RecordingTurnListener(), AbortSignal.timeout(20_000));
+      again = await step("the turn after the wake", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId,
+        [], null, null), new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000);
+      finished = true;
     }
     finally {
-      await adapter.shutdown();
-      await Wait.within(Promise.all(exits), 10_000, diagnostic("a Claude Code process outlived the adapter"));
+      const closed = step("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)), 28_000);
+      if (finished)
+        await closed;
+      else
+        await closed.catch(() => undefined);
     }
     const connected = docs.methods.slice();
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
 
+    const turns = [first, reply, again].map(t => ({ outcome: t?.outcome ?? null, error: String(t?.error ?? null) }));
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
-      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), `${JSON.stringify(turns)} ${seen()}`);
     Assert.areEqual(JSON.stringify([readOnly, readOnly]), JSON.stringify([aborted, ownExit]),
-      "the refused session's abort fired and its process exited before Again");
-    Assert.areEqual(JSON.stringify(["initialize", "tools/list"]), JSON.stringify(connected.filter(t => t === "initialize" || t === "tools/list").slice(0, 2)));
-    Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
-    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));
-    Assert.areEqual(1, docs.count("initialize"), JSON.stringify(docs.methods));
+      `the refused session's abort fired and its process exited before Again: ${seen()}`);
+    Assert.areEqual(JSON.stringify(["initialize", "tools/list"]), JSON.stringify(connected.filter(t => t === "initialize" || t === "tools/list").slice(0, 2)),
+      seen());
+    Assert.areEqual(readOnly, docs.count("tools/call") === 0, `${JSON.stringify(notes)} ${seen()}`);
+    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), `${JSON.stringify(notes)} ${seen()}`);
+    Assert.areEqual(1, docs.count("initialize"), seen());
   }
 
   @TestMethod
@@ -6467,5 +7100,109 @@ export class ClaudeAdapterTests {
     const [first, second] = [unknown.factory.lastOptions, chosen.factory.lastOptions];
     Assert.areEqual(JSON.stringify([LocalChatServer.MODEL, null, LocalChatServer.MODEL, "4096"]), JSON.stringify([first?.model,
       first?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] ?? null, second?.model, second?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
+  }
+
+  @TestMethod
+  public async offersAndSendsTheLevelsItsModelServerNamesAndHighWhenNoneIsChosenAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const listed: unknown[] = [];
+    const sent: unknown[] = [];
+    const run = async (effort: string | null): Promise<void> => {
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+      await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, effort), new RecordingTurnListener(), new AbortController().signal);
+      sent.push(host.factory.lastOptions?.effort ?? null);
+    };
+    const list = async (): Promise<void> => {
+      const [model] = (await adapter.listModels(provider)).models;
+      listed.push([model?.effortLevels, model?.defaultEffort, model?.configuredEffort, model?.effortNames]);
+    };
+
+    await list();
+    await run("xhigh");
+    server.tellLevels("none", "minimal", "low", "high", "xhigh");
+    await list();
+    for (const effort of ["xhigh", null, "medium"])
+      await run(effort);
+    server.tellLevels("medium", "low");
+    await list();
+    await run(null);
+    server.tellLevels("none", "minimal");
+    await run("high");
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: ["low", "medium", "high"], default: "medium" } });
+    await list();
+    await run(null);
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [true, false], default: true } });
+    await list();
+    await run("high");
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false] } });
+    await run("high");
+    await adapter.shutdown();
+
+    const none = [[], null, null, {}];
+    Assert.areEqual(JSON.stringify([none, [["low", "high", "xhigh"], null, "high", { xhigh: "Extra high" }], [["medium", "low"], null, "low", {}],
+      [["low", "medium", "high"], "medium", null, {}], none]), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify(["xhigh", "xhigh", "high", "high", "low", null, "medium", null, null]), JSON.stringify(sent));
+  }
+
+  @TestMethod
+  @Timeout(300_000)
+  @TestData(null, 406)
+  @TestData(3, 3)
+  public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    const file = host.directory.resolve("note.txt");
+    writeFileSync(file, "A note.");
+    let answered = 0;
+    let conversation = String.empty;
+    const stalled = new AbortController();
+    const stall = new Deadline(new NodeTimer(), 30_000, () => stalled.abort());
+    model.answer = (tools, messages) => {
+      if (!tools.includes("Read"))
+        return [{ type: "text", text: "Title" }];
+      stall.start();
+      answered += 1;
+      conversation = messages;
+      return answered < 406 ? [model.toolUse("Read", { file_path: file })] : [{ type: "text", text: "Read it all." }];
+    };
+    const provider = host.createProvider().withServerAddress(model.address);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env, CLAUDE_CODE_MAX_TURNS: "5" }, "0.0.1-test",
+      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, () => limit);
+
+    const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
+      new RecordingTurnListener(), stalled.signal);
+    stall.end();
+    await adapter.shutdown();
+    await Promise.all(exits);
+
+    const reached = Object.isNull(limit) ? null : Resources.formatStepLimitReached(Resources.claudeDisplayName, limit);
+    Assert.areEqual(JSON.stringify([Object.isNull(limit) ? TurnOutcome.Completed : TurnOutcome.Failed, reached, steps]),
+      JSON.stringify([result.outcome, result.error, answered]));
+    Assert.isTrue(conversation.includes(`"tool_use_id":"toolu_Read_${String(steps - 1)}"`));
+  }
+
+  @TestMethod
+  public async passesTheChosenLevelToTheModelServerInARealClaudeCodeTurnAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), process.env, "0.0.1-test", new AgentSdkQueryFactory(starter),
+      host.runner, host.versionReader, host.timings);
+
+    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768), new RecordingTurnListener(),
+      AbortSignal.timeout(20_000));
+    await adapter.shutdown();
+    await Promise.all(exits);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
+    Assert.isTrue(model.efforts.includes("xhigh"), JSON.stringify(model.efforts));
   }
 }

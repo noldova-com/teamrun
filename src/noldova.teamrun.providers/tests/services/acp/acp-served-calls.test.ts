@@ -41,6 +41,16 @@ export class AcpServedCallsTests {
   }
 
   @TestMethod
+  public hidesTheInputOfARequestForAStepThatCameLateAndMayHaveTyped(): void {
+    const calls = new AcpServedCalls();
+
+    const hidden = calls.hide("a", { toolCallId: "a", title: "Send", rawInput: { anything: "hunter2" } }, null, { title: Resources.acpLateStepTitle });
+
+    Assert.isTrue(hidden.isTyped);
+    Assert.isFalse(JSON.stringify([hidden.tool, hidden.ended()]).includes("hunter2"));
+  }
+
+  @TestMethod
   public leavesEveryOtherInputReadable(): void {
     const calls = AcpServedCallsTests.following();
     const inputs: readonly JsonValue[] = [{ reference: "e1" }, { text: "hunter2" },

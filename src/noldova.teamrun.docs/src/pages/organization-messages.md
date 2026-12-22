@@ -67,11 +67,12 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 
 ## When a teammate waits for you
 
-When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line, with who waits and the chat it waits in.
+When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line with the teammate's name, the time, and the chat it waits in.
 Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
-- **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
-  **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and the row fits it without cutting.
+- **Allow** and **Deny**, with the request's own words for them, answer a request at once.
+  The request has up to four lines of its own, which break only at spaces, so an option such as `--retries` stays in one piece.
+  **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and those lines fit it without cutting.
   When a Codex command runs in another folder than the chat's own, the row names that folder on a line of its own under the command, after an icon and **Folder**, so no command's own text can pass for it.
   An ACP agent's terminal command shows its folder the same way.
   The row leaves out two things that change nothing in what runs: the provider's own kind of request, which the card names, and Claude's own note about a command.
@@ -80,16 +81,25 @@ Under the line, each request of that reply has a row of its own, oldest first, a
   A request that nests too deeply to show whole also says **Part of it can't be shown**.
   It opens the request's own card under the row, with every option it offers.
 - **Answer** opens a question's card.
+  The question's own words open and close the card too, with an arrow after them that points down while it's open.
+  The open card starts with its answer field, since the whole question already shows above it.
 
 Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
 A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
 After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
-Once you've answered, each row says how: **Allowed once** or **Denied** with when you answered, or **Withdrawn** when the reply ended first.
+Once you've answered, the row becomes one quiet line with the request and your answer, such as **Allowed once by you** or **Denied by you**, or **Withdrawn** when the reply ended first.
+It names the folder when that isn't the chat's own.
+Several answered permissions in a row fold into one line, such as **3 commands allowed once**, which opens to list them.
+Choose an answered request to open its card, with the whole request and when you answered.
+A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.
+It says **a terminal** when no recent step in that chat names it.
 If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
 Choose the chat in the line to open it and answer there instead.
-Once every request is answered, or withdrawn, the line says that the teammate waited.
+Once every request is answered, or withdrawn, the line's hand turns into an information mark.
 
-![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
+![A line in the manager's chat with Bob, the time and the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
+
+![Two answered requests to send keys under a line that counts them, which say Keys hidden: an allowed one names the terminal Build, and a denied one says a terminal](/screenshots/organization-keys-hidden.png)
 
 ## Organization chats
 

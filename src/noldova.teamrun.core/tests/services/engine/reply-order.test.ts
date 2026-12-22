@@ -198,7 +198,7 @@ export class ReplyOrderTests {
     await host.engine.sendAsync(new MessageSendParams(third.id, "@Bob #fix", null, null, [], [chat.bob.id], null,
       SenderEnvironment.read(chat.requestOf("first").environment), true));
     await host.until("the ready wake", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes")))
-      .map(t => t.readString("state")).join() === "Ready");
+      .some(t => t.readString("state") === "Ready"));
     await chat.sendFromOtherAsync("two");
     release();
     await chat.endsAsync(5);
@@ -247,7 +247,7 @@ export class ReplyOrderTests {
     const states = (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes ORDER BY id"))).map(t => t.readString("state"));
 
     Assert.areEqual("first,one", order);
-    Assert.areEqual("Undeliverable,Ready", states.join());
+    Assert.areEqual("Delivered,Undeliverable,Ready", states.join());
     Assert.isTrue(host.log.lines.some(t => t.startsWith(`The wakes waiting on chat ${chat.home.id} weren't settled: `)), host.log.lines.join("\n"));
   }
 
@@ -310,6 +310,32 @@ export class ReplyOrderTests {
     Assert.areEqual("first,bob,b2", during);
     Assert.areEqual("ada:Queue,both:Queue,behind:Queue", waiting);
     Assert.areEqual("first,bob,b2,ada,both,both,behind,a1", order);
+  }
+
+  @TestMethod
+  public async keepsAnAnswerToATeammatesFlagBehindAnEarlierMessageToThatTeammateWhileAnotherOneAnswersTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyOrderTests.accept]);
+    const reply = Listed.at((await chat.startAsync("first")).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    host.adapter.approvalAsk = null;
+    const flag = await host.personFlags.addAsync(reply, "Release today?");
+    await chat.writeAsync("earlier");
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(
+      new MessageSendParams(chat.home.id, "#yes", null, null, [], [], chat.bob.id, null, false, [flag.id]), MessageDelivery.Queue));
+    await chat.goOnAsync();
+    const during = chat.order().join();
+    const waiting = await chat.waitingAsync();
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    const order = await chat.endsAsync(3);
+
+    Assert.areEqual("first", during);
+    Assert.areEqual("earlier:Queue,yes:Queue", waiting);
+    Assert.areEqual("first,earlier,yes", order);
+    Assert.areEqual(chat.ada.id, (await chat.replyToAsync("yes")).teammateId);
   }
 
   @TestMethod

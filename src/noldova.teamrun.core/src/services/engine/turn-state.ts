@@ -9,6 +9,7 @@
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TurnToolSession } from "../../models/turn-tool-session.js";
+import { AgentStops } from "./agent-stops.js";
 import type { ReplyRun } from "./reply-run.js";
 
 export class TurnState {
@@ -20,6 +21,7 @@ export class TurnState {
   public readonly groupJoins: Map<ReplyWork[], () => void> = new Map();
   public readonly continuing: Set<string> = new Set();
   public readonly sessions: TurnToolSession[] = [];
+  public readonly agentStops: AgentStops = new AgentStops();
   public closing: boolean = false;
 
   public join(group: ReplyWork[], items: readonly ReplyWork[], before: ReplyWork | null = null): void {

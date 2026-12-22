@@ -14,7 +14,6 @@ import { InstructionKey, type Provider, ProviderKind, ProviderMode, type Provide
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
 import type { IAcpQuestionReader } from "../../interfaces/i-acp-question.reader.js";
@@ -30,7 +29,6 @@ import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { Resources } from "../../resources.js";
 import { AntigravityEnvironment } from "./antigravity-environment.js";
 import { AntigravityInstructions } from "./antigravity-instructions.js";
-import { AntigravityModelStore } from "./antigravity-model-store.js";
 import { AntigravityProfile } from "./antigravity-profile.js";
 
 export class AntigravityAgent implements IAcpAgent {
@@ -40,6 +38,7 @@ export class AntigravityAgent implements IAcpAgent {
   private readonly tempRoot: string;
   private readonly log: ILog | null;
   private cleared: boolean = false;
+  private plan: string | null = null;
 
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
@@ -73,9 +72,9 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly usage: IAcpUsageReader | null = null;
   public readonly account: IAcpAccountReader | null = null;
   public readonly toDos: IAcpToDoReader | null = null;
+  public readonly levelNames: Readonly<Record<string, string>> = Resources.antigravityLevelNames;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = true;
-  public readonly turnModels: IAcpModelStore;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.antigravityDefaultMode, Resources.antigravityDefaultModeName, Resources.antigravityDefaultModeDescription, false, false, false,
       true),
@@ -95,29 +94,29 @@ export class AntigravityAgent implements IAcpAgent {
     this.descriptor = new ProviderKind(Resources.antigravityKindId, Resources.antigravityDisplayName, true, true, null,
       new ProviderProfile(Resources.antigravityHomeVariable, null, defaultProfileDirectory),
       true, null, false, Resources.antigravityOneAccountPerComputer, false, null, ProviderAbilityTable.antigravity, false, false,
-      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true);
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, true, true, false, [], false, Resources.antigravityLimitPools);
     this.locate = locate;
     this.platform = platform;
     this.baseEnvironment = environment;
     this.defaultProfileDirectory = defaultProfileDirectory;
     this.tempRoot = tempRoot;
     this.log = log;
-    this.turnModels = new AntigravityModelStore(defaultProfileDirectory, tempRoot);
   }
 
+  public get planName(): string | null {
+    return this.plan;
+  }
+
+  public static resetDelayOf(notice: string): number | null {
+    const parts = Resources.antigravityLimitPattern.exec(notice)?.slice(1) ?? [];
+    return parts.every(t => Object.isUndefined(t)) ? null
+      : parts.reduce((sum, part, index) => sum + Number(part ?? 0) * Resources.antigravityResetUnits[index]!, 0);
+  }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null = null, _workingDirectory: string | null = null,
     _approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
-    const chosen = provider?.binaryPath ?? null;
-    const server = this.locate(chosen);
-    if (Object.isNull(server))
-      throw new ExecutableNotFoundException(Object.isNull(chosen) ? Resources.antigravityNotFound : Resources.formatAntigravityChosenNotFound(chosen));
-    if (!this.cleared) {
-      this.cleared = true;
-      rmSync(this.tempRoot, { recursive: true, force: true, maxRetries: Resources.removeRetries });
-    }
-    const profile = new AntigravityProfile(provider?.profileDir ?? this.defaultProfileDirectory, this.tempRoot);
-    profile.prepare();
+    const server = this.serverOf(provider);
+    const profile = this.profileOf(provider);
     if (chatTurn)
       for (const failure of profile.linkPersonFiles(AntigravityInstructions.home(environment, this.platform)))
         this.log?.write(failure);
@@ -125,6 +124,36 @@ export class AntigravityAgent implements IAcpAgent {
     const unrestricted = requested?.mode === this.launchMode ? [Resources.antigravityUnrestrictedArgument] : [];
     const command = server.command.withArguments(Resources.antigravityAcpArgument, Resources.antigravityGeminiDirArgument, home, ...unrestricted);
     return new AcpLaunch(command, AntigravityEnvironment.build(this.platform, environment, profile), profile.directory);
+  }
+
+  public usageLaunch(provider: Provider | null, environment: NodeJS.ProcessEnv): AcpLaunch {
+    const server = this.serverOf(provider);
+    const profile = this.profileOf(provider);
+    return new AcpLaunch(server.command.withArguments(Resources.antigravityUsageArgument, Resources.jsonArgument),
+      AntigravityEnvironment.build(this.platform, environment, profile), profile.directory);
+  }
+
+  public isLimitNotice(text: string): boolean {
+    return Resources.antigravityLimitPattern.test(text);
+  }
+
+  public readSession(session: JsonReader): void {
+    const tier = AntigravityAgent.childOf(AntigravityAgent.childOf(AntigravityAgent.childOf(session, Resources.acpMetaField), Resources.antigravityKindId),
+      Resources.antigravityTierField);
+    const name = tier?.toJson()[Resources.nameField];
+    this.plan = Object.isString(name) && !String.isNullOrWhitespace(name) ? name : null;
+  }
+
+  public readLevels(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]> {
+    const listed = (AntigravityAgent.childOf(session, Resources.acpModelsField)?.readObjectArray(Resources.acpAvailableModelsField) ?? [])
+      .map(t => t.readNonBlankString(Resources.acpModelIdField));
+    const order = [...new Set([...Resources.antigravityLevels, ...levels])];
+    const longest = models.toSorted((left, right) => right.length - left.length);
+    const ids = listed.flatMap((id): [string, string][] => {
+      const model = longest.find(t => id === t || id.startsWith(`${t}-`));
+      return Object.isUndefined(model) ? [] : [[model, id.slice(model.length + 1)]];
+    });
+    return new Map(ids.map(([model]): [string, readonly string[]] => [model, order.filter(t => ids.some(([other, level]) => other === model && level === t))]));
   }
 
   public isSignedIn(_provider: Provider | null): boolean | null {
@@ -176,5 +205,27 @@ export class AntigravityAgent implements IAcpAgent {
 
   public readHomeInstructions(environment: NodeJS.ProcessEnv, workingDirectory: string | null = null): string | null {
     return AntigravityInstructions.read(environment, this.platform, workingDirectory);
+  }
+
+  private serverOf(provider: Provider | null): AntigravityServer {
+    const chosen = provider?.binaryPath ?? null;
+    const server = this.locate(chosen);
+    if (Object.isNull(server))
+      throw new ExecutableNotFoundException(Object.isNull(chosen) ? Resources.antigravityNotFound : Resources.formatAntigravityChosenNotFound(chosen));
+    return server;
+  }
+
+  private profileOf(provider: Provider | null): AntigravityProfile {
+    if (!this.cleared) {
+      this.cleared = true;
+      rmSync(this.tempRoot, { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    }
+    const profile = new AntigravityProfile(provider?.profileDir ?? this.defaultProfileDirectory, this.tempRoot);
+    profile.prepare();
+    return profile;
+  }
+
+  private static childOf(reader: JsonReader | null, field: string): JsonReader | null {
+    return Object.isNull(reader) || !reader.hasField(field) ? null : reader.readNullableObject(field);
   }
 }

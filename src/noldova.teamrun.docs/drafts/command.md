@@ -37,6 +37,7 @@ The command works on the same data as the TeamRun window, in the [data folder](.
 ## Flags for you
 
 In a teammate's running reply, `flag-for-person <line…>` puts one line in front of you, for something to decide or look at that can wait, and prints the flag's id.
+`--answer <text>` suggests the answer, which **Answer** puts into your message box.
 `remove-flag <flagId>` removes one of the teammate's own flags.
 
 ## Sending a message

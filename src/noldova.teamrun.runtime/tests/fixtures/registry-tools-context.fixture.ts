@@ -29,6 +29,7 @@ export class RegistryToolsContext implements IToolsContext {
   public readonly declared: readonly string[];
   public readonly sessions: ToolSession[] = [];
   public sessionStopListeners: number = 0;
+  public stopListeners: number = 0;
   private readonly moduleId: string;
   private readonly log: IModuleLog;
   private readonly sessionOpened: PromiseWithResolvers<ToolSession> = Promise.withResolvers<ToolSession>();
@@ -91,15 +92,23 @@ export class RegistryToolsContext implements IToolsContext {
   }
 
   public onStopped(listener: (reason: string) => void): Registration {
-    return this.registry.onStopped(listener, this.log);
+    return this.countStops(this.registry.onStopped(listener, this.log));
   }
 
   public onResumed(listener: () => void): Registration {
-    return this.registry.onResumed(listener, this.log);
+    return this.countStops(this.registry.onResumed(listener, this.log));
   }
 
   public openEndpointAsync(): Promise<IToolEndpoint> {
     return Promise.reject(new Error("TeamRun's runtime part opens no tool endpoint."));
+  }
+
+  private countStops(registration: Registration): Registration {
+    this.stopListeners++;
+    return new Registration(() => {
+      this.stopListeners--;
+      registration[Symbol.dispose]();
+    });
   }
 
   private static readDeclared(): readonly string[] {

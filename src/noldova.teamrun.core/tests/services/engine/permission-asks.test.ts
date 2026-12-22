@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AccountLimits, PermissionAnswer, PermissionAsk, QuestionAsk, Resources, type SendAsk, SignInCheck, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { AccountLimits, LimitedAccount, PermissionAnswer, PermissionAsk, QuestionAsk, Resources, type SendAsk, SignInCheck, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -1064,7 +1064,7 @@ export class PermissionAsksTests {
     const describe = async (chatId: string): Promise<SendAsk | null> => host.engine.describeSendAsync(PermissionAsksTests.from(host, chatId, "@Carol look", [carol]));
 
     const own = await describe(Listed.at(chats, 0).id);
-    await new AccountLimits(host.context).recordAsync(work.id, new Date(host.timer.now()).toISOString(), new Date(host.timer.now() + 3_600_000).toISOString());
+    await new AccountLimits(host.context).recordAsync(new LimitedAccount(work.id), new Date(host.timer.now()).toISOString(), new Date(host.timer.now() + 3_600_000).toISOString());
     const described: (SendAsk | null)[] = [];
     for (const chat of chats)
       described.push(await describe(chat.id));
@@ -1366,6 +1366,7 @@ export class PermissionAsksTests {
   }
 
   private static async endAsync(host: CoreHost, ...replies: string[]): Promise<void> {
+    host.adapter.holdUntilAbort = false;
     for (const reply of replies)
       await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();

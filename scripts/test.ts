@@ -39,8 +39,8 @@ import { PreInstallImportCheck } from "./checks/pre-install-import-check.ts";
 import { ReadingChecks } from "./checks/reading-checks.ts";
 import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
-import { TestWaitCheck } from "./checks/test-wait-check.ts";
 import { TypeCheck } from "./checks/type-check.ts";
+import { UpdateDataCheck } from "./checks/update-data-check.ts";
 import { VersionFileCheck } from "./checks/version-file-check.ts";
 import { PackageBuild } from "./packages/package-build.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
@@ -53,7 +53,7 @@ import { RunnerTotals } from "./totals/runner-totals.ts";
 
 export class Test {
   private static readonly USAGE: string = "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
-    + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n";
+    + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--shard=<part>/<parts>] [--skip-test-details] [--skip-coverage-details]]\n";
   private static readonly SEPARATE_VARIABLE: string = "NOLDOVA_SEPARATE_TEST";
   private static readonly ANGULAR: string = "angular";
   private static readonly USAGE_EXIT_CODE: number = 2;
@@ -108,7 +108,7 @@ export class Test {
       if (options.repeat > 1)
         this.output.write(`\nRun ${run} of ${options.repeat}\n`);
       const exitCode = options.filters.length === 0
-        ? await this.runChecksAsync(await this.createChecksAsync(flaky, options), null, flaky, this.createReadingStage())
+        ? await this.runWholeAsync(options, flaky)
         : await this.runFilteredAsync(options, flaky);
       if (exitCode !== 0) {
         if (options.repeat > 1)
@@ -136,6 +136,14 @@ export class Test {
       results.push(passed);
     }
     return results;
+  }
+
+  private async runWholeAsync(options: TestOptions, flaky: FlakyRecord | null): Promise<number> {
+    const part = options.packagePart;
+    if (Object.isNull(part) || part.isFirst)
+      return await this.runChecksAsync(await this.createChecksAsync(flaky, options), null, flaky, this.createReadingStage());
+    const build = new PackageBuild(this.root, this.runner, this.environment);
+    return await this.runChecksAsync([[new PackageTestCheck(this.root, build, this.runner, this.environment, flaky, options)]], `Part ${part.label} runs its share of the package tests; part 1 runs the other checks.\n`, null, null);
   }
 
   private createReadingStage(): ChildStage {
@@ -276,6 +284,7 @@ export class Test {
     const { EnumValueCheck } = await import("./checks/enum-value-check.ts");
     const { InterfaceNameCheck } = await import("./checks/interface-name-check.ts");
     const { PagesBoundaryCheck } = await import("./checks/pages-boundary-check.ts");
+    const { TestWaitCheck } = await import("./checks/test-wait-check.ts");
     const { SyntaxTreeReader } = await import("./structure/syntax-tree.reader.ts");
     const syntax = new SyntaxTreeReader(this.root);
     return [
@@ -298,7 +307,8 @@ export class Test {
       new DependencyPinCheck(this.root, files),
       new OnPushCheck(this.root, async () => await files.listAsync()),
       new PreInstallImportCheck(this.root),
-      new VersionFileCheck(this.root)
+      new VersionFileCheck(this.root),
+      new UpdateDataCheck(this.root)
     ];
   }
 }

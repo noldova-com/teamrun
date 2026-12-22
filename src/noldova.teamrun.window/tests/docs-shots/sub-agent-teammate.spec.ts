@@ -129,14 +129,11 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
 
   it("shows Sol's row opened, cancelled, its capped mode and the note that Plan first stopped it, in light and dark", async () => {
     await showAsync(stopped, [], "640px");
+    await Wait.until(() => expect(texts(".activity-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+    Required.of(reply()?.querySelector<HTMLButtonElement>(".activity-toggle")).click();
     await Wait.until(() => expect(texts(".run-toggle").length).toBeGreaterThan(0), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
-    await Wait.until(() => expect(texts(".nol-tool-call-toggle").length).toBeGreaterThan(0), MarkdownWait.coldImport);
-    const toggle = Required.of(reply()?.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
-    if (toggle.getAttribute("aria-expanded") !== "true")
-      toggle.click();
-    await Wait.until(() => expect(texts(".nol-tool-call-title").join(" ")).toContain("Plan first was turned on for this reply"),
-      MarkdownWait.coldImport);
+    await Wait.until(() => expect(texts("li.sub-agent-step").join(" ")).toContain("Plan first was turned on for this reply"), MarkdownWait.coldImport);
     const framed = Required.of(reply());
     await DocsShot.takeAsync("sub-agent-plan-first-stopped", DocsShot.rowOf(framed), true);
   });

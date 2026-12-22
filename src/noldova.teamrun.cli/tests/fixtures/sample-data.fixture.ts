@@ -17,6 +17,7 @@ import {
   Chat,
   DetailKind,
   Harness,
+  LimitPool,
   Message,
   MessageAuthor,
   MessageDetail,
@@ -26,6 +27,7 @@ import {
   ProjectListing,
   Provenance,
   Provider,
+  ProviderKind,
   RequestedSettings,
   Teammate
 } from "@noldova/teamrun.protocol";
@@ -42,6 +44,8 @@ export class SampleData {
   public static readonly chat: Teammate = new Teammate("t2", "Chat GPT", null, "a1", Harness.Provider, null, null, SampleData.time, SampleData.time);
   public static readonly provider: Provider = new Provider("a1", "codex", "Work", "/profiles/a1", AuthStatus.LoggedIn, null, null, null, null,
     SampleData.time);
+  public static readonly pooledKind: ProviderKind = ProviderKind.fromJson({ ...new ProviderKind("codex", "Codex", true).toJson(),
+    limitPools: [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")].map(t => t.toJson()) });
   public static readonly allow: ApprovalOption = new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once);
   public static readonly deny: ApprovalOption = new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once);
 

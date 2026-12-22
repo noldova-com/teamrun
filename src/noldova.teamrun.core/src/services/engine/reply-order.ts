@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Chat, type Message, MessageAuthor, type WaitingMessage } from "@noldova/teamrun.protocol";
+import { type Chat, type Message, MessageAuthor, type PersonFlag, type WaitingMessage } from "@noldova/teamrun.protocol";
 
 import type { ChatWake } from "../../models/chat-wake.js";
 import type { ReplyWork } from "../../models/reply-work.js";
@@ -17,16 +17,20 @@ export class ReplyOrder {
     return next.isStarted || !Object.isNull(next.continued) || next.standsFor.length > 0 || ReplyOrder.isFromPerson(next.trigger);
   }
 
-  public static nextMessage(waiting: readonly WaitingMessage[], chat: Chat, busy: ReadonlySet<string | null>): WaitingMessage | null {
+  public static nextMessage(waiting: readonly WaitingMessage[], chat: Chat, busy: ReadonlySet<string | null>, answered: readonly PersonFlag[]): WaitingMessage | null {
     const held = new Set(busy);
     for (const message of waiting.filter(t => Object.isNull(t.failure))) {
-      const addressed = ReplyOrder.addressedBy(message, chat);
+      const addressed = ReplyOrder.addressedBy(message, chat, answered);
       if (!addressed.some(t => held.has(t)))
         return message;
       for (const id of addressed)
         held.add(id);
     }
     return null;
+  }
+
+  public static addresses(waiting: WaitingMessage, teammateId: string | null, chat: Chat, answered: readonly PersonFlag[]): boolean {
+    return Object.isNull(waiting.failure) && ReplyOrder.addressedBy(waiting, chat, answered).includes(teammateId);
   }
 
   public static sortWakes(wakes: readonly ChatWake[]): readonly ChatWake[] {
@@ -49,8 +53,9 @@ export class ReplyOrder {
     return message.author === MessageAuthor.User && message.sender?.commandLine !== false;
   }
 
-  private static addressedBy(waiting: WaitingMessage, chat: Chat): readonly (string | null)[] {
-    const { mentionedTeammateIds, responderTeammateId } = waiting.message;
-    return mentionedTeammateIds.length > 0 ? mentionedTeammateIds : [responderTeammateId ?? chat.organizationChat?.teammateId ?? null];
+  private static addressedBy(waiting: WaitingMessage, chat: Chat, answered: readonly PersonFlag[]): readonly (string | null)[] {
+    const { mentionedTeammateIds, responderTeammateId, answeredFlagIds } = waiting.message;
+    const called = [...mentionedTeammateIds, ...answered.filter(t => answeredFlagIds.includes(t.id)).map(t => t.teammateId)];
+    return called.length > 0 ? called : [responderTeammateId ?? chat.organizationChat?.teammateId ?? null];
   }
 }

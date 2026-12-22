@@ -13,14 +13,19 @@ export class TurnWake {
   public readonly description: string | null;
   public readonly precedesReply: boolean;
   public readonly waitsItsTurn: boolean;
+  public readonly endedTaskIds: readonly string[];
+  public readonly followsStop: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction: boolean = false, description: string | null = null,
-    precedesReply: boolean = false, waitsItsTurn: boolean = false) {
+    precedesReply: boolean = false, waitsItsTurn: boolean = false,
+    endedTaskIds: readonly string[] = Object.isNull(taskId) ? [] : [taskId], followsStop: boolean = false) {
     this.taskId = taskId;
     this.command = command;
     this.compaction = compaction;
     this.description = description;
     this.precedesReply = precedesReply;
     this.waitsItsTurn = waitsItsTurn;
+    this.endedTaskIds = [...endedTaskIds];
+    this.followsStop = followsStop;
   }
 }

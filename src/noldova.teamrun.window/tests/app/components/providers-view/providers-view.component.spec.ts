@@ -24,6 +24,7 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  LimitPool,
   MethodName,
   PanelName,
   PanelRequestedPayload,
@@ -80,6 +81,7 @@ import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AccountNoteCase } from "../../../fixtures/account-note-case.fixture";
 import { BarColours } from "../../../fixtures/bar-colours.fixture";
+import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -516,7 +518,7 @@ describe("ProvidersViewComponent", () => {
     expect([texts(".nol-teamrun-limit-label", row("Work")), texts(".nol-teamrun-meter-text", row("Work"))])
       .toEqual([["5h", "Opus week"], ["58% left", "95% left"]]);
     expect(await tooltipOf(button(".nol-teamrun-account", row("Work"))))
-      .toBe(["Account not reported", "Credits: 12.5 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
+      .toBe(["Account not reported", "Credits: 12 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
   });
 
   it("marks a window's meter and figure as a warning from 75% and critical from 90%, in place of a separate line, and only that window's", async () => {
@@ -3460,6 +3462,46 @@ describe("ProvidersViewComponent", () => {
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
       });
 
+    it("puts more than two windows under the name in a narrow pane, where the name, its plan and the lines under it reach up to the menu, and beside it in a wide one",
+      async () => {
+        const pools = [new LimitPool("first", "First", "first-"), new LimitPool("other", "Other", "")];
+        const pooled = ProviderKind.fromJson({ ...SampleData.codex.toJson(), limitPools: pools.map(t => t.toJson()) });
+        const resetsAt = "2026-10-22T13:20:00.000Z";
+        await create(t => t.answer(MethodName.ProviderKindList, () => [pooled.toJson()]));
+        for (const { id } of pools) {
+          const used = id === "first" ? 100 : 20;
+          context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
+            .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
+            used === 100, used === 100 ? resetsAt : null).toJson());
+        }
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const within = (selector: string): HTMLElement => part(row("Work"), selector);
+        await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
+        const warning = within(".nol-teamrun-account-warning");
+
+        element().style.width = `calc(44rem + ${inset}px)`;
+        await settle();
+        expect(box(within(".nol-teamrun-limits-cell")).left).toBeGreaterThan(box(within(".nol-teamrun-name-cell")).right);
+
+        element().style.width = `calc(26rem + ${inset}px)`;
+        await settle();
+        const name = box(within(".nol-teamrun-item-name"));
+        const plan = box(within(".nol-teamrun-plan-tag"));
+        const menu = box(within(".nol-teamrun-actions-slot"));
+        const account = within(".nol-teamrun-account");
+        const limits = box(within(".nol-teamrun-limits-cell"));
+        AppearanceFixture.expectPixels(plan.left - name.right, space(2));
+        for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
+          expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
+        for (const line of [box(warning), box(account), limits])
+          AppearanceFixture.expectPixels(line.left, name.left);
+        AppearanceFixture.expectPixels(box(warning).right, menu.left);
+        AppearanceFixture.expectPixels(box(warning).top, plan.bottom);
+        expect([box(warning).top >= name.bottom - 0.5, box(account).top >= box(warning).bottom - 0.5, limits.top >= box(account).bottom, lines(warning),
+          account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
+        expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+      });
+
     it("keeps the Limits column's longest figures, a reset within a day in the 12-hour format, on one line from a wide pane to a narrow one", async () => {
       TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: new FakeClock(new Date(2026, 11, 22, 22, 0).getTime()) }] });
       await create(t => {
@@ -3658,7 +3700,7 @@ describe("ProvidersViewComponent", () => {
         }
       });
 
-    it("draws a signing-in row's dot in the accent colour, pulsing every 1.4s unless motion is reduced, and its login command a half rem after its note",
+    it("draws a signing-in row's dot in the accent colour, pulsing with the kit's pulse unless its tab is hidden or motion is reduced, and its login command a half rem after its note",
       async () => {
         await withTerminalKinds();
         element().style.width = "60rem";
@@ -3670,7 +3712,8 @@ describe("ProvidersViewComponent", () => {
         const command = part(row("Desk"), ".nol-teamrun-account-command");
 
         expect([style(dot).animationName, style(dot).animationDuration, style(dot).animationIterationCount])
-          .toEqual([expect.stringMatching(/(^|_)nol-teamrun-status-pulse$/u), "1.4s", "infinite"]);
+          .toEqual(["nol-motion-pulse", "1.6s", "infinite"]);
+        expect(ConcealedTab.motionsOf(fixture, () => dot)).toEqual([1, 0, 1]);
         AppearanceFixture.expectPixels(box(command).left - box(note).right, space(2));
         expect(Math.abs(box(command).bottom - box(note).bottom)).toBeLessThanOrEqual(1);
         expect(style(command).fontSize).toBe(style(note).fontSize);

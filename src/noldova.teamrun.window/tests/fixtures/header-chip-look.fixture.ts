@@ -18,7 +18,7 @@ export class HeaderChipLook {
     expect(getComputedStyle(text).fontSize).toBe(getComputedStyle(time).fontSize);
     const line = HeaderChipLook.baselineOf(text);
     expect(Math.abs(HeaderChipLook.baselineOf(time) - line)).toBeLessThan(0.1);
-    expect(Math.abs(HeaderChipLook.baselineOf(author) - line)).toBeLessThanOrEqual(1.1);
+    expect(Math.abs(HeaderChipLook.baselineOf(author) - line)).toBeLessThan(0.1);
     const height = header.getBoundingClientRect().height;
     chip.style.display = "none";
     expect(header.getBoundingClientRect().height).toBe(height);
