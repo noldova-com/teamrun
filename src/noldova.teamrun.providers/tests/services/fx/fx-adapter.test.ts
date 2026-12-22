@@ -493,7 +493,7 @@ export class FxAdapterTests {
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
     await using host = new FxTestHost();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_COMMANDS: "compact", TEAMRUN_FAKE_ACP_COMPACT_REPORTS: "completed" });
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
