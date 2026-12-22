@@ -440,6 +440,52 @@ describe("ComposerComponent", () => {
     });
   });
 
+  describe.each([null, "gpt-5"])("a teammate on model %s", own => {
+    it.each([new ChatMemberSettings(null, "medium"), new ChatMemberSettings(null, null, "fast")])("clears a partial chat choice %j when its checked model is chosen again", async settings => {
+      const data = new TeammateFixture(context);
+      data.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, own, null, "t", "t")];
+      data.members = [new ChatMember("c1", "alice", "t", null, false, null, settings)];
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, null, "alice"));
+      await render();
+
+      await choose(own ?? Resources.formatProviderDefault("Codex", "gpt-5"));
+      await Wait.until(() => expect(data.members[0]?.settings).toBeNull());
+      expect(await store.editTeammate("alice", "a1", () => new TeammateModelSettings("gpt-5", "high", null))).toBe(true);
+      await Wait.until(() => expect(summary()).toContain("Alice · gpt-5 · High"));
+    });
+  });
+
+  it.each(["default", "sonnet"])("checks Claude's default alias and returns to the teammate's %s model", async own => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, own, null, "t", "t")];
+    if (own === "sonnet")
+      data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings("default", null))];
+    context.answer(MethodName.ProviderKindList, () => [new ProviderKind("claude", "Claude", true).toJson()])
+      .answer(MethodName.ProviderList, () => [providerOf("claude", "a1").toJson()])
+      .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("default", "Opus", "", null, true, "claude-opus", true),
+        new ProviderModel("opus", "Opus", "", null, false, "claude-opus", true), new ProviderModel("sonnet", "Sonnet", "", null, false, "claude-sonnet", true)]));
+    await prepare();
+    remember(new ComposerSettings("claude", null, null, null, "alice"));
+    await render();
+
+    const first = Resources.formatProviderDefault("Claude", "Opus");
+    const checked = (): string[] => rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf);
+    await choose();
+    expect(checked()).toEqual([first]);
+    if (own === "default") {
+      await click(item("Opus"));
+      await choose();
+      expect(checked()).toEqual(["Opus"]);
+    }
+    const label = own === "default" ? first : "Sonnet";
+    await click(item(label));
+    await Wait.until(() => expect(data.members[0]?.settings).toBeNull());
+    await choose();
+    expect(checked()).toEqual([label]);
+    expect(rowsOf("models").map(labelOf)).toEqual(own === "default" ? [first, "Opus", "Sonnet"] : ["Opus", "Sonnet"]);
+  });
+
   it("releases a chat model that now matches the teammate when the person chooses it again", async () => {
     const data = new TeammateFixture(context);
     data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings("gpt-5", null))];
