@@ -3919,6 +3919,394 @@ describe("ComposerComponent", () => {
       expect([during, back, sent()[0]?.text]).toEqual([[null, true], [text, 0], text]);
     });
 
+    describe("while its chat is read", () => {
+      const page = (): JsonValue => SampleData.page([SampleData.userMessage], false, false).toJson();
+      const open = async (chat: DeferredResponse, list: DeferredResponse): Promise<void> => {
+        context.answer(MethodName.MessageSend, answered).answer(MethodName.MessagePage, () => chat.promise).answer(MethodName.ProviderModelCatalog, () => list.promise);
+        configure();
+        const store = ChatStoreService.of(context);
+        await Wait.until(() => expect(store.loaded()).toBe(true));
+        void store.selectConversation("c1");
+        remember(new ComposerSettings("codex", null, null, "a1"));
+        await render();
+        await type("hello");
+      };
+      const state = (): (string | boolean | null | undefined)[] => [holds(), sendButton()?.disabled];
+
+      it.each(["Enter", "a click on Send"])("keeps Send on once the models are read, and sends once the chat is read too, for %s in between", async way => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+        const both = state();
+
+        list.resolve(models());
+        await ready();
+        const between = state();
+        await submitBy(way);
+        const held = [box().value, box().readOnly, sent().length];
+        chat.resolve(page());
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await Wait.until(() => expect(box().value).toBe(""));
+
+        expect([both, between, held]).toEqual([[`${SendHold.ReadsChat},${SendHold.ReadsModels}`, false], [SendHold.ReadsChat, false], ["hello", true, 0]]);
+        expect([sent().map(t => t.text), state()]).toEqual([["hello"], [SendHold.Empty, true]]);
+      });
+
+      it.each(["Enter", "a click on Send"])("keeps Send on once the chat is read, and sends once the models are read too, for %s before either", async way => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+
+        await submitBy(way);
+        chat.resolve(page());
+        await Wait.until(() => expect(holds()).toBe(`${SendHold.Preparing},${SendHold.ReadsModels}`));
+        const held = [box().value, sent().length];
+        list.resolve(models());
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await Wait.until(() => expect(box().value).toBe(""));
+
+        expect([held, sent().map(t => t.text)]).toEqual([["hello", 0], ["hello"]]);
+      });
+
+      it("sends a message it held when the chat can't be read", async () => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+        list.resolve(models());
+        await ready();
+        await key("Enter");
+        const held = sent().length;
+
+        chat.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        expect([held, sent()[0]?.text]).toEqual([0, "hello"]);
+      });
+
+      it("gives a message it held back when a reply in the chat is stopped before the chat is read", async () => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+        list.resolve(models());
+        await ready();
+        context.emit(EventName.MessageUpdated, SampleData.reply.toJson());
+        await fixture.whenStable();
+        await key("Enter");
+        const held = [box().readOnly, holds()?.split(",").includes(SendHold.ReadsChat)];
+
+        context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+
+        expect([held, box().value, sent().length, context.count(MethodName.WaitingMessageAdd)]).toEqual([[true, true], "hello", 0, 0]);
+      });
+
+      it.each([{ read: SendHold.ReadsChat, way: "Enter" }, { read: SendHold.ReadsChat, way: "a click on Send" },
+        { read: SendHold.ReadsModels, way: "Enter" }, { read: SendHold.ReadsModels, way: "a click on Send" }])(
+        "keeps Send off while TeamRun acts beside $read, and never sends what $way asked for meanwhile", async ({ read, way }) => {
+          const chat = new DeferredResponse();
+          const list = new DeferredResponse();
+          const acting = new DeferredResponse();
+          new TeammateFixture(context);
+          context.answer(MethodName.ChatAddMember, () => acting.promise);
+          await open(chat, list);
+          if (read === SendHold.ReadsChat)
+            list.resolve(models());
+          else
+            chat.resolve(page());
+          await Wait.until(() => expect(holds()).toBe(read));
+
+          const adding = ChatStoreService.of(context).addMember("c1", "bob");
+          await fixture.whenStable();
+          const during = holds()?.split(",").toSorted();
+          const isOff = sendButton()?.disabled;
+          await submitBy(way);
+          const kept = [box().value, box().readOnly];
+          acting.resolve(new ChatMember("c1", "bob", "t", null, false).toJson());
+          await adding;
+          chat.resolve(page());
+          list.resolve(models());
+          await Wait.until(() => expect(state()).toEqual(["", false]));
+
+          expect([during, isOff, kept]).toEqual([[SendHold.Acting, read].toSorted(), true, ["hello", false]]);
+          expect([box().value, sent().length]).toEqual(["hello", 0]);
+        });
+
+      const people = ["the chosen teammate", "a teammate the message names"];
+      const levels = [new ProviderMode("ask", "Ask", null, false, false, false, true), new ProviderMode("auto", "Default", null, false, false, true),
+        new ProviderMode("read-only", "Read Only", null, false, true), new ProviderMode("full-access", "Full Access", null, true)];
+      const listed = (): JsonValue => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true),
+        new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["high"], false, null, true)], true, false, null, false, levels, "auto");
+      const hold = async (who: string, own: string | null, chat: DeferredResponse, list: DeferredResponse, members: DeferredResponse): Promise<void> => {
+        const data = new TeammateFixture(context);
+        data.teammates.push(new Teammate("zoe", "Zoe", null, "a1", Harness.Provider, null, null, "t", "t", null, own));
+        context.answer(MethodName.ChatListMembers, () => members.promise);
+        await open(chat, list);
+        if (who === "the chosen teammate")
+          remember(new ComposerSettings("codex", "gpt-5", null, "a1", "zoe"));
+        else
+          await type("@Zoe hello");
+        await fixture.whenStable();
+      };
+      const zoe = (mode: string | null, settings: ChatMemberSettings | null = null): JsonValue => [new ChatMember("c1", "zoe", "t", null, false, mode, settings).toJson()];
+
+      it.each(people.flatMap(who => [{ who, name: "model", mode: null, settings: new ChatMemberSettings("gpt-5-mini", null) },
+        { who, name: "effort", mode: null, settings: new ChatMemberSettings(null, "high") },
+        { who, name: "speed", mode: null, settings: new ChatMemberSettings(null, null, "fast") }, { who, name: "narrower permissions", mode: "read-only", settings: null }]))(
+        "sends a message it held once, with the $name that $who has in the chat, when the chat's first load brings them", async ({ who, mode, settings }) => {
+          const chat = new DeferredResponse();
+          const list = new DeferredResponse();
+          const members = new DeferredResponse();
+          await hold(who, "auto", chat, list, members);
+          list.resolve(listed());
+          chat.resolve(page());
+          await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+          await key("Enter");
+          const held = [box().readOnly, sent().length];
+
+          members.resolve(zoe(mode, settings));
+          await Wait.until(() => expect(sent()).toHaveLength(1));
+          await Wait.until(() => expect(box().value).toBe(""));
+          await ready();
+
+          expect([held, sent().length, sent()[0]?.requested, sent()[0]?.providerId]).toEqual([[true, 0], 1, null, null]);
+          expect([sent()[0]?.responderTeammateId, sent()[0]?.mentionedTeammateIds].flat()).toContain("zoe");
+        });
+
+      it.each(people.flatMap(who => [{ who, own: "read-only", mode: "full-access", marked: true }, { who, own: "auto", mode: "full-access", marked: true },
+        { who, own: "read-only", mode: "auto", marked: false }, { who, own: "ask", mode: "auto", marked: false }]))(
+        "gives a message it held back when the first load lets $who, shown as $own, work as $mode, and sends it at the next Enter", async ({ who, own, mode, marked }) => {
+          const chat = new DeferredResponse();
+          const list = new DeferredResponse();
+          const members = new DeferredResponse();
+          await hold(who, own, chat, list, members);
+          const text = box().value;
+          list.resolve(listed());
+          chat.resolve(page());
+          await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+          const before = risky();
+          await key("Enter");
+
+          members.resolve(zoe(mode));
+          await Wait.until(() => expect(box().readOnly).toBe(false));
+          await ready();
+          const back = [box().value, sent().length, !Object.isNull(risky())];
+          await key("Enter");
+          await Wait.until(() => expect(sent()).toHaveLength(1));
+
+          expect([before, back]).toEqual([null, [text, 0, marked]]);
+        });
+
+      it.each(people.flatMap(who => ["the chat's teammates", "the chat's messages"].map(what => ({ who, what }))))(
+        "gives a message it held for $who back when $what can't be read", async ({ who, what }) => {
+          const chat = new DeferredResponse();
+          const list = new DeferredResponse();
+          const members = new DeferredResponse();
+          await hold(who, null, chat, list, members);
+          const text = box().value;
+          list.resolve(listed());
+          await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+          await key("Enter");
+          const held = box().readOnly;
+
+          if (what === "the chat's teammates") {
+            chat.resolve(page());
+            members.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+          }
+          else
+            chat.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+          await Wait.until(() => expect(box().readOnly).toBe(false));
+
+          expect([held, box().value, sent().length]).toEqual([true, text, 0]);
+        });
+
+      it.each(people)("gives a message it held back when another model is chosen for %s after the first load", async who => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        await hold(who, null, chat, list, members);
+        const text = box().value;
+        await key("Enter");
+        chat.resolve(page());
+        members.resolve(zoe(null, new ChatMemberSettings("gpt-5-mini", null)));
+        await Wait.until(() => expect(holds()).toBe(`${SendHold.Preparing},${SendHold.ReadsModels}`));
+        const held = [box().readOnly, sent().length];
+
+        const chosen = new ChatMemberSettings("gpt-5", null);
+        context.answer(MethodName.ChatSetMemberSettings, () => new ChatMember("c1", "zoe", "t", null, false, null, chosen).toJson())
+          .answer(MethodName.ChatListMembers, () => zoe(null, chosen));
+        await ChatStoreService.of(context).setMemberSettings("c1", "zoe", chosen);
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+        list.resolve(listed());
+        await ready();
+
+        expect([held, box().value, sent().length]).toEqual([[true, 0], text, 0]);
+      });
+
+      it("waits for the chat's teammates when its waiting messages can't be read, then warns of one who works without asking", async () => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        const waiting = new DeferredResponse();
+        const data = new TeammateFixture(context);
+        data.teammates.push(new Teammate("zoe", "Zoe", null, "a1", Harness.Provider, null, null, "t", "t"));
+        context.answer(MethodName.ChatListMembers, () => members.promise).answer(MethodName.WaitingMessageList, () => waiting.promise);
+        await open(chat, list);
+        await type("@Zoe hello");
+        list.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto"));
+        chat.resolve(page());
+        await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBe(1));
+        await key("Enter");
+
+        waiting.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+        await ready();
+        const between = [box().readOnly, holds()?.split(",").includes(SendHold.ReadsChat), sent().length];
+        members.resolve([new ChatMember("c1", "zoe", "t", null, false, "full-access").toJson()]);
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+
+        expect([between, box().value, sent().length, risky()?.textContent?.trim()])
+          .toEqual([[true, true, 0], "@Zoe hello", 0, Resources.unrestrictedModeGlyph]);
+      });
+
+      const settle = async (): Promise<boolean> => {
+        const store = ChatStoreService.of(context);
+        for (let turn = 0; turn < 1_000 && store.isLoadingChat("c1"); turn++)
+          await Promise.resolve();
+        return !store.isLoadingChat("c1");
+      };
+
+      it.each(people.flatMap(who => [{ who, what: "bring wider permissions" }, { who, what: "fail" }]))(
+        "gives a message it held for $who back when the chat's reads $what before the window's next redraw", async ({ who, what }) => {
+          const chat = new DeferredResponse();
+          const list = new DeferredResponse();
+          const members = new DeferredResponse();
+          await hold(who, "ask", chat, list, members);
+          const text = box().value;
+          list.resolve(listed());
+          chat.resolve(page());
+          await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+          await Wait.until(() => expect(context.count(MethodName.ChatListMembers)).toBe(1));
+
+          box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+          const redraws = holds();
+          if (what === "fail")
+            members.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+          else
+            members.resolve(zoe("auto"));
+          const isSettled = await settle();
+          const isRedrawn = holds() !== redraws;
+          await ready();
+          await Wait.until(() => expect(holds()).toBe(""));
+
+          expect([isSettled, isRedrawn, box().value, box().readOnly, sent().length]).toEqual([true, false, text, false, 0]);
+        });
+
+      it.each(people.flatMap(who => [{ who, outcome: "gives it back when that read fails", sends: 1 }, { who, outcome: "sends it when that read succeeds", sends: 2 }]))(
+        "holds a message for $who while the chat's teammates are read again after a send, and $outcome", async ({ who, sends }) => {
+          const data = new TeammateFixture(context);
+          data.teammates.push(new Teammate("zoe", "Zoe", null, "a1", Harness.Provider, null, null, "t", "t", null, "ask"));
+          data.members.push(new ChatMember("c1", "zoe", "t", null, false));
+          const members = new DeferredResponse();
+          context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, listed);
+          const store = await prepare();
+          if (who === "the chosen teammate")
+            remember(new ComposerSettings("codex", "gpt-5", null, "a1", "zoe"));
+          await render();
+          await ready();
+          await type(who === "the chosen teammate" ? "again" : "@Zoe again");
+          const text = box().value;
+          context.answer(MethodName.ChatListMembers, () => members.promise);
+          const first = store.send("@Zoe hello", new ComposerSettings("codex", null, null, "a1"), "c1", [], ["zoe"]);
+          await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+          await key("Enter");
+          const held = [box().readOnly, sent().length];
+
+          if (sends === 1)
+            members.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+          else
+            members.resolve(zoe(null));
+          await first;
+          await Wait.until(() => expect(box().readOnly).toBe(false));
+          await Wait.until(() => expect(sent()).toHaveLength(sends));
+
+          expect([held, box().value]).toEqual([[true, 1], sends === 1 ? text : ""]);
+        });
+
+      it.each(people)("sends a message it held for %s when the first load brings wider permissions to a chat that plans first", async who => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        listPlanFirst(() => true);
+        await hold(who, "ask", chat, list, members);
+        list.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)], true, false, null, false,
+          [...levels, new ProviderMode("plan", "Plan", null, false, true)], "auto", false, "plan"));
+        chat.resolve(page());
+        await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+        await key("Enter");
+        const held = [box().readOnly, sent().length];
+
+        members.resolve(zoe("full-access"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        expect(held).toEqual([true, 0]);
+      });
+
+      it.each(people)("sends a message it held for %s when the first load brings permissions the provider no longer offers", async who => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        await hold(who, "ask", chat, list, members);
+        list.resolve(listed());
+        chat.resolve(page());
+        await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+        await key("Enter");
+        const held = [box().readOnly, sent().length];
+
+        members.resolve(zoe("retired"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        expect(held).toEqual([true, 0]);
+      });
+
+      it.each(people)("sends a message it held for %s when only the chat's waiting messages can't be read", async who => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        const waiting = new DeferredResponse();
+        await hold(who, "ask", chat, list, members);
+        context.answer(MethodName.WaitingMessageList, () => waiting.promise);
+        list.resolve(listed());
+        chat.resolve(page());
+        await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBe(1));
+        await key("Enter");
+        const held = [box().readOnly, sent().length];
+
+        members.resolve(zoe(null));
+        waiting.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        expect(held).toEqual([true, 0]);
+      });
+
+      it("doesn't hold back a message to a chat that is already read while another chat is read", async () => {
+        const other = new DeferredResponse();
+        context.answer(MethodName.MessageSend, answered)
+          .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
+        const store = await prepare();
+        await render();
+        await ready();
+        await type("hello");
+        context.answer(MethodName.MessagePage, () => other.promise);
+
+        const opening = store.selectConversation("c2");
+        await fixture.whenStable();
+        const during = [store.isLoadingChat("c1"), store.isLoadingChat("c2"), ...state()];
+        other.resolve(SampleData.page([], false, false).toJson());
+        await opening;
+
+        expect([during, store.isLoadingChat("c2")]).toEqual([[false, true, "", false], false]);
+      });
+    });
+
     it("names what holds Send back while TeamRun acts and while the box is empty, and nothing once it can send", async () => {
       const acting = new DeferredResponse();
       const data = new TeammateFixture(context);
@@ -3940,7 +4328,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
     });
   });
 
@@ -4857,6 +5245,23 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(sent()).toHaveLength(2));
 
         expect([during, sent()[1]?.text, added()]).toEqual([[true, 1], "@Zoe look again", []]);
+      });
+
+      it("keeps Send off after Stop while TeamRun also acts otherwise, and never sends what Enter asked for meanwhile", async () => {
+        const stopping = new DeferredResponse();
+        const acting = new DeferredResponse();
+        context.answer(MethodName.RunningRepliesStop, () => stopping.promise).answer(MethodName.ChatAddMember, () => acting.promise);
+        await click(stopButton());
+        const adding = ChatStoreService.of(context).addMember("c1", "zoe");
+        await write("@Zoe look again");
+        const during = [box().value, box().readOnly];
+        stopping.resolve([SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+        acting.resolve(new ChatMember("c1", "zoe", "t", null, false).toJson());
+        await adding;
+        reading.resolve(catalog);
+        await Wait.until(() => expect(holds()).toBe(""));
+
+        expect([during, box().value, sent().length, added()]).toEqual([["@Zoe look again", false], "@Zoe look again", 1, []]);
       });
 
       it("steers once the models are read while the reply runs on", async () => {
