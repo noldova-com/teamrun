@@ -14824,7 +14824,14 @@ export declare class ChatTitles {
    */
   public forget(chatIds: readonly string[]): void;
 
-  /** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
+  /**
+   * Ends every ask and waits for them.
+   * @returns A promise that settles when none is left.
+   */
+  public shutdown(): Promise<void>;
+}
+
+/** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
 export interface IPreparedUpdates {
   /** Whether one is being prepared now. */
   readonly isUpdating: boolean;
@@ -14835,13 +14842,6 @@ export interface IPreparedUpdates {
    * @param update The {@link lastUpdate} read before.
    */
   hasPreparedSince(update: number): boolean;
-}
-
-/**
-   * Ends every ask and waits for them.
-   * @returns A promise that settles when none is left.
-   */
-  public shutdown(): Promise<void>;
 }
 
 export declare class ReplyRun implements ITurnListener, IPermissionDecider {
