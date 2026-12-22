@@ -19,6 +19,7 @@ import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 
 describe("HistoryComponent with one live sign", () => {
   const ran = OrderedSteps.ran(0, "Check the list", 1);
@@ -109,6 +110,17 @@ describe("HistoryComponent with one live sign", () => {
     await Wait.until(() => expect([dots(), feed.all(".work-dot").length]).toEqual([[0, 0, 1], 1]));
 
     expect(words()).toBe(before);
+  });
+
+  it("is on the heading of a closed line whose reply runs a step, and before that step once the line is open", async () => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Check the links.", 0).reply("I check them.", 1)
+      .put(2, "m1", [WorkingGroup.woke, ...OrderedSteps.runs(1, "Open the page", 1)], MessageStatus.Running, 2);
+    await feed.openAsync();
+    const signs = (): readonly number[] => [feed.all(".running-dot").length, feed.all(".work-dot").length, feed.all(".work-entry .running-dot").length];
+    await Wait.until(() => expect(signs()).toEqual([1, 1, 0]), MarkdownWait.coldImport);
+    await feed.clickAsync(".work-open");
+
+    await Wait.until(() => expect(signs()).toEqual([1, 0, 1]));
   });
 
   it.each([true, false])("stays amber on the name row alone while the reply waits for a permission, with only the last text shown %s", async isLastTextOnly => {

@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type {} from "@vitest/browser-playwright";
 import { cdp } from "vitest/browser";
 
 import { Required } from "./required.fixture";
