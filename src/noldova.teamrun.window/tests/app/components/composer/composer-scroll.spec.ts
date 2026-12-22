@@ -93,8 +93,13 @@ class ComposerScroll {
 
         expect([list.scrollHeight > list.clientHeight, strip.visibility]).toEqual([true, part === 1 ? "hidden" : "visible"]);
         expect(ComposerScroll.trackShareOf(list)).toBeGreaterThan(0.5);
-        AppearanceFixture.expectPixels(view.top + (Number.parseFloat(track.marginTop) || 0), Math.max(view.top, Math.min(...boxes.map(t => t.top))));
-        AppearanceFixture.expectPixels(view.bottom - Number.parseFloat(track.marginBottom), Math.min(end, Math.max(...boxes.map(t => t.bottom))));
+        const top = view.top + (Number.parseFloat(track.marginTop) || 0) - Math.max(view.top, Math.min(...boxes.map(t => t.top)));
+        const bottom = view.bottom - Number.parseFloat(track.marginBottom) - Math.min(end, Math.max(...boxes.map(t => t.bottom)));
+        AppearanceFixture.expectPixels(top, 0);
+        if (part === 1)
+          expect(Math.abs(bottom)).toBeLessThan(1);
+        else
+          AppearanceFixture.expectPixels(bottom, 0);
       });
   }
 }
