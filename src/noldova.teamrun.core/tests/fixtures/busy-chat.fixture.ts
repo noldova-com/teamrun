@@ -68,9 +68,9 @@ export class BusyChat {
     await this.startedAsync(BusyChat.outsider);
   }
 
-  public sendFromOtherAsync(label: string, teammate: Teammate = this.ada): Promise<MessageSendResult> {
+  public sendFromOtherAsync(label: string, teammate: Teammate = this.ada, isWaking: boolean = false): Promise<MessageSendResult> {
     return this.host.engine.sendAsync(new MessageSendParams(this.home.id, `@${teammate.name} #${label}`, null, null, [], [teammate.id], null,
-      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment)));
+      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment), isWaking));
   }
 
   public sendUrgentAsync(label: string, teammates: readonly Teammate[] = [this.ada], isWaking: boolean = false,

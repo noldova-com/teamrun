@@ -1853,6 +1853,7 @@ export class Resources {
   public static readonly wakeIdField: string = "wakeId";
   public static readonly quietField: string = "quiet";
   public static readonly recipientIdField: string = "recipientId";
+  public static readonly askedIdField: string = "askedId";
   public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly kindField: string = "kind";
   public static readonly chatIdField: string = "chatId";

@@ -64,6 +64,7 @@ export class WaitingSends {
   private readonly refuseRaisedModeAsync: IEngineCallbacks["refuseRaisedModeAsync"];
   private readonly wakes: ChatWakes;
   private readonly findGroup: IEngineCallbacks["findGroup"];
+  private readonly followUrgent: IEngineCallbacks["followUrgent"];
   private readonly stopAsync: IEngineCallbacks["stopAsync"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly beginSending: IEngineCallbacks["beginSending"];
@@ -86,6 +87,7 @@ export class WaitingSends {
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
     this.findGroup = callbacks.findGroup;
+    this.followUrgent = callbacks.followUrgent;
     this.stopAsync = callbacks.stopAsync;
     this.isIdleAsync = callbacks.isIdleAsync;
     this.beginSending = callbacks.beginSending;
@@ -139,7 +141,7 @@ export class WaitingSends {
     this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id, kept));
     this.untaken.delete(edited.chatId);
     await this.publishWaitingAsync(edited.chatId);
-    await this.sendWaitingAsync(edited.chatId);
+    await this.sendChangedAsync(edited.chatId);
     return edited;
   }
 
@@ -153,7 +155,7 @@ export class WaitingSends {
     this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id));
     this.untaken.delete(current.chatId);
     await this.publishWaitingAsync(current.chatId);
-    this.track(current.chatId, this.sendWaitingAsync(current.chatId));
+    this.track(current.chatId, this.sendChangedAsync(current.chatId));
   }
 
   public async sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside: boolean): Promise<WaitingMessage> {
@@ -172,9 +174,20 @@ export class WaitingSends {
     return now;
   }
 
-  public async steeringEndsAsync(chatId: string): Promise<void> {
-    for (let steering = this.steering.get(chatId); !Object.isUndefined(steering); steering = this.steering.get(chatId))
-      await steering;
+  public async goesFirstAsync(reply: Message, waits: boolean): Promise<boolean> {
+    const { chatId, teammateId } = reply;
+    for (;;) {
+      if (waits)
+        await this.steering.get(chatId);
+      const chat = await this.requireChatAsync(chatId);
+      const waiting = (await this.waiting.listAsync(chatId)).filter(t => Object.isNull(t.failure) && this.state.agentStops.lets(t.id));
+      const answered = await this.context.personFlags.answeredAsync(chatId, waiting.flatMap(t => t.message.answeredFlagIds));
+      if (!this.steering.has(chatId))
+        return waiting.some(t => ReplyOrder.addresses(t, teammateId, chat, answered)
+          || t.delivery === MessageDelivery.Steer && WaitingSends.steersInto(t.message, reply, answered));
+      if (!waits)
+        return true;
+    }
   }
 
   public chatIdsAsync(): Promise<readonly string[]> {
@@ -255,6 +268,15 @@ export class WaitingSends {
       return await this.keepUnsentAsync(next, error, false);
     }
     return true;
+  }
+
+  private async sendChangedAsync(chatId: string): Promise<void> {
+    try {
+      await this.sendWaitingAsync(chatId);
+    }
+    finally {
+      this.followUrgent(chatId);
+    }
   }
 
   private async sendNextAsync(next: WaitingMessage, place: GroupPlace | null = null): Promise<void> {
@@ -463,7 +485,7 @@ export class WaitingSends {
     }
     finally {
       this.steering.delete(chatId);
-      this.track(chatId, this.sendWaitingAsync(chatId));
+      this.track(chatId, this.sendChangedAsync(chatId));
     }
   }
 

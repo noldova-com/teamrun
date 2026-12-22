@@ -14633,6 +14633,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
+   * plan. While that mode isn't known yet, the highest level.
+   */
+  public get workLevel(): number;
+
+  /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
    * @returns A promise that settles once the stopped line is stored.
@@ -15019,11 +15025,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
-   * Gives the provider a person's message through the turn's steer.
+   * Gives the provider a message through the turn's steer.
    * @param steer The message's text and attachments.
+   * @param isAllowed Asked right before the provider gets the message, once the reply's mode gate let it through; `false` refuses it. Always allowed when left out.
    * @returns What became of it; `SteerOutcome.Unknown`, which is logged, when the steer rejected.
    */
-  public steer(steer: TurnSteer): Promise<SteerOutcome>;
+  public steer(steer: TurnSteer, isAllowed?: () => boolean): Promise<SteerOutcome>;
 
   /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.

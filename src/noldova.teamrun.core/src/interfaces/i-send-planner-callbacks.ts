@@ -19,5 +19,5 @@ export interface ISendPlannerCallbacks {
   requireUnmovedAsync(chat: Chat, transaction: SqlTransaction): Promise<void>;
   sendQueuedAsync(chatId: string): Promise<void>;
   settleWakesAsync(chatId: string, work: readonly ReplyWork[]): Promise<void>;
-  deliverUrgent(pending: readonly ReplyWork[]): UrgentDelivery | null;
+  deliverUrgentAsync(pending: readonly ReplyWork[]): Promise<UrgentDelivery | null>;
 }

@@ -622,7 +622,8 @@ export class Resources {
   public static readonly urgentNoteField: string = "urgentNote";
   public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>> = {
     [UrgentDelivery.Handing]: "The message is being handed to the running reply. TeamRun can't say yet that it was read.",
-    [UrgentDelivery.Waiting]: "The running reply takes no message now, because its provider can't, its version is too old or it is only starting. "
+    [UrgentDelivery.Waiting]: "The running reply takes no message now, because its provider can't, its version is too old, it is only starting, "
+      + "or a message from the person or an earlier urgent one goes first. "
       + "The message waits before the other teammates' messages, and still goes in if the reply starts to take one.",
     [UrgentDelivery.NoRunningReply]: "Its teammate writes no reply in that chat now, so the message starts one, before the other teammates' messages.",
     [UrgentDelivery.NeedsPermission]: "Its teammate may do more than you without asking, so the message can't go into the running reply. "

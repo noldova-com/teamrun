@@ -880,6 +880,12 @@ export class FakeCodexAppServer {
       this.handleMovedTurn(id, threadId, turnId, input.map(t => String(t["text"] ?? t["path"])).join("|"));
       return;
     }
+    if (prompt.includes("The work you sent ") || prompt.includes("Refuse this")) {
+      this.respond(id, { turn: { id: turnId } });
+      this.notify("item/completed", { threadId, turnId, item: { id: "answered", type: "agentMessage", text: prompt } });
+      this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
+      return;
+    }
     if (prompt.startsWith("A sub-agent ")) {
       this.respond(id, { turn: { id: turnId } });
       if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "hold") {
@@ -986,6 +992,10 @@ export class FakeCodexAppServer {
     const turnId = this.holding.get(threadId);
     if (turnId === undefined || turnId !== params["expectedTurnId"]) {
       this.fail(id, -32600, "expected active turn id does not match");
+      return;
+    }
+    if (JSON.stringify(params["input"]).includes("Refuse this")) {
+      this.fail(id, -32600, "no active turn to steer");
       return;
     }
     const steering = process.env["TEAMRUN_FAKE_CODEX_STEER"];

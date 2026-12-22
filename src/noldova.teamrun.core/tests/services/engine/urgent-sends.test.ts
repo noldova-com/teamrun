@@ -8,10 +8,10 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ChatSearchParams, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
-  RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery } from "@noldova/teamrun.protocol";
+import { ApprovalDecideParams, ChatPlanFirstParams, ChatSearchParams, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
+  RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -62,7 +62,7 @@ export class UrgentSendsTests {
     const steers: string[] = [];
     chat.steer = t => {
       steers.push(t.text);
-      return Promise.resolve(false);
+      return Promise.resolve(steers.length > 1);
     };
     const release = chat.hold("a");
     await chat.startOutsiderAsync();
@@ -73,11 +73,14 @@ export class UrgentSendsTests {
     await chat.sendUrgentAsync("v");
     await chat.sendFromOtherAsync("c");
     await chat.writeAsync("p");
-    await host.until("both tries", () => steers.length === 2);
+    await host.until("the first try", () => steers.length === 1);
+    await chat.goOnAsync();
+    const during = steers.length;
+    chat.steer = null;
     release();
 
     Assert.areEqual("a,p,u,v,b,c", await chat.endsAsync(6));
-    Assert.areEqual(2, steers.length);
+    Assert.areEqual(1, during);
   }
 
   @TestMethod
@@ -305,7 +308,7 @@ export class UrgentSendsTests {
   }
 
   @TestMethod
-  public async handsAnUrgentMessageOverAfterThePersonsThatIsGoingIn(): Promise<void> {
+  public async handsAnUrgentMessageOverAfterTheTwoOfThePersonsThatAreGoingIn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     const first = Promise.withResolvers<boolean>();
@@ -323,51 +326,281 @@ export class UrgentSendsTests {
       ChangeSignal.notify();
       return steers.length === 1;
     });
-    await chat.sendUrgentAsync("u");
+    const second = chat.writeAsync("q", MessageDelivery.Steer);
+    await host.until("the person's second message", async () => {
+      ChangeSignal.notify();
+      return (await chat.waitingAsync()).includes(`q:${MessageDelivery.Steer}`);
+    });
+    const sent = await chat.sendUrgentAsync("u");
     await chat.goOnAsync();
     const during = steers.join();
     first.resolve(true);
-    await written;
+    await Promise.all([written, second]);
     await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
     release();
 
     Assert.areEqual("a", await chat.endsAsync(1));
     Assert.areEqual("p", during);
-    Assert.areEqual("p,u", steers.join());
+    Assert.areEqual("p,q,u", steers.join());
+    Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
   }
 
   @TestMethod
-  public async asksThePersonWhenTheReplyMayDoMoreByTheTimeItCouldTakeTheUrgentMessage(): Promise<void> {
+  @TestData("plans", UrgentDelivery.Handing, 1, "a")
+  @TestData("left to read", UrgentDelivery.Handing, 1, "a")
+  @TestData("left", UrgentDelivery.NeedsPermission, 0, "a,u")
+  @TestData("is leaving", UrgentDelivery.NeedsPermission, 0, "a,u")
+  @TestData("works in an unlisted mode", UrgentDelivery.NeedsPermission, 0, "a,u")
+  @TestData("leaves while the message waits", UrgentDelivery.Handing, 0, "a,u")
+  public async comparesTheSenderWithTheModeTheReplyWorksInNow(plan: string, delivery: UrgentDelivery, count: number, order: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    host.adapter.modeIds = ["bypass", "read", "plan"];
+    host.adapter.readOnlyModes = ["read", "plan"];
+    host.adapter.planMode = "plan";
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.home.id, true));
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "read"));
+    await chat.startAsync("a");
+    const listener = host.adapter.lastListener;
+    const steers: string[] = [];
+    const steer = (t: TurnSteer): Promise<boolean> => {
+      steers.push(t.text);
+      return ChangeSignal.after(Promise.resolve(true));
+    };
+    const leaveAsync = async (mode: string | null): Promise<void> => {
+      Assert.areEqual(true, await listener?.onPlanLeavingAsync?.());
+      listener?.onPlanLeft?.();
+      if (!Object.isNull(mode))
+        await listener?.onPlanLeftAsync(mode);
+    };
+    if (plan.startsWith("left"))
+      await leaveAsync(plan === "left" ? "bypass" : "read");
+    if (plan === "is leaving")
+      await leaveAsync(null);
+    listener?.onSteerable?.(plan.startsWith("leaves") ? null : steer, plan.startsWith("leaves") ? SteerHold.Tool : null);
+    if (plan.startsWith("works"))
+      host.adapter.modeIds = [];
+
+    const sent = await chat.sendUrgentAsync("u");
+    host.adapter.modeIds = ["bypass", "read", "plan"];
+    if (plan.startsWith("leaves")) {
+      await leaveAsync("bypass");
+      listener?.onSteerable?.(steer);
+    }
+    await chat.goOnAsync();
+    release();
+
+    Assert.areEqual(order, await chat.endsAsync(order.split(",").length));
+    Assert.areEqual(delivery, sent.urgentDelivery);
+    Assert.areEqual(count, steers.length);
+  }
+
+  @TestMethod
+  public async keepsAnUrgentMessageBehindAnEarlierOneForSeveralTeammates(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const steers: string[] = [];
+    chat.steer = t => {
+      steers.push(t.text);
+      return Promise.resolve(true);
+    };
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+
+    const both = await chat.sendUrgentAsync("u", [chat.ada, chat.bob]);
+    const next = await chat.sendUrgentAsync("v");
+    await chat.goOnAsync();
+    const during = steers.length;
+    chat.steer = null;
+    release();
+
+    Assert.areEqual("a,u,u,v", await chat.endsAsync(4));
+    Assert.areEqual(JSON.stringify([UrgentDelivery.SeveralTeammates, UrgentDelivery.Waiting]), JSON.stringify([both.urgentDelivery, next.urgentDelivery]));
+    Assert.areEqual(0, during);
+  }
+
+  @TestMethod
+  public async keepsAnUrgentMessageBehindAnEarlierOneThatNeedsPermission(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     host.adapter.modeIds = ["bypass", "plan"];
     host.adapter.readOnlyModes = ["plan"];
     const steers: string[] = [];
-    const release = chat.hold("a");
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "plan"));
-    await chat.startAsync("a");
-    const listener = host.adapter.lastListener;
-    listener?.onSteerable?.(null, SteerHold.Tool);
-    host.adapter.unrestrictedModes = [];
-    host.adapter.readOnlyModes = ["bypass", "plan"];
-
-    const sent = await chat.sendUrgentAsync("u");
-    host.adapter.unrestrictedModes = ["bypass"];
-    host.adapter.readOnlyModes = ["plan"];
-    listener?.onSteerable?.(t => {
+    chat.steer = t => {
       steers.push(t.text);
       return Promise.resolve(true);
-    });
+    };
+    const [release, releaseBob] = [chat.hold("a"), chat.hold("s")];
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "plan"));
+    const third = await host.createChatAsync(await host.openProjectAsync(), "Third");
+    await host.engine.sendAsync(new MessageSendParams(third.id, "@Bob #s", null, null, [], [chat.bob.id]));
+    await chat.startedAsync("s");
+    await chat.startAsync("a");
+    const params = new MessageSendParams(chat.home.id, "@Ada #u", null, null, [], [chat.ada.id], null,
+      SenderEnvironment.read(chat.requestOf("outsider").environment), false, [], true);
+
+    const raised = await host.engine.sendAllowedAsync(params, (await host.engine.describeSendAsync(params))?.binding ?? null);
+    const next = await chat.sendUrgentAsync("v", [chat.ada], false, "s");
     await chat.goOnAsync();
+    const during = steers.length;
+    chat.steer = null;
     release();
     await host.until("the card", async () => (await host.approvals.listPendingAsync((await chat.replyToAsync("u")).id)).length === 1);
     const [card] = await host.approvals.listPendingAsync((await chat.replyToAsync("u")).id);
     Assert.isDefined(card);
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await chat.startedAsync("v");
+    releaseBob();
 
-    Assert.areEqual("a,u", await chat.endsAsync(2));
-    Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
-    Assert.areEqual(0, steers.length);
+    Assert.areEqual("s,a,u,v", await chat.endsAsync(4));
+    Assert.areEqual(JSON.stringify([UrgentDelivery.NeedsPermission, UrgentDelivery.Waiting]), JSON.stringify([raised.urgentDelivery, next.urgentDelivery]));
+    Assert.areEqual(0, during);
+  }
+
+  @TestMethod
+  @TestData(MessageDelivery.Queue, "")
+  @TestData(MessageDelivery.Steer, "p")
+  public async leavesThePersonsWaitingMessageFirst(way: MessageDelivery, tried: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const steers: string[] = [];
+    chat.steer = t => {
+      steers.push(t.text.slice(-1));
+      return Promise.resolve(!t.isPersonsOwn);
+    };
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+
+    await chat.writeAsync("p", way);
+    await host.until("the person's queued message", async () => {
+      ChangeSignal.notify();
+      return await chat.waitingAsync() === `p:${MessageDelivery.Queue}`;
+    });
+    const sent = await chat.sendUrgentAsync("u");
+    await chat.goOnAsync();
+    const during = steers.join();
+    chat.steer = null;
+    release();
+
+    Assert.areEqual("a,p,u", await chat.endsAsync(3));
+    Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
+    Assert.areEqual(tried, during);
+  }
+
+  @TestMethod
+  public async handsAnUrgentMessageOverOnceThePersonTakesTheirWaitingOneBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    chat.steer = () => Promise.resolve(true);
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+
+    const written = await chat.writeAsync("p");
+    const sent = await chat.sendUrgentAsync("u");
+    await host.engine.removeWaitingAsync(new WaitingMessageIdParams(written.id));
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    release();
+
+    Assert.areEqual("a", await chat.endsAsync(1));
+    Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
+  }
+
+  @TestMethod
+  public async wakesTheSenderOnceWhenItsFirstMessageAskedForAWakeToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    chat.steer = () => Promise.resolve(true);
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("a", chat.ada, true);
+    await chat.startedAsync("a");
+
+    await chat.sendUrgentAsync("u", [chat.ada], true);
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    release();
+
+    await chat.endsAsync(1);
+    await host.until("the wake's turn", () => host.adapter.requests.length > 2);
+    await host.runsEndAsync();
+    const told = await chat.toldAsync();
+    Assert.areEqual(1, told.length, told.join("|"));
+    Assert.areEqual(2, told[0]?.split((await chat.replyToAsync("a")).id).length, told.join("|"));
+    Assert.areEqual(3, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async tellsTheSenderOfSeveralRepliesOnceWhenOneOfThemReadItsUrgentMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    chat.steer = () => Promise.resolve(true);
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    const first = await chat.sendUrgentAsync("a", [chat.ada, chat.bob], true);
+    await chat.startedAsync("a");
+
+    await chat.sendUrgentAsync("u", [chat.ada], true);
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    release();
+
+    await chat.endsAsync(2);
+    await host.until("the wake's turn", () => host.adapter.requests.length > 3);
+    await host.runsEndAsync();
+    const told = await chat.toldAsync();
+    Assert.areEqual(1, told.length, told.join("|"));
+    Assert.areEqual("2,2", first.replies.map(t => told[0]?.split(t.id).length).join(), told.join("|"));
+    Assert.areEqual(4, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async quotesEachRequestOfOneChatWhenTheReplyThatReadThemIsStopped(isWaking: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    chat.steer = () => Promise.resolve(true);
+    chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    await chat.sendUrgentAsync("u", [chat.ada], isWaking);
+    await chat.sendUrgentAsync("v", [chat.ada], isWaking);
+    await host.until("both", async () => (await chat.replyToAsync("v")).status === MessageStatus.Completed);
+
+    await host.engine.cancelAsync(new MessageIdParams((await chat.replyToAsync("a")).id));
+    await chat.endsAsync(1);
+
+    const told = (await host.messages.listAsync(new MessageListParams(chat.other.id, null))).filter(t => t.sender?.chatId === chat.home.id)
+      .map(t => JSON.stringify(t.toJson()));
+    Assert.areEqual(1, told.length, told.join("|"));
+    Assert.areEqual("2,2", ["@Ada #u", "@Ada #v"].map(t => told[0]?.split(t).length).join(), told.join("|"));
+  }
+
+  @TestMethod
+  public async neverRepeatsAnUrgentMessageToTheTeammateWhoseLaterReplyReadIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const [release, releaseLater] = [chat.hold("a"), chat.hold("p")];
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    await chat.sendUrgentAsync("u");
+    await chat.writeAsync("p");
+    chat.steer = () => Promise.resolve(true);
+    release();
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    const reader = await chat.replyToAsync("p");
+    const message = (await chat.messagesAsync()).find(t => t.details[0]?.text.endsWith("#u") === true);
+    releaseLater();
+    await chat.endsAsync(2);
+
+    await chat.startAsync("n");
+    await host.engine.waitForIdle();
+
+    Assert.isTrue((message?.sequence ?? reader.sequence) < reader.sequence);
+    Assert.isTrue(JSON.stringify(message?.details).includes(reader.id));
+    Assert.isFalse(chat.requestOf("n").prompt.includes("#u"), chat.requestOf("n").prompt);
   }
 
   @TestMethod

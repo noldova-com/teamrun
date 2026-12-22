@@ -1,0 +1,157 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdirSync } from "node:fs";
+import { stat } from "node:fs/promises";
+
+import "@noldova/context.core";
+import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
+  type IProviderAdapter, MessagesService, OrganizationService, ProjectsService, ProviderKindRegistry, ProvidersService, TeammatesService, type TurnRequest } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
+import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
+  type Project, ProjectOpenParams, ProviderCreateParams, RequestedSettings, SenderEnvironment, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+
+import { CodexTestHost } from "./codex-test-host.fixture.js";
+import { RecordingLog } from "./recording-log.fixture.js";
+import { Wait } from "./wait.fixture.js";
+
+export class UrgentChats implements AsyncDisposable {
+  private static readonly limit: number = 30_000;
+  private readonly codex: CodexTestHost;
+  private readonly context: DatabaseContext;
+  private readonly providers: ProvidersService;
+  private readonly messages: MessagesService;
+  private readonly engine: ChatEngine;
+  private readonly requests: TurnRequest[];
+  private readonly log: RecordingLog;
+  private readonly projects: ProjectsService;
+  private readonly chats: ChatsService;
+  private readonly opened: Map<string, Chat> = new Map();
+  private readonly settings: Map<string, RequestedSettings> = new Map();
+
+  private constructor(codex: CodexTestHost, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[]) {
+    const events = new EventHub();
+    this.codex = codex;
+    this.context = context;
+    this.requests = requests;
+    this.log = new RecordingLog();
+    this.messages = new MessagesService(context);
+    this.chats = new ChatsService(context);
+    this.projects = new ProjectsService(context, this.chats, null, events, new FolderProbe(stat, new FolderCheckTimings(5_000, 5_000), new ManualTimer()), null);
+    this.providers = new ProvidersService(context, registry, this.chats, events);
+    this.engine = new ChatEngine(context, this.projects, this.chats, this.messages, new ApprovalsService(context), this.providers,
+      new TeammatesService(context, this.providers, this.chats, new OrganizationService(context)), registry, events,
+      new AttachmentStore(context.dataDirectory), undefined, this.log, undefined, new BackgroundTasksService(events));
+  }
+
+  public static async createAsync(reader: IProviderAdapter | null): Promise<UrgentChats> {
+    const codex = new CodexTestHost();
+    const adapter = codex.createAdapter();
+    const requests: TurnRequest[] = [];
+    const runTurn = adapter.runTurn.bind(adapter);
+    adapter.runTurn = (request, listener, signal) => {
+      requests.push(request);
+      return runTurn(request, listener, signal);
+    };
+    const registry = new ProviderKindRegistry();
+    registry.register(adapter);
+    if (!Object.isNull(reader))
+      registry.register(reader);
+    const data = codex.directory.resolve("data");
+    mkdirSync(data, { recursive: true });
+    const made = new UrgentChats(codex, await DatabaseContext.openAsync(data), registry, requests);
+    await made.openAsync(adapter, reader ?? adapter);
+    return made;
+  }
+
+  public async startAsync(): Promise<void> {
+    await this.writeAsync("Other", "hold the release");
+    await this.writeAsync("Home", "hold the build");
+    await this.untilAsync("both replies", async () => (await this.repliesAsync("Other")).concat(await this.repliesAsync("Home")).filter(t => t.details.length > 0).length === 2);
+  }
+
+  public async sendUrgentAsync(text: string): Promise<MessageSendResult> {
+    const [sender] = this.requests;
+    const { chatId, requested, providerId } = await this.paramsOfAsync("Home", text);
+    return await this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null, SenderEnvironment.read(sender?.environment ?? {}), true, [],
+      true));
+  }
+
+  public async steerAsync(title: string, text: string): Promise<void> {
+    await this.engine.addWaitingAsync(new WaitingMessageAddParams(await this.paramsOfAsync(title, text), MessageDelivery.Steer));
+  }
+
+  public async endAsync(): Promise<void> {
+    await this.steerAsync("Other", "That is all");
+    await this.untilAsync("the sender's wake", async () => (await this.repliesAsync("Other")).length === 2);
+    await this.untilAsync("the end of every reply", () => Promise.resolve(this.engine.activeRunCount === 0));
+  }
+
+  public async untilAsync(what: string, condition: () => Promise<boolean>): Promise<void> {
+    try {
+      await Wait.untilAsync(condition, `${what} never came`, UrgentChats.limit);
+    }
+    catch (error) {
+      const seen = (await this.listAsync("Other")).concat(await this.listAsync("Home")).map(t => JSON.stringify([t.author, t.status, t.details.map(u => u.text)]));
+      throw new Error(`${what} never came: ${seen.join("|")}; the log: ${this.log.lines.join("|")}`, { cause: error });
+    }
+  }
+
+  public async repliesAsync(title: string): Promise<readonly Message[]> {
+    return (await this.listAsync(title)).filter(t => t.author === MessageAuthor.Provider);
+  }
+
+  public async readsOfAsync(text: string): Promise<number> {
+    return (await this.repliesAsync("Home")).flatMap(t => t.details).filter(t => t.kind === DetailKind.Text && t.text.includes(text)).length;
+  }
+
+  public async toldAsync(): Promise<readonly string[]> {
+    return (await this.listAsync("Other")).filter(t => t.sender?.chatId === this.chatOf("Home").id).map(t => t.details.map(u => u.text).join());
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await this.codex[Symbol.asyncDispose]();
+    await this.context[Symbol.asyncDispose]();
+  }
+
+  private async openAsync(sender: IProviderAdapter, reader: IProviderAdapter): Promise<void> {
+    const folder = this.codex.directory.resolve("project");
+    mkdirSync(folder, { recursive: true });
+    const project = await this.projects.openAsync(new ProjectOpenParams(folder));
+    await this.openChatAsync(project, "Other", sender, sender.modes.find(t => t.unrestricted)?.id ?? null);
+    await this.openChatAsync(project, "Home", reader, null);
+  }
+
+  private async openChatAsync(project: Project, title: string, adapter: IProviderAdapter, mode: string | null): Promise<void> {
+    const kind = adapter.descriptor.id;
+    this.opened.set(title, await this.chats.createAsync(new ChatCreateParams(project.id, title)));
+    this.settings.set(title, new RequestedSettings(kind, null, null, null, mode));
+    if ((await this.providers.listAsync()).every(t => t.kind !== kind))
+      await this.providers.createAsync(new ProviderCreateParams(kind, kind, this.codex.directory.resolve(`profile-${kind}`)));
+  }
+
+  private async writeAsync(title: string, text: string): Promise<void> {
+    await this.engine.sendAsync(await this.paramsOfAsync(title, text));
+  }
+
+  private async paramsOfAsync(title: string, text: string): Promise<MessageSendParams> {
+    const settings = this.settings.get(title) ?? null;
+    return new MessageSendParams(this.chatOf(title).id, text, settings, (await this.providers.listAsync()).find(t => t.kind === settings?.kind)?.id ?? null);
+  }
+
+  private chatOf(title: string): Chat {
+    const chat = this.opened.get(title);
+    if (Object.isUndefined(chat))
+      throw new Error(`No chat is called ${title}.`);
+    return chat;
+  }
+
+  private listAsync(title: string): Promise<readonly Message[]> {
+    return this.messages.listAsync(new MessageListParams(this.chatOf(title).id, null));
+  }
+}

@@ -88,7 +88,7 @@ export class SendPlanner {
   private readonly requireUnmovedAsync: ISendPlannerCallbacks["requireUnmovedAsync"];
   private readonly sendQueuedAsync: ISendPlannerCallbacks["sendQueuedAsync"];
   private readonly settleWakesAsync: ISendPlannerCallbacks["settleWakesAsync"];
-  private readonly deliverUrgent: ISendPlannerCallbacks["deliverUrgent"];
+  private readonly deliverUrgentAsync: ISendPlannerCallbacks["deliverUrgentAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, sends: ISendPlannerCallbacks, teammateReplies: TeammateReplies,
     permissions: PermissionAsks, titles: ChatTitles, organization: OrganizationService, wakes: ChatWakes, sustain: SustainRouter, completions: Map<string, Promise<void>>,
@@ -129,7 +129,7 @@ export class SendPlanner {
     this.requireUnmovedAsync = sends.requireUnmovedAsync;
     this.sendQueuedAsync = sends.sendQueuedAsync;
     this.settleWakesAsync = sends.settleWakesAsync;
-    this.deliverUrgent = sends.deliverUrgent;
+    this.deliverUrgentAsync = sends.deliverUrgentAsync;
   }
 
   private async organizationRoleAsync(chat: Chat, sender: MessageSender | null, transaction: SqlTransaction): Promise<JsonObject | null> {
@@ -314,7 +314,7 @@ export class SendPlanner {
       if (pending.length === 0 || !Object.isNull(into)) {
         this.titles.end(chat.id);
         this.context.projectActivity.leave(projectLease);
-        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed, params.urgent ? this.deliverUrgent(pending) : null);
+        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed, params.urgent ? await this.deliverUrgentAsync(pending) : null);
       }
       const execution = this.executeRepliesAsync(pending, folder).finally(async () => {
         for (const item of pending) {

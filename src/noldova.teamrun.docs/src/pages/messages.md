@@ -136,22 +136,6 @@ The person's own messages, and the replies written in this chat, always show in 
 
 ![A status report from Bob · Operations folded into its line, 1 message from Bob, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
 
-#### Urgent messages
-
-An urgent message goes into the reply that runs there, as one you steer does, so the teammate reads it before it goes on.
-It's only for stopping or correcting work that runs; new work and answers go as ordinary messages.
-It then shows inside that reply, where the teammate read it, with the sender's name and **Urgent**.
-
-![Bob's message with Urgent beside the sender's name, inside Builder's running reply, between what Builder wrote before and after reading it](/screenshots/messages-urgent.png)
-
-Codex, Claude Code, Grok and Pi can take one in.
-On Claude Code, a command or sub-agent that runs then moves to the background, as with a message you steer.
-While another tool runs, such as a web search, the message waits until that tool ends.
-When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates.
-The sending teammate is told which of the two happened.
-If TeamRun can't tell whether the teammate read an urgent message, it doesn't send it again: the message's reply fails with a note, and the sender hears of it.
-Urgent messages count toward the **Teammate hand-offs** limit, so two teammates can't keep each other busy without end.
-
 For a long message, you may see a preview and **Loading the rest…** underneath it.
 If loading fails, TeamRun shows how many characters you can read.
 Choose **Retry** beside that count to load the rest of that part.
@@ -188,6 +172,24 @@ Click **›** or press Enter on one to open or fold it.
 It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
+
+#### Urgent messages
+
+An urgent message goes into the reply that runs there, as one you steer does, so the teammate reads it before it goes on.
+It's only for stopping or correcting work that runs; new work and answers go as ordinary messages.
+It then shows inside that reply, where the teammate read it, with the sender's name and **Urgent**.
+
+![Bob's message with Urgent beside the sender's name, inside Builder's running reply, between what Builder wrote before and after reading it](/screenshots/messages-urgent.png)
+
+Codex, Claude Code, Grok and Pi can take one in.
+On Claude Code, a command or sub-agent that runs then moves to the background, as with a message you steer.
+While another tool runs, such as a web search, the message waits until that tool ends.
+Your own waiting messages always go first, so an urgent message waits while one of them does.
+Urgent messages keep their order too.
+When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates.
+The sending teammate is told which of the two happened.
+If TeamRun can't tell whether the teammate read an urgent message, it doesn't send it again: the message's reply fails with a note, and the sender hears of it.
+Urgent messages count toward the **Teammate hand-offs** limit, so two teammates can't keep each other busy without end.
 
 ### Several messages from other chats
 

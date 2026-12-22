@@ -58,7 +58,7 @@ export class ReplyOrder {
     return wake.rank ?? 0;
   }
 
-  private static isFromPerson(message: Message): boolean {
+  public static isFromPerson(message: Message): boolean {
     return message.author === MessageAuthor.User && message.sender?.commandLine !== false;
   }
 

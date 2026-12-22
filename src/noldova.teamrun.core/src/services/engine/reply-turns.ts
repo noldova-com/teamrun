@@ -326,13 +326,13 @@ export class ReplyTurns {
       : Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
   }
 
-  public raisesMode(item: ReplyWork, requested: RequestedSettings): boolean {
-    return !Object.isNull(this.raisedSenderOf(item, requested));
+  public raisesMode(item: ReplyWork, run: ReplyRun): boolean {
+    return !Object.isNull(this.raisedSenderOf(item, run.requested, Object.isNull(this.modeOf(run.requested)) ? Resources.handOffUnrestrictedLevel : run.workLevel));
   }
 
-  private raisedSenderOf(item: ReplyWork, requested: RequestedSettings): HandOffSender | null {
+  private raisedSenderOf(item: ReplyWork, requested: RequestedSettings, target: number = requested.planFirst ? Resources.handOffReadOnlyLevel
+    : ModeLevels.of(this.modeOf(requested), Resources.handOffUnrestrictedLevel)): HandOffSender | null {
     const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
-    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(this.modeOf(requested), Resources.handOffUnrestrictedLevel);
     return Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)) ? null : sender;
   }
 

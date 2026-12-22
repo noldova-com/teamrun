@@ -37,6 +37,7 @@ export interface IEngineCallbacks {
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
   findGroup(chatId: string): ReplyWork[] | null;
+  followUrgent(chatId: string): void;
   requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
   stopAsync(item: ReplyWork): Promise<void>;
   isIdleAsync(chatId: string, held?: boolean): Promise<boolean>;
