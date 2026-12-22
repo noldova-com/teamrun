@@ -12258,6 +12258,9 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
  * a task once Codex lists it among the thread's background terminals, and it ends when Codex completes its item, after the reply if it runs that long.
  */
 export declare class CodexTasks implements INotificationHandler, IExitHandler {
+  /** The thread whose commands it follows. */
+  public readonly threadId: string;
+
   /**
    * @param client The app-server client that runs the thread.
    * @param threadId The thread.
@@ -12308,7 +12311,14 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public interrupt(waitedOn: readonly string[] | null): void;
 
   /**
-   * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again.
+   * Keeps the ends of commands from waking the teammate, as when the person stops a later turn that waited on one; a moved command still wakes it.
+   * @param ids The commands' item ids.
+   */
+  public silence(ids: readonly string[]): void;
+
+  /**
+   * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
+   * once {@link startMovedAsync} ran; a poll that ends before that was cut off by the move.
    * @param ids The commands' item ids.
    */
   public markMoved(ids: readonly string[]): void;
@@ -12334,8 +12344,8 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
 /**
  * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
- * nothing while the turn waits for the person, and a command that moved only once the turn polls it again. A move takes every command still in its first
- * wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
+ * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
+ * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**
@@ -12348,7 +12358,8 @@ export declare class CodexMoves implements INotificationHandler {
     goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
 
   /**
-   * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, or else started last, while no item runs.
+   * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, also one an earlier turn started, or else the
+   * one started last, while no item runs. It can name one while the model thinks without a sign, since Codex reports nothing then either.
    */
   public get waitedOn(): readonly string[];
 

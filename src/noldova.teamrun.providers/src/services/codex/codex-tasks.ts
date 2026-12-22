@@ -21,8 +21,8 @@ import { ShellCommandReader } from "../shell-command.reader.js";
 import type { AppServerClient } from "./app-server-client.js";
 
 export class CodexTasks implements INotificationHandler, IExitHandler {
+  public readonly threadId: string;
   private readonly client: AppServerClient;
-  private readonly threadId: string;
   private readonly listener: ITurnListener;
   private readonly requestTimeout: number;
   private readonly woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>;
@@ -37,6 +37,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private accepting: boolean = true;
   private closed: boolean = false;
   private interrupted: boolean = false;
+  private isMoving: boolean = false;
   private listing: boolean = false;
   private listed: Promise<void> = Promise.resolve();
   private listAgain: boolean = false;
@@ -70,7 +71,8 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
         this.handleOutput(params.readNonBlankString(Resources.itemIdField), CommandOutputDecoder.decode(params.readString(Resources.deltaField)));
         break;
       case Resources.terminalInteractionNotification:
-        this.moved.delete(params.readNonBlankString(Resources.itemIdField));
+        if (!this.isMoving)
+          this.moved.delete(params.readNonBlankString(Resources.itemIdField));
         await this.promoteAsync(params.readNonBlankString(Resources.itemIdField), params.readValue(Resources.processIdField));
         break;
       case Resources.tokenUsageUpdatedNotification:
@@ -105,27 +107,34 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     this.interrupted = true;
     for (const id of [...this.pending.keys()].filter(t => !this.moved.has(t)))
       this.stopped.add(id);
-    for (const id of [...waitedOn ?? this.running.keys()].filter(t => !this.moved.has(t)))
+    this.silence([...waitedOn ?? this.running.keys()]);
+  }
+
+  public silence(ids: readonly string[]): void {
+    for (const id of ids.filter(t => !this.moved.has(t)))
       this.silenced.add(id);
   }
 
   public markMoved(ids: readonly string[]): void {
+    this.isMoving = true;
     for (const id of ids)
       this.moved.add(id);
   }
 
   public unmarkMoved(ids: readonly string[]): void {
+    this.isMoving = false;
     for (const id of ids)
       this.moved.delete(id);
   }
 
-  public async startMovedAsync(): Promise<void> {
-    for (const id of this.moved)
-      await this.promoteAsync(id, this.pending.get(id)?.processId ?? null);
+  public startMovedAsync(): Promise<void> {
+    this.isMoving = false;
+    return this.promoteMovedAsync();
   }
 
   public finishTurn(): void {
     this.accepting = false;
+    this.isMoving = false;
     if (this.pending.size > 0)
       this.list();
     else
@@ -160,7 +169,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       return;
     }
     if (this.moved.has(id))
-      await this.startMovedAsync();
+      await this.promoteMovedAsync();
     this.pending.delete(id);
     const task = this.running.get(id);
     if (Object.isUndefined(task)) {
@@ -232,6 +241,11 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     for (const [itemId, waiting] of [...this.pending])
       if (!Object.isNull(waiting.processId) && !this.endedWhileListing.has(itemId))
         await this.promoteAsync(itemId, waiting.processId);
+  }
+
+  private async promoteMovedAsync(): Promise<void> {
+    for (const id of this.moved)
+      await this.promoteAsync(id, this.pending.get(id)?.processId ?? null);
   }
 
   private async promoteAsync(itemId: string, processId: JsonValue): Promise<void> {

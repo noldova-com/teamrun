@@ -252,6 +252,25 @@ export class CodexMovesTests {
   }
 
   @TestMethod
+  public async takesNoneOfTheTurnsCommandsForAnEarlierTurnsCommandItPolls(): Promise<void> {
+    const seen: string[] = [];
+    const noteAsync = async (): Promise<void> => {
+      await this.passQuietAsync();
+      seen.push(`${this.moves.waitedOn.join()}:${this.offers()}`);
+    };
+    await this.startAsync("c-1", "npm test");
+    await this.countAsync();
+    await this.pollAsync("c-0");
+    await noteAsync();
+    await this.endAsync("c-0");
+    await noteAsync();
+    await this.pollAsync("c-0");
+    await noteAsync();
+
+    Assert.areEqual(JSON.stringify(["c-0:c-1", "c-1:c-1,c-1", "c-1:c-1,c-1,c-1"]), JSON.stringify(seen));
+  }
+
+  @TestMethod
   public async withdrawsItsOffersAndOffersNothingMoreOnceClosed(): Promise<void> {
     await this.startAsync("c-1", "npm test");
     this.moves.close();
@@ -265,6 +284,7 @@ export class CodexMovesTests {
   @TestMethod
   @TestData("ends")
   @TestData("endsDuring")
+  @TestData("polledDuring")
   public async movesACommandByGoingOnInTheSameReplyAndWakesTheTeammateWhenItEnds(how: string): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: how });

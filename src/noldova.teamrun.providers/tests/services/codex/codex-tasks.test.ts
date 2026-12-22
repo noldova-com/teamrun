@@ -262,6 +262,25 @@ export class CodexTasksTests {
   }
 
   @TestMethod
+  public async wakesNoOneForACommandOfAnEarlierReplyThatTheStoppedReplyWaitedOn(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const earlier = new RecordingTurnListener();
+    const stopped = new RecordingTurnListener();
+    try {
+      const first = await adapter.runTurn(host.createRequest("background"), earlier, new AbortController().signal);
+      await Wait.until(() => earlier.taskStarts.length === 1, "The first reply's command did not start.");
+      const result = await CodexTasksTests.stopAsync(host, adapter, "earlierPollStopped", stopped, first.nativeSessionId);
+      await Wait.until(() => earlier.taskEnds.length === 1 && stopped.taskEnds.length === 1, "The commands did not end.");
+      await adapter.shutdown();
+
+      Assert.areEqual(JSON.stringify([first.nativeSessionId, TurnOutcome.Interrupted]), JSON.stringify([result.nativeSessionId, result.outcome]));
+      Assert.areEqual(JSON.stringify([[], ["build"]]), JSON.stringify([earlier.owedTasks, stopped.owedTasks]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   @Timeout(120_000)
   @TestData(false)
   @TestData(true)
@@ -728,9 +747,10 @@ export class CodexTasksTests {
     finally { await adapter.shutdown(); }
   }
 
-  private static async stopAsync(host: CodexTestHost, adapter: CodexAdapter, prompt: string, listener: RecordingTurnListener): Promise<TurnResult> {
+  private static async stopAsync(host: CodexTestHost, adapter: CodexAdapter, prompt: string, listener: RecordingTurnListener,
+    resume: string | null = null): Promise<TurnResult> {
     const controller = new AbortController();
-    const running = adapter.runTurn(host.createRequest(prompt), listener, controller.signal);
+    const running = adapter.runTurn(host.createRequest(prompt, null, resume), listener, controller.signal);
     await listener.textAsync("Waiting");
     controller.abort();
     return running;

@@ -26,6 +26,7 @@ export class CodexMoves implements INotificationHandler {
   private readonly commands: Map<string, CodexTurnCommand> = new Map();
   private readonly offered: Set<string> = new Set();
   private readonly moved: Set<string> = new Set();
+  private readonly ended: Set<string> = new Set();
   private going: Promise<void> | null = null;
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private latest: string | null = null;
@@ -42,7 +43,10 @@ export class CodexMoves implements INotificationHandler {
   }
 
   public get waitedOn(): readonly string[] {
-    return this.turn.isAsking || this.open.size > 0 ? [] : this.polledOf(this.running);
+    if (this.turn.isAsking || this.open.size > 0)
+      return [];
+    const earlier = this.earlier;
+    return Object.isNull(earlier) ? this.polledOf(this.running) : [earlier];
   }
 
   public handleNotificationAsync(method: string, params: JsonReader): Promise<void> {
@@ -56,9 +60,7 @@ export class CodexMoves implements INotificationHandler {
         this.end(params.readObject(Resources.itemField).readNonBlankString(Resources.idField));
         break;
       case Resources.terminalInteractionNotification:
-        this.latest = params.readNonBlankString(Resources.itemIdField);
-        this.moved.delete(this.latest);
-        this.stir();
+        this.notePoll(params.readNonBlankString(Resources.itemIdField));
         break;
       case Resources.tokenUsageUpdatedNotification:
         this.endRound();
@@ -84,6 +86,16 @@ export class CodexMoves implements INotificationHandler {
     return this.turn.isAsking || [...this.open].some(t => !this.commands.has(t));
   }
 
+  private get earlier(): string | null {
+    return Object.isNull(this.latest) || this.commands.has(this.latest) ? null : this.latest;
+  }
+
+  private notePoll(id: string): void {
+    this.latest = this.ended.has(id) ? null : id;
+    this.moved.delete(id);
+    this.stir();
+  }
+
   private polledOf(running: readonly string[]): readonly string[] {
     return running.filter(t => t === this.latest).concat(running.slice(-1)).slice(0, 1);
   }
@@ -106,6 +118,9 @@ export class CodexMoves implements INotificationHandler {
     this.open.delete(id);
     this.moved.delete(id);
     this.commands.delete(id);
+    this.ended.add(id);
+    if (this.latest === id)
+      this.latest = null;
     this.stir();
   }
 
@@ -137,7 +152,7 @@ export class CodexMoves implements INotificationHandler {
   private refresh(): void {
     const running = this.running;
     const waited = running.filter(t => this.commands.get(t)?.isWaitedOn === true);
-    this.offer(this.turn.isAsking ? [] : this.isPolling ? this.polledOf(running) : waited);
+    this.offer(this.turn.isAsking ? [] : !this.isPolling ? waited : Object.isNull(this.earlier) ? this.polledOf(running) : []);
   }
 
   private offer(ids: readonly string[]): void {

@@ -932,7 +932,7 @@ export class FakeCodexAppServer {
     const ended = (): void => this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1",
       status: "completed", exitCode: 0, aggregatedOutput: "starting\ndone\n" } });
     counted(30);
-    if (mode === "endsDuring") {
+    if (mode === "endsDuring" || mode === "polledDuring") {
       ended();
       counted(40);
       counted(50);
@@ -954,7 +954,11 @@ export class FakeCodexAppServer {
       source: "agent", status: "inProgress" } });
     this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
     this.holding.set(threadId, turnId);
-    this.beforeInterrupted = (): void => this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+    this.beforeInterrupted = (): void => {
+      this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+      if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] === "polledDuring")
+        this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
+    };
   }
 
   private emitEndedCommandScenario(threadId: string, turnId: string, isRead: boolean): void {
@@ -1229,6 +1233,9 @@ export class FakeCodexAppServer {
       case "answerStopped":
         this.emitLeftScenario(threadId, turnId, true, scenario === "answerStopped");
         break;
+      case "earlierPollStopped":
+        this.emitEarlierPollScenario(threadId, turnId);
+        break;
       case "backgroundStoppedWait":
         this.emitStoppedWaitScenario(threadId, turnId);
         break;
@@ -1488,6 +1495,22 @@ export class FakeCodexAppServer {
       this.afterInterrupted = (): void => this.notify("item/completed", { ...turn, item: { ...command, status: "completed", exitCode: 0, aggregatedOutput: "done\n" } });
     else
       this.endsTerminal = true;
+  }
+
+  private emitEarlierPollScenario(threadId: string, turnId: string): void {
+    const turn = { threadId, turnId };
+    const command = (id: string, processId: string, text: string): Json => ({ id, type: "commandExecution", command: text, processId });
+    const ended = (item: Json): void => this.notify("item/completed", { ...turn, item: { ...item, status: "completed", exitCode: 0, aggregatedOutput: "done\n" } });
+    const build = command("build", "p-2", "npm run build");
+    this.notify("item/started", { ...turn, item: { ...build, source: "agent", status: "inProgress" } });
+    this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+    this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
+    this.holding.set(threadId, turnId);
+    this.notify("item/completed", { ...turn, item: { id: "shown", type: "agentMessage", text: "Waiting" } });
+    this.afterInterrupted = (): void => {
+      ended(command("server", "p-1", "npm run dev"));
+      ended(build);
+    };
   }
 
   private emitStoppedWaitScenario(threadId: string, turnId: string): void {
