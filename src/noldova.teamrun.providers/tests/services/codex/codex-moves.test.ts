@@ -309,6 +309,23 @@ export class CodexMovesTests {
   }
 
   @TestMethod
+  public async wakesNoOneForAMovedCommandTheTurnThatGoesOnPollsAndReads(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "polledAfter" });
+    const listener = new RecordingTurnListener();
+    try {
+      const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await listener.movables[0]?.move();
+      const result = await running;
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify([[], ["server"]]), JSON.stringify([listener.wakes.map(t => t.taskId), listener.droppedTasks]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async goesOnOnceTheToolBesideTheCommandEnds(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();

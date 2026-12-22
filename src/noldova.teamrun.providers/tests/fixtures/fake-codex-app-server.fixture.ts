@@ -932,7 +932,9 @@ export class FakeCodexAppServer {
     const ended = (): void => this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1",
       status: "completed", exitCode: 0, aggregatedOutput: "starting\ndone\n" } });
     counted(30);
-    if (mode === "endsDuring" || mode === "polledDuring") {
+    if (mode === "endsDuring" || mode === "polledDuring" || mode === "polledAfter") {
+      if (mode === "polledAfter")
+        this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
       ended();
       counted(40);
       counted(50);
