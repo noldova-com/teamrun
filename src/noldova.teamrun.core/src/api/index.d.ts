@@ -9826,6 +9826,10 @@ export declare class SignInCheck {
    * The check's error, or `null` when it succeeded.
    */
   public readonly error: string | null;
+  /**
+   * Whether the provider has no sign-in and answers without one, so `AuthStatus.LoggedIn` stands for no sign-in that a sign-out could have left.
+   */
+  public readonly runsWithoutSignIn: boolean;
 
   /**
    * Initializes the check.
@@ -9833,8 +9837,15 @@ export declare class SignInCheck {
    * @param identity The observed identity, or `null`.
    * @param harnessVersion The observed harness version, or `null`.
    * @param error The check's error, or `null`.
+   * @param runsWithoutSignIn Whether the provider has no sign-in and answers without one; `false` by default.
    */
-  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null);
+  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null,
+    runsWithoutSignIn?: boolean);
+
+  /**
+   * The status of the provider's own sign-in alone: `AuthStatus.LoggedOut` when it runs without one, otherwise the observed status.
+   */
+  public get ownStatus(): AuthStatus;
 }
 
 /**

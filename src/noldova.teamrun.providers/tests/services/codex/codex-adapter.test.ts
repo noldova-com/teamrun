@@ -982,6 +982,23 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData("plus", "LoggedIn LoggedIn", "LoggedOut LoggedOut")
+  @TestData("none", "LoggedOut LoggedOut", "LoggedOut LoggedOut")
+  @TestData("noauth", "LoggedIn LoggedOut", "LoggedIn LoggedOut")
+  public async leavesNoSignInOfItsOwnAfterASignOutEvenWhenItsModelProviderNeedsNone(account: string, before: string, after: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account });
+    const provider = host.createProvider();
+
+    const signedIn = await adapter.checkSignIn(provider);
+    await adapter.signOut(provider);
+    const signedOut = await adapter.checkSignIn(provider);
+    await adapter.shutdown();
+
+    Assert.areEqual([before, after].join(","), [signedIn, signedOut].map(t => `${t.authStatus} ${t.ownStatus}`).join(","));
+  }
+
+  @TestMethod
   public async runsAKeyedProviderOnAnAppServerPerKeyThatGetsTheKeyOnlyInItsLoginRequestAndKeepsItInMemoryAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
@@ -1767,16 +1784,22 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async namesTheModelProviderOfCodexsOwnConfigurationThatRefusedTheTurnAndOffersNoSignInAsync(): Promise<void> {
+  @TestData("openai", "none", true)
+  @TestData("corp", "none", true)
+  @TestData("corp", "plus", true)
+  @TestData("corp", "noauth", false)
+  @TestData("corp", "error", false)
+  public async offersTheSignInForARefusedTurnOnlyWhenItsModelProviderNeedsItAndNamesAnyOtherAsync(modelProvider: string, account: string,
+    isSignInOffered: boolean): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp" },
-      host.programs.wrap(host.starter));
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(),
+      { ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: modelProvider, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.programs.wrap(host.starter));
     try {
       const result = await adapter.runTurn(host.createRequest("keyRefused", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
 
-      Assert.areEqual(TurnOutcome.Failed, result.outcome);
-      Assert.isNull(result.action);
-      Assert.isTrue(result.error?.startsWith(Resources.formatCodexModelProviderRefused("corp", "")) === true, result.error ?? "no error");
+      const expected = isSignInOffered ? Resources.codexSignInRefused : Resources.formatCodexModelProviderRefused(modelProvider, "");
+      Assert.areEqual(`${TurnOutcome.Failed} ${isSignInOffered ? ReplyAction.SignIn : null}`, `${result.outcome} ${result.action}`);
+      Assert.isTrue(result.error?.startsWith(expected) === true, result.error ?? "no error");
     }
     finally {
       await adapter.shutdown();

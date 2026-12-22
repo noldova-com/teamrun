@@ -15,7 +15,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
@@ -1485,6 +1485,25 @@ export class ProvidersServiceTests {
     const current = await host.providers.findAsync(provider.id);
 
     Assert.areEqual("k2 LoggedIn new@example.com null", `${current?.apiKeyId} ${current?.authStatus} ${current?.identity?.email} ${current?.lastError}`);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async signsOutAProviderThatGoesOnWithoutASignInAndStillRefusesOneThatKeepsItsSignIn(isKeyed: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    if (isKeyed)
+      await host.providers.setApiKeyAsync(provider.id, "k1");
+    adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null, true));
+
+    const signedOut = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const refused = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+
+    Assert.areEqual(AuthStatus.LoggedIn, signedOut.authStatus);
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatStillSignedIn(provider.label)}`, `${refused.info.name} ${refused.message}`);
   }
 
   @TestMethod

@@ -5037,6 +5037,31 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
     });
 
+    it("doesn't check a provider's sign-in again while one runs", async () => {
+      await store.initialize();
+      const signIn = store.signInProvider("c1");
+      await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+
+      await store.recheckSignIn("c1");
+
+      expect(context.count(MethodName.ProviderCheck)).toBe(0);
+      terminals.end(0);
+      await signIn;
+      expect(context.count(MethodName.ProviderCheck)).toBe(1);
+    });
+
+    it("says nothing and keeps what it knows when checking a sign-in again fails", async () => {
+      await store.initialize();
+      const known = store.providers();
+      context.answer(MethodName.ProviderCheck, () => Promise.reject(new Error("no check")));
+
+      await store.recheckSignIn("c1");
+
+      expect(context.count(MethodName.ProviderCheck)).toBe(1);
+      expect(store.providers()).toEqual(known);
+      expect(context.noticeText()).toBeNull();
+    });
+
     it("checks the sign-in however the terminal ends, even detached", async () => {
       await store.initialize();
 

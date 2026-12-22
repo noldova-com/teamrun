@@ -48,6 +48,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import { CheckedProvider } from "../../models/checked-provider.js";
 import { Guid } from "../../models/guid.js";
 import { SignInCheck } from "../../models/sign-in-check.js";
 import { SignOutFailure } from "../../models/sign-out-failure.js";
@@ -214,9 +215,13 @@ export class ProvidersService implements IProvidersService {
   }
 
   public async checkAsync(params: ProviderIdParams): Promise<Provider> {
+    return (await this.checkWithOwnStatusAsync(params)).provider;
+  }
+
+  private async checkWithOwnStatusAsync(params: ProviderIdParams): Promise<CheckedProvider> {
     const provider = await this.requireEnabledAsync(params.providerId);
     if (this.signOuts.get(provider.id) === provider.profileDir)
-      return provider;
+      return new CheckedProvider(provider, provider.authStatus);
     const signOutRuns = this.signOutRuns.get(provider.id);
     const check = await this.registry.get(provider.kind).checkSignIn(provider).catch((error: unknown) => {
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
@@ -237,11 +242,13 @@ export class ProvidersService implements IProvidersService {
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, result.id, ChangeOperation.Update, json, transaction);
       return result;
     });
-    if (Object.isNull(checked))
-      return await this.requireAsync(provider.id);
+    if (Object.isNull(checked)) {
+      const current = await this.requireAsync(provider.id);
+      return new CheckedProvider(current, current.authStatus);
+    }
 
     this.events.publish(new Event(EventName.ProviderUpdated, checked.toJson()));
-    return checked;
+    return new CheckedProvider(checked, check.ownStatus);
   }
 
   public async noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider> {
@@ -336,10 +343,11 @@ export class ProvidersService implements IProvidersService {
       return new SignOutFailure(error);
     }).finally(() => this.signOuts.delete(provider.id));
     const current = await this.recordUnknownAsync(provider);
-    const settled = current.profileDir !== provider.profileDir || !current.enabled ? current
-      : await this.checkAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
+    const checked = current.profileDir !== provider.profileDir || !current.enabled ? new CheckedProvider(current, current.authStatus)
+      : await this.checkWithOwnStatusAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
+    const settled = checked.provider;
     const ownFolder = settled.enabled && settled.profileDir === provider.profileDir;
-    const own = ownFolder ? await ProvidersService.ownStatusAsync(adapter, settled) : settled.authStatus;
+    const own = ownFolder ? await ProvidersService.ownStatusAsync(adapter, checked) : checked.ownStatus;
     if (Object.isNull(failure)) {
       if (ownFolder && own === AuthStatus.LoggedIn)
         throw new ServiceException(ErrorCode.Unavailable, Resources.formatStillSignedIn(settled.label), [settled.id]);
@@ -352,12 +360,12 @@ export class ProvidersService implements IProvidersService {
     throw failure.error;
   }
 
-  private static async ownStatusAsync(adapter: IProviderAdapter, provider: Provider): Promise<AuthStatus> {
-    if (Object.isNull(provider.apiKeyId))
-      return provider.authStatus;
-    const profile = provider.withApiKey(null);
+  private static async ownStatusAsync(adapter: IProviderAdapter, checked: CheckedProvider): Promise<AuthStatus> {
+    if (Object.isNull(checked.provider.apiKeyId))
+      return checked.ownStatus;
+    const profile = checked.provider.withApiKey(null);
     try {
-      return (await adapter.checkSignIn(profile)).authStatus;
+      return (await adapter.checkSignIn(profile)).ownStatus;
     }
     catch {
       return AuthStatus.Unknown;

@@ -256,8 +256,10 @@ export class CodexAdapter implements IProviderAdapter {
       return await this.useClient(provider, async client => {
         const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
         const codexAccount = CodexAccount.fromJson(response, Resources.resultPath);
-        if (Object.isNull(codexAccount))
-          return new SignInCheck(CodexAdapter.needsSignIn(response) ? AuthStatus.LoggedOut : AuthStatus.LoggedIn, null, client.version, null);
+        if (Object.isNull(codexAccount)) {
+          const needsSignIn = CodexAdapter.needsSignIn(response);
+          return new SignInCheck(needsSignIn ? AuthStatus.LoggedOut : AuthStatus.LoggedIn, null, client.version, null, !needsSignIn);
+        }
 
         return new SignInCheck(AuthStatus.LoggedIn, codexAccount.toIdentity(), client.version, null);
       });
@@ -738,8 +740,10 @@ export class CodexAdapter implements IProviderAdapter {
     await listener.onObservedAsync(observed);
     await client.runInOrderAsync(() => statuses.followAsync(started.threadId));
 
+    const serverAddress = request.provider?.serverAddress ?? null;
+    const unreached = Object.isNull(serverAddress) ? await this.readUnreachedProvider(client, started.modelProvider) : null;
     const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel,
-      request.provider?.serverAddress ?? null, started.modelProvider === Resources.codexOpenAiProviderId ? null : started.modelProvider);
+      serverAddress, unreached);
     resumes = started.threadId === request.resumeNativeSessionId;
     this.stopsAfterTrial.delete(turn.threadId);
     const sender = resumes ? resumed?.sender ?? null : null;
@@ -2162,6 +2166,18 @@ export class CodexAdapter implements IProviderAdapter {
     }
     catch {
       return null;
+    }
+  }
+
+  private async readUnreachedProvider(client: AppServerClient, modelProvider: string | null): Promise<string | null> {
+    if (modelProvider === Resources.codexOpenAiProviderId)
+      return null;
+    try {
+      const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
+      return CodexAdapter.needsSignIn(response) ? null : modelProvider;
+    }
+    catch {
+      return modelProvider;
     }
   }
 

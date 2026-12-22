@@ -12704,7 +12704,7 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public readonly serverAddress: string | null;
 
   /**
-   * The model provider of Codex's own configuration the thread runs on, or `null` when it is OpenAI, the only one Codex's sign-in reaches.
+   * The model provider of Codex's own configuration the thread runs on, when it needs no OpenAI sign-in, or `null` when Codex's sign-in reaches it.
    */
   public readonly modelProvider: string | null;
 
@@ -12722,7 +12722,7 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @param stream Accumulates the agent message deltas.
    * @param keyLabel The label of the API key the turn runs on, or `null` when it runs on the Codex sign-in or a model server.
    * @param serverAddress The address of the model server the turn runs on, or `null`; defaults to `null`.
-   * @param modelProvider The model provider of Codex's own configuration, or `null` when it is OpenAI; defaults to `null`.
+   * @param modelProvider The model provider of Codex's own configuration that needs no OpenAI sign-in, or `null`; defaults to `null`.
    * @throws ArgumentException when the thread id is blank.
    */
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
