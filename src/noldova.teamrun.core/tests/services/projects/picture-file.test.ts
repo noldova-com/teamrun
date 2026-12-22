@@ -91,10 +91,14 @@ export class PictureFileTests {
     const answers = [sun, null, gone];
     const find = mock.method(FileWithin, "findAsync", () => Promise.resolve(answers.shift() ?? null));
 
-    const read = [await PictureFile.readAsync(sun, root), await PictureFile.readAsync(gone, root)];
-    find.mock.restore();
+    try {
+      const read = [await PictureFile.readAsync(sun, root), await PictureFile.readAsync(gone, root)];
 
-    Assert.areEqual("true none,true none", read.map(t => PictureFileTests.describe(t)).join());
+      Assert.areEqual("true none,true none", read.map(t => PictureFileTests.describe(t)).join());
+    }
+    finally {
+      find.mock.restore();
+    }
   }
 
   @TestMethod
@@ -106,8 +110,12 @@ export class PictureFileTests {
     let calls = 0;
     const find = mock.method(FileWithin, "findAsync", () => calls++ === 0 ? Promise.resolve(sun) : Promise.reject(new RangeError("broken")));
 
-    await Assert.throwsAsync(() => PictureFile.readAsync(sun, root), RangeError);
-    find.mock.restore();
+    try {
+      await Assert.throwsAsync(() => PictureFile.readAsync(sun, root), RangeError);
+    }
+    finally {
+      find.mock.restore();
+    }
     const lstat = mock.method(fs.promises, "lstat", () => Promise.reject(new RangeError("broken")));
     syncBuiltinESMExports();
 
