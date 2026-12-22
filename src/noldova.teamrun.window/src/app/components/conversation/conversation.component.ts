@@ -48,6 +48,8 @@ export class ConversationComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly announcements: ReplyAnnouncements = new ReplyAnnouncements(inject(Announcer),
     t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers()));
+  private readonly composerBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ComposerComponent, ElementRef<HTMLElement>>(ComposerComponent, { read: ElementRef });
+  private readonly historyBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("historyBox");
   private shownTitle: string | null = null;
   private shownPlace: string | null = null;
   private placeMissed: boolean = false;
@@ -57,8 +59,6 @@ export class ConversationComponent {
   public readonly title: InputSignal<string> = input<string>(String.empty);
 
   protected readonly composer: Signal<ComposerComponent> = viewChild.required(ComposerComponent);
-  private readonly composerBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ComposerComponent, ElementRef<HTMLElement>>(ComposerComponent, { read: ElementRef });
-  private readonly historyBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("historyBox");
   protected readonly history: Type<HistoryComponent> = HistoryComponent;
   protected readonly environment: EnvironmentInjector = createEnvironmentInjector([provideMarkdown(), provideCodeHighlighting({ preload: Resources.preloadedCodeLanguages })],
     inject(EnvironmentInjector));
