@@ -11,15 +11,17 @@ import { rmSync } from "node:fs";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
-  type MessageSendResult, MessageStatus, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, WaitingMessageAddParams
+  type MessageSendResult, MessageStatus, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback,
+  TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 @TestClass
 export class KeptRepliesTests {
@@ -291,7 +293,7 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
-  public async endsAKeptReplyInPlainWordsWhenItsChatsFolderIsGoneAtTheStart(): Promise<void> {
+  public async failsAKeptReplyAsAnyOtherWhenItsChatsFolderIsGoneAtTheStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
@@ -304,7 +306,99 @@ export class KeptRepliesTests {
     await KeptRepliesTests.restartAsync(host);
 
     Assert.areEqual(0, host.adapter.requests.length);
-    Assert.isTrue([MessageStatus.Interrupted, MessageStatus.Failed].join().includes(await KeptRepliesTests.statusAsync(host, sent)));
+    Assert.areEqual(MessageStatus.Failed, await KeptRepliesTests.statusAsync(host, sent));
+    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
+  }
+
+  @TestMethod
+  public async endsAKeptReplyThatCannotBeStartedInPlainWordsAndStillStartsTheOtherChats(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    host.engine.prepareUpdate();
+    const lost = await KeptRepliesTests.askAsync(host, first, "Lost");
+    const sent = Listed.at((await KeptRepliesTests.askAsync(host, second, "While it updates")).replies, 0);
+    await KeptRepliesTests.keptAsync(host, 2);
+    await host.engine.shutdown();
+    const findAsync = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = (id, transaction) => id === lost.sent.id ? Promise.resolve(null) : findAsync(id, transaction);
+
+    await KeptRepliesTests.restartAsync(host);
+    const ended = Listed.at(await KeptRepliesTests.chatAsync(host, first), 1);
+
+    Assert.areEqual(`${MessageStatus.Interrupted}|${Resources.replyInterruptedByUpdate}`, [ended.status, ...ended.details.map(t => t.text)].join("|"));
+    Assert.isTrue(host.log.lines.includes(Resources.formatKeptReplyNotStarted(first.id, "ServiceException")), host.log.lines.join("\n"));
+    Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, sent));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async endsAReplyThatWaitsToGoOnUnderAnotherAccountInPlainWordsWhenTheUpdateStopsTheRuntime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, "model-b", "low"));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.steps = [() => host.engine.prepareUpdate()];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [created.id]));
+    await host.until("the reply that goes on", async () => Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1).status === MessageStatus.Pending);
+
+    await host.engine.shutdown();
+    await KeptRepliesTests.restartAsync(host);
+    const ended = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    Assert.areEqual(MessageStatus.Interrupted, ended.status);
+    Assert.areEqual(Resources.replyInterruptedByUpdate, ended.details.at(-1)?.text);
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async putsAReplyBackToWaitingWhenTheUpdateBeganWhileItWasStarting(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.steps = [() => { throw new Error(KeptRepliesTests.RAW); }];
+    const updates: string[] = [];
+    let sent: Message;
+    {
+      using _ = new StatementTrap(host.context.database.connection, t => {
+        if (t.text.startsWith("UPDATE messages") && updates.length === 0) {
+          updates.push(t.text);
+          host.engine.prepareUpdate();
+        }
+        return t;
+      });
+      sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "Start me")).replies, 0);
+      await KeptRepliesTests.keptAsync(host, 1);
+    }
+    const before = [host.adapter.requests.length, await KeptRepliesTests.statusAsync(host, sent)].join();
+    KeptRepliesTests.allow(host);
+    await host.engine.giveUpUpdateAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Pending", before);
+    Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, sent));
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async keepsTheEndOfAProvidersOwnTaskAndSaysThatAnUpdateWasPrepared(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await KeptRepliesTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    host.engine.prepareUpdate();
+    const woken = await host.adapter.lastListener?.onWakeAsync(new TurnWake("task-1", "npm test"));
+    const before = host.adapter.requests.length;
+
+    await host.engine.giveUpUpdateAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const { prompt } = Listed.at(host.adapter.requests, 1);
+
+    Assert.isNull(woken);
+    Assert.areEqual(1, before);
+    Assert.isTrue(prompt.includes('"npm test" (task-1) ended while TeamRun prepared an update.'), prompt);
   }
 
   @TestMethod

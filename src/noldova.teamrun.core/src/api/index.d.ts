@@ -6586,6 +6586,12 @@ export declare class Resources {
    */
   public static formatRepliesNotKept(failure: string): string;
   /**
+   * The log's line for a chat's kept replies that couldn't start after an update.
+   * @param chatId The chat.
+   * @param failure The kind of the failure.
+   */
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string;
+  /**
    * The message an approved plan sends to the reply's responder.
    */
   public static readonly planApprovedPrompt: string;
