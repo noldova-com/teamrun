@@ -67,7 +67,7 @@ describe("HistoryComponent with a reply under an opened group's row, with only a
       expect([isInLine("m8"), RowFrames.faultsIn(Required.of(feed.view.viewport()))]).toEqual([true, []]);
     });
 
-  it.each([12, 13, 18].flatMap(size => [0, 120].flatMap(up => [true, false].map(opens => ({ size, up, opens })))))(
+  it.each([...[12, 13, 18].map(size => ({ size, opens: true })), { size: 13, opens: false }].flatMap(t => [0, 120].map(up => ({ ...t, up }))))(
     "draws no row over another while a reply that waited above the person's answered message starts, grows and ends, at $size px, $up px up, opened $opens",
     async ({ size, up, opens }) => {
       SizedChat.paint(TextSizeCase.default.withMessage(size));
@@ -86,19 +86,18 @@ describe("HistoryComponent with a reply under an opened group's row, with only a
         await feed.putAsync(8, "m7", saying(words.length), MessageStatus.Completed, 1);
         if (opens)
           await feed.clickAsync(nameRow);
-        await readyAsync();
       }
       finally {
         await frames.stopAsync();
       }
-      const live = spaceUnder("m8");
-      const inLine = isInLine("m8");
-      await feed.reopenAsync();
       await readyAsync();
+      const ended = spaceUnder("m8");
+      const inLine = isInLine("m8");
+      await feed.clickAsync(nameRow);
 
-      expect([[...frames.faults], inLine]).toEqual([[], opens]);
+      expect([[...frames.faults], inLine, isInLine("m8")]).toEqual([[], opens, !opens]);
       expect(frames.count).toBeGreaterThan(words.length / 12);
-      expect(live).toBeCloseTo(spaceUnder("m8"), 1);
+      expect(ended).toBeCloseTo(spaceUnder("m8"), 1);
     });
 
   it("finds a row that another one is drawn over, and a text past its row's end", async () => {

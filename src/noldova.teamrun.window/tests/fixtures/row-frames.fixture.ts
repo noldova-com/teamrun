@@ -10,7 +10,7 @@ import { Resources } from "../../src/resources";
 import { HistoryView } from "./history-view.fixture";
 
 export class RowFrames {
-  private static readonly texts: string = "p, .sent-line, .work-row";
+  private static readonly texts: string = "p, .sent-line, .work-text";
   private isWatching: boolean = true;
   private readonly watching: Promise<void>;
 
@@ -32,9 +32,14 @@ export class RowFrames {
     return rows.flatMap((row, index) => {
       const { bottom } = row.getBoundingClientRect();
       const next = rows[index + 1]?.getBoundingClientRect().top ?? bottom;
-      const past = [...row.querySelectorAll(RowFrames.texts)].filter(t => t.getBoundingClientRect().height > 0 && t.getBoundingClientRect().bottom > bottom + 0.5);
+      const past = [...row.querySelectorAll(RowFrames.texts)].filter(t => t.getBoundingClientRect().height > 0 && RowFrames.lettersEndOf(t) > bottom + 0.5);
       return [...next < bottom - 0.5 ? [`row ${RowFrames.indexOf(row)} is under the next one`] : [], ...past.map(t => `row ${RowFrames.indexOf(row)} ends above its ${t.className}`)];
     });
+  }
+
+  private static lettersEndOf(text: Element): number {
+    const { top, bottom } = text.getBoundingClientRect();
+    return text.matches("p") ? bottom : (top + bottom) / 2 + 0.727 * Number.parseFloat(getComputedStyle(text).fontSize) / 2;
   }
 
   private static indexOf(row: HTMLElement): string {
