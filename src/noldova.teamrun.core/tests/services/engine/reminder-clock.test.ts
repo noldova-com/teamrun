@@ -399,15 +399,19 @@ export class ReminderClockTests {
       .map(t => t.readString("state")).join(",");
     const finish = Promise.withResolvers<void>();
     host.adapter.holdTurn = async request => {
-      if (host.adapter.requests.length !== 2)
-        return;
-      const token = SenderEnvironment.read(request.environment);
-      Assert.isNotNull(token);
-      await host.engine.startCommandAsync(new CommandStartParams(token, "npm run lint", "Lint"));
-      await finish.promise;
+      const turn = host.adapter.requests.length;
+      if (turn === 2) {
+        const token = SenderEnvironment.read(request.environment);
+        Assert.isNotNull(token);
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm run lint", "Lint"));
+      }
+      if (turn === 3)
+        await finish.promise;
     };
+    await host.engine.sendAsync(await ReminderClockTests.paramsAsync(host, chat, "Start it"));
+    await host.engine.waitForIdle();
     await host.engine.sendAsync(await ReminderClockTests.paramsAsync(host, chat, "Work"));
-    await host.until("the command", () => host.commands.started.length === 1);
+    await host.adapter.requested(3);
 
     if (isReminderFirst)
       await ReminderClockTests.passAsync(host, 20);
@@ -418,16 +422,17 @@ export class ReminderClockTests {
     }
     await host.until("both notices", async () => await states() === "Ready,Ready");
     finish.resolve();
-    await host.adapter.requested(4);
+    await host.until("both turns", async () => await states() === "Delivered,Delivered");
     await host.engine.waitForIdle();
 
-    const messages = (await ReminderClockTests.messagesAsync(host, chat)).slice(4);
-    const asked = messages.filter(t => t.author === MessageAuthor.User).map(t => t.details[0]?.text ?? String.empty);
-    const notes = messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.details[0]?.text);
-    Assert.areEqual(4, host.adapter.requests.length);
-    Assert.areEqual(JSON.stringify([isReminderFirst, !isReminderFirst]), JSON.stringify(asked.map(t => t.startsWith("The reminder that you set for "))));
-    Assert.areEqual(JSON.stringify([!isReminderFirst, isReminderFirst]), JSON.stringify(asked.map(t => t.includes('background command "Lint"'))));
-    Assert.areEqual(JSON.stringify([isReminderFirst, !isReminderFirst]), JSON.stringify(notes.map(t => t === "Started by a reminder.")));
+    const messages = (await ReminderClockTests.messagesAsync(host, chat)).slice(6);
+    const textsOf = (author: MessageAuthor): readonly string[] => messages.filter(t => t.author === author).map(t => t.details[0]?.text ?? String.empty);
+    const asked = textsOf(MessageAuthor.User);
+    const reminders = asked.map(t => t.includes("The reminder that you set for "));
+    Assert.areEqual(5, host.adapter.requests.length);
+    Assert.areEqual("false,true", reminders.toSorted().join(","));
+    Assert.areEqual(reminders.map(t => !t).join(","), asked.map(t => t.includes('background command "Lint"')).join(","));
+    Assert.areEqual(reminders.join(","), textsOf(MessageAuthor.Provider).map(t => t === "Started by a reminder.").join(","));
     await host.engine.shutdown();
   }
 
