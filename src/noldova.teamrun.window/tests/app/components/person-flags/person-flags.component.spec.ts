@@ -334,7 +334,7 @@ describe("PersonFlagsComponent", () => {
       const box = (part: Element): DOMRect => part.getBoundingClientRect();
       const row = Required.of(line.closest(".row"));
       const text = document.createRange();
-      text.selectNodeContents(Required.of(rest()));
+      text.selectNodeContents(Required.of(element().querySelector(".elsewhere-more .nol-button-label")));
 
       expect([line.textContent?.trim(), getComputedStyle(line).textOverflow, box(line).right <= box(element()).right + 1])
         .toEqual([`Icon set: ${long.line}`, "ellipsis", true]);
