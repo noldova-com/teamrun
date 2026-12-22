@@ -10501,7 +10501,9 @@ export declare class MessageCompaction extends SteppedWork {
   public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, pace?: StepPace);
 
   /**
-   * Takes the next step while the disk keeps its reserve.
+   * Takes the next step while the disk keeps its reserve, in an `UnflushedTransaction`, so a disk that stalls doesn't hold the runtime at each step.
+   * A power loss may undo the last steps, each whole with the place it recorded, and they're taken again. Once no message is left it runs
+   * `stepAsync` in a transaction whose commit waits for the disk, so the work is only ever recorded as done when all of it is on the disk.
    * @throws {DiskRoomException} The disk has less free space than the reserve; the work stays owed.
    */
   protected override takeStepAsync(budget: number): Promise<boolean>;
