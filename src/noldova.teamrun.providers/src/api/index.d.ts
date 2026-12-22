@@ -30,6 +30,7 @@ import type {
   IProviderTool,
   ISharedMcpSecrets,
   ISignInListener,
+  IStoredKeyHider,
   ITimer,
   ITurnListener,
   McpEndpoint,
@@ -6649,6 +6650,14 @@ export declare class Resources {
   public static readonly unreadTypedInput: string;
   /** The summary an ended request keeps when its typing call names no tool. */
   public static readonly unnamedTypedCall: string;
+  /** The module whose stored requests hold keys, `terminal`. */
+  public static readonly storedKeysModule: string;
+  /** The fewest characters a key text needs for `StoredKeyHider` to hide its repeats; a shorter one is also part of ordinary text. */
+  public static readonly repeatedKeyLength: number;
+  /** Finds each string of a JSON text, with the name `keys` before it when it is that field's value. */
+  public static readonly writtenTextPattern: RegExp;
+  /** The fields of stored steps and requests that hold names, ids, states and times, in which `StoredKeyHider` hides no repeats. */
+  public static readonly storedNameFields: readonly string[];
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
@@ -13577,6 +13586,19 @@ export declare class TypedCallReader {
 
   /** Whether a JSON value is an object, not an array. */
   public static isJsonObject(value: JsonValue): value is JsonObject;
+}
+
+/**
+ * Hides the terminal keys that an earlier version stored, in one step or one request. It finds a call as `TypedCallReader` and `AcpTypedCall`
+ * do for a new one, writes `maskedText` for the keys, and also wherever the same step or request repeats a key text of
+ * `Resources.repeatedKeyLength` characters or more. All other text, such as what was typed on a page, stays as it is.
+ */
+export declare class StoredKeyHider implements IStoredKeyHider {
+  /** Hides the keys of a step, a detail's JSON; null when it holds none to hide. */
+  public hideStep(step: JsonObject): JsonObject | null;
+
+  /** Hides the keys of a request that has ended, an approval's JSON; null when it holds none to hide. */
+  public hideRequest(request: JsonObject): JsonObject | null;
 }
 
 /**

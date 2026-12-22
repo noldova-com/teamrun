@@ -31,10 +31,12 @@ export class MessageReadCheck implements ICheck {
     ["models/migrations/message-contents-migration.ts", ["oweCompaction"]],
     ["models/migrations/message-facts-migration.ts", ["joinAllOpenReplySteps", "fillMessageFacts"]],
     ["models/migrations/message-text-migration.ts", ["createMessageText"]],
+    ["models/migrations/stored-keys-migration.ts", ["oweStoredKeys"]],
     ["services/database-context.ts", ["selectVacuumInputs", "selectMessageRowidGaps"]],
     ["services/message-change-cut.ts", ["selectMessageChangeStepRows", "selectCopiedMessages"]],
     ["services/message-compaction.ts", ["selectCompactionStepRows", "selectCompactedMessages", "compactMessage"]],
     ["services/search-index-rebuild.ts", ["selectIndexStepRows", "indexMessageTextRange"]],
+    ["services/stored-key-cleanup.ts", ["storedKeyPlaces", "compactMessage"]],
     ["src/noldova.teamrun.runtime/src/services/large-database/large-database-seeder.ts", ["oweCompaction"]]
   ]);
 

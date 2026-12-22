@@ -71,6 +71,7 @@ import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
   WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
+import { StoredKeyHider } from "@noldova/teamrun.providers";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -281,7 +282,8 @@ export class RuntimePart implements IRuntimePart {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
-    const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
+    const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer, undefined,
+      new StoredKeyHider());
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,

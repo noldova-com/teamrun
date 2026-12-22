@@ -308,7 +308,7 @@ export class StoredValuesTests {
 
   @TestMethod
   public async everyTextAStatementLooksForInAMessageIsOneAShortMessageKeeps(): Promise<void> {
-    const statements = Object.entries(Resources).filter(([name]) => name !== "selectFactsOfIndexes" && name !== "fillMessageFacts")
+    const statements = Object.entries(Resources).filter(([name]) => !["selectFactsOfIndexes", "fillMessageFacts", "mayHoldKeys"].includes(name))
       .flatMap(([, value]) => [value].flat()).filter(t => Object.isString(t) && !t.startsWith("CREATE "));
     const searched = new Set(statements.flatMap(t => [...t.matchAll(/instr\((?:lower\()?(?:\w+\.)?json\)?, '([^']+)'\)/g)].map(u => String(u[1]))));
     await using host = await CoreHost.createAsync();

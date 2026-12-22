@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { ChangeOperation } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
-import { ChangeEntity, DatabaseContext, type ILog, type ITimer, Resources } from "@noldova/teamrun.core";
+import { ChangeEntity, DatabaseContext, type ILog, type IStoredKeyHider, type ITimer, Resources } from "@noldova/teamrun.core";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { RecordedRests } from "./recorded-rests.fixture.js";
@@ -27,18 +27,24 @@ export class MessageChangeHost implements AsyncDisposable {
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
   private readonly directory: TemporaryDataDirectory;
   public readonly context: DatabaseContext;
+  private readonly keyHider: IStoredKeyHider | null;
 
-  private constructor(directory: TemporaryDataDirectory, context: DatabaseContext) {
+  private constructor(directory: TemporaryDataDirectory, context: DatabaseContext, keyHider: IStoredKeyHider | null) {
     this.directory = directory;
     this.context = context;
+    this.keyHider = keyHider;
   }
 
-  public static async createAsync(log: ILog | null = null, timer: ITimer = new RecordedRests()): Promise<MessageChangeHost> {
+  public static async createAsync(log: ILog | null = null, timer: ITimer = new RecordedRests(), keyHider: IStoredKeyHider | null = null): Promise<MessageChangeHost> {
     const directory = new TemporaryDataDirectory();
-    const host = new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, timer));
+    const host = new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, timer, undefined, keyHider), keyHider);
     await host.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
       [MessageChangeHost.TIME, MessageChangeHost.TIME]));
     return host;
+  }
+
+  public holdsText(text: string): boolean {
+    return [String.empty, MessageChangeHost.LOG].some(t => readFileSync(join(this.directory.path, `${Resources.databaseFileName}${t}`)).includes(text));
   }
 
   public countLogFrames(): number {
@@ -55,7 +61,7 @@ export class MessageChangeHost implements AsyncDisposable {
       log.fill(0, start, start + MessageChangeHost.frameBytesOf(log));
       writeFileSync(join(directory.path, `${Resources.databaseFileName}${MessageChangeHost.LOG}`), log);
     }
-    return new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, null, new RecordedRests()));
+    return new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, null, new RecordedRests(), undefined, this.keyHider), this.keyHider);
   }
 
   public get connection(): SqlConnection {

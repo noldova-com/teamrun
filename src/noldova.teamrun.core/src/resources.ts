@@ -22,6 +22,7 @@ import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
+import { StoredKeyPlace } from "./models/stored-key-place.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -902,6 +903,10 @@ export class Resources {
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
+  public static readonly deleteTheseMessageContentUses: string =
+    "DELETE FROM messageContentUses WHERE messageId = ? AND contentId IN (SELECT value FROM json_each(?))";
+  public static readonly deleteUnusedMessageContents: string = "DELETE FROM messageContents WHERE hash IN (SELECT value FROM json_each(?)) "
+    + "AND NOT EXISTS (SELECT 1 FROM messageContentUses WHERE contentId = messageContents.id)";
   public static readonly selectOwedCompaction: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.compactWork}'`;
   public static readonly advanceCompaction: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.compactWork}'`;
   public static readonly selectCompactionStepRows: string = "SELECT rowid AS id, octet_length(json) AS bytes FROM messages "
@@ -910,6 +915,40 @@ export class Resources {
     + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
     + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
   public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
+  public static readonly storedLengthColumn: string = "storedLength";
+  public static readonly storedKeysMigrationId: string = "20261222100000_StoredKeys";
+  public static readonly openStepKeysWork: string = "stepKeys";
+  public static readonly messageKeysWork: string = "messageKeys";
+  public static readonly requestKeysWork: string = "requestKeys";
+  public static readonly changeKeysWork: string = "changeKeys";
+  public static readonly mayHoldKeys: string = "instr(json, 'terminal') > 0";
+  public static readonly storedKeyWorks: readonly string[] = [Resources.openStepKeysWork, Resources.messageKeysWork, Resources.requestKeysWork, Resources.changeKeysWork];
+  public static readonly storedKeyPlaces: readonly StoredKeyPlace[] = [
+    new StoredKeyPlace(Resources.openStepKeysWork,
+      "SELECT rowid AS id, octet_length(json) AS bytes FROM openReplySteps WHERE rowid > ? ORDER BY rowid LIMIT ?",
+      `SELECT rowid AS position, json, '' AS entity FROM openReplySteps WHERE rowid > ? AND rowid <= ? AND ${Resources.mayHoldKeys} ORDER BY rowid`,
+      "UPDATE openReplySteps SET json = ? WHERE rowid = ?"),
+    new StoredKeyPlace(Resources.messageKeysWork,
+      `SELECT rowid AS id, ${Resources.storedSizeOf} AS bytes FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?`,
+      "SELECT rowid AS position, id, json, storedLength FROM messages WHERE rowid > ? AND rowid <= ? "
+        + `AND (storedLength IS NOT NULL OR ${Resources.mayHoldKeys}) ORDER BY rowid`,
+      Resources.compactMessage),
+    new StoredKeyPlace(Resources.requestKeysWork,
+      "SELECT rowid AS id, octet_length(json) AS bytes FROM approvals WHERE rowid > ? ORDER BY rowid LIMIT ?",
+      `SELECT rowid AS position, json, '${ChangeEntity.Approval}' AS entity FROM approvals WHERE rowid > ? AND rowid <= ? `
+        + `AND status <> '${ApprovalStatus.Pending}' AND ${Resources.mayHoldKeys} ORDER BY rowid`,
+      "UPDATE approvals SET json = ? WHERE rowid = ?"),
+    new StoredKeyPlace(Resources.changeKeysWork,
+      "SELECT sequence AS id, octet_length(payload) AS bytes FROM __changes WHERE sequence > ? ORDER BY sequence LIMIT ?",
+      "SELECT sequence AS position, payload AS json, entity FROM __changes WHERE sequence > ? AND sequence <= ? "
+        + `AND entity IN ('${ChangeEntity.Message}', '${ChangeEntity.Approval}') AND instr(payload, 'terminal') > 0 AND NOT EXISTS `
+        + `(SELECT 1 FROM approvals a WHERE a.id = entityId AND a.status = '${ApprovalStatus.Pending}') ORDER BY sequence`,
+      "UPDATE __changes SET payload = ? WHERE sequence = ?")
+  ];
+  public static readonly oweStoredKeys: string = "INSERT INTO owedReclaims (work, generation) SELECT value, 1 FROM json_each("
+    + `'${JSON.stringify(Resources.storedKeyWorks)}') WHERE EXISTS (SELECT 1 FROM messages) ON CONFLICT (work) DO NOTHING`;
+  public static readonly selectOwedReclaimPositions: string = "SELECT work, generation, position FROM owedReclaims";
+  public static readonly advanceReclaim: string = "UPDATE owedReclaims SET position = ? WHERE work = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -2616,6 +2655,18 @@ export class Resources {
 
   public static formatDiskRoomShort(needed: number, free: number): string {
     return `the disk has ${Resources.formatMegabytes(free)} free, and storing them needs ${Resources.formatMegabytes(needed)} left free`;
+  }
+
+  public static formatStoredKeysHidden(count: number): string {
+    return `Hid the terminal keys that earlier versions stored in ${count} records.`;
+  }
+
+  public static formatStoredKeysNotHidden(reason: string): string {
+    return `The terminal keys that earlier versions stored couldn't all be hidden: ${reason}; the next start carries on.`;
+  }
+
+  public static formatStoredKeysKept(count: number): string {
+    return `${count} records were left as they are while hiding stored terminal keys, since they can't be read or wouldn't stay the same.`;
   }
 
   public static formatMessagesKeptWhole(count: number): string {

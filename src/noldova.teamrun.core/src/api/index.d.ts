@@ -4874,6 +4874,10 @@ export declare class Resources {
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
   public static readonly deleteOtherMessageContentUses: string;
+  /** Removes a message's uses of the stored values in a JSON array of ids. */
+  public static readonly deleteTheseMessageContentUses: string;
+  /** Removes the stored values whose hashes a JSON array holds and which no message uses. */
+  public static readonly deleteUnusedMessageContents: string;
   /** Reads the generation and the position of the owed `compactWork`; no row when it isn't owed. */
   public static readonly selectOwedCompaction: string;
   /** Records the last rowid a step of `MessageCompaction` did. */
@@ -4884,6 +4888,33 @@ export declare class Resources {
   public static readonly selectCompactedMessages: string;
   /** Writes a message's JSON with its long values stored and its whole length, keeping its time of change: `json`, `storedLength`, `id`. */
   public static readonly compactMessage: string;
+  /** The column of a message's whole length, null for a message kept whole. */
+  public static readonly storedLengthColumn: string;
+  /** The stored keys migration's fixed id: `20261222100000_StoredKeys`. */
+  public static readonly storedKeysMigrationId: string;
+  /** The work of hiding the terminal keys in `openReplySteps`. */
+  public static readonly openStepKeysWork: string;
+  /** The work of hiding the terminal keys in `messages`, their values kept apart included. */
+  public static readonly messageKeysWork: string;
+  /** The work of hiding the terminal keys in the requests that have ended. */
+  public static readonly requestKeysWork: string;
+  /** The work of hiding the terminal keys in the change feed. */
+  public static readonly changeKeysWork: string;
+  /** The condition on a row's `json` without which it can't hold terminal keys. */
+  public static readonly mayHoldKeys: string;
+  /** The names in `owedReclaims` of the work that hides stored terminal keys, in the order it is done, one for each of `storedKeyPlaces`. */
+  public static readonly storedKeyWorks: readonly string[];
+  /**
+   * The places `StoredKeyCleanup` goes through, in this order: a waiting step moves into its message when the reply is written whole, so the
+   * waiting steps come before the messages.
+   */
+  public static readonly storedKeyPlaces: readonly StoredKeyPlace[];
+  /** Records the work of each of `storedKeyPlaces` as owed when the database holds messages. */
+  public static readonly oweStoredKeys: string;
+  /** Reads every owed work with its generation and position. */
+  public static readonly selectOwedReclaimPositions: string;
+  /** Records the last row a step of a work did: `position`, `work`. */
+  public static readonly advanceReclaim: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
   public static readonly fullSecureDelete: string;
   /** Deletes every `Update` row of the change feed but each entity's latest, which holds its current state. */
@@ -8435,6 +8466,27 @@ export declare class Resources {
   public static formatDiskRoomShort(needed: number, free: number): string;
 
   /**
+   * The log's line for how many records a clean-up hid stored terminal keys in.
+   * @param count How many there are.
+   * @returns The line.
+   */
+  public static formatStoredKeysHidden(count: number): string;
+
+  /**
+   * The log's line for a clean-up of stored terminal keys that stopped before its end.
+   * @param reason Why it stopped.
+   * @returns The line.
+   */
+  public static formatStoredKeysNotHidden(reason: string): string;
+
+  /**
+   * The log's line for the records a clean-up of stored terminal keys left as they are.
+   * @param count How many there are.
+   * @returns The line.
+   */
+  public static formatStoredKeysKept(count: number): string;
+
+  /**
    * The log's line for the older messages a compaction kept whole because they couldn't be read.
    * @param count How many there are.
    * @returns The line.
@@ -10584,6 +10636,55 @@ export declare class LongValue {
   public static hashOf(text: string | Uint8Array): string;
 }
 
+/** A place that holds records in which an earlier version stored terminal keys. */
+export declare class StoredKeyPlace {
+  /** The owed work of this place, whose position is the last row done. */
+  public readonly work: string;
+  /** Reads the next rows, each with its bytes: the row to read after and the most rows. */
+  public readonly selectRows: string;
+  /** Reads the records between two rows, the first one excluded, that may hold keys. */
+  public readonly selectCandidates: string;
+  /** Writes a record's JSON. */
+  public readonly update: string;
+  public constructor(work: string, selectRows: string, selectCandidates: string, update: string);
+}
+
+/** Compares a record with the same one after its keys were hidden. */
+export declare class HiddenText {
+  /** Whether two JSON values are the same but for parts of their strings that the second one shows as `maskedText`. */
+  public static isOnlyHidden(before: JsonValue, after: JsonValue): boolean;
+}
+
+/**
+ * Hides the terminal keys that earlier versions stored, once, in each of `Resources.storedKeyPlaces`. It changes a record only when all but
+ * the hidden keys stays the same, and otherwise leaves and counts it. A step that can't be read stays exactly as it is stored, beside its
+ * message's other steps. A message's time of change stays, and `MessageTable.markRewritten` tells the readers that keep its text.
+ */
+export declare class StoredKeyCleanup extends SteppedWork {
+  /** How many records this run changed. */
+  public get changedCount(): number;
+  /** How many records this run left as they are because they can't be read or wouldn't stay the same. */
+  public get keptCount(): number;
+
+  /**
+   * @param connection The connection the steps run on.
+   * @param table The messages table, for the values kept apart.
+   * @param hider Finds and hides the keys of a step or a request.
+   * @param room The disk the steps write to.
+   * @param pace What rests between steps; by default real time.
+   */
+  public constructor(connection: SqlConnection, table: MessageTable, hider: IStoredKeyHider, room: DiskRoom, pace?: StepPace);
+
+  /**
+   * Takes the next step while the disk keeps its reserve.
+   * @throws {DiskRoomException} The disk has less free space than the reserve; the work stays owed.
+   */
+  protected override takeStepAsync(budget: number): Promise<boolean>;
+
+  /** Takes the next step of the first place still owed, or forgets that place when no row is left. */
+  protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+}
+
 /** A message's JSON as its row keeps it. */
 export declare class CompactMessage {
   /** The JSON to write. */
@@ -10642,6 +10743,27 @@ export declare class StoredValues {
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
   public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+
+  /**
+   * Reads a stored message's steps with their values put back; one whose values can't be read comes in `Resources.unreadableField`.
+   * @param message The message's JSON as its row keeps it.
+   * @param transaction The transaction the message was read in.
+   */
+  public expandStepsAsync(message: JsonObject, transaction: SqlTransaction): Promise<readonly JsonValue[]>;
+
+  /**
+   * Replaces some steps of a stored message and keeps every other step exactly as it is stored. The new steps' long values are stored apart
+   * when the message keeps values apart. It removes only the uses a replaced step had, so a damaged step keeps its uses and values even when it no
+   * longer names them. It reads the steps back before it answers.
+   * @param messageId The message's id.
+   * @param message The message's JSON as its row keeps it.
+   * @param storedLength The message's whole length, null for a message kept whole, which stays whole.
+   * @param steps The new steps, whole, by their index.
+   * @param transaction The transaction the message is written in.
+   * @returns A promise of what to write, or null when the steps wouldn't read back the same; then its uses and values are as they were.
+   */
+  public replaceStepsAsync(messageId: string, message: JsonObject, storedLength: number | null, steps: ReadonlyMap<number, JsonObject>,
+    transaction: SqlTransaction): Promise<CompactMessage | null>;
 
   /**
    * Puts the stored values back in one detail.
@@ -11536,7 +11658,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues,
+    keyHider: IStoredKeyHider | null);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
@@ -11546,12 +11669,14 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
+   * @param keyHider Hides the terminal keys that earlier versions stored; without one, the default, that work stays owed.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues,
+    keyHider?: IStoredKeyHider | null): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -11560,11 +11685,12 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
+   * @param keyHider Hides the terminal keys that earlier versions stored; without one, the default, that work stays owed.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
   public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
-    timer?: ITimer, stored?: StoredValues): DatabaseContext;
+    timer?: ITimer, stored?: StoredValues, keyHider?: IStoredKeyHider | null): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -17061,6 +17187,14 @@ export declare class ComputerUseGrantTimings {
   public static createDefault(): ComputerUseGrantTimings;
 }
 
+/** Hides the terminal keys that an earlier version stored, by the providers' rule for new ones. */
+export interface IStoredKeyHider {
+  /** Hides the keys of a step, a detail's JSON; null when it holds none to hide. */
+  hideStep(step: JsonObject): JsonObject | null;
+  /** Hides the keys of a request that has ended, an approval's JSON; null when it holds none to hide. */
+  hideRequest(request: JsonObject): JsonObject | null;
+}
+
 /**
  * Tells the time and waits a given time, so that a test can drive the clock and the waits of the code that takes it.
  */
@@ -17560,6 +17694,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Owes the hiding of the terminal keys that earlier versions stored; it changes no record, so it takes as long on a large database as on a small one. */
+export declare class StoredKeysMigration extends SqlMigration {
+  /** Uses the fixed stored keys migration id. */
+  public constructor();
+
+  /** Owes the work of each of `Resources.storedKeyPlaces`. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
@@ -17759,6 +17902,10 @@ export declare class MessageTable {
    * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    */
   public constructor(context: DatabaseContext, log?: ILog | null, stored?: StoredValues);
+  /** How often stored messages were rewritten without a new time of change; a reader that keeps a message's text compares it. */
+  public get rewrites(): number;
+  /** Counts a rewrite of stored messages that kept their time of change. */
+  public markRewritten(): void;
   /**
    * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
    * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened

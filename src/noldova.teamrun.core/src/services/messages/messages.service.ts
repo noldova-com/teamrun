@@ -146,11 +146,11 @@ export class MessagesService implements IMessagesService {
       return this.table.runInTransactionAsync(t => this.readContentAsync(params, t));
     const [stamp] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageUpdatedAt, [params.messageId],
       MessageReach.ofMessage(params.messageId)), transaction);
-    const writes = this.writes;
+    const writes = this.generation;
     const key = Object.isUndefined(stamp) ? null
       : JSON.stringify([params.messageId, params.sequence, params.path, stamp.readString(Resources.updatedAtColumn), writes]);
     const text = !Object.isNull(key) && this.held?.key === key ? this.held.text : await this.contentOfAsync(params, transaction);
-    if (!Object.isNull(key) && writes === this.writes && text.length > ProtocolResources.contentRangeLength)
+    if (!Object.isNull(key) && writes === this.generation && text.length > ProtocolResources.contentRangeLength)
       this.held = new HeldContent(key, text);
     const next = Math.min(text.length, params.offset + ProtocolResources.contentRangeLength);
     return new ContentRange(text.slice(params.offset, next), next, next >= text.length);
@@ -180,7 +180,7 @@ export class MessagesService implements IMessagesService {
       return this.table.runInTransactionAsync(t => this.readCutAsync(params, t));
     const [stamp] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageUpdatedAt, [params.messageId],
       MessageReach.ofMessage(params.messageId)), transaction);
-    const writes = this.writes;
+    const writes = this.generation;
     const held = Object.isUndefined(stamp) ? null
       : JSON.stringify([params.messageId, params.sequence, params.path, stamp.readString(Resources.updatedAtColumn), writes]);
     const cut = !Object.isNull(held) && !Object.isNull(this.heldCut) && this.heldCut.key === held ? this.heldCut
@@ -194,7 +194,7 @@ export class MessagesService implements IMessagesService {
         break;
       next++;
     }
-    if (!Object.isNull(held) && writes === this.writes && next < entries.length)
+    if (!Object.isNull(held) && writes === this.generation && next < entries.length)
       this.heldCut = cut;
     const read = entries.slice(params.offset, next);
     return new CutRange(cut.isArray ? read.map(t => t.value) : Object.fromEntries(read.map(t => [t.key, t.value])), next, next >= entries.length);
@@ -449,6 +449,10 @@ export class MessagesService implements IMessagesService {
 
   public async setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void> {
     await this.table.executeAsync(new MessageQuery(Resources.updateMessageCheckpointFolder, [folderId, messageId], MessageReach.none), transaction);
+  }
+
+  private get generation(): number {
+    return this.writes + this.table.rewrites;
   }
 
   private forgetHeld(): void {

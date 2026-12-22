@@ -34,11 +34,20 @@ export class MessageTable {
   private readonly stepped: Map<string, SteppedReply> = new Map();
   private readonly written: WeakMap<SqlTransaction, MessageReach[]> = new WeakMap();
   private isRecovered: boolean = false;
+  private rewritten: number = 0;
 
   public constructor(context: DatabaseContext, log: ILog | null = null, stored: StoredValues = new StoredValues()) {
     this.context = context;
     this.reader = new StoredMessageReader(log);
     this.stored = stored;
+  }
+
+  public get rewrites(): number {
+    return this.rewritten;
+  }
+
+  public markRewritten(): void {
+    this.rewritten++;
   }
 
   public async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {

@@ -4157,6 +4157,8 @@ export declare class Resources {
   public static readonly typedTextEnds: RegExp;
   /** What stands in place of a typed text. */
   public static readonly maskedText: string;
+  /** The labels of a request's details that hold typed text, by the module that asks. */
+  public static readonly typedDetailLabels: ReadonlyMap<string, readonly string[]>;
   /** The label of the detail that says why a request is asked although the teammate's mode asks for nothing. */
   public static readonly askedReasonLabel: string;
   /** What stands in place of a summary that repeats the typed text. */

@@ -18,6 +18,7 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../interfaces/i-log.js";
+import type { IStoredKeyHider } from "../interfaces/i-stored-key-hider.js";
 import type { ITimer } from "../interfaces/i-timer.js";
 import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
@@ -37,6 +38,7 @@ import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
+import { StoredKeyCleanup } from "./stored-key-cleanup.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
@@ -50,6 +52,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private readonly log: ILog | null;
   private readonly owedFile: string;
   private readonly pace: StepPace;
+  private readonly keyHider: IStoredKeyHider | null;
   private readonly reclaimStop: AbortController = new AbortController();
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
@@ -57,7 +60,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private isVacuumed: boolean = false;
   private isRenumbered: boolean = false;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues) {
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues,
+    keyHider: IStoredKeyHider | null) {
     super(options, MigrationCatalog.all);
 
     this.dataDirectory = dataDirectory;
@@ -70,14 +74,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
     this.pace = new StepPace(timer);
+    this.keyHider = keyHider;
   }
 
   public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer(),
-    stored: StoredValues = new StoredValues()): Promise<DatabaseContext> {
+    stored: StoredValues = new StoredValues(), keyHider: IStoredKeyHider | null = null): Promise<DatabaseContext> {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
     const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log, timer,
-      stored);
+      stored, keyHider);
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
@@ -90,10 +95,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null = null,
-    timer: ITimer = new NodeTimer(), stored: StoredValues = new StoredValues()): DatabaseContext {
+    timer: ITimer = new NodeTimer(), stored: StoredValues = new StoredValues(), keyHider: IStoredKeyHider | null = null): DatabaseContext {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    return new DatabaseContext(options, dataDirectory, log, timer, stored);
+    return new DatabaseContext(options, dataDirectory, log, timer, stored, keyHider);
   }
 
   public async recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void> {
@@ -150,8 +155,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       const isMerged = isIndexed && await this.mergeOwedAsync(owed.has(Resources.mergeWork), signal);
       const cut = owed.has(Resources.changesWork) ? await this.cutMessageChangesAsync(signal) : owed;
       const compacted = cut.has(Resources.compactWork) ? await this.compactMessagesAsync(signal) : cut;
-      const vacuum = compacted.get(Resources.vacuumWork);
-      if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal, !compacted.has(Resources.compactWork)) && await this.checkpointAsync() && isMerged)
+      const hidden = Object.isNull(this.keyHider) || !DatabaseContext.owesKeys(compacted) ? compacted : await this.hideStoredKeysAsync(this.keyHider, signal);
+      const vacuum = hidden.get(Resources.vacuumWork);
+      const isSettled = !hidden.has(Resources.compactWork) && (Object.isNull(this.keyHider) || !DatabaseContext.owesKeys(hidden));
+      if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal, isSettled) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
     }
     catch (error) {
@@ -218,6 +225,21 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
     if (compaction.unreadableCount > 0)
       this.log?.write(Resources.formatMessagesKeptWhole(compaction.unreadableCount));
+    return this.readOwedAsync();
+  }
+
+  private async hideStoredKeysAsync(hider: IStoredKeyHider, signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+    const cleanup = new StoredKeyCleanup(this.database.connection, this.messageTable, hider, new DiskRoom(this.dataDirectory), this.pace);
+    try {
+      await cleanup.runAsync(signal);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatStoredKeysNotHidden(Resources.formatDatabaseFailure(error)));
+    }
+    if (cleanup.changedCount > 0)
+      this.log?.write(Resources.formatStoredKeysHidden(cleanup.changedCount));
+    if (cleanup.keptCount > 0)
+      this.log?.write(Resources.formatStoredKeysKept(cleanup.keptCount));
     return this.readOwedAsync();
   }
 
@@ -336,6 +358,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       return null;
     const log = checkpoint.readInteger(Resources.checkpointLogColumn);
     return checkpoint.readInteger(Resources.checkpointBusyColumn) === 0 && log >= 0 && log === checkpoint.readInteger(Resources.checkpointedColumn) ? log : null;
+  }
+
+  private static owesKeys(owed: ReadonlyMap<string, number>): boolean {
+    return Resources.storedKeyWorks.some(t => owed.has(t));
   }
 
   private static async mergeStepAsync(transaction: SqlTransaction): Promise<boolean> {

@@ -67,6 +67,7 @@ export type { IRememberedAppGrants } from "../interfaces/i-remembered-app-grants
 export type { ITeammatesService } from "../interfaces/i-teammates.service.js";
 export type { IToolUpdateChecks } from "../interfaces/i-tool-update-checks.js";
 export type { IOrganizationService } from "../interfaces/i-organization.service.js";
+export type { IStoredKeyHider } from "../interfaces/i-stored-key-hider.js";
 export type { ITimer } from "../interfaces/i-timer.js";
 export type { ICommandStarter } from "../interfaces/i-command-starter.js";
 export type { IPreparedCommand } from "../interfaces/i-prepared-command.js";
@@ -107,6 +108,7 @@ export { CoalescedChangesMigration } from "../models/migrations/coalesced-change
 export { HistoryIndexesMigration } from "../models/migrations/history-indexes-migration.js";
 export { MessageChangeIdsMigration } from "../models/migrations/message-change-ids-migration.js";
 export { LimitPoolsMigration } from "../models/migrations/limit-pools-migration.js";
+export { StoredKeysMigration } from "../models/migrations/stored-keys-migration.js";
 export { MessageContentsMigration } from "../models/migrations/message-contents-migration.js";
 export { DraftWritesMigration } from "../models/migrations/draft-writes-migration.js";
 export { OpenReplyStepsMigration } from "../models/migrations/open-reply-steps-migration.js";
@@ -187,6 +189,9 @@ export { UnflushedTransaction } from "../services/unflushed-transaction.js";
 export { SearchIndexRebuild } from "../services/search-index-rebuild.js";
 export { MessageChangeCut } from "../services/message-change-cut.js";
 export { DiskRoom } from "../services/disk-room.js";
+export { StoredKeyPlace } from "../models/stored-key-place.js";
+export { HiddenText } from "../services/hidden-text.js";
+export { StoredKeyCleanup } from "../services/stored-key-cleanup.js";
 export { MessageCompaction } from "../services/message-compaction.js";
 export { ExpandedRecord } from "../models/expanded-record.js";
 export { LongValue } from "../models/long-value.js";

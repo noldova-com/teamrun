@@ -1436,6 +1436,18 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The reclaim writes only the JSON, never through `saveFactsAsync`, so a message's row of `messageFacts` and its entry in `messageText` stay as they are, and the index grows by nothing.
   A message whose JSON can't be read stays as it is, and the log says how many did.
   An earlier TeamRun refuses a database with these tables too, whether the reclaim is done or not, since it would show only the heads.
+- Terminal keys that an earlier TeamRun stored readable are hidden once, by `StoredKeyCleanup`, since a new step stores them as `••••••••` (see the steps of Terminal's tools).
+  The `20261222100000_StoredKeys` migration only owes the work in `owedReclaims`, one row for each place in `Resources.storedKeyPlaces`, worked off in this order: `stepKeys` for the steps of open replies, first since closing a reply moves them into its message, `messageKeys` for `messages`, `requestKeys` for the approvals that aren't pending, and `changeKeys` for the copies in `__changes`.
+  The reclaim does it after `compact` and before `vacuum`, in the same small steps with rests, recorded places and `DiskRoom`'s check.
+  The database opens with `secure_delete` on, which overwrites the replaced text with zeros, so it doesn't stay in the file's unused bytes or free pages and the file needs no rewrite for it; `teamrun.sqlite-wal` can hold it until the log restarts or the last connection closes.
+  Core can't tell which tool a step called, so Providers' `StoredKeyHider` tells it through `IStoredKeyHider`, with the readers that take new calls apart; a Core opened without one leaves the work owed.
+  It hides only the keys of `terminal_write`, in every provider's shape of the call and in a request's details; page text and text typed on the computer stay.
+  Where the same step or request repeats the keys, as an output does, a repeat of at least 4 characters, `Resources.repeatedKeyLength`, is hidden too, as it is or escaped as JSON; a shorter one stays, since it would match ordinary words, and names, ids and states always stay.
+  Before it writes a record it compares it with the stored one, `HiddenText.isOnlyHidden`: everything but the hidden text must be the same, or nothing is written and the log counts the record.
+  A step that can't be read is carried over with its JSON, its stored values and their uses as they are, while the message's other steps are hidden; a record whose JSON can't be read stays whole, and both are counted.
+  A changed step is shortened again with a new `storedHash`, and a stored value that another message still uses stays for that one.
+  `updatedAt` stays, no event is sent, and `MessagesService` forgets the messages it holds after each step that changed any.
+  The keys can't be put back, and a backup or a copy of the database from before still holds them.
   A new statement on `messages` that needs a detail's value goes through `MessageTable`; one that looks for a text in the row adds that text to `Resources.searchedTexts`, and one that reads a field of a long list reads only what the head keeps.
   A migration that changes the JSON in `messages` joins the open replies' rows first, and leaves `storedValues`, `storedMarks` and `storedLength` as they are, or puts the values back before it changes them.
 - No step a provider sends makes its chat unreadable.

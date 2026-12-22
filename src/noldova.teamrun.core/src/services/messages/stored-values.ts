@@ -58,6 +58,39 @@ export class StoredValues {
     return new CompactMessage(compact, Buffer.byteLength(json, Resources.utf8Encoding));
   }
 
+  public async expandStepsAsync(message: JsonObject, transaction: SqlTransaction): Promise<readonly JsonValue[]> {
+    const details = StoredValues.detailsOf(message);
+    const hashes = new Set<string>();
+    StoredValues.collectHashes(details, hashes);
+    const contents = await StoredValues.readAsync([...hashes], transaction);
+    return details.map(t => StoredValues.expandedDetail(t, contents));
+  }
+
+  public async replaceStepsAsync(messageId: string, message: JsonObject, storedLength: number | null, steps: ReadonlyMap<number, JsonObject>,
+    transaction: SqlTransaction): Promise<CompactMessage | null> {
+    const before = StoredValues.detailsOf(message);
+    const whole = await this.expandStepsAsync(message, transaction);
+    const replaced = before.map((t, index) => steps.get(index) ?? t);
+    if (Object.isNull(storedLength))
+      return new CompactMessage(JSON.stringify({ ...message, [ProtocolResources.detailsField]: replaced }));
+    const found = this.longValuesOf(replaced).filter(t => steps.has(t.detail));
+    await StoredValues.storeAsync(found, transaction);
+    const unmarked = Object.fromEntries(Object.entries(message).filter(([key]) => key !== Resources.storedMarksField));
+    const short = StoredValues.withStored(unmarked, replaced, found);
+    const details = StoredValues.detailsOf(short);
+    const changed = whole.map((t, index) => steps.get(index) ?? t);
+    const read = await this.expandStepsAsync(short, transaction);
+    if (JSON.stringify(read) !== JSON.stringify(changed)) {
+      await transaction.executeAsync(new SqlQuery(Resources.deleteUnusedMessageContents, [JSON.stringify(found.map(t => t.hash))]));
+      return null;
+    }
+    await StoredValues.moveUsesAsync(messageId, before.filter((_, index) => steps.has(index)), details, transaction);
+    if (!details.some(t => StoredValues.isShortened(t)))
+      return new CompactMessage(JSON.stringify(short));
+    const grown = [...steps].reduce((sum, [index, step]) => sum + StoredValues.bytesOf(step) - StoredValues.bytesOf(whole[index] ?? null), 0);
+    return new CompactMessage(StoredValues.remarkedOf(short, message, changed), storedLength + grown);
+  }
+
   public async expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     const marked = new Map<DataRecord, JsonValue | undefined>();
     const hashes = new Set<string>();
@@ -140,6 +173,30 @@ export class StoredValues {
     const compact = JSON.stringify(message);
     const marks = Resources.searchedTexts.filter(t => t.isLostIn(compact, json)).map(t => t.mark);
     return marks.length === 0 ? compact : JSON.stringify({ ...message, [Resources.storedMarksField]: marks });
+  }
+
+  private static remarkedOf(message: JsonObject, before: JsonObject, details: readonly JsonValue[]): string {
+    const compact = JSON.stringify(message);
+    const whole = JSON.stringify({ ...message, [ProtocolResources.detailsField]: details });
+    const marked = before[Resources.storedMarksField];
+    const kept = Array.isArray(marked) && details.some(t => !Object.isUndefined(StoredValues.fieldOf(t, Resources.unreadableField))) ? marked : [];
+    const marks = Resources.searchedTexts.filter(t => kept.includes(t.mark) || t.isLostIn(compact, whole)).map(t => t.mark);
+    return marks.length === 0 ? compact : JSON.stringify({ ...message, [Resources.storedMarksField]: marks });
+  }
+
+  private static async moveUsesAsync(messageId: string, replaced: readonly JsonValue[], details: readonly JsonValue[], transaction: SqlTransaction): Promise<void> {
+    const left = new Set<string>();
+    const used = new Set<string>();
+    StoredValues.collectHashes(replaced, left);
+    StoredValues.collectHashes(details, used);
+    const ids = StoredValues.idsOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify([...left, ...used])])));
+    const idsIn = (hashes: readonly string[]): string => JSON.stringify([...ids].filter(([hash]) => hashes.includes(hash)).map(([, id]) => id));
+    await transaction.executeAsync(new SqlQuery(Resources.insertMessageContentUses, [messageId, idsIn([...used])]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteTheseMessageContentUses, [messageId, idsIn([...left].filter(t => !used.has(t)))]));
+  }
+
+  private static bytesOf(value: JsonValue): number {
+    return Buffer.byteLength(JSON.stringify(value), Resources.utf8Encoding);
   }
 
   private longValuesOf(details: readonly JsonValue[]): readonly LongValue[] {
