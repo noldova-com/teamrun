@@ -667,9 +667,9 @@ export class WakeTurnsTests {
     turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
-    Assert.isTrue(typeof launched === "string");
+    Assert.isTrue(Object.isString(launched));
     Assert.areEqual(launched, before);
-    Assert.isTrue(typeof replaced === "string" && replaced !== launched);
+    Assert.isTrue(Object.isString(replaced) && replaced !== launched);
   }
 
   @TestMethod
