@@ -34,7 +34,7 @@ test("a chat's scratch folder shows its size in the folder menu and in Settings'
 
   await page.getByRole("treeitem", { name: new RegExp(CHAT, "u") }).first().click({ timeout: 60_000 });
   const panel = page.getByRole("tabpanel", { name: CHAT, exact: true });
-  await panel.locator(".nol-teamrun-folders").click({ timeout: 60_000 });
+  await panel.locator(".nol-teamrun-folders").filter({ visible: true }).click({ timeout: 60_000 });
   await expect(page.locator(".nol-teamrun-scratch-folder .nol-teamrun-folder-name")).toHaveText("4 KB in 2 items");
   await page.getByRole("menuitem", { name: "Show contents…", exact: true }).click();
   await expect(items).toHaveText(["builds", "notes.md"]);
