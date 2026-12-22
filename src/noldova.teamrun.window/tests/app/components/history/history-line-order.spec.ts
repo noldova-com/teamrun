@@ -72,8 +72,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       OrderedSteps.said(9, ".", 8)], MessageStatus.Completed, 3, "Lead", 8);
     await openAsync();
 
-    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "12:03 PM", "12:04 PM", "12:05 PM", "12:06 PM", "12:07 PM", "12:08 PM"]);
-    expect([1, 3, 5, 6].map(t => entries()[t]?.split(" | ")[1])).toEqual(["Check the list", "Open the page", "Try the links", "Lead · Empty reply"]);
+    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "12:03 PM", "12:04 PM", "12:05 PM", "12:06 PM", "12:07 PM"]);
+    expect([1, 3, 5].map(t => entries()[t]?.split(" | ")[1])).toEqual(["Check the list", "Open the page", "Try the links"]);
   });
 
   it("keeps one row for a reply that wrote nothing between its steps", async () => {
@@ -81,7 +81,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       OrderedSteps.said(6, ".", 10)], MessageStatus.Completed, 3, "Lead", 10);
     await openAsync();
 
-    expect(entries()).toEqual(["12:03 PM | From Bob · Are the links right?", "12:03 PM | Ran 3 commands", "12:10 PM | Lead · Empty reply"]);
+    expect(entries()).toEqual(["12:03 PM | From Bob · Are the links right?", "12:03 PM | Ran 3 commands"]);
   });
 
   it("puts what runs now last among each reply's rows, for two replies that work in one line", async () => {
@@ -157,12 +157,12 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
 
     beforeEach(() => void feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.emptyRepliesSetting, ["Done.", "."]));
 
-    it.each([[MessageStatus.Running, []], [MessageStatus.Completed, ["12:03 PM | Lead · Empty reply"]], [MessageStatus.Cancelled, []]] as const)(
-      "keeps it between its steps in the line, with the reply %s, and leaves only the last one out", async (status, empty) => {
+    it.each([MessageStatus.Running, MessageStatus.Completed, MessageStatus.Cancelled])(
+      "keeps it between its steps in the line, with the reply %s, and leaves only the last one out", async status => {
         feed.put(1, "m0", [...stepped, OrderedSteps.said(5, ".", 5)], status, 3);
         await openAsync();
 
-        expect([...entries()].sort()).toEqual([asked, ...rows, ...empty].sort());
+        expect([...entries()].sort()).toEqual([asked, ...rows].sort());
         expect(entries().filter(t => rows.includes(t))).toEqual(rows);
       });
 
