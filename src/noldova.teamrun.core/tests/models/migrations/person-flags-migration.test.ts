@@ -18,7 +18,7 @@ export class PersonFlagsMigrationTests {
   @TestMethod
   public async createsTheTableThatKeepsAFlagOnlyForAKnownChat(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual("20261214210000_PersonFlags", new PersonFlagsMigration().id);
     Assert.areEqual(0, (await context.personFlags.listAsync()).length);
