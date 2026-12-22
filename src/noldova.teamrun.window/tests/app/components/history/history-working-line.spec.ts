@@ -356,7 +356,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       const waiting = [feed.shownTexts(".work-text"), feed.all(".work-remove").map(t => t.getAttribute("aria-description"))];
       await feed.putAsync(2, "m1", feed.messageAt(2).details, MessageStatus.Running, 1);
 
-      expect(waiting).toEqual([rows, [`${group}, 12:01 PM`]]);
+      expect(waiting).toEqual([rows.map(t => t.replace(/^Step \d/u, "$& · waiting")), [`${group}, 12:01 PM`]]);
       expect([feed.all(":is(.work-waiting, .line-waiting)").length, feed.all(".work-remove").length]).toEqual([0, 0]);
     });
 
@@ -477,7 +477,6 @@ describe("HistoryComponent's line of a group of replies", () => {
     feed.put(11, "m9", [], MessageStatus.Pending, 5);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
-    await feed.clickAsync(".work-waiting");
     await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
     const queued = Required.of(feed.all(".work-remove")[0]?.closest(".work-entry"));
 
