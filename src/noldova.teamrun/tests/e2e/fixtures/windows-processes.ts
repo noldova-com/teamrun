@@ -17,6 +17,7 @@ export class WindowsProcesses {
   public static readonly WORK_VARIABLE: string = "TEAMRUN_E2E_WORK";
   public static readonly HOLDERS_WAIT_SECONDS: number = 10;
   public static readonly TIMEOUT: number = 60_000;
+  public static readonly CRASH_HANDLER: string = "--type=crashpad-handler";
   private static readonly BUFFER: number = 64 * 1024 * 1024;
   private static readonly NO_SESSION: number = -1;
   private static readonly LISTING: string = "$cim = [Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); "
@@ -27,7 +28,6 @@ export class WindowsProcesses {
   public static readonly PROCESSES_SCRIPT: string = `${WindowsProcesses.LISTING}; Get-Listed '' | ForEach-Object { '{0} {1} {2} {3} {4}' -f $_.ProcessId, `
     + "$_.ParentProcessId, $(if ($_.CreationDate) { [string]$_.CreationDate.ToUniversalTime().Ticks } else { '' }), "
     + "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Name)), [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.CommandLine)) }";
-  public static readonly CRASH_HANDLER: string = "--type=crashpad-handler";
   private static readonly HOLDERS_QUERY: string = `$ErrorActionPreference = "Stop"; ${WindowsProcesses.LISTING}; $held = @(Get-Listed '' | Where-Object { `
     + `$_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($env:${WindowsProcesses.WORK_VARIABLE}, [StringComparison]::OrdinalIgnoreCase) -ge 0 })`;
   private static readonly HOLDERS_LIST: string = "$held | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }";
