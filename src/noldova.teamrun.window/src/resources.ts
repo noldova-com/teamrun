@@ -2284,6 +2284,7 @@ export class Resources {
   public static readonly outsideCodexSetup: string = "Codex, in config.toml";
   public static readonly outsideClaudeSetup: string = "Claude Code, in .mcp.json";
   public static readonly outsideSenderChip: string = "Outside";
+  public static readonly urgentChip: string = "Urgent";
   public static readonly outsideSenderLine: string = "from outside TeamRun";
   public static readonly deletedChatLabel: string = "Deleted chat";
   public static readonly appPathSeparators: RegExp = /[\\/]/u;

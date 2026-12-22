@@ -93,6 +93,21 @@ export class MessageSendParamsTests {
   }
 
   @TestMethod
+  public isUrgentOnlyFromASendingTurnAndSaysSoOnlyWhenItIs(): void {
+    const urgent = new MessageSendParams("c", "Stop", null, null, [], [], "b", "token", false, [], true);
+
+    Assert.isTrue(MessageSendParams.fromJson(urgent.toJson()).urgent);
+    Assert.isTrue(urgent.toJson()["urgent"] === true);
+    Assert.isFalse(Object.hasOwn(new MessageSendParams("c", "Hi", null, null, [], [], "b", "token").toJson(), "urgent"));
+    Assert.isFalse(MessageSendParams.fromJson({ ...MessageSendParamsTests.json, senderToken: "token", urgent: false }).urgent);
+    Assert.isFalse(MessageSendParams.fromJson(MessageSendParamsTests.json).urgent);
+    Assert.areEqual("urgent", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, urgent: true }), ArgumentException)
+      .parameterName);
+    Assert.areEqual("$.urgent", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, senderToken: "token",
+      urgent: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public namesTheFlagsThePersonsTextAnswersAndRefusesThemFromASendingTurn(): void {
     const answering = new MessageSendParams("c", "The first", null, null, [], [], "b", null, false, ["f1", "f2"]);
 
