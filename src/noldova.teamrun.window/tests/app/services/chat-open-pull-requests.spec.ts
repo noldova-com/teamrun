@@ -18,6 +18,7 @@ import { PushedPullRequests } from "../../../src/app/services/pushed-pull-reques
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
@@ -35,7 +36,7 @@ describe("ChatOpenPullRequests", () => {
   beforeEach(() => {
     created = [PullRequestSamples.created("c1", "app", 1, "b1"), PullRequestSamples.created("c1", "app", 2, "b2"),
       PullRequestSamples.created("c2", "app", 3, "b3")];
-    context = new FakeWindowPartContext()
+    context = PullRequestBatches.serve(new FakeWindowPartContext())
       .answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList(created).toJson())
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
@@ -126,9 +127,14 @@ describe("ChatOpenPullRequests", () => {
 
   it("is pending until the last of a chat's pull requests is read, and settled once that read fails", async () => {
     const last = new DeferredResponse();
+    const all = created;
+    created = all.slice(0, 1);
     context.answerModule("git-github.readBranchPullRequest", t => BranchQuery.fromJson(t).branch === "b2" ? last.promise
       : new BranchPullRequest(PullRequestSamples.item("app", 1, ReferenceState.Open), []).toJson());
     lists.follow("c1");
+    await Wait.until(() => expect([lists.listOf("c1").total, lists.listOf("c1").isPending, lists.isRead()]).toEqual([1, false, true]));
+    created = all;
+    context.emit(EventName.PullRequestCreated, null);
     await Wait.until(() => expect([lists.listOf("c1").total, lists.listOf("c1").isPending, lists.isRead()]).toEqual([1, true, true]));
 
     last.reject(PullRequestSamples.failure("offline"));

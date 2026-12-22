@@ -2347,12 +2347,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It keeps them in `createdPullRequests` for the chat and in `teammatePullRequests` for a named teammate: deleting a chat drops its rows and leaves the teammate's, and deleting the teammate drops those; the default teammate's go with the chat.
   A push inside a script that prints nothing can't be told from the person's own and is missed, and a pull request merged or closed before TeamRun asked is never listed.
   `ChatPullRequests` finds each folder's repository with `git.scanRepositories`, its branch and GitHub remote with `git.status`, and follows the branch through `PullRequestWatch`, which reads each branch once for every chat and view that shows it.
-  The watch reads a branch's pull request with the GitHub module's `readBranchPullRequest`, never fresh, so the module's ETag cache answers most reads with a 304 that costs no quota.
+  The watch reads through `PullRequestReads`, which asks for all pull requests on github.com that are read at one moment in one `readPullRequestBatch` call, by branch or by number, at most 50 a call.
+  When one of them is due, the others on github.com past half their wait are read with it, so many pull requests need hardly more requests than one.
+  Another host has no such call: there it reads a branch with `readBranchPullRequest`, never fresh, so the module's ETag cache answers most reads with a 304 that costs no quota, and a number with `readReference`.
   It reads again after 60 seconds while checks run, 3 minutes while the pull request is open, 5 minutes while the branch has none and 30 minutes once it is merged or closed, four times as long while the window isn't focused, and twice as long after each failure up to 30 minutes.
-  All branches of a window share about 600 requests an hour (#1841): a read takes four, and two more for each pull request read by its number, so when the usual pace would send more, every branch waits longer by the same factor.
-  With 30 open pull requests each is read about every 12 minutes, one with running checks three times as often as a quiet one.
+  The branches of a window on such another host share about 600 requests an hour (#1841): a read takes four, and two more for each pull request read by its number, so when the usual pace would send more, each of them waits longer by the same factor.
+  With 30 open pull requests there each is read about every 12 minutes, one with running checks three times as often as a quiet one.
   Opening a teammate's card reads that teammate's pull requests at once when their answers are over a minute old.
-  Every other branch then waits longer by the time those requests take from the hour, and at most 120 requests are sent ahead this way.
+  On another host than github.com every other branch then waits longer by the time those requests take from the hour, and at most 120 requests are sent ahead this way.
   The unfocused window's factor isn't multiplied with this one: the longer of the two waits counts.
   A hidden window reads nothing, neither the branches nor the repositories' lists of open ones, and reads what became due once it shows again.
   When fewer branches are followed, those left move to the time the new pace gives, at the earliest 5 seconds later, so that a switch between chats settles first.

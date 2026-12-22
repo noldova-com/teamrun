@@ -22,6 +22,7 @@ import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
@@ -59,7 +60,7 @@ describe("ChatPullRequests", () => {
     pullRequests = new Map([["noldova-com/app:feature", PullRequestSamples.item("app", 7, ReferenceState.Open, 2)],
       ["noldova-com/lib:fix", PullRequestSamples.item("lib", 3, ReferenceState.Merged, 1)]]);
     signIn = signedIn;
-    context = new FakeWindowPartContext()
+    context = PullRequestBatches.serve(new FakeWindowPartContext())
       .answerModule(scanMethod, t => {
         const folder = GitFolderParams.fromJson(t).folder;
         const root = [app, site].find(u => folder === u || folder.startsWith(`${u}/`));

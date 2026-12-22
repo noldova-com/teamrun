@@ -23,6 +23,7 @@ import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
 import { RanCommand } from "../../../fixtures/ran-command.fixture";
@@ -105,7 +106,7 @@ describe("WorkViewComponent", () => {
     members = [member("t1")];
     totals = new DiffTotals(2, 9, 1);
     signIn = signedIn;
-    context = SampleData.createContext()
+    context = PullRequestBatches.serve(SampleData.createContext())
       .answerModule("git.scanRepositories", () => new GitRepositoryScan(ScanEnd.Repository, [folder]).toJson())
       .answerModule("git.status", () => new GitStatus("feature", "a".repeat(40), null, [], false, "f", null,
         new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson())
@@ -336,7 +337,7 @@ describe("WorkViewComponent", () => {
   it("says a read failed beside the pull requests it could read, in this chat and in a folded group, and reads only that again", async () => {
     unreadBranch("feature");
     const shown = await showAsync();
-    const unread = "Couldn't read the pull request of noldova-com/app feature: GitHub's rate limit is used up.";
+    const unread = "Couldn't read the pull request of noldova-com/app feature: GitHub gave no usable answer.";
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6", "Scout: app #7"]));
     expect(shown.texts(".note")).toEqual([`${unread} Try again`]);
 
@@ -415,10 +416,15 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open pull requests."]));
 
     put("web", 8, ReferenceState.Open, "other");
-    put("web", 9, ReferenceState.Open, "last");
-    created = [PullRequestSamples.created("c9", "web", 8, "other"), PullRequestSamples.created("c9", "web", 9, "last")];
-    const last = holdBranch("last");
+    created = [PullRequestSamples.created("c9", "web", 8, "other")];
     choose(shown, "All chats");
+    context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c9", "web", 8, "other").toJson());
+    context.emit(EventName.BranchPushed, new PushedRepository("github.com", "noldova-com/web").toJson());
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Untitled: 1"]));
+
+    put("web", 9, ReferenceState.Open, "last");
+    created = [...created, PullRequestSamples.created("c9", "web", 9, "last")];
+    const last = holdBranch("last");
     context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c9", "web", 9, "last").toJson());
     context.emit(EventName.BranchPushed, new PushedRepository("github.com", "noldova-com/web").toJson());
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Untitled: "]));
@@ -439,9 +445,10 @@ describe("WorkViewComponent", () => {
 
     shown.fixture.changeDetectorRef.detach();
     isShown.set(false);
-    await Wait.until(() => {
+    await Wait.until(async () => {
       const reads = branchReads();
       PullRequestWatch.of(context).readAll();
+      await Promise.resolve();
       expect(branchReads() - reads).toBe(1);
     });
     const asks = [context.requestCount("git.diffTotals"), context.requestCount("git.status")];

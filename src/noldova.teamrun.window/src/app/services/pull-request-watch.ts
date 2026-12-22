@@ -11,8 +11,7 @@ import type { Signal } from "@angular/core";
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
-import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostItem, ReferenceState } from "@noldova/git.hosting.protocol";
+import { HostingNames, HostingProtocolException, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
@@ -22,6 +21,7 @@ import type { PullRequestBranch } from "../models/pull-request-branch";
 import { PullRequestRead } from "../models/pull-request-read";
 import { PullRequestWatchEntry } from "../models/pull-request-watch-entry";
 import { GitHubAccount } from "./github-account";
+import { PullRequestReads } from "./pull-request-reads";
 import { PullRequestTimer } from "./pull-request-timer";
 
 export class PullRequestWatch {
@@ -29,8 +29,8 @@ export class PullRequestWatch {
   private static readonly settledStates: readonly ReferenceState[] = [ReferenceState.Merged, ReferenceState.Closed, ReferenceState.ClosedDone,
     ReferenceState.ClosedNotPlanned];
 
-  private readonly context: IWindowPartContext;
   private readonly timer: IPullRequestTimer;
+  private readonly reads: PullRequestReads;
   private readonly entries: Map<string, PullRequestWatchEntry> = new Map();
   private readonly releases: readonly (() => void)[];
   private limitedUntil: number = 0;
@@ -39,8 +39,8 @@ export class PullRequestWatch {
   private isPacing: boolean = false;
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
-    this.context = context;
     this.timer = timer;
+    this.reads = new PullRequestReads(context);
     this.releases = [
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
       timer.onShown(() => this.onShown())
@@ -112,6 +112,10 @@ export class PullRequestWatch {
     const now = this.timer.now();
     if (Object.isUndefined(entry) || Object.isNull(entry.cancel) || now - entry.readAt <= Resources.pullRequestRecentAge || now < this.limitedUntil)
       return;
+    if (entry.branch.isBatched) {
+      void this.readAsync(entry);
+      return;
+    }
     const extra = PullRequestWatch.requestsOf(entry) * Resources.millisecondsPerHour / Resources.pullRequestHourlyRequests;
     const ahead = Math.max(this.aheadUntil, now) + extra;
     if (ahead - now > Resources.pullRequestLongestAhead)
@@ -119,7 +123,7 @@ export class PullRequestWatch {
     this.aheadUntil = ahead;
     void this.readAsync(entry);
     for (const waiting of this.entries.values())
-      if (!Object.isNull(waiting.cancel)) {
+      if (!waiting.branch.isBatched && !Object.isNull(waiting.cancel)) {
         PullRequestWatch.cancel(waiting);
         waiting.postponed += extra;
         this.wait(waiting, waiting.dueAt + extra - now);
@@ -183,15 +187,12 @@ export class PullRequestWatch {
       this.holdUntilLimitEnds(entry);
       return;
     }
-    const { host, path, branch } = entry.branch;
     const previous = entry.read();
     let pullRequest = Object.isNull(previous) ? null : previous.pullRequest;
     let read: PullRequestRead;
     let isLimited = false;
     try {
-      const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
-        new BranchQuery(host, path, branch, null).toJson()));
-      pullRequest = ChatPullRequest.of(answer);
+      pullRequest = await this.reads.readBranchAsync(entry.branch);
       read = await this.readNumbersAsync(entry, pullRequest, previous);
       entry.failures = 0;
     }
@@ -225,7 +226,7 @@ export class PullRequestWatch {
       if (pullRequest?.item.reference.number === number)
         continue;
       const last = previous?.numbered(number) ?? null;
-      const known = Object.isNull(last) ? null : ChatPullRequest.ofItem(last.item);
+      const known = Object.isNull(last) || entry.branch.isBatched ? last : ChatPullRequest.ofItem(last.item);
       const item = this.timer.now() < this.limitedUntil ? known : await this.readNumberAsync(entry, number, known, unread);
       if (!Object.isNull(item))
         others.push(item);
@@ -236,8 +237,7 @@ export class PullRequestWatch {
   private async readNumberAsync(entry: PullRequestWatchEntry, number: number, known: ChatPullRequest | null,
     unread: Map<number, string>): Promise<ChatPullRequest | null> {
     try {
-      const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, entry.branch.referenceOf(number).toJson());
-      return Object.isNull(answer) ? known : ChatPullRequest.ofItem(HostItem.fromJson(answer));
+      return await this.reads.readNumberAsync(entry.branch, number) ?? known;
     }
     catch (error) {
       if (!PullRequestWatch.isExpected(error))
@@ -301,12 +301,16 @@ export class PullRequestWatch {
 
   private intervalOf(entry: PullRequestWatchEntry): number {
     const usual = PullRequestWatch.usualOf(entry);
+    const own = PullRequestWatch.delayOf(usual, entry.failures, this.timer.isFocused());
+    if (entry.branch.isBatched)
+      return own;
     const shared = usual * this.hourlyRequests() / Resources.pullRequestHourlyRequests;
-    return Math.max(PullRequestWatch.delayOf(usual, entry.failures, this.timer.isFocused()), shared);
+    return Math.max(own, shared);
   }
 
   private hourlyRequests(): number {
-    return [...this.entries.values()].filter(t => t.holders > 0).map(t => PullRequestWatch.hourlyRequestsOf(t)).reduce((sum, t) => sum + t, 0);
+    return [...this.entries.values()].filter(t => t.holders > 0 && !t.branch.isBatched).map(t => PullRequestWatch.hourlyRequestsOf(t))
+      .reduce((sum, t) => sum + t, 0);
   }
 
   private wait(entry: PullRequestWatchEntry, delay: number): void {
@@ -322,8 +326,16 @@ export class PullRequestWatch {
       if (wakeAt < entry.dueAt && earliest > this.timer.now())
         this.wake(entry, earliest);
       else
-        void this.readAsync(entry);
+        this.readDue(entry);
     });
+  }
+
+  private readDue(due: PullRequestWatchEntry): void {
+    void this.readAsync(due);
+    if (due.branch.isBatched)
+      for (const entry of this.entries.values())
+        if (entry.branch.isBatched && !Object.isNull(entry.cancel) && this.timer.now() - entry.readAt >= this.intervalOf(entry) / 2)
+          void this.readAsync(entry);
   }
 
   private static isMissing(entry: PullRequestWatchEntry, number: number | null): boolean {

@@ -8,8 +8,8 @@
 
 
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostAccount, HostCheck, HostingNames, HostReference, HostSignIn,
-  ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostAccount, HostCheck, HostingNames, HostPullRequestBatch, HostPullRequestBatchEntry,
+  HostReference, HostSignIn, PullRequestBatchQuery, PullRequestReadFailure, ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
@@ -17,6 +17,7 @@ import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { UndecidedBranchPullRequest } from "../../fixtures/undecided-branch-pull-request.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
@@ -24,9 +25,9 @@ import { Wait } from "../../fixtures/wait.fixture";
 
 describe("PullRequestWatch", () => {
   const method = "git-github.readBranchPullRequest";
-  const feature = new PullRequestBranch("github.com", "noldova-com/app", "feature");
-  const other = new PullRequestBranch("github.com", "noldova-com/site", "fix");
-  const third = new PullRequestBranch("github.com", "noldova-com/app", "next");
+  const feature = new PullRequestBranch("github.example.com", "noldova-com/app", "feature");
+  const other = new PullRequestBranch("github.example.com", "noldova-com/site", "fix");
+  const third = new PullRequestBranch("github.example.com", "noldova-com/app", "next");
   let context: FakeWindowPartContext;
   let timer: ManualPullRequestTimer;
   let watch: PullRequestWatch;
@@ -59,7 +60,7 @@ describe("PullRequestWatch", () => {
     await Wait.until(() => expect(first()?.pullRequest?.item.title).toBe("Change 7"));
     expect(second()).toBe(first());
     expect(context.requests.map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature"]);
-    expect(context.requests[0]?.parameters).toEqual(new BranchQuery("github.com", "noldova-com/app", "feature", null).toJson());
+    expect(context.requests[0]?.parameters).toEqual(new BranchQuery("github.example.com", "noldova-com/app", "feature", null).toJson());
   });
 
   it("reads again sooner while checks run, less often when open, rarely once merged, and slower when the window isn't focused", async () => {
@@ -100,7 +101,7 @@ describe("PullRequestWatch", () => {
     watch.follow(feature, 5);
     await Wait.until(() => expect(read()?.numbered(5)?.item.title).toBe("Change 5"));
     expect([read()?.pullRequest?.item.reference.number, read()?.numbered(5)?.reviewDecision]).toEqual([7, null]);
-    expect(asked).toEqual([new HostReference("git-github", "noldova-com", "app", 5).toJson()]);
+    expect(asked).toEqual([new HostReference("git-github", "noldova-com", "app", 5, undefined, "github.example.com").toJson()]);
 
     isFailing = true;
     watch.readAll();
@@ -210,7 +211,7 @@ describe("PullRequestWatch", () => {
   });
 
   it("shares about 600 requests an hour among all pull requests, so many are read less often and a few as often as usual", async () => {
-    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.example.com", "noldova-com/app", `feature-${t}`));
     context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
     for (const branch of branches)
       watch.follow(branch);
@@ -226,7 +227,7 @@ describe("PullRequestWatch", () => {
   });
 
   it("reads those left soon when fewer are followed and they are past their new due time, but not when the others are followed again meanwhile", async () => {
-    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.example.com", "noldova-com/app", `feature-${t}`));
     const [first] = branches;
     if (Object.isUndefined(first))
       throw new Error("No branch.");
@@ -303,7 +304,7 @@ describe("PullRequestWatch", () => {
   });
 
   it("reads at most 120 requests ahead for someone who looks, and none while GitHub's rate limit lasts", async () => {
-    const branches = Array.from({ length: 31 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    const branches = Array.from({ length: 31 }, (_, t) => new PullRequestBranch("github.example.com", "noldova-com/app", `feature-${t}`));
     context.answerModule(method, () => {
       if (!Object.isNull(failure))
         throw failure;
@@ -515,6 +516,71 @@ describe("PullRequestWatch", () => {
     answer.resolve(new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
     await answer.promise;
     expect([read(), timer.pending]).toEqual([null, 0]);
+  });
+
+  it("reads everything on github.com that is due in one request, with all who are past half their wait, and doesn't slow down for many", async () => {
+    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    const states = new Map([["feature-0", CheckState.Running], ["feature-1", CheckState.Succeeded]]);
+    PullRequestBatches.serve(context);
+    context.answerModule(method, t => new BranchPullRequest(PullRequestSamples.item("app", 7, state),
+      [new HostCheck("build", states.get(BranchQuery.fromJson(t).branch) ?? CheckState.Succeeded, null)]).toJson());
+    for (const branch of branches)
+      watch.follow(branch);
+    await Wait.until(() => expect(timer.waits).toEqual([60_000, ...branches.slice(1).map(() => 180_000)]));
+    expect(PullRequestBatches.sizes(context)).toEqual([[30, 0]]);
+
+    timer.time += 60_000;
+    timer.fireFirst();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(60_000));
+    expect(PullRequestBatches.sizes(context)).toEqual([[30, 0], [1, 0]]);
+    timer.time += 60_000;
+    timer.fireLast();
+    await Wait.until(() => expect(timer.pending).toBe(30));
+    expect(PullRequestBatches.sizes(context)).toEqual([[30, 0], [1, 0], [30, 0]]);
+  });
+
+  it("keeps the pace of github.com and of another host apart", async () => {
+    const enterprise = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.example.com", "noldova-com/app", `feature-${t}`));
+    const cloud = new PullRequestBranch("github.com", "noldova-com/app", "feature");
+    PullRequestBatches.serve(context);
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    for (const branch of [cloud, ...enterprise])
+      watch.follow(branch);
+    await Wait.until(() => expect(timer.pending).toBe(31));
+    expect([...timer.waits].sort((a, b) => a - b)).toEqual([180_000, ...enterprise.map(() => 720_000)]);
+
+    timer.time += 61_000;
+    watch.readRecent(cloud);
+    await Wait.until(() => expect(timer.pending).toBe(31));
+    expect([PullRequestBatches.sizes(context), timer.waits.slice(31)]).toEqual([[[1, 0], [1, 0]], [180_000]]);
+    for (const branch of enterprise.slice(0, 1))
+      watch.readRecent(branch);
+    await Wait.until(() => expect(timer.pending).toBe(31));
+    expect([PullRequestBatches.sizes(context).length, timer.waits.slice(32)]).toEqual([2, [...enterprise.slice(1).map(() => 683_000), 720_000]]);
+    timer.time += 180_000;
+    timer.fireLast();
+    await Wait.until(() => expect(timer.pending).toBe(31));
+    expect(PullRequestBatches.sizes(context).length).toBe(2);
+  });
+
+  it("reads numbers of github.com branches in one request with their checks, and keeps them when a read finds nothing", async () => {
+    const cloud = [feature, third].map(t => new PullRequestBranch("github.com", t.path, t.branch));
+    let isFound = true;
+    context.answerModule(PullRequestBatches.method, t => {
+      const query = PullRequestBatchQuery.fromJson(t);
+      return new HostPullRequestBatch(query.references.map(u => isFound ? HostPullRequestBatchEntry.answered(new BranchPullRequest(
+        PullRequestSamples.item("app", u.number, state), [new HostCheck("build", CheckState.Failed, null)]))
+        : HostPullRequestBatchEntry.failed(PullRequestReadFailure.NotFound)),
+      query.branches.map(() => HostPullRequestBatchEntry.answered(new BranchPullRequest(null, [])))).toJson();
+    });
+    const reads = cloud.map((t, index) => watch.follow(t, index + 5));
+    await Wait.until(() => expect(reads.map((t, index) => t()?.numbered(index + 5)?.isFailing)).toEqual([true, true]));
+    expect(PullRequestBatches.sizes(context)).toEqual([[2, 0], [0, 2]]);
+
+    isFound = false;
+    watch.readAll();
+    await Wait.until(() => expect([PullRequestBatches.sizes(context).length, timer.pending]).toEqual([4, 2]));
+    expect(reads.map((t, index) => t()?.numbered(index + 5)?.isFailing)).toEqual([true, true]);
   });
 
   it("keeps one watch for each window until the window releases it", () => {

@@ -21,6 +21,7 @@ import { TeammateOpenPullRequests } from "../../../src/app/services/teammate-ope
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
@@ -57,7 +58,7 @@ describe("TeammateOpenPullRequests", () => {
       ["three", PullRequestSamples.answer(PullRequestSamples.item("app", 3, ReferenceState.Open), [CheckState.Succeeded])],
       ["four", PullRequestSamples.answer(PullRequestSamples.item("lib", 4, ReferenceState.Open), [CheckState.Running])],
       ["five", PullRequestSamples.answer(PullRequestSamples.item("app", 5, ReferenceState.Open), [CheckState.Failed, CheckState.Running, CheckState.Failed])]]);
-    context = new FakeWindowPartContext()
+    context = PullRequestBatches.serve(new FakeWindowPartContext())
       .answer(MethodName.TeammatePullRequestList, () => record.toJson())
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule(signInMethod, () => signIn.toJson())
@@ -195,7 +196,7 @@ describe("TeammateOpenPullRequests", () => {
 
     await Wait.until(() => expect(list().failures).toEqual(["Couldn't read what was pushed from /work/broken, so some pull requests may be missing.",
       "Couldn't read the open pull requests of noldova-com/lib for the pushed branches: offline",
-      "Couldn't read the pull request of noldova-com/app three: busy"]));
+      "Couldn't read the pull request of noldova-com/app three: GitHub gave no usable answer."]));
     await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
   });
 
@@ -223,7 +224,7 @@ describe("TeammateOpenPullRequests", () => {
     const list = lists.follow("t1");
     await Wait.until(() => expect(names(list)).toEqual(["app 2", "app 1"]));
     expect(list().items.map(t => [t.item.title, t.checksState, t.reviewDecision])).toEqual([["Change 2", CheckState.Succeeded, ReviewDecision.Waiting],
-      ["Change 1", null, null]]);
+      ["Change 1", null, ReviewDecision.Waiting]]);
     expect([list().failures, asked]).toEqual([[], [1]]);
 
     record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two")], [app], []);
