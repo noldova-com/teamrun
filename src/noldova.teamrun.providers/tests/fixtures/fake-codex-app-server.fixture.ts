@@ -929,8 +929,9 @@ export class FakeCodexAppServer {
     this.notify("turn/started", { threadId, turn: { id: turnId, status: "inProgress" } });
     this.notify("item/completed", { ...turn, item: { id: "moved", type: "agentMessage", text: prompt } });
     const counted = (totalTokens: number): void => this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens } } });
+    const output: Json = mode === "endsWithoutOutput" ? {} : { aggregatedOutput: mode === "endsWithNullOutput" ? null : "starting\ndone\n" };
     const ended = (): void => this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1",
-      status: "completed", exitCode: 0, aggregatedOutput: "starting\ndone\n" } });
+      status: "completed", exitCode: 0, ...output } });
     counted(30);
     if (mode === "endsDuring" || mode === "polledDuring" || mode === "polledAfter") {
       if (mode === "polledAfter")
@@ -941,7 +942,7 @@ export class FakeCodexAppServer {
       counted(60);
     }
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
-    if (mode === "ends")
+    if (mode === "ends" || mode === "endsWithoutOutput" || mode === "endsWithNullOutput")
       ended();
   }
 
@@ -1012,6 +1013,11 @@ export class FakeCodexAppServer {
       return;
     if (process.env["TEAMRUN_FAKE_CODEX_INTERRUPT"] === "fail") {
       this.fail(id, -32000, "interrupt refused");
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_INTERRUPT"] === "endedNext" && params["turnId"] === "turn-2") {
+      this.fail(id, -32600, "no active turn");
+      this.notify("turn/completed", { threadId: params["threadId"], turn: { id: "turn-2", status: "completed" } });
       return;
     }
 

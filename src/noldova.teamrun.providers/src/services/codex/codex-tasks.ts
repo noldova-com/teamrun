@@ -244,8 +244,9 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   }
 
   private async promoteMovedAsync(): Promise<void> {
-    for (const id of this.moved)
-      await this.promoteAsync(id, this.pending.get(id)?.processId ?? null);
+    for (const [id, waiting] of [...this.pending])
+      if (this.moved.has(id))
+        await this.promoteAsync(id, waiting.processId);
   }
 
   private async promoteAsync(itemId: string, processId: JsonValue): Promise<void> {

@@ -2041,9 +2041,10 @@ export class CodexAdapter implements IProviderAdapter {
   private interrupt(client: AppServerClient, turn: CodexTurn, tasks: CodexTasks, moves: CodexMoves | null, subAgents: CodexSubAgents): void {
     const waitedOn = moves?.waitedOn ?? null;
     tasks.interrupt(waitedOn);
-    for (const earlier of this.taskLists)
-      if (earlier instanceof CodexTasks && earlier !== tasks && earlier.threadId === turn.threadId)
-        earlier.silence(waitedOn ?? []);
+    if (!Object.isNull(waitedOn))
+      for (const earlier of this.taskLists)
+        if (earlier instanceof CodexTasks && earlier !== tasks && earlier.threadId === turn.threadId)
+          earlier.silence(waitedOn);
     const interrupted = turn.requestInterrupt()
       ?.then(turnId => client.request(Resources.turnInterruptMethod, { threadId: turn.threadId, turnId }, this.timings.interruptTimeout))
       .catch(() => undefined);

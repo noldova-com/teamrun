@@ -283,6 +283,8 @@ export class CodexMovesTests {
 
   @TestMethod
   @TestData("ends")
+  @TestData("endsWithoutOutput")
+  @TestData("endsWithNullOutput")
   @TestData("endsDuring")
   @TestData("polledDuring")
   public async movesACommandByGoingOnInTheSameReplyAndWakesTheTeammateWhenItEnds(how: string): Promise<void> {
@@ -409,11 +411,12 @@ export class CodexMovesTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async stopsTheReplyWhenThePersonStopsItDuringAMove(isStarting: boolean): Promise<void> {
+  @TestData(false, "accept", TurnOutcome.Interrupted)
+  @TestData(true, "accept", TurnOutcome.Interrupted)
+  @TestData(true, "endedNext", TurnOutcome.Completed)
+  public async endsTheReplyWhenThePersonStopsItDuringAMoveUnlessItEndedByItself(isStarting: boolean, interrupt: string, outcome: TurnOutcome): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "hold" });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "hold", TEAMRUN_FAKE_CODEX_INTERRUPT: interrupt });
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
     try {
@@ -426,7 +429,7 @@ export class CodexMovesTests {
       await moving;
       const result = await running;
 
-      Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+      Assert.areEqual(outcome, result.outcome);
       Assert.areEqual(isStarting ? "turn-2" : "turn-1", result.nativeTurnId);
     }
     finally { await adapter.shutdown(); }
