@@ -77,6 +77,7 @@ Until Noldova Desktop has read your choice as the app starts, TeamRun counts it 
 | The versions of the ACP agents you added from the registry | `cdn.agentclientprotocol.com` |
 
 While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to, the pull request of a chat folder's branch, and the open pull requests of the GitHub repositories your teammates pushed to, to show them.
+For the open pull requests it shows, it also asks `api.github.com` to send their events, where your account has access to that; each such subscription ends by itself after 24 hours.
 
 ## Addresses TeamRun connects to when you ask
 

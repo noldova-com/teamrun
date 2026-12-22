@@ -2503,7 +2503,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A branch nobody follows any more keeps its answer until its next read would have been due, so choosing a chat again reads only what is due and what failed at its last read.
   A sign-in or sign-out forgets it.
   A rate-limited answer holds every branch until the time it names: each waiting branch's next read moves to that time, and a branch followed or read again in the meantime sends nothing and shows the limit as its failure.
-  The Git module's live-updates relay isn't published yet, so every branch is polled; reading on its notices comes with the relay.
+  `LivePullRequests` sends the GitHub module the open pull requests on github.com the window shows, with `git-github.followPullRequests`: those with running checks first, then the newest, and none while the window is hidden.
+  The module follows them with GitHub's events and says which are live, and a pull request it names in `git-github.pullRequestsChanged` is read at once.
+  The next read after that one keeps the usual pace, since a check that starts brings no event; then a live pull request is read every 5 minutes while its checks run and every 30 minutes otherwise.
+  One whose last read failed is tried again as soon as one that isn't live.
+  What happened while the connection was away brings no event, so the module names each pull request after a new connection, and the watch reads every live one at once when the computer wakes, which a gap of two minutes in its clock shows, or is online again.
+  One that is live already when it is added is read once, since its events went only to those who followed it.
+  The list is sent again when the runtime comes back or the GitHub module starts, and until the module answers none counts as live.
+  A pull request that isn't live, such as for an account without GitHub's preview, and a branch with none keep the pace above.
   `WorkViewComponent` shows them in groups: **This chat** splits the shown chat's open ones among its teammates by their records, with the rest in a group of the chat, and **All chats** shows each teammate's list and, from `ChatOpenPullRequests`, each chat's own that no teammate's record has.
   **This chat** joins the pull requests of the chat's branches with those the chat opened and those its teammates' records have on these branches, by address, so a branch's second one and one whose branch was renamed show in both scopes.
   A list says whether a read of it is still pending: until none is, the view doesn't say that nothing is open, and a folded group and the card's button show no count.

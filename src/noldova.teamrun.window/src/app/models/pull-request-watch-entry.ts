@@ -24,6 +24,7 @@ export class PullRequestWatchEntry {
   public postponed: number = 0;
   public hasFailure: boolean = false;
   public isOwed: boolean = false;
+  public isUnsettled: boolean = false;
   public cancel: (() => void) | null = null;
 
   public constructor(branch: PullRequestBranch) {
