@@ -77,6 +77,17 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public quotesACodexCommandsOutputOnOneNamedLineAndOnlyItsEndWhenItIsLong(): void {
+    const long = Resources.formatCodexCommandResult("npm test", null, `${"a".repeat(10)}${"b".repeat(Resources.maximumCodexResultLength)}`);
+
+    Assert.areEqual("The background command \"cd src npm test\" ended with exit code 1. Its output:\n> one\n> two",
+      Resources.formatCodexCommandResult("cd src\n  npm test", 1, "one\ntwo\n"));
+    Assert.areEqual("The background command \"npm test\" ended with exit code 0, without output.", Resources.formatCodexCommandResult("npm test", 0, " \n"));
+    Assert.areEqual(`The background command "npm test" ended. The last 8000 characters of its output, of 8010:\n> ${"b".repeat(8000)}`, long);
+    Assert.areEqual(`"${"x".repeat(Resources.maximumInputValueLength)}"`, Resources.formatCodexCommandName("x".repeat(300)));
+  }
+
+  @TestMethod
   public wrapsTheRoleAsBeforeAndAsThePersonEditedIt(): void {
     Assert.areEqual("TeamRun teammate role for this turn (replaces any previous teammate role):\nBe brief\n\nTask:\n\nHi", Resources.formatRolePrompt("Be brief", "Hi"));
     Assert.areEqual("TeamRun teammate role for this turn (replaces any previous teammate role):\nNo additional teammate role instructions.\n\nTask:\n\nHi",

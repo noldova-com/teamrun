@@ -73,6 +73,23 @@ describe("TestOptions", () => {
         (error: unknown) => error instanceof TestOptionsException && error.message === angularAlone, args.join(" "));
   });
 
+  it("runs a part of the whole run with --shard, alone or with the skip options", () => {
+    const part = TestOptions.parse(["--shard=2/2", "--skip-test-details", "--skip-coverage-details"]);
+
+    assert.ok(!Object.isNull(part.packagePart));
+    assert.deepEqual([part.packagePart.label, part.isAngular, part.angularPart, part.skipsTestDetails, part.skipsCoverageDetails], ["2/2", false, null, true, true]);
+    assert.equal(TestOptions.parse([]).packagePart, null);
+  });
+
+  it("refuses a part of a filtered, repeated or rerunning run, a second --shard and one that is no part", () => {
+    const whole = "--shard runs a part of the whole run, so it takes no --filter, --repeat or --rerun-failed.";
+    for (const [args, message] of [[["--filter", "x"], whole], [["--repeat", "2"], whole], [["--rerun-failed"], whole], [["--shard=1/2"], "--shard may be given only once."],
+      [["--shard=3/2"], "--shard may be given only once."]] as const)
+      assert.throws(() => TestOptions.parse(["--shard=1/2", ...args]), (error: unknown) => error instanceof TestOptionsException && error.message === message, args.join(" "));
+    assert.throws(() => TestOptions.parse(["--shard=3/2"]),
+      (error: unknown) => error instanceof TestOptionsException && error.message === "--shard takes a part and the parts, such as 2/3, with 2 to 8 parts.");
+  });
+
   it("still refuses an option npm test doesn't have", () => {
     assert.throws(() => TestOptions.parse(["--skip-details"]), (error: unknown) => error instanceof TestOptionsException && error.message === "\"--skip-details\" is not an option of npm test.");
   });

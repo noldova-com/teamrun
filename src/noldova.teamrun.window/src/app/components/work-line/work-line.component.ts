@@ -71,7 +71,7 @@ import { TextClickDirective } from "../text-click.directive";
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css",
     "../running-dot.css", "./work-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "needsWorkRow()", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "needsWorkRow()", "[class.only-stops]": "onlyStops()", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
@@ -139,8 +139,10 @@ export class WorkLineComponent {
     || this.working().some(t => this.formatter.canStop(t)));
   protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
     || this.runningKinds() > 0 && this.waiting().length > 0);
-  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
-    ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.flatMap(t => t.entries) : []]);
+  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().listed : [],
+    ...this.lines().isWaitingShown(this.run()) ? this.run().waiting.flatMap(t => t.entries) : []]);
+  private readonly waitingKeys: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.run().waiting.filter(t => t.waitsByName).flatMap(t => t.entries).map(t => t.key)));
   private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
     const live = this.state.liveIn(this.working());
     if (Object.isNull(live) || !Object.isNull(this.state.of(live)))
@@ -154,6 +156,7 @@ export class WorkLineComponent {
     Resources.formatNameList([this.headerGroups()].filter(t => !Object.isNull(t)).flatMap(t => t.othersOn(this.run(), this.workers()))));
   private readonly isNamed: Signal<boolean> = computed(() => this.worker() !== String.empty);
   protected readonly namesFirst: Signal<boolean> = computed(() => this.isNamed() && this.run().received === 0);
+  protected readonly onlyStops: Signal<boolean> = computed(() => this.isListed() && this.runningKinds() === 0 && this.waiting().length === 0);
   protected readonly namesWork: Signal<boolean> = computed(() => this.isNamed() && this.run().received > 0);
   protected readonly count: Signal<string> = computed(() => {
     const worked = this.workedFor();
@@ -191,6 +194,10 @@ export class WorkLineComponent {
       return String.empty;
     return this.isNamed() ? Resources.formatNamedWork(Resources.formatDuration(worked)) : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
+  private readonly told: Signal<string> = computed(() => [...this.namesWork() ? [this.worked(), this.sent()] : [this.sent(), this.worked()], this.failures()].join(String.empty));
+  protected readonly joint: Signal<string> = computed(() =>
+    !this.isNamed() && this.run().received > 0 && this.told().length > 0 ? Resources.workSeparator : String.empty);
+  protected readonly work: Signal<string> = computed(() => this.told().slice(this.joint().length));
   private readonly isWorking: Signal<boolean> = computed(() => this.lines().isLive(this.run(), this.workers()));
   private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
   private readonly ended: Signal<readonly string[]> = computed(() => {
@@ -329,7 +336,7 @@ export class WorkLineComponent {
       return text;
     const wake = FormatterService.wakeReceivedOf(loaded);
     return Object.isNull(wake) ? loaded.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator)
-      : wake.replies.filter((_, index) => entry.sourceKey === `${entry.message.id}:from:${String(index)}`).map(t => t.text).join(String.empty);
+      : wake.replies.filter((_, index) => entry.sourceKey === `${entry.message.id}:from:${String(index)}`).map(t => t.words).join(String.empty);
   }
 
   protected clipOf(entry: WorkEntry): ClippedNote | null {
@@ -361,6 +368,18 @@ export class WorkLineComponent {
 
   protected queuedOf(entry: WorkEntry): WaitingEntry | null {
     return this.run().waiting.find(t => t.entry.key === entry.key) ?? null;
+  }
+
+  protected waits(entry: WorkEntry): boolean {
+    return this.waitingKeys().has(entry.key);
+  }
+
+  protected fromWordOf(entry: WorkEntry): string {
+    return entry.names.some(t => entry.lead === Resources.formatReplyFrom(t)) ? Resources.formatReplyFrom(String.empty) : String.empty;
+  }
+
+  protected wordsOf(entry: WorkEntry): string {
+    return [`${entry.lead}${Resources.workWaits}`, entry.rest].filter(t => t.length > 0).join(Resources.workSeparator);
   }
 
   protected describe(queued: WaitingEntry): string {

@@ -481,7 +481,7 @@ export class Resources {
   public static readonly codexToolsAwaitTasks: string = "TeamRun's tools are unavailable in this turn until the chat's background tasks end.";
   public static readonly codexSenderRefused: string = "The teamrun command from Codex's shell doesn't act as this reply: another reply still "
     + "takes the token Codex's thread holds.";
-  public static readonly codexWakeTaken: string = "Codex's next turn on this chat took the sub-agent's result, so no turn ran for it here.";
+  public static readonly codexWakeTaken: string = "Codex's next turn on this chat took the result, so no turn ran for it here.";
   public static readonly grokAgentVersionField: string = "agentVersion";
   public static readonly acpAuthMethodsField: string = "authMethods";
   public static readonly acpAgentAuthType: string = "agent";
@@ -542,6 +542,9 @@ export class Resources {
   public static readonly xaiSubAgentIdParam: string = "subagentId";
   public static readonly xaiSubAgentCancelMethods: readonly string[] = ["_x.ai/subagent/cancel", "x.ai/subagent/cancel"];
   public static readonly xaiCancelledField: string = "cancelled";
+  public static readonly xaiCommandMoveMethods: readonly string[] = ["_x.ai/terminal/background", "x.ai/terminal/background"];
+  public static readonly xaiTerminalIdParam: string = "terminalId";
+  public static readonly xaiCommandOutput: string = "Bash";
   public static readonly xaiSubAgentTypeField: string = "subagent_type";
   public static readonly xaiToolCallCountField: string = "tool_call_count";
   public static readonly xaiToolCallsField: string = "tool_calls";
@@ -707,6 +710,7 @@ export class Resources {
   public static readonly acpReadKind: string = "read";
   public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
+  public static readonly acpInProgressStatus: string = "in_progress";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
   public static readonly acpOldTextField: string = "oldText";
@@ -992,6 +996,10 @@ export class Resources {
   public static readonly claudeDefaultModel: string = "default";
   public static readonly claudeStampingVersion: string = "2.1.246";
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
+  public static readonly claudeSteeringVersion: string = "2.1.286";
+  public static readonly claudeSteerSettleTime: number = 500;
+  public static readonly claudeSteerReadLimit: number = 5_000;
+  public static readonly claudeSteerUnanswered: string = "Claude Code ended before it said whether it read the message.";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelSuffix: RegExp = /\[\w+\]$/u;
@@ -999,6 +1007,7 @@ export class Resources {
   public static readonly claudeModelDate: RegExp = /-\d{8}$/u;
   public static readonly claudeLongContextSuffix: string = "[1m]";
   public static readonly claudeLongContextNote: string = " (1M context)";
+  public static readonly claudeLongContextName: RegExp = /\s*\(?(?:with )?\b1M\b(?: context)?\)?/iu;
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
   public static readonly claudeModelId: RegExp = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[\w+\])?$/u;
   public static readonly localImageInputType: string = "localImage";
@@ -1663,7 +1672,9 @@ export class Resources {
   public static readonly modelListTimeout: number = 15_000;
   public static readonly silenceLimit: number = 14_400_000;
   public static readonly idleLimit: number = 1_800_000;
+  public static readonly codexPollQuiet: number = 5_000;
   public static readonly stopReportWait: number = 60_000;
+  public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;
   public static readonly idleCompactionTokens: number = 150_000;
 
@@ -2118,6 +2129,7 @@ export class Resources {
   public static readonly archivedMarker: string = "is archived";
   public static readonly activeWriterMarker: string = "active writer";
   public static readonly resumeRetryCount: number = 3;
+  public static readonly codexTrialLimit: number = 3;
   public static readonly turnStartMethod: string = "turn/start";
   public static readonly threadCompactStartMethod: string = "thread/compact/start";
   public static readonly turnInterruptMethod: string = "turn/interrupt";
@@ -2440,6 +2452,7 @@ export class Resources {
   public static readonly agentMessageItemType: string = "agentMessage";
   public static readonly reasoningItemType: string = "reasoning";
   public static readonly userMessageItemType: string = "userMessage";
+  public static readonly clientIdField: string = "clientId";
   public static readonly planItemType: string = "plan";
   public static readonly commandExecutionItemType: string = "commandExecution";
   public static readonly fileChangeItemType: string = "fileChange";
@@ -2526,6 +2539,13 @@ export class Resources {
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
+  public static readonly claudeMcpToolPrefix: string = "mcp__";
+  public static readonly claudeWebTools: readonly string[] = ["WebSearch", "WebFetch"];
+  public static readonly claudeDetachedCallField: "detachedToolCall" = "detachedToolCall";
+  public static readonly claudeMovedCommandField: string = "backgroundedToDeliverMessage";
+  public static readonly claudeSteerNow: "now" = "now";
+  public static readonly claudeSteerNext: "next" = "next";
+  public static readonly claudePersonOrigin: "human" = "human";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
   public static readonly claudeOwnServersNotSet: string = "Claude couldn't set this chat's MCP servers. Its reason isn't shown, since your own servers' settings can hold tokens.";
@@ -2619,7 +2639,7 @@ export class Resources {
   public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
   public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
     [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
-    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.statusField, [Resources.acpPendingStatus, Resources.acpInProgressStatus, Resources.acpCompletedStatus, Resources.acpFailedStatus]],
     [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
   ]);
   public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
@@ -2883,6 +2903,7 @@ export class Resources {
   public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
+  public static readonly claudeMcpTaskType: string = "mcp_task";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
     completed: BackgroundTaskStatus.Completed, failed: BackgroundTaskStatus.Failed, stopped: BackgroundTaskStatus.Stopped
@@ -2918,6 +2939,7 @@ export class Resources {
   public static readonly toolUseBlockType: "tool_use" = "tool_use";
   public static readonly streamEventType: "stream_event" = "stream_event";
   public static readonly messageStartEventType: "message_start" = "message_start";
+  public static readonly messageStopEventType: "message_stop" = "message_stop";
   public static readonly contentBlockDeltaEventType: "content_block_delta" = "content_block_delta";
   public static readonly textDeltaType: "text_delta" = "text_delta";
   public static readonly thinkingDeltaType: "thinking_delta" = "thinking_delta";
@@ -2983,6 +3005,7 @@ export class Resources {
   public static readonly silenceLimitParameterName: string = "silenceLimit";
   public static readonly idleLimitParameterName: string = "idleLimit";
   public static readonly stopReportWaitParameterName: string = "stopReportWait";
+  public static readonly commandMoveWaitParameterName: string = "commandMoveWait";
 
   public static readonly codexNotFound: string = "The Codex CLI was not found. Install it with `npm install -g @openai/codex` and sign in once with `codex login`.";
   public static readonly claudeNotFound: string = "The Claude Code executable was not found. Install Claude Code and sign in once with `claude auth login`.";
@@ -3243,12 +3266,12 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
-  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly codexMoveCommandAbility: string = "its turn is interrupted, which leaves the command running, and goes on in the same reply";
   public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
-  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly grokMoveCommandAbility: string = "x.ai/terminal/background";
   public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
   public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
-  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly fxMoveCommandAbility: string = "its model chooses how long it waits, up to 5 minutes at a time, and then leaves the command running";
   public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
@@ -3379,16 +3402,13 @@ export class Resources {
   public static readonly localChooseEffortAbility: string = "the levels its model's server names, or else thinking on or off";
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
-  public static readonly localPlanModeAbility: string = "it has no plan mode";
   public static readonly localModesAbility: string = "TeamRun's own file and command tools";
   public static readonly localQuestionsAbility: string = "it asks in its reply's text";
-  public static readonly localPlanChecklistAbility: string = "it writes its checklist as plain text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
   public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
   public static readonly localGeneratedImagesAbility: string = "its replies carry only text, thinking and tool calls";
-  public static readonly localSharedServersAbility: string = "it reaches TeamRun's tools only, not shared servers";
   public static readonly localOwnServersAbility: string = "it has no servers of its own";
   public static readonly localSignInAbility: string = "a model server needs no sign-in";
   public static readonly localAccountAbility: string = "a model server has no account";
@@ -3421,7 +3441,7 @@ export class Resources {
     "it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac";
   public static readonly acpSteerTurnAbility: string = "it takes no message during a running turn in the way TeamRun connects to it, so the message waits for the turn's end";
   public static readonly fxSteerTurnAbility: string = "a message sent during a running turn should reach it, and one with an image waits for the turn's end; this hasn't been seen yet";
-  public static readonly claudeSteerTurnAbility: string = "it answers a message added to its running query in a turn of its own that TeamRun doesn't show, so the message waits for the turn's end";
+  public static readonly claudeSteerTurnAbility: string = "a message reaches it while it uses a tool, from Claude Code 2.1.286 on; while it writes or asks, the message waits";
 
   public static formatClaudeSubAgentUnasked(toolName: string): string {
     return `Asked to use ${toolName} after its reply ended, with no reply running in the chat to ask in, so TeamRun denied it.`;
@@ -3630,8 +3650,7 @@ export class Resources {
   }
 
   public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
-    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
-      .slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const task = Resources.oneLineOf(description);
     const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
     if (Object.isNull(result))
       return `${ending}, without a message.`;
@@ -3640,6 +3659,25 @@ export class Resources {
     const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
     return result.length <= Resources.maximumCodexResultLength ? block
       : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
+  }
+
+  public static formatCodexCommandName(command: string): string {
+    return `"${Resources.oneLineOf(command)}"`;
+  }
+
+  public static formatCodexCommandResult(command: string, exitCode: number | null, output: string): string {
+    const ending = `The background command ${Resources.formatCodexCommandName(command)} ended${Object.isNull(exitCode) ? String.empty : ` with exit code ${exitCode}`}`;
+    if (String.isNullOrWhitespace(output))
+      return `${ending}, without output.`;
+    const kept = output.trimEnd();
+    const quote = kept.slice(-Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern).map(t => `> ${t}`).join(Resources.lineSeparator);
+    const title = kept.length <= Resources.maximumCodexResultLength ? "Its output"
+      : `The last ${Resources.maximumCodexResultLength} characters of its output, of ${kept.length}`;
+    return `${ending}. ${title}:${Resources.lineSeparator}${quote}`;
+  }
+
+  private static oneLineOf(text: string): string {
+    return text.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ").slice(0, Resources.maximumInputValueLength).toWellFormed();
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {
@@ -4316,6 +4354,10 @@ export class Resources {
 
   public static formatTaskProcessUnknown(providerName: string): string {
     return `${providerName} named no process for this task, so TeamRun can't stop it.`;
+  }
+
+  public static formatCommandMoveUnconfirmed(providerName: string): string {
+    return `${providerName} didn't confirm that it moved the command.`;
   }
 
   public static formatAcpTerminalUnknown(terminalId: string): string {

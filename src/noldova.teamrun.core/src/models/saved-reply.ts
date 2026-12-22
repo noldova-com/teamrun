@@ -9,6 +9,7 @@
 import type { Message } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { MessageFacts } from "./message-facts.js";
 import { OpenReplyStep } from "./open-reply-step.js";
 
 export class SavedReply {
@@ -23,6 +24,12 @@ export class SavedReply {
 
   public markStored(): void {
     this.isStored = true;
+  }
+
+  public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean {
+    const changed = next.message.details[step.position];
+    return !Object.isUndefined(changed) && MessageFacts.isOpenStatus(next.message.status)
+      && MessageFacts.tellsSame(this.message.details[step.position], changed);
   }
 
   public stepTo(next: SavedReply, updatedAt: string): OpenReplyStep | null {

@@ -113,6 +113,18 @@ export class WorkLines {
         direct = message;
     return direct;
   });
+  private readonly lastDirect: Signal<Message | null> = linkedSignal<Message | null, Message | null>({
+    source: () => this.direct(),
+    computation: (direct, previous) => direct ?? previous?.value ?? null
+  });
+  private readonly isDirectOpen: Signal<boolean> = computed(() => {
+    const direct = this.lastDirect();
+    return !Object.isNull(direct) && this.isRowOpen(direct);
+  });
+  private readonly isHeldByDirect: Signal<boolean> = computed(() => {
+    const direct = this.lastDirect();
+    return this.isDirectOpen() && (!Object.isNull(this.direct()) || ![...this.runs().values()].some(t => WorkLines.drawsHead(t) && WorkLines.isAfter(t, direct)));
+  });
   private readonly hasDirectWaiting: Signal<boolean> = computed(() => {
     this.source.revision();
     return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
@@ -139,7 +151,8 @@ export class WorkLines {
   public constructor(private readonly source: ConversationHistorySource, public readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
-    private readonly canJoin: (message: Message) => boolean, private readonly emptyRepliesOn: (messages: readonly Message[]) => readonly Message[]) {
+    private readonly canJoin: (message: Message) => boolean, private readonly emptyRepliesOn: (messages: readonly Message[]) => readonly Message[],
+    private readonly isRowOpen: (reply: Message) => boolean) {
     this.live = new LiveReplies(formatter, runningOf);
   }
 
@@ -214,13 +227,21 @@ export class WorkLines {
   }
 
   public waitingOn(workers: readonly Message[]): readonly WaitingEntry[] {
-    return workers.some(t => t.id === this.direct()?.id) ? this.waitingAfter() : [];
+    return workers.some(t => t.id === this.direct()?.id) && !this.isDirectOpen() ? this.waitingAfter() : [];
   }
 
   public waitingIn(run: WorkRun, workers: readonly Message[] = []): readonly WaitingEntry[] {
     if (this.isAfterDirect(run) || Object.isNull(this.direct()) && this.hasDirectWaiting())
       return [];
-    return [...run.waiting, ...this.waitingOn(workers)];
+    return [...this.isWaitingRevealed(run) ? [] : run.waiting, ...this.waitingOn(workers)];
+  }
+
+  public isWaitingShown(run: WorkRun): boolean {
+    return this.isWaitingOpen(run.waiting) || this.isWaitingRevealed(run);
+  }
+
+  public isLineOpenOver(reply: Message): boolean {
+    return [...this.found().followers].some(([run, follower]) => follower.id === reply.id && WorkLines.drawsHead(run) && this.isOpen(run));
   }
 
   public isWaitingOpen(waiting: readonly WaitingEntry[]): boolean {
@@ -322,13 +343,17 @@ export class WorkLines {
     return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
   }
 
+  private isWaitingRevealed(run: WorkRun): boolean {
+    return run.waiting.length > 0 && (!this.isAfterDirect(run) && WorkLines.drawsHead(run) && this.isOpen(run)
+      || WorkLines.isAfter(run, this.lastDirect()) && this.isHeldByDirect());
+  }
+
   private isAfterDirect(run: WorkRun): boolean {
-    const direct = this.direct();
-    return !Object.isNull(direct) && run.first.sequence > direct.sequence;
+    return WorkLines.isAfter(run, this.direct());
   }
 
   private isAway(run: WorkRun): boolean {
-    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingOpen(run.waiting);
+    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingShown(run);
   }
 
   private answersIn(run: WorkRun, workers: readonly Message[]): readonly Message[] {
@@ -380,6 +405,10 @@ export class WorkLines {
     return run.entries.length > 0;
   }
 
+  private static isAfter(run: WorkRun, reply: Message | null): boolean {
+    return !Object.isNull(reply) && run.first.sequence > reply.sequence;
+  }
+
   private static lastOf(run: WorkRun): number {
     return Math.max(...run.messages.map(t => t.sequence));
   }
@@ -429,9 +458,10 @@ export class WorkLines {
       return Object.isNull(wake) ? [] : this.wakeEntries(message, wake);
     return received.replies.map((t, index) => {
       const done = t.status === MessageStatus.Completed ? t.text : null;
-      return new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt, this.leadFrom(message, t.name, answers),
-        Object.isNull(done) ? Resources.formatWakeReplyHeading(t.name, t.status, t.text) : WorkLines.firstWords(done), t.text, null, [], [t.name], false,
-        Object.isNull(t.text) || !Object.isNull(done) && WorkLines.isWhole(done));
+      const isUnfinished = t.status !== MessageStatus.Completed || !Object.isNull(t.ending);
+      return new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt, isUnfinished ? t.name : this.leadFrom(message, t.name, answers),
+        isUnfinished ? t.outcome : Object.isNull(done) ? Resources.formatWakeReplyHeading(t.name, t.status, t.text) : WorkLines.firstWords(done), t.words, null, [], t.name.split(Resources.wakeNamesSeparator), false,
+        Object.isNull(done) ? Object.isNull(t.words) || t.words === t.outcome : WorkLines.isWhole(done));
     });
   }
 

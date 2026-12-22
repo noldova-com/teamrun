@@ -633,10 +633,12 @@ export class ClaudeTurnTests {
       await turn.decide("ExitPlanMode", { plan: "# Move the cache" }, new AbortController().signal, "tu-1");
       await TurnFeed.consume(turn, query);
 
-      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}`);
+      const plans = listener.details.filter(t => t.kind === DetailKind.Plan).map(t => ReplyPlan.fromJson(t.payload));
+      Assert.isTrue(plans.every(t => t.text === "# Move the cache"));
+      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}:${plans.map(t => t.approved ? "approved" : t.rejected ? "kept" : "asked").join("-")}`);
     }
 
-    Assert.areEqual("true:1:1:1,false:1:0:0", seen.join(","));
+    Assert.areEqual("true:1:1:1:asked-approved,false:1:0:0:asked-approved-kept", seen.join(","));
   }
 
   @TestMethod

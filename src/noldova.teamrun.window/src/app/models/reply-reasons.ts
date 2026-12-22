@@ -74,7 +74,7 @@ export class ReplyReasons {
   public changedFilesOf(reply: Message): readonly (FileEdit | FileChangeSummary)[] {
     if (!this.changesOwnFiles(reply))
       return [];
-    return reply.files?.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path)) ?? this.editsOf(reply);
+    return reply.files?.filter(t => !t.isBackInPlace && (!t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path))) ?? this.editsOf(reply);
   }
 
   public editsOf(reply: Message): readonly FileEdit[] {
@@ -85,8 +85,8 @@ export class ReplyReasons {
     if (ReplyReasons.changes.editedFilesOf(reply.withDetails(reply.details.filter(t => this.formatter.isOwnFolderEvidence(t)))).length > 0)
       return true;
     const folder = this.store.folderOf(reply.chatId);
-    const paths = reply.files?.filter(t => !t.commandOutput).map(t => t.path) ?? ReplyReasons.changes.editedFilesOf(reply).map(t => t.path);
-    return paths.some(t => ReplyReasons.isInside(folder, t));
+    const files = reply.files?.filter(t => !t.commandOutput && !t.isBackInPlace) ?? ReplyReasons.changes.editedFilesOf(reply);
+    return files.some(t => [t.path, ...t.earlierPaths].some(u => ReplyReasons.isInside(folder, u)));
   }
 
   private static isInside(folder: string | null, path: string): boolean {

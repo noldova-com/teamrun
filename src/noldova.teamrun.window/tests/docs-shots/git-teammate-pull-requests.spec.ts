@@ -16,6 +16,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { PullRequestBatches } from "../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../fixtures/pull-request-samples.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
@@ -54,7 +55,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     put("trail-notes", 228, "Name each photo", CheckState.Succeeded);
     put("trail-api", 64, "Answer faster when a trail has many notes", CheckState.Running);
     put("trail-api", 62, "Return the trail's bounds with its notes", CheckState.Succeeded);
-    context = SampleData.createContext();
+    context = PullRequestBatches.serve(SampleData.createContext());
     const data = new TeammateFixture(context);
     data.teammates = [TeammateFixture.plain("builder", "Builder"), TeammateFixture.plain("reviewer", "Reviewer"), TeammateFixture.plain("tester", "Tester")];
     data.members = data.teammates.map(t => new ChatMember(SampleData.conversation.id, t.id, SampleData.timestamp, null, false));

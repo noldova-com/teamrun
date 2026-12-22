@@ -9,7 +9,7 @@
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DetailKind, FileChangeSummary, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance,
+import { DetailKind, FileBirth, FileChangeSummary, FilePast, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance,
   ReplyPage, ReplyPanel, ReplyPlan, ReplySummary, RequestedSettings, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -201,6 +201,35 @@ export class ReplySummaryTests {
       .map(t => ReplyPage.fromJson(t.toJson()).ranCommands).join(","));
     Assert.isFalse(ReplyPage.fromJson({ replies: [], hasEarlier: false, hasLater: false }).ranCommands);
     Assert.throws(() => ReplyPage.fromJson({ replies: [], hasEarlier: false, hasLater: false, ranCommands: "yes" }), JsonException);
+  }
+
+  @TestMethod
+  public carriesTheEarlierPathsOfAMovedFileAndReadsAValueWithoutThemAsNeverMoved(): void {
+    const moved = new FileChangeSummary("c", "move", 1, 0, true, false, ["a", "b"]);
+    const still = new FileChangeSummary("c", "update", 1, 0, true);
+
+    Assert.areEqual("a,b", FileChangeSummary.fromJson(moved.toJson()).earlierPaths.join(","));
+    Assert.areEqual("a", moved.startPath);
+    Assert.isFalse("earlierPaths" in still.toJson());
+    Assert.areEqual(0, FileChangeSummary.fromJson(still.toJson()).earlierPaths.length);
+    Assert.areEqual("c", still.startPath);
+    Assert.throws(() => FileChangeSummary.fromJson({ ...moved.toJson(), earlierPaths: "a" }), JsonException);
+  }
+
+  @TestMethod
+  public carriesWhatARowMustRememberOnlyWhereItsPathAndKindDontTellIt(): void {
+    const past = new FilePast(FileBirth.Recreated, ["b"], ["c"], "\u0000a\u00002", true);
+    const told = new FileChangeSummary("c", "move", 0, 0, false, false, ["a"], past);
+    const plain = new FileChangeSummary("C:\\R\\b", "add", 1, 0, true, false, ["C:\\R\\a"]);
+    const read = FileChangeSummary.fromJson(told.toJson()).past;
+
+    Assert.areEqual(JSON.stringify(past), JSON.stringify(read));
+    Assert.isFalse("past" in plain.toJson());
+    Assert.areEqual("Written|c:/r/a,c:/r/b||\u0000c:/r/a|false",
+      [plain.past.birth, plain.past.origins, plain.past.replaced, plain.past.identity, plain.past.isTouched].join("|"));
+    Assert.areEqual("r1\u0000c:/r/a|a", [plain.past.identityIn("r1"), FilePast.plainOf("a", "delete", []).identityIn("r1")].join("|"));
+    Assert.areEqual(JSON.stringify(plain.past), JSON.stringify(FileChangeSummary.fromJson({ ...plain.toJson(), past: {} }).past));
+    Assert.throws(() => FileChangeSummary.fromJson({ ...plain.toJson(), past: { birth: "found" } }), JsonException);
   }
 
   @TestMethod

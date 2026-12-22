@@ -51,6 +51,25 @@ export class LocalResources {
   public static readonly startTimeout: number = 180000;
   public static readonly commandTimeout: number = 120000;
   public static readonly probeTimeout: number = 1500;
+  public static readonly mcpConnectTimeout: number = 30000;
+  public static readonly mcpCallTimeout: number = 1800000;
+  public static readonly mcpCloseGrace: number = 2000;
+  public static readonly mcpMessageLimit: number = 16_000_000;
+  public static readonly mcpListMethod: "tools/list" = "tools/list";
+  public static readonly mcpCallMethod: "tools/call" = "tools/call";
+  public static readonly mcpCancelledMethod: string = "notifications/cancelled";
+  public static readonly mcpMessageTooLong: string = "The server sent a message over 16 MB.";
+  public static readonly contentTypeHeader: string = "content-type";
+  public static readonly eventStreamType: string = "text/event-stream";
+  public static readonly deleteMethod: string = "DELETE";
+  public static readonly carriageReturn: number = 13;
+  public static readonly lineFeed: number = 10;
+  public static readonly base64Encoding: "base64" = "base64";
+  public static readonly searchedValueLength: number = 8;
+  public static readonly patternCharacters: RegExp = /[\\^$.*+?()[\]{}|/]/gu;
+  public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
+  public static readonly unauthorizedStatus: number = 401;
+  public static readonly structuredContentField: string = "structuredContent";
   public static readonly streamInterval: number = 50;
   public static readonly maxRepeats: number = 5;
   public static readonly imageTokens: number = 1600;
@@ -75,6 +94,14 @@ export class LocalResources {
     "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
   public static readonly askMode: string = "ask";
   public static readonly readOnlyMode: string = "read-only";
+  public static readonly planMode: string = "plan";
+  public static readonly submitPlan: string = "submit_plan";
+  public static readonly planNote: string = "[TeamRun] You're in plan mode: read what you need, change nothing, and hand in your plan with submit_plan when it's complete.";
+  public static readonly planShown: string = "The person sees the checklist.";
+  public static readonly planStepsMissing: string = "Give at least one step with its text in steps. The checklist the person sees hasn't changed.";
+  public static readonly planMissing: string = "Give the whole plan as text in plan.";
+  public static readonly planKept: string = "The person wants you to keep planning, so you still can't change anything. End your reply by asking what the plan should do differently.";
+  public static readonly planApproved: string = "The person approved the plan, and you can now change files and run commands as far as this chat's mode allows. Carry it out.";
   public static readonly allowAllMode: string = "allow-all";
   public static readonly allowDecision: string = "allow";
   public static readonly denyDecision: string = "deny";
@@ -179,7 +206,7 @@ export class LocalResources {
   public static readonly answerCut: string = "The model server's answer ended before it finished.";
   public static readonly turnIdField: string = "teamrun_turn_id";
   public static readonly summaryStartField: string = "teamrun_summary_start";
-  public static readonly typeField: string = "type";
+  public static readonly typeField: "type" = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";
   public static readonly nameField: string = "name";
@@ -193,6 +220,12 @@ export class LocalResources {
   public static readonly urlField: string = "url";
   public static readonly objectType: string = "object";
   public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly defaultField: string = "default";
+  public static readonly examplesField: string = "examples";
+  public static readonly schemaTextWords: ReadonlySet<string> = new Set(["title", "description", "$comment"]);
+  public static readonly schemaDataWords: ReadonlySet<string> = new Set(["enum", "const"]);
+  public static readonly schemaNamedWords: ReadonlySet<string> = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas",
+    "dependentRequired", "dependencies"]);
   public static readonly annotationsField: string = "annotations";
   public static readonly readOnlyHintField: string = "readOnlyHint";
   public static readonly isErrorField: string = "isError";
@@ -217,6 +250,18 @@ export class LocalResources {
   public static readonly ggufIntegerTypes: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11];
   public static readonly ggufSignedTypes: readonly number[] = [1, 3, 5, 11];
   public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
+
+  public static formatMcpTool(server: string, tool: string): string {
+    return `mcp__${server}__${tool}`;
+  }
+
+  public static formatMcpNumberedTool(tool: string, number: number): string {
+    return `${tool}_${String(number)}`;
+  }
+
+  public static formatHiddenValue(name: string): string {
+    return `[saved value of ${name}]`;
+  }
 
   public static formatImageUrl(mediaType: string, data: string): string {
     return `data:${mediaType};base64,${data}`;
@@ -318,6 +363,7 @@ export class LocalResources {
 
   public static readonly imageDropped: string = "[image: this model can't see images]";
   public static readonly imageAttached: string = "[image: shown in the next message]";
+  public static readonly imageHidden: string = "[image: left out, since it holds a saved value]";
 
   public static formatPartDropped(type: string, uri: string | null = null): string {
     return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;

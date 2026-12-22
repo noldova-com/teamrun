@@ -10,7 +10,7 @@ import type { Signal, Type } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
+import { FailureCode, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope } from "@noldova/desktop.protocol";
 import {
   type AccentEdgeReach,
   type AccentEdgeSide,
@@ -60,6 +60,7 @@ import { Resources } from "../../src/resources";
 import { DocumentMark } from "./document-mark.fixture";
 import { FakeWindowSecrets } from "./fake-window-secrets.fixture";
 import { GrownViewDock } from "./grown-view-dock.fixture";
+import { NotedTab } from "./noted-tab.fixture";
 import { OpenedDocument } from "./opened-document.fixture";
 import { PostedNotice } from "./posted-notice.fixture";
 import { RanCommand } from "./ran-command.fixture";
@@ -77,7 +78,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
     Resources.showTokenCountsSetting,
     Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting,
-    Resources.emptyRepliesSetting, Resources.groupMinutesSetting,
+    Resources.emptyRepliesSetting, Resources.groupMinutesSetting, Resources.otherChatFlagsSetting,
     Resources.messageFooterSetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];
   public readonly fileAddresses: Map<string, string> = new Map();
@@ -104,6 +105,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly updates: UpdatedDocument[] = [];
   public readonly workingMarks: WorkingMark[] = [];
   public readonly waitingMarks: WorkingMark[] = [];
+  public readonly notedTabs: NotedTab[] = [];
   public readonly links: string[] = [];
   public readonly linkGestures: (LinkGesture | undefined)[] = [];
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
@@ -345,8 +347,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
-  public markNote(_name: string, _note: string, _instance?: string): () => void {
-    throw new Error("The fixture keeps no notes.");
+  public markNote(name: string, note: string, instance?: string): () => void {
+    const noted = new NotedTab(name, note, instance);
+    this.notedTabs.push(noted);
+    return () => {
+      const index = this.notedTabs.indexOf(noted);
+      if (index >= 0)
+        this.notedTabs.splice(index, 1);
+    };
   }
 
   public isAllowed(_name: string): boolean {
@@ -524,7 +532,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   }
 
   public requestAsync(_method: string, _parameters: JsonValue, _signal?: AbortSignal): Promise<JsonValue> {
-    return Promise.reject(new Error("The fixture sends no requests."));
+    return Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "The fixture sends no requests."));
   }
 
   public onEvent(_event: string, _listener: (payload: JsonValue) => void): () => void {

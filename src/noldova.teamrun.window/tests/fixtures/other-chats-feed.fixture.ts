@@ -86,6 +86,14 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, details, minute, null, new MessageSender("c2", name.toLowerCase(), name));
   }
 
+  public count(): number {
+    return this.messages.length;
+  }
+
+  public fromProgram(name: string, text: string, minute: number): this {
+    return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, new MessageSender("c1", null, name, true));
+  }
+
   public fromWithNote(name: string, text: string, note: string, minute: number): this {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text), SampleData.detail(1, DetailKind.Note, note)], minute, null,
       new MessageSender("c2", name.toLowerCase(), name));

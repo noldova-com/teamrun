@@ -1366,6 +1366,7 @@ export class PermissionAsksTests {
   }
 
   private static async endAsync(host: CoreHost, ...replies: string[]): Promise<void> {
+    host.adapter.holdUntilAbort = false;
     for (const reply of replies)
       await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();

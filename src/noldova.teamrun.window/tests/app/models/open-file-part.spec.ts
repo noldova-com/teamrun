@@ -6,19 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileEdit } from "@noldova/teamrun.protocol";
+import { DiffLine, DiffLineKind } from "@noldova/teamrun.protocol";
 
 import { OpenFilePart } from "../../../src/app/models/open-file-part";
 
 describe("OpenFilePart", () => {
-  const edit = new FileEdit("a.ts", "update", []);
+  const line = new DiffLine(DiffLineKind.Added, "one");
   const unread = new OpenFilePart("a.ts", "m1", [], false);
-  const first = new OpenFilePart("a.ts", "m1", [edit], true);
-  const second = new OpenFilePart("a.ts", "m2", [edit], true);
-  const other = new OpenFilePart("b.ts", "m2", [edit], true);
+  const first = new OpenFilePart("a.ts", "m1", [line], true);
+  const second = new OpenFilePart("a.ts", "m2", [line], true);
+  const other = new OpenFilePart("b.ts", "m2", [line], true);
 
   it("keeps what a part showed until it is read whole, and then shows the read one", () => {
-    const read = new OpenFilePart("a.ts", "m1", [edit, edit], true);
+    const read = new OpenFilePart("a.ts", "m1", [line, line], true);
 
     expect([OpenFilePart.shownOf([unread], [first]), OpenFilePart.shownOf([read], [first])]).toEqual([[first], [read]]);
     expect(OpenFilePart.shownOf([unread], [first])[0]).toBe(first);

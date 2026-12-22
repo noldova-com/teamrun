@@ -28,10 +28,10 @@ export class ClaudeModelRows {
         const same = ClaudeModelRows.namedBy(fullId, models);
         const info = ClaudeModelRows.infoOf(fullId, same, models) ?? model;
         rows.push(new ClaudeModelRow(ClaudeModelRows.rowIdOf(fullId, models), ClaudeModelRows.versionedNameOf(info), ClaudeModelRows.resolved(info, fullId), fullId,
-          same.map(t => t.value).filter(t => !ClaudeModelRows.isExact(t))));
+          [...new Set(same.map(t => t.value))].filter(t => !ClaudeModelRows.isExact(t) && ClaudeModelRows.movesTo(t, fullId, models))));
       }
     }
-    return rows;
+    return rows.map(t => ClaudeModelRows.withContextName(t, rows));
   }
 
   public static isMoving(id: string): boolean {
@@ -58,6 +58,29 @@ export class ClaudeModelRows {
 
   private static namedBy(fullId: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
     return models.filter(t => !ClaudeModelRows.isDefault(t) && ClaudeModelRows.fullIdOf(t, models) === fullId);
+  }
+
+  private static movesTo(name: string, fullId: string, models: readonly ModelInfo[]): boolean {
+    const resolved = new Set(models.filter(t => t.value === name).map(t => ClaudeModelRows.fullIdOf(t, models)).filter(t => !Object.isNull(t)));
+    const matching = [...resolved].filter(t => resolved.size === 1 || ClaudeModelRows.suffixOf(t) === ClaudeModelRows.suffixOf(name));
+    return matching.length === 1 && matching[0] === fullId;
+  }
+
+  private static withContextName(row: ClaudeModelRow, rows: readonly ClaudeModelRow[]): ClaudeModelRow {
+    const name = ClaudeModelRows.withoutContextName(row.name);
+    const isLong = ClaudeModelRows.isLongContext(row);
+    if (!rows.some(t => ClaudeModelRows.isLongContext(t) !== isLong && ClaudeModelRows.withoutContextName(t.name) === name))
+      return row;
+    const own = name === row.name ? `${name}${Resources.claudeLongContextNote}` : row.name;
+    return new ClaudeModelRow(row.id, isLong ? own : name, row.info, row.resolvedModel, row.movingIds);
+  }
+
+  private static withoutContextName(name: string): string {
+    return name.replace(Resources.claudeLongContextName, String.empty);
+  }
+
+  private static isLongContext(row: ClaudeModelRow): boolean {
+    return [row.id, row.resolvedModel ?? String.empty].some(t => t.endsWith(Resources.claudeLongContextSuffix));
   }
 
   private static infoOf(fullId: string, same: readonly ModelInfo[], models: readonly ModelInfo[]): ModelInfo | undefined {
