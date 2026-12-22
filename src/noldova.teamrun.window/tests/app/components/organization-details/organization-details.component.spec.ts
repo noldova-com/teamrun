@@ -105,7 +105,7 @@ describe("OrganizationDetailsComponent", () => {
     data.teammates.push(data.reviewer);
     configure(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
-      { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
+      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
     fixture = TestBed.createComponent(OrganizationViewComponent);
     element().style.width = "100rem";
     element().style.height = "70rem";
