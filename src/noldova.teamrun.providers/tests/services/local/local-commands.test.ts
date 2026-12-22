@@ -375,7 +375,33 @@ export class LocalCommandsTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
-  public async tellsTheOutputAgainThatTheModelReadInAStepThatFailedAsync(ended: boolean): Promise<void> {
+  public async tellsTheOutputAgainWhoseReadGotNoResultAsync(ended: boolean): Promise<void> {
+    const read = { name: "read_command", arguments: { command_id: "1", ...ended ? { wait_seconds: 60 } : {} } };
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
+      { calls: [read] }, { text: "Done." });
+    chat.listener.refusedResult = "read_command";
+    chat.server.countTokens = () => {
+      if (ended && chat.server.bodies.length === 3)
+        chat.starter.signal("go");
+      return 10;
+    };
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    await Wait.until(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.", LocalCommandsTests.PATIENCE);
+    const again = { mode: "allow-all", resume: first.nativeSessionId };
+    const failed = await chat.runAsync([], again);
+    chat.starter.signal("go");
+    await LocalCommandsTests.endedAsync(chat);
+    await chat.runAsync([], again);
+
+    Assert.areEqual(TurnOutcome.Failed, failed.outcome);
+    Assert.isTrue(/\nbegun\r?\nfinished\n\[exit code 0\]/u.test(chat.toldAt(3)), chat.toldAt(3));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async tellsTheOutputOnceThatTheModelReadBeforeItsStepFailedAsync(ended: boolean): Promise<void> {
     const read = { name: "read_command", arguments: { command_id: "1", ...ended ? { wait_seconds: 60 } : {} } };
     await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
       { calls: [read, { name: "run_command", arguments: { command: "echo refused" } }] }, { text: "Done." });
@@ -395,7 +421,10 @@ export class LocalCommandsTests {
     await chat.runAsync([], again);
 
     Assert.areEqual(TurnOutcome.Failed, failed.outcome);
-    Assert.isTrue(/\nbegun\r?\nfinished\n\[exit code 0\]/u.test(chat.toldAt(3)), chat.toldAt(3));
+    const told = chat.server.messages(3).map(t => String(t["content"]));
+    Assert.areEqual(JSON.stringify([1, 1, 1]),
+      JSON.stringify(["begun", "finished", "[exit code 0]"].map(t => told.join("\n").split(/\r?\n/u).filter(u => u === t).length)));
+    Assert.isTrue(told.some(t => t.startsWith("begun")) && !chat.toldAt(3).includes("\nbegun"), told.join("\n--\n"));
   }
 
   @TestMethod
