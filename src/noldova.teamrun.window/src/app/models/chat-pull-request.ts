@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type BranchPullRequest, CheckState, type HostCheck, type HostItem, type ReviewDecision } from "@noldova/git.hosting.protocol";
+import { type BranchPullRequest, CheckState, type HostCheck, type HostItem, ReferenceState, type ReviewDecision } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
@@ -23,6 +23,10 @@ export class ChatPullRequest {
     this.checksState = checksState;
     this.reviewDecision = reviewDecision;
     this.failedChecks = [...failedChecks];
+  }
+
+  public get isOpen(): boolean {
+    return this.item.state === ReferenceState.Open || this.item.state === ReferenceState.Draft;
   }
 
   public get isFailing(): boolean {

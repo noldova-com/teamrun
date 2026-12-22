@@ -2355,7 +2355,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Clicking a plan in the view selects it and asks the chat to show that reply with the kit's brief flash, then scrolls the chat the least that shows its plan block.
   The plan card asks for that through the chat list's own reveal once its block has a size, so after the list has measured the reply, and a reply far outside the rendered rows still ends with its block in view; more than the list's follow distance from the chat's end, the list holds the block there while the rows settle and lets go when the person scrolls, and nearer the end it keeps following the end, which can still move the block.
   A press anywhere else in the chat, on a message, the composer or the empty area, clears the view's selection, and so does showing another chat.
-- The Changes view, `teamrun.chatChanges`, sits after Pages in the right dock's upper group and shows the shown chat's pull requests and its repositories' uncommitted lines (#1004).
+- The Work view, `teamrun.chatChanges`, sits after Pages in the right dock's upper group and shows open pull requests and the shown chat's uncommitted lines (#1004, #1453).
   A chat's pull requests are those on the branches checked out in its folders, its extra folders and the folders its replies wrote to, and those its teammates opened with `git_github_pr_create`, which Runtime keeps in Core's `createdPullRequests` table and announces with `teamrun.pullRequestCreated`.
   The engine also records the branches teammates push (#1453), so a pull request stays theirs after the clone moves to another branch or its chat is deleted.
   A push is a teammate's when Git's own log of the remote branch (`logs/refs/remotes/<remote>/<branch>` in the clone's shared Git folder, its "update by push" lines) shows it and one of the teammate's commands of that time proves it; a push nothing proves, such as the person's own in a terminal, is nobody's.
@@ -2384,12 +2384,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It keeps them in `createdPullRequests` for the chat and in `teammatePullRequests` for a named teammate: deleting a chat drops its rows and leaves the teammate's, and deleting the teammate drops those; the default teammate's go with the chat.
   A push inside a script that prints nothing can't be told from the person's own and is missed, and a pull request merged or closed before TeamRun asked is never listed.
   `ChatPullRequests` finds each folder's repository with `git.scanRepositories`, its branch and GitHub remote with `git.status`, and follows the branch through `PullRequestWatch`, which reads each branch once for every chat and view that shows it.
-  The watch reads a branch's pull request with the GitHub module's `readBranchPullRequest`, never fresh, so the module's ETag cache answers most reads with a 304 that costs no quota.
+  The watch reads through `PullRequestReads`, which asks for all pull requests on github.com that are read at one moment in one `readPullRequestBatch` call, by branch or by number, at most 50 a call.
+  When one of them is due, the others on github.com past half their wait are read with it, so many pull requests need hardly more requests than one.
+  Another host has no such call: there it reads a branch with `readBranchPullRequest`, never fresh, so the module's ETag cache answers most reads with a 304 that costs no quota, and a number with `readReference`.
   It reads again after 60 seconds while checks run, 3 minutes while the pull request is open, 5 minutes while the branch has none and 30 minutes once it is merged or closed, four times as long while the window isn't focused, and twice as long after each failure up to 30 minutes.
-  All branches of a window share about 600 requests an hour (#1841): a read takes four, and two more for each pull request read by its number, so when the usual pace would send more, every branch waits longer by the same factor.
-  With 30 open pull requests each is read about every 12 minutes, one with running checks three times as often as a quiet one.
+  The branches of a window on such another host share about 600 requests an hour (#1841): a read takes four, and two more for each pull request read by its number, so when the usual pace would send more, each of them waits longer by the same factor.
+  With 30 open pull requests there each is read about every 12 minutes, one with running checks three times as often as a quiet one.
   Opening a teammate's card reads that teammate's pull requests at once when their answers are over a minute old.
-  Every other branch then waits longer by the time those requests take from the hour, and at most 120 requests are sent ahead this way.
+  On another host than github.com every other branch then waits longer by the time those requests take from the hour, and at most 120 requests are sent ahead this way.
   The unfocused window's factor isn't multiplied with this one: the longer of the two waits counts.
   A hidden window reads nothing, neither the branches nor the repositories' lists of open ones, and reads what became due once it shows again.
   When fewer branches are followed, those left move to the time the new pace gives, at the earliest 5 seconds later, so that a switch between chats settles first.
@@ -2397,17 +2399,32 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A sign-in or sign-out forgets it.
   A rate-limited answer holds every branch until the time it names: each waiting branch's next read moves to that time, and a branch followed or read again in the meantime sends nothing and shows the limit as its failure.
   The Git module's live-updates relay isn't published yet, so every branch is polled; reading on its notices comes with the relay.
-  Each row is a button with the state's icon, the number and title, the checks, the review and the lines added and removed, and opens the pull request; under them each repository shows its uncommitted files and lines from `git.diffTotals`.
-  Both leave the lines out when none were added or removed.
-  Without the Git or GitHub module, signed out of GitHub, or when a read fails, the view says so in plain text, naming the missing module and each failed read under the pull requests it could read.
+  `WorkViewComponent` shows them in groups: **This chat** splits the shown chat's open ones among its teammates by their records, with the rest in a group of the chat, and **All chats** shows each teammate's list and, from `ChatOpenPullRequests`, each chat's own that no teammate's record has.
+  **This chat** joins the pull requests of the chat's branches with those the chat opened and those its teammates' records have on these branches, by address, so a branch's second one and one whose branch was renamed show in both scopes.
+  A list says whether a read of it is still pending: until none is, the view doesn't say that nothing is open, and a folded group and the card's button show no count.
+  The view follows its lists, and `UncommittedLines` the Git module's changes, only while its tab is shown: these effects belong to the window's environment, since a hidden tab's own change detection is off.
+  `PullRequestWatch` keeps a branch's answer after its last follower leaves until the next read would have been due, so a change of scope or a return to the tab shows it and reads only what is due.
+  `GitHubAccount` tells the watch and `PushedPullRequests` of each sign-in and whether it is the same account's; for another one both forget every answer and the former account's rate limit, and drop the answers still on their way.
+  It follows the accounts beside the first one too, since a repository may be read with any of them: one that is gone counts as another account, and one added has everything read again.
+  A repository that GitHub shows to no sign-in fails with that reason and drops what was shown of it, while other failed reads keep the last answer.
+  A read knows which numbers it was asked for, so a number followed since counts as still being read until its own answer or failure is there.
+  While a rate limit holds every read, a branch or repository that was never read has the limit as its failure, so the view says why it shows nothing.
+  Each `SourceFailure` has its source's key, and its retry reads only that branch, number, repository, folder or list again.
+  `OpenPullRequestRecords` turns a teammate's record and a chat's alike into a list, so both count and order the same; `WorkPanelState` keeps the scope and the folded groups for the window, and a group with a failing check opens once by itself.
+  `PullRequestRowComponent` draws a row with its title, repository and number, checks, review and, in the view, the lines added and removed, on one line once the view is 60rem wide; it leaves the lines out when none were added or removed.
+  `NumberedPullRequestRowComponent` draws one known only by its number, in the card too; under the rows each repository shows its uncommitted files and lines from `git.diffTotals`.
+  Without the Git or GitHub module, signed out of GitHub, or when a read fails, the view says so in plain text, naming the missing module and each failed read under the pull requests it could read, with **Try again** where a read can be asked again.
   The Explorer and the Organization tree show the same pull requests on a chat's row, and on a teammate's row those of the chats under it, as an icon for each state with its count above one; resting the pointer on them opens the GitHub module's link card for each.
   The members row above the chat shows each teammate's open pull requests, whichever chat they came from (#1453): `TeammatePullRequestsComponent` draws the counts and the card, and `TeammateOpenPullRequests`, one for each window, holds one list for each shown teammate.
   The engine gives a teammate's record with `TeammatePullRequestList`: its rows of `teammatePullRequests`, the repositories it pushed to and the clones whose push log couldn't be read, kept only while the app runs; `teamrun.teammatePullRequestsChanged` says to read it again.
-  The record doesn't say which are open, so a pull request counts only when `PushedPullRequests` has it in its repository's list of open ones, and `PullRequestWatch` then reads its title, checks and review, the same read as the Explorer's and the Changes view's.
+  The record doesn't say which are open, so a pull request counts only when `PushedPullRequests` has it in its repository's list of open ones, and `PullRequestWatch` then reads its title, checks and review, the same read as the Explorer's and the Work view's.
   `PushedPullRequests` reads a repository's list of open ones a page of 100 at a time with `PullRequestHeadsQuery`, up to ten pages, and only past those asks by branch for the pushed branches it didn't find.
+  A recorded number missing from a list that goes on past those pages is read by itself, and shows only when that read finds it open.
+  It keeps a repository as long as a followed list names it, though no push does.
   What isn't known is never a zero: a missing module, a signed-out GitHub, a failed read and an unread push log each put a warning sign by the counts and a line in the card.
   The watch reads by branch, and a branch answers for its newest pull request only; every other recorded number on that branch is read with the GitHub module's `readReference` and shows as a row with its title and number, without checks or review.
   Each number is read on its own: a failed one keeps its last answer and adds its own line, and the others are still read unless GitHub's rate limit holds them.
+  The numbers of one branch on github.com go in one call.
   A pull request the repository's list has as open never disappears: while no read has its title, its row shows its repository and number and opens it.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messageFacts_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
   Its badge reads the SubAgents page only once the shown chat's own first page of messages is read.
