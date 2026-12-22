@@ -22,7 +22,7 @@ export class StoredKeyHider implements IStoredKeyHider {
       return null;
     const keys = new Set<string>();
     const hidden = StoredKeyHider.hideCall(payload, step[Resources.textField] ?? null, keys);
-    return StoredKeyHider.withoutRepeats({ ...step, [ProtocolResources.payloadField]: hidden }, keys);
+    return StoredKeyHider.withoutRepeats(StoredKeyHider.hideCommand({ ...step, [ProtocolResources.payloadField]: hidden }, hidden, keys), keys);
   }
 
   public hideRequest(request: JsonObject): JsonObject | null {
@@ -35,6 +35,24 @@ export class StoredKeyHider implements IStoredKeyHider {
       : TypedCallReader.isJsonObject(call) ? { ...payload, [Resources.acpToolCallField]: StoredKeyHider.hideCall({ ...call }, null, keys) }
       : StoredKeyHider.hideCall(payload, null, keys);
     return StoredKeyHider.withoutRepeats({ ...request, [ProtocolResources.payloadField]: hidden }, keys);
+  }
+
+  private static hideCommand(step: JsonObject, payload: JsonObject, keys: Set<string>): JsonObject {
+    const command = payload[Resources.terminalCommandKey];
+    if (payload[ProtocolResources.toolField] !== Resources.terminalWriteTool || !Object.isString(command) || command === Resources.terminalWriteTool
+      || !Object.hasOwn(payload, Resources.acpTerminalIdField))
+      return step;
+    const typed = TypedCallReader.parsed(`"${command}"`);
+    const hidden = StoredKeyHider.hideText(Object.isString(typed) && typed !== `"${command}"` ? typed : command, keys);
+    if (hidden !== ProtocolResources.maskedText || command === hidden)
+      return step;
+    const text = step[Resources.textField];
+    const shown = `${Resources.commandPrompt}${command}`;
+    const isShown = Object.isString(text) && (text === shown || text.startsWith(`${shown}${Resources.lineSeparator}`));
+    return {
+      ...step, ...isShown ? { [Resources.textField]: `${Resources.commandPrompt}${hidden}${text.slice(shown.length)}` } : {},
+      [ProtocolResources.payloadField]: { ...payload, [Resources.terminalCommandKey]: hidden }
+    };
   }
 
   private static hideModuleRequest(payload: JsonObject, keys: Set<string>): JsonObject {

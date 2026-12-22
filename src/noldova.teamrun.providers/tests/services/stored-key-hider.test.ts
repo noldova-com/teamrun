@@ -42,6 +42,36 @@ export class StoredKeyHiderTests {
   }
 
   @TestMethod
+  @TestData("quotes and Enter", "hunter \\\"2\\\"\\r", "$ hunter \"2\"\nok\n(exit 0)", "$ ••••••••\nok\n(exit 0)")
+  @TestData("short keys", "yes\\r", "yes", "yes")
+  @TestData("text that isn't JSON's", "C:\\work", "C:\\work> ok", "••••••••> ok")
+  public hidesTheKeysOfAnOldCommandStep(_: string, command: string, output: string, hiddenOutput: string): void {
+    const { MASK } = StoredKeyHiderTests;
+    const payload = { toolUseId: "u", tool: "terminal_write", command, terminalId: "t1", terminalTitle: "zsh", exitCode: null, status: "completed", title: "Sent keys to zsh" };
+
+    Assert.areEqual(StoredKeyHiderTests.stepOf(`$ ${MASK}\n${hiddenOutput}`, { ...payload, command: MASK }), StoredKeyHiderTests.hide(`$ ${command}\n${output}`, payload));
+  }
+
+  @TestMethod
+  @TestData("a call without keys", "terminal_write", "terminal_write", "t1")
+  @TestData("hidden keys", "terminal_write", "••••••••", "t1")
+  @TestData("only Enter", "terminal_write", "\\r", "t1")
+  @TestData("a command that was run", "terminal_run", "npm test", "t1")
+  @TestData("another tool's command", "Bash", "npm test", null)
+  public leavesAnOldCommandStepWithoutKeysToHide(_: string, tool: string, command: string, terminalId: string | null): void {
+    Assert.isNull(new StoredKeyHider().hideStep({ sequence: 0, kind: "Command", text: `$ ${command}\nok`, payload: { tool, command, terminalId } }));
+  }
+
+  @TestMethod
+  public keepsTheTextOfAnOldCommandStepThatDoesntShowTheCommand(): void {
+    const { MASK } = StoredKeyHiderTests;
+    const payload = { tool: "terminal_write", command: "yes", terminalId: "t1" };
+
+    Assert.areEqual(StoredKeyHiderTests.stepOf("$ yes please", { ...payload, command: MASK }), StoredKeyHiderTests.hide("$ yes please", payload));
+    Assert.areEqual(StoredKeyHiderTests.stepOf(`$ ${MASK}`, { ...payload, command: MASK }), StoredKeyHiderTests.hide("$ yes", payload));
+  }
+
+  @TestMethod
   public keepsTheOtherCharactersOfAnInputWrittenAsText(): void {
     const written = "{ \"terminal_id\" : \"t1\", \"keys\" : \"caf\\u00e9 \\u003c1\\u003e\", \"explanation\": \"keys\" }";
 
