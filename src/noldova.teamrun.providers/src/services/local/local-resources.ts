@@ -57,6 +57,15 @@ export class LocalResources {
   public static readonly mcpMessageLimit: number = 16_000_000;
   public static readonly mcpListMethod: "tools/list" = "tools/list";
   public static readonly mcpCallMethod: "tools/call" = "tools/call";
+  public static readonly mcpCancelledMethod: string = "notifications/cancelled";
+  public static readonly mcpMessageTooLong: string = "The server sent a message over 16 MB.";
+  public static readonly contentTypeHeader: string = "content-type";
+  public static readonly eventStreamType: string = "text/event-stream";
+  public static readonly deleteMethod: string = "DELETE";
+  public static readonly carriageReturn: number = 13;
+  public static readonly lineFeed: number = 10;
+  public static readonly base64Encoding: "base64" = "base64";
+  public static readonly patternCharacters: RegExp = /[\\^$.*+?()[\]{}|/]/gu;
   public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
   public static readonly unauthorizedStatus: number = 401;
   public static readonly structuredContentField: string = "structuredContent";
@@ -195,7 +204,7 @@ export class LocalResources {
   public static readonly answerCut: string = "The model server's answer ended before it finished.";
   public static readonly turnIdField: string = "teamrun_turn_id";
   public static readonly summaryStartField: string = "teamrun_summary_start";
-  public static readonly typeField: string = "type";
+  public static readonly typeField: "type" = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";
   public static readonly nameField: string = "name";
@@ -209,6 +218,20 @@ export class LocalResources {
   public static readonly urlField: string = "url";
   public static readonly objectType: string = "object";
   public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly requiredField: "required" = "required";
+  public static readonly referenceField: "$ref" = "$ref";
+  public static readonly referenceStart: string = "#";
+  public static readonly schemaTypes: ReadonlySet<string> = new Set(["string", "number", "integer", "boolean", "object", "array", "null"]);
+  public static readonly schemaNamedWords: ReadonlySet<string> = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas",
+    "dependentRequired", "dependencies"]);
+  public static readonly schemaNestedWords: ReadonlySet<string> = new Set(["items", "prefixItems", "additionalItems", "unevaluatedItems", "contains",
+    "additionalProperties", "unevaluatedProperties", "propertyNames", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
+  public static readonly schemaLimitWords: ReadonlySet<string> = new Set(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+    "minLength", "maxLength", "minItems", "maxItems", "minContains", "maxContains", "minProperties", "maxProperties"]);
+  public static readonly schemaRuleWords: ReadonlySet<string> = new Set(["pattern", "format"]);
+  public static readonly schemaWords: ReadonlySet<string> = new Set([...LocalResources.schemaNamedWords, ...LocalResources.schemaNestedWords,
+    ...LocalResources.schemaLimitWords, ...LocalResources.schemaRuleWords, "type", "required", "$ref", "$schema", "$id", "$anchor", "$comment", "title",
+    "description", "default", "examples", "enum", "const", "uniqueItems", "readOnly", "writeOnly", "deprecated", "contentEncoding", "contentMediaType"]);
   public static readonly annotationsField: string = "annotations";
   public static readonly readOnlyHintField: string = "readOnlyHint";
   public static readonly isErrorField: string = "isError";
@@ -235,7 +258,15 @@ export class LocalResources {
   public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
 
   public static formatMcpTool(server: string, tool: string): string {
-    return `mcp__${server}__${tool.replace(LocalResources.mcpNamePattern, "_")}`;
+    return `mcp__${server}__${tool}`;
+  }
+
+  public static formatMcpNumberedTool(tool: string, number: number): string {
+    return `${tool}_${String(number)}`;
+  }
+
+  public static formatHiddenValue(name: string): string {
+    return `[saved value of ${name}]`;
   }
 
   public static formatImageUrl(mediaType: string, data: string): string {
@@ -338,6 +369,7 @@ export class LocalResources {
 
   public static readonly imageDropped: string = "[image: this model can't see images]";
   public static readonly imageAttached: string = "[image: shown in the next message]";
+  public static readonly imageHidden: string = "[image: left out, since it holds a saved value]";
 
   public static formatPartDropped(type: string, uri: string | null = null): string {
     return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;
