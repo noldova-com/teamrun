@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel,
+  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -329,6 +329,11 @@ export class MessagesService implements IMessagesService {
       t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn),
       t.readNullableString(Resources.startedAtColumn), t.readNullableString(Resources.endedAtColumn),
       ReplyUsage.fromJson(JsonReader.parse(t.readString(Resources.usageColumn)).toJson())));
+  }
+
+  public async findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastProvenance, [chatId, teammateId, chatId, teammateId], MessageReach.none));
+    return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
   }
 
   public async listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]> {

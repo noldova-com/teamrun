@@ -46,6 +46,7 @@ export type { IProvidersService } from "../interfaces/i-providers.service.js";
 export type { IProviderAdapter } from "../interfaces/i-provider-adapter.js";
 export type { IProviderKindInstallation } from "../interfaces/i-provider-kind-installation.js";
 export type { IProviderTool } from "../interfaces/i-provider-tool.js";
+export type { IKnownModels } from "../interfaces/i-known-models.js";
 export type { IProviderKindsService } from "../interfaces/i-provider-kinds.service.js";
 export type { IReadingPositionsService } from "../interfaces/i-reading-positions.service.js";
 export type { ISharedMcpServersService } from "../interfaces/i-shared-mcp-servers.service.js";

@@ -40,7 +40,7 @@ Run the AppImage with `--command-line`; no window opens:
 
 | Command | What it does |
 |---|---|
-| `list-chats` | Lists chats, with their id, title and teammates, and whether a reply is running. `--project` and a project's id lists one project's. |
+| `list-chats` | Lists chats, with their id, title and teammates, whether a reply is running, and the provider, model, effort and mode a teammate's next reply there uses where they aren't its own. `in this chat` marks a choice made for that chat only. Each teammate's own settings stand once at the end. `--project` and a project's id lists one project's. |
 | `search` | Finds the chats whose title or messages hold some text, latest first, with where it was found. `--limit` sets how many, 20 by default, up to 100. |
 | `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it. |
 | `rename-chat` | Renames a chat. |
@@ -154,7 +154,7 @@ teamrun teamrun open-folder ~/work/site
 | `add-provider` | Adds a provider with a new profile folder. You then sign it in from the window. |
 | `remove-provider` | Removes a provider. Its profile folder stays. |
 | `list-models` | Lists a provider's models, with their efforts and the default. |
-| `list-teammates` | Lists teammates, with their provider, account, model, effort, chats and usage. Never a sign-in or a folder. |
+| `list-teammates` | Lists teammates, with their provider, account, model, effort, speed, mode, chats and usage, and the chats where you chose other settings. Never a sign-in or a folder. |
 | `live-check` | Sends one test message to a provider in a chat of its own, and deletes the chat after. `--prompt` sets the message. |
 
 ```sh
@@ -170,4 +170,5 @@ In a teammate's reply, `teamrun teamrun` works in its shell as well, and a `send
 Such a message starts only the teammates it names with `@` at its start or at the start of a line, as [a message to another chat](messages.md#messages-to-other-chats) does.
 There, `flag-for-person <line>` puts one line in front of you, and `remove-flag <flagId>` takes it back: see [Flags for you](messages.md#flags-for-you).
 `flag-for-person --answer "<text>" <line>` also suggests the answer.
+There, `own-settings` prints the provider, model, effort, speed and mode the reply runs with, so a teammate can sign its work correctly.
 Those chains stop at **Teammate hand-offs**, in [Settings](settings.md#replies).

@@ -248,6 +248,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.provenance.requested;
   }
 
+  public get running(): Provenance {
+    return this.provenance;
+  }
+
   public get isRefused(): boolean {
     return this.refused;
   }

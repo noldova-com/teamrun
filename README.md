@@ -306,7 +306,7 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `list-projects` | Lists the projects: id, name and folder. |
 | `open-folder <folder>` | Opens a folder as a project, or gives the project already open there; a relative folder is read from the current folder, a leading `~` is the home folder, and a folder that isn't there is refused. |
 | `forget-project <projectId>` | Forgets a project and deletes its chats and their messages; the folder's files stay. |
-| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, and whether a reply is running. |
+| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, and whether a reply is running. Under a chat it prints what a teammate's next reply there uses where that isn't its own: provider, model, effort, speed, context window and mode, with the ones set for that chat marked `in this chat`, and the model and effort its last or running reply really used where they differ. Each teammate's own settings and role stand once at the end. |
 | `new-chat [<projectId>] [--title <title>]` | Starts a chat in a project, or without a project in an empty folder of its own. |
 | `rename-chat <chatId> <title…>` | Renames a chat. |
 | `delete-chat <chatId>` | Deletes a chat and its messages. |
@@ -325,7 +325,8 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `remove-provider <providerId>` | Removes a provider and leaves its profile folder as it is; a default teammate that answered with it has no provider until one is chosen. |
 | `list-models <providerId>` | Lists a provider's models: id, name and efforts, and which is its default. |
 | `live-check --provider <id> [--prompt <text>]` | Runs one reply of a provider end to end, at its default model, in a chat without a project that it deletes after, with its folder, and prints the reply; the prompt asks for the word PONG by default. It fails when the reply ends other than completed, and stops a reply that asks for an approval, which only the window answers. A chat it can't delete is named, for `delete-chat` to remove. Ctrl+C, `--timeout` or a runtime that goes away ends the command at once and leaves the reply running in the chat `Live check`: `list-chats` finds it, `cancel <chatId>` stops the reply and `delete-chat <chatId>` removes the chat. |
-| `list-teammates` | Lists the teammates, with each one's provider and its signed-in account, model, effort and context window with the model's bounds, chats, whether it is answering now, and usage. |
+| `own-settings` | In a teammate's running turn, prints the provider, model, effort, speed and mode it runs with, as the names a person sees, such as for a signature. |
+| `list-teammates` | Lists the teammates, with each one's provider and its signed-in account, model, effort, speed, mode and context window with the model's bounds, the chats where other ones are set, chats, whether it is answering now, and usage. |
 
 No command answers an approval: only the person answers one, in the window.
 

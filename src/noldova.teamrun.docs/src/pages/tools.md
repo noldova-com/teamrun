@@ -28,7 +28,7 @@ Teammates can work with TeamRun itself:
   A reply to your own message tells no teammate: you see it in its chat.
   One stop of several replies gives one such turn, and each counts towards **Teammate turns**.
   A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
-- **Teammates and providers:** list them, with each teammate's department and manager; check a provider's sign-in; and add, change or delete a teammate.
+- **Teammates and providers:** list them, with each teammate's settings, department and manager; check a provider's sign-in; and add, change or delete a teammate.
 - **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Work, Edited files, Plan or Background tasks.
   TeamRun refuses while you're typing.
 - **Pages and canvases:** show an HTML file from the chat's folder as a page, edit it, and lay out pages on a canvas.
@@ -38,6 +38,12 @@ Teammates can work with TeamRun itself:
 - **Background commands:** run a command in the background; see [Terminals](terminals.md#background-commands).
 - **Stop:** stop a chat's working replies.
 - **Move to background:** move the command a direct report's reply waits on to the background; see [Move a command to the background](approving.md#move-a-command-to-the-background).
+
+### Which settings a teammate runs with
+
+`teamrun_list_chats` tells a teammate which provider, model, effort, speed, context window and mode each teammate's next reply in a chat uses, and which of them you chose for that chat only.
+With `teamrun_own_settings`, a teammate reads the provider, model, effort, speed and mode its running reply uses, by the names you see, so it can sign an issue, a pull request or a commit correctly.
+A change you make while a reply runs shows from the next reply on.
 
 ### Who a teammate can reach
 

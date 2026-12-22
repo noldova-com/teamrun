@@ -8,9 +8,13 @@
 
 import type { JsonObject } from "@noldova/context.json";
 import {
-  type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
+  type Approval, type ChatMemberSettings, type ChatReplySettings, type ContentClip, type ContentRange, type Chat,
+  type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
+  MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
+  ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
+
+import { NamedSetting } from "./models/named-setting.js";
 
 export class Resources {
   public static readonly moduleId: string = "teamrun";
@@ -58,10 +62,11 @@ export class Resources {
   public static readonly teammatesCommand: string = "teamrun.listTeammates";
   public static readonly flagForPersonCommand: string = "teamrun.flagForPerson";
   public static readonly removeFlagCommand: string = "teamrun.removeFlag";
+  public static readonly ownSettingsCommand: string = "teamrun.ownSettings";
   public static readonly lineValue: string = "line";
   public static readonly answerValue: string = "answer";
   public static readonly flagIdValue: string = "flagId";
-  public static readonly flagOutsideTurn: string = "Only a teammate's running turn flags something for the person or removes a flag.";
+  public static readonly outsideTurn: string = "Only a teammate's running turn can run this command.";
 
   public static readonly projectValue: string = "project";
   public static readonly projectIdValue: string = "projectId";
@@ -122,6 +127,19 @@ export class Resources {
   public static readonly organizationField: string = "organization";
   public static readonly modelField: string = "model";
   public static readonly effortField: string = "effort";
+  public static readonly speedField: string = "speed";
+  public static readonly modeField: string = "mode";
+  public static readonly planFirstField: string = "planFirst";
+  public static readonly teammateIdField: string = "teammateId";
+  public static readonly settingsField: string = "settings";
+  public static readonly chatSettingsField: string = "chatSettings";
+  public static readonly setInChatField: string = "setInChat";
+  public static readonly unavailableModelField: string = "unavailableModel";
+  public static readonly ranField: string = "ran";
+  public static readonly defaultTeammate: string = "default teammate";
+  public static readonly inChatMark: string = "in this chat";
+  public static readonly unavailableModelMark: string = "no longer offered";
+  public static readonly planFirstSetting: string = "plan first";
   public static readonly chatsField: string = "chats";
   public static readonly titleField: string = "title";
   public static readonly answeringField: string = "answering";
@@ -144,6 +162,7 @@ export class Resources {
   public static readonly departmentField: string = "department";
   public static readonly managerField: string = "manager";
   public static readonly deletedProvider: string = "(deleted provider)";
+  public static readonly contextWindowLabel: string = "context window";
   public static readonly noChats: string = "no chats";
   public static readonly chatsLabel: string = "chats: ";
   public static readonly answeringState: string = "answering";
@@ -398,9 +417,68 @@ export class Resources {
     const account = Object.isNull(provider) ? null : ProviderIdentity.describeAccount(provider.authStatus, provider.identity);
     const named = Object.isNull(provider) ? Resources.deletedProvider : Object.isNull(account) ? provider.label : `${provider.label} (${account})`;
     const joined = chats.length === 0 ? Resources.noChats : `${Resources.chatsLabel}${chats.map(t => `${t.title} (${t.id})`).join(Resources.listSeparator)}`;
-    const columns = [teammate.id, teammate.name, teammate.harness, named, teammate.model ?? Resources.emptyList, teammate.effort ?? Resources.emptyList, joined,
+    const own = [Resources.formatSetting(Resources.providerField, named, []), ...Resources.formatOwn(teammate, null)].join(Resources.listSeparator);
+    const columns = [teammate.id, teammate.name, teammate.harness, own, joined,
       answering ? Resources.answeringState : Resources.idleState].join(Resources.columnSeparator);
     return Object.isNull(teammate.role) ? columns : `${columns}${Resources.lineSeparator}${Resources.detailIndent}role: ${teammate.role.split(Resources.lineSeparator)[0]}`;
+  }
+
+  private static formatOwn(teammate: Teammate, contextWindow: number | null): readonly string[] {
+    const own = new RequestedSettings(teammate.harness, teammate.model, teammate.effort, teammate.speed, teammate.mode, false, contextWindow);
+    return Resources.formatRequested(own, [], false);
+  }
+
+  public static formatSetting(name: string, value: string, marks: readonly string[]): string {
+    return `${name} ${value}${marks.length === 0 ? "" : ` (${marks.join(Resources.listSeparator)})`}`;
+  }
+
+  public static formatRequested(requested: RequestedSettings, chosen: readonly string[], unavailableModel: boolean): readonly string[] {
+    const window = requested.contextWindow;
+    const settings = [
+      new NamedSetting(Resources.modelField, Resources.modelField, requested.model),
+      new NamedSetting(Resources.effortField, Resources.effortField, requested.effort),
+      new NamedSetting(Resources.speedField, Resources.speedField, requested.speed),
+      new NamedSetting(Resources.chosenContextWindowField, Resources.contextWindowLabel, Object.isNull(window) ? null : ProviderContextWindows.nameOf(window)),
+      new NamedSetting(Resources.modeField, Resources.modeField, requested.mode)
+    ];
+    const formatted = settings.flatMap(t => Object.isNull(t.value) ? [] : [Resources.formatSetting(t.label, t.value, [
+      ...chosen.includes(t.field) ? [Resources.inChatMark] : [], ...unavailableModel && t.field === Resources.modelField ? [Resources.unavailableModelMark] : []
+    ])]);
+    return requested.planFirst ? [...formatted, Resources.planFirstSetting] : formatted;
+  }
+
+  public static formatReplySettings(name: string, provider: string, settings: ChatReplySettings): string {
+    const marks = settings.isChosen(Resources.providerField) ? [Resources.inChatMark] : [];
+    const next = [Resources.formatSetting(Resources.providerField, provider, marks),
+      ...Resources.formatRequested(settings.requested, settings.chosen, settings.unavailableModel)].join(Resources.listSeparator);
+    const ran = settings.ran;
+    return `${Resources.detailIndent}${name}: ${next}${Object.isNull(ran) ? "" : `; last ran ${Resources.formatRan(ran)}`}`;
+  }
+
+  private static formatRan(ran: ChatMemberSettings): string {
+    return Resources.formatRequested(new RequestedSettings(Resources.ranField, ran.model, ran.effort), [], false).join(Resources.listSeparator);
+  }
+
+  public static formatChatSettings(title: string, settings: ChatReplySettings): string {
+    const requested = settings.requested;
+    const chosen = new RequestedSettings(requested.kind, settings.isChosen(Resources.modelField) ? requested.model : null,
+      settings.isChosen(Resources.effortField) ? requested.effort : null, settings.isChosen(Resources.speedField) ? requested.speed : null,
+      settings.isChosen(Resources.modeField) ? requested.mode : null);
+    return `${Resources.detailIndent}in ${title} (${settings.chatId}) instead: ${Resources.formatRequested(chosen, [], false).join(Resources.listSeparator)}`;
+  }
+
+  public static formatOwnSettings(teammate: Teammate, provider: string): string {
+    const own = [Resources.formatSetting(Resources.providerField, provider, []), ...Resources.formatOwn(teammate, teammate.contextWindow)]
+      .join(Resources.listSeparator);
+    return `${teammate.name}'s own: ${own}${Object.isNull(teammate.role) ? "" : `; role: ${teammate.role.split(Resources.lineSeparator)[0]}`}`;
+  }
+
+  public static formatRunningSettings(settings: RunningSettings): string {
+    const named = [Object.isNull(settings.model) ? null : Resources.formatSetting(Resources.modelField, settings.model, []),
+      Object.isNull(settings.effort) ? null : Resources.formatSetting(Resources.effortField, settings.effort, []),
+      Object.isNull(settings.speed) ? null : Resources.formatSetting(Resources.speedField, settings.speed, []),
+      Object.isNull(settings.mode) ? null : Resources.formatSetting(Resources.modeField, settings.mode, [])].filter(t => !Object.isNull(t));
+    return [Resources.formatSetting(Resources.providerField, settings.provider, []), ...named].join(Resources.listSeparator);
   }
 
   public static formatTeammateUsage(chatTitle: string | null, reply: TeammateUsage): string | null {

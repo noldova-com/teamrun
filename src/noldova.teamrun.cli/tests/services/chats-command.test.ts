@@ -8,7 +8,10 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import { Chat, ChatIdParams, ChatListParams, ChatMember, Harness, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
+import {
+  AuthStatus, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, ChatReplySettings, Harness, MessageStatus, Provider,
+  RequestedSettings, Teammate
+} from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -48,7 +51,8 @@ export class ChatsCommandTests {
 
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
-    Assert.areEqual(JSON.stringify([{ ...SampleData.release.toJson(), mainFolder: "/work/site", teammates: ["Alice", "Chat GPT"], replying: true }]), JSON.stringify(result.value));
+    Assert.areEqual(JSON.stringify([{ ...SampleData.release.toJson(), mainFolder: "/work/site", teammates: ["Alice", "Chat GPT"], replying: true,
+      settings: [] }]), JSON.stringify(result.value));
     Assert.areEqual("c1", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatListMembers")[0]).chatId);
   }
 
@@ -93,8 +97,73 @@ export class ChatsCommandTests {
       JSON.stringify((result.value as Record<string, JsonValue>[]).map(t => [t["mainFolder"], t["extraFolders"]])));
   }
 
+  @TestMethod
+  public async givesWhatEachTeammatesNextReplyThereUsesMarkingWhatIsSetInTheChat(): Promise<void> {
+    const settings = [
+      new ChatReplySettings("c1", "t2", "a1", new RequestedSettings("codex", "gpt-4", null), [], true),
+      new ChatReplySettings("c1", "t1", "a1", new RequestedSettings("codex", "gpt-5", "high", "fast", "plan", true, 500000),
+        ["model", "effort", "speed", "mode"], false,
+        new ChatMemberSettings("gpt-4", "low")),
+      new ChatReplySettings("c1", null, null, new RequestedSettings("claude", "opus", null), ["provider", "model", "effort"]),
+      new ChatReplySettings("c1", "t9", "gone", new RequestedSettings("codex", null, null), [])
+    ];
+    const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
+      .answer("teamrun.chatList", () => [SampleData.release.toJson()])
+      .answer("teamrun.chatReplySettingsList", () => settings.map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listChats", { project: "p1" });
+
+    Assert.areEqual(["c1  Release  teammates: Alice, Chat GPT  replying  main folder: /work/site",
+      "  Alice: provider Work, model gpt-5 (in this chat), effort high (in this chat), speed fast (in this chat), "
+        + "context window 500K, mode plan (in this chat), plan first; "
+        + "last ran model gpt-4, effort low",
+      "  Chat GPT: provider Work, model gpt-4 (no longer offered)",
+      "  default teammate: provider claude (in this chat), model opus (in this chat)",
+      "  t9: provider codex",
+      "Alice's own: provider Work, model gpt-5, effort high; role: Review",
+      "Chat GPT's own: provider Work"].join("\n"), result.text);
+    Assert.areEqual(JSON.stringify([
+      { teammateId: "t1", name: "Alice", provider: "Work", model: "gpt-5", effort: "high", speed: "fast", contextWindow: 500000, mode: "plan", planFirst: true,
+        setInChat: ["model", "effort", "speed", "mode"], ran: { model: "gpt-4", effort: "low", speed: null } },
+      { teammateId: "t2", name: "Chat GPT", provider: "Work", model: "gpt-4", unavailableModel: true },
+      { name: "default teammate", provider: "claude", model: "opus", setInChat: ["provider", "model"] },
+      { teammateId: "t9", name: "t9", provider: "codex" }
+    ]), JSON.stringify((result.value as Record<string, JsonValue>[])[0]!["settings"]));
+  }
+
+  @TestMethod
+  public async leavesOutTheLineOfATeammateWhoUsesItsOwnThereAndGivesEachOnesOwnOnceAtTheEnd(): Promise<void> {
+    const bea = new Teammate("t3", "Bea", null, "gone", Harness.Provider, "gpt-5", "high", SampleData.time, SampleData.time, "fast", "plan", 500000);
+    const own = new RequestedSettings("codex", "gpt-5", "high", "fast", "plan", false, 500000);
+    const others = [new ChatReplySettings("c1", "t3", "a1", own, []), new ChatReplySettings("c1", "t3", "gone", own, ["effort"]),
+      new ChatReplySettings("c1", "t3", "gone", own, [], true),
+      new ChatReplySettings("c1", "t3", "gone", own, [], false, new ChatMemberSettings("gpt-4", null)),
+      new ChatReplySettings("c1", "t3", "gone", own.withPlanFirst(true), []),
+      new ChatReplySettings("c1", "t3", "gone", new RequestedSettings("codex", "gpt-4", "high", "fast", "plan", false, 500000), [])];
+    const printed: string[] = [];
+    const listed: JsonValue[] = [];
+    for (const settings of [new ChatReplySettings("c1", "t3", "gone", own, []), ...others]) {
+      const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
+        .answer("teamrun.chatList", () => [SampleData.release.toJson()])
+        .answer("teamrun.teammateList", () => [SampleData.alice.toJson(), bea.toJson()])
+        .answer("teamrun.chatReplySettingsList", () => [settings.toJson()]);
+      const result = await context.runAsync("teamrun.listChats", { project: "p1" });
+      printed.push(result.text ?? String.empty);
+      listed.push((result.value as Record<string, JsonValue>[])[0]!["settings"]!);
+    }
+
+    Assert.areEqual(["c1  Release  teammates: Alice, t2  replying  main folder: /work/site",
+      "Bea's own: provider gone, model gpt-5, effort high, speed fast, context window 500K, mode plan"].join("\n"), printed[0]);
+    Assert.areEqual(JSON.stringify([{ teammateId: "t3", name: "Bea", provider: "codex", model: "gpt-5", effort: "high", speed: "fast", contextWindow: 500000,
+      mode: "plan" }]), JSON.stringify(listed[0]));
+    Assert.areEqual("3,3,3,3,3,3", printed.slice(1).map(t => String(t.split("\n").length)).join(","));
+  }
+
   private static answering(context: RecordingCliContext): RecordingCliContext {
     return context.answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
+      .answer("teamrun.chatReplySettingsList", () => [])
+      .answer("teamrun.providerList", () => [new Provider("a1", "codex", "Work", "/profiles/a1", AuthStatus.LoggedIn, null, null, null, null,
+        SampleData.time).toJson()])
       .answer("teamrun.teammateList", () => [SampleData.alice.toJson(), SampleData.chat.toJson()])
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m2", "c1", 1, MessageStatus.Running).toJson()])
       .answer("teamrun.chatListMembers", t => ChatIdParams.fromJson(t).chatId === "c1"

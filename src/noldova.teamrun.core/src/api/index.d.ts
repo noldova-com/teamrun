@@ -62,6 +62,10 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+ ChatReplySettings,
+ ProviderModel,
+ RunningSettings,
+ RunningSettingsParams,
   ChatMember,
   ChatMemberModeParams,
   ChatMemberSettings,
@@ -2274,6 +2278,13 @@ export interface IMessagesService {
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * Finds what a teammate's last reply in a chat ran with, without loading the reply.
+   * @param teammateId The teammate, or null for the chat's default one.
+   * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
+   */
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat.
    */
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
@@ -2791,9 +2802,26 @@ export interface IProvidersService {
 }
 
 /**
+ * The models of the providers: those last read, or read now.
+ */
+export interface IKnownModels {
+  /**
+   * The models of a provider's last whole list, without asking the provider.
+   * @param providerId The provider, or null for the usual account of a kind, whose list isn't kept.
+   * @returns The models; none before the first read.
+   */
+  knownModelsOf(providerId: string | null): readonly ProviderModel[];
+
+  /**
+   * Reads a provider's models, efforts and modes now.
+   */
+  modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+}
+
+/**
  * The provider methods of the catalog over the registered adapters.
  */
-export interface IProviderKindsService {
+export interface IProviderKindsService extends IKnownModels {
   /**
    * Lists the registered kinds, each saying whether it can name a chat.
    * @returns Their descriptors.
@@ -3505,6 +3533,22 @@ export interface IChatEngine {
    * @throws ServiceException `Unauthorized` for a token of no running turn.
    */
   runningReplyOf(senderToken: string): Message;
+
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
+   * @param params The project, or null for the chats without one.
+   * @param models The providers' models.
+   * @returns One entry for a chat's default teammate once it was chosen there, and one for each teammate in a chat whose provider can run.
+   */
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees.
+   * @param params The turn's sender token.
+   * @param models The providers' models, read now for a provider whose list isn't kept.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }
 
 /**
@@ -12666,6 +12710,11 @@ export declare class MessagesService implements IMessagesService {
   public listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * See {@link IMessagesService.findLastProvenanceAsync}.
+   */
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
    * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
@@ -13040,6 +13089,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * See {@link IKnownModels.knownModelsOf}.
+   */
+  public knownModelsOf(providerId: string | null): readonly ProviderModel[];
 
   /**
    * @inheritdoc
@@ -14810,6 +14864,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * What the reply runs with as of now: the settings it launched with, and what its provider has said it uses.
+   */
+  public get running(): Provenance;
+
+  /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
    * @returns A promise that settles once the stopped line is stored.
@@ -15743,6 +15802,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.runningReplyOf}.
    */
   public runningReplyOf(senderToken: string): Message;
+
+  /**
+   * See {@link IChatEngine.listReplySettingsAsync}.
+   */
+  public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * See {@link IChatEngine.readRunningSettingsAsync}.
+   */
+  public readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 
   /**
    * @inheritdoc
