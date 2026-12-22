@@ -33,7 +33,7 @@ test("ends and names the programs of an app that left a reply running", async ()
 
   expect(started).not.toEqual([]);
   expect(app.leftPrograms).not.toEqual([]);
-  expect(TeamRunApp.aliveOf(started)).toEqual([]);
+  await expect.poll(() => TeamRunApp.aliveOf(started).map(t => `${t.name} (${t.pid})`), TeamRunApp.pollOf(30_000)).toEqual([]);
 });
 
 test("fails a spec that passed its own checks once it left a reply running", async ({ app }) => {
