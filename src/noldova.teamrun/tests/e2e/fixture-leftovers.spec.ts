@@ -1,0 +1,40 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { expect } from "playwright/test";
+
+import { CodexDouble } from "./fixtures/codex-double.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
+
+const sendHeldAsync = async (app: TeamRunApp): Promise<void> => {
+  const page = await app.openChatAsync();
+  await app.sendAsync(`${CodexDouble.HOLD_PREFIX}Renaming the parser's methods.`);
+  await expect(page.locator(".nol-teamrun-composer-stop")).toBeVisible({ timeout: 60_000 });
+};
+
+test("ends and names the programs of an app that left a reply running", async () => {
+  const app = new TeamRunApp();
+  let started = app.runtimeProcesses();
+  try {
+    await sendHeldAsync(app);
+    started = app.runtimeProcesses();
+  }
+  finally {
+    await app.closeAsync(false);
+  }
+
+  expect(started).not.toEqual([]);
+  expect(app.leftPrograms).not.toEqual([]);
+  expect(TeamRunApp.aliveOf(started)).toEqual([]);
+});
+
+test("fails a spec that passed its own checks once it left a reply running", async ({ app }) => {
+  test.fail(true, "the app fixture fails this spec after it ends, from the runtime the spec left running; the spec's own checks pass");
+
+  await sendHeldAsync(app);
+});

@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { WindowsElevation } from "@noldova/desktop.runtime";
@@ -69,6 +70,8 @@ export class TeamRunApp {
   private static readonly STOP_AND_QUIT: string = "Stop the work and quit";
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
+  private static readonly RUNTIME_TIMEOUT: number = WindowsProcesses.HOLDERS_WAIT_SECONDS * 1_000;
+  private static readonly RUNTIME_INTERVAL: number = 100;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
@@ -123,6 +126,7 @@ export class TeamRunApp {
   private window: Page | null = null;
   private reached: readonly string[] = [];
   private isRecordingPageViews: boolean = false;
+  private left: readonly string[] = [];
 
   public constructor(isTraced: boolean = false) {
     this.isTraced = isTraced;
@@ -160,6 +164,10 @@ export class TeamRunApp {
 
   public get liveRegistryRequests(): readonly string[] {
     return this.reached;
+  }
+
+  public get leftPrograms(): readonly string[] {
+    return this.left;
   }
 
   public get dataFolder(): string {
@@ -824,6 +832,7 @@ export class TeamRunApp {
   public async closeAsync(failed: boolean): Promise<void> {
     try {
       await this.endAppAsync();
+      await this.endRuntimeAsync();
       if (failed)
         this.stopStartedPrograms();
     }
@@ -863,6 +872,7 @@ export class TeamRunApp {
       return;
     }
     const ended = WindowsProcesses.holdersOf(this.work, true);
+    this.left = ended.lines;
     if (ended.lines.length > 0)
       process.stdout.write(`What still named the work folder ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, and what it started: ${ended.lines.join(", ")}\n`);
     if (!Object.isNull(ended.failure))
@@ -875,6 +885,19 @@ export class TeamRunApp {
       const named = Object.isNull(holders.failure) ? holders.lines.join(", ") || "none" : `unknown, since listing them failed: ${holders.failure}`;
       throw new Error(`${error instanceof Error ? error.message : String(error)}; the processes that still name the folder: ${named}`, { cause: error });
     }
+  }
+
+  private async endRuntimeAsync(): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    const until = Date.now() + TeamRunApp.RUNTIME_TIMEOUT;
+    let running = this.runtimeProcesses();
+    while (running.length > 0 && Date.now() < until) {
+      await delay(TeamRunApp.RUNTIME_INTERVAL);
+      running = this.runtimeProcesses();
+    }
+    TeamRunApp.stopAlive(running);
+    this.left = running.map(t => `${t.pid} ${t.name}`);
   }
 
   private static cliEnvironment(): NodeJS.ProcessEnv {
@@ -992,5 +1015,6 @@ export const test = base.extend<ITeamRunFixtures>({
       }
     }
     expect(app.liveRegistryRequests, "the requests the run made to the live ACP registry's host, which the ACP registry double refused").toEqual([]);
+    expect(app.leftPrograms, `the programs of the app that still ran ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after it ended, which the fixture then ended`).toEqual([]);
   }
 });
