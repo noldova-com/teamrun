@@ -220,7 +220,9 @@ fx reads the MCP servers in the person's `~/.fx/mcp.json`, and a project's `.mcp
 fx offers Auto, its default, which checks each action with an automatic safety review instead of asking, Ask, which asks before each change, and Full access, which runs every action without asking.
 The models are those of the provider the person's fx uses, such as Vercel AI Gateway; TeamRun leaves fx's provider choice as the person's fx has it.
 An API key is off: TeamRun leaves `AI_GATEWAY_API_KEY`, `VERCEL_` and `FX_` variables out of fx's processes, and never reads, stores or passes an fx credential.
-fx can't fork, compact its context on request, report plan usage, show sub-agents or stop a background command in TeamRun, since its ACP server offers none of them.
+When fx lists `/compact`, TeamRun can ask it to compact its context.
+fx reports the result in its reply.
+fx can't fork, report plan usage, show sub-agents or stop a background command in TeamRun, since its ACP server offers none of them.
 
 ### Muse Code
 
