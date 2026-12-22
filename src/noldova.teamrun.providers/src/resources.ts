@@ -3384,7 +3384,7 @@ export class Resources {
   public static readonly localCompactAbility: string = "TeamRun writes a summary and keeps the session from it with the latest turns";
   public static readonly localAutoCompactAbility: string = "it has no compaction of its own, so TeamRun compacts it near the context length";
   public static readonly localImagesAbility: string = "for a model that sees images";
-  public static readonly localFilesAbility: string = "it takes only images";
+  public static readonly localFilesAbility: string = "a text file's contents, and the path of any other";
   public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";
   public static readonly localSteerTurnAbility: string = "a turn takes no message until it ends";
   public static readonly localChatTitleAbility: string = "asked with thinking off or at its lowest known level where it can be, or else as its server sets";

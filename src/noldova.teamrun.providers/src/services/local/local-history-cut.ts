@@ -58,7 +58,7 @@ export class LocalHistoryCut {
 
   public shortened(summary: string, edits: ReadonlyMap<string, string>, heading: string): readonly LocalChatMessage[] {
     const text = CoreResources.formatOwnCompactionSummary(LocalResources.shorten(summary, this.summaryLength), edits);
-    return [LocalSession.withSummary(this.system, text, heading), ...this.current, ...this.kept];
+    return [LocalSession.withSummary(this.system, text, heading, this.dropped), ...this.current, ...this.kept];
   }
 
   private static startOf(steps: readonly LocalChatMessage[], keptTokens: number, newestTokens: number): number {
