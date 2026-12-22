@@ -20,6 +20,7 @@ import { MessageStateStep } from "../../fixtures/message-state-step.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { SteeredClaude } from "../../fixtures/steered-claude.fixture.js";
+import { SteeredTool } from "../../fixtures/steered-tool.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
@@ -35,7 +36,7 @@ export class ClaudeSteeringTests {
   public async handsAMessageAtOnceDuringAnMcpOrWebToolAndGoesOnInTheSameReply(tool: string): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", tool]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", tool)]),
       new WaitForInputStep(),
       new MessageStateStep("queued"),
       SteeredClaude.returns("tu-1"),
@@ -69,7 +70,7 @@ export class ClaudeSteeringTests {
   public async waitsForACommandOrSubAgentToBeReportedThenMovesItForTheMessage(tool: string, taskType: string): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", tool]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", tool)]),
       new WaitForInputStep(),
       new MessageStateStep("queued"),
       SteeredClaude.reports("tu-1", taskType),
@@ -104,7 +105,7 @@ export class ClaudeSteeringTests {
     const gate = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"], ["tu-2", "mcp__slow__wait"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash"), new SteeredTool("tu-2", "mcp__slow__wait")]),
       new WaitForInputStep(),
       gate,
       SteeredClaude.reports("tu-1"),
@@ -142,7 +143,7 @@ export class ClaudeSteeringTests {
   public async keepsOneContinuingReplyWithTheCutTextWhenTheToolEndsBeforeTheMessageArrives(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebSearch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebSearch")]),
       new WaitForInputStep(),
       SteeredClaude.returns("tu-1", "Found"),
       new MessageStateStep("queued"),
@@ -175,7 +176,7 @@ export class ClaudeSteeringTests {
   public async endsTheReplyWithItsOwnResultWhenClaudeCodeDropsTheMessageAfterIt(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebSearch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebSearch")]),
       new WaitForInputStep(),
       SteeredClaude.returns("tu-1", "Found"),
       ...SteeredClaude.says("The search says yes", [0]),
@@ -202,7 +203,7 @@ export class ClaudeSteeringTests {
     const done = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       ask,
       done,
@@ -238,7 +239,7 @@ export class ClaudeSteeringTests {
   public async offersNoSteerOnAClaudeCodeThatCannotReadAMessageDuringItsReply(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin("2.1.285"),
-      ...SteeredClaude.uses([["tu-1", "WebSearch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebSearch")]),
       SteeredClaude.returns("tu-1", "Found"),
       ...SteeredClaude.says("Done", [0]),
       SteeredClaude.ends("Done", [0]),
@@ -257,7 +258,7 @@ export class ClaudeSteeringTests {
   public async takesBackAMessageNotYetReadWhenThePersonStopsTheReply(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       new WaitForInterruptStep(),
       SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]),
@@ -282,7 +283,7 @@ export class ClaudeSteeringTests {
   public async holdsAMessageClaudeCodeCancelsAsThePersonStopsTheReply(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebFetch")]),
       new WaitForInputStep(),
       new WaitForInterruptStep(),
       new MessageStateStep("cancelled"),
@@ -308,7 +309,7 @@ export class ClaudeSteeringTests {
   public async recallsAMessageStillUnreadOnceItsReplyIsOverAndNeverSendsItTwice(isReturned: boolean): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebFetch")]),
       new WaitForInputStep(),
       new WaitForInterruptStep(),
       SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]),
@@ -338,7 +339,7 @@ export class ClaudeSteeringTests {
     const read = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebFetch")]),
       new WaitForInputStep(),
       new WaitForInterruptStep(),
       SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]),
@@ -369,7 +370,7 @@ export class ClaudeSteeringTests {
   public async sendsNothingMoreWhenItsChatClosesWhileAMessageIsTakenBack(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       SteeredClaude.reports("tu-1"),
       new WaitForCloseStep()
@@ -395,7 +396,7 @@ export class ClaudeSteeringTests {
   public async leavesItUnknownWhetherClaudeReadAMessageWhenItsChatClosesFirst(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebFetch")]),
       new WaitForInputStep(),
       new WaitForCloseStep()
     ]);
@@ -421,7 +422,7 @@ export class ClaudeSteeringTests {
     const read = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       SteeredClaude.reports("tu-1"),
       read,
@@ -462,7 +463,7 @@ export class ClaudeSteeringTests {
     const dropped = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       SteeredClaude.reports("tu-1"),
       new MessageStateStep("cancelled"),
@@ -494,11 +495,11 @@ export class ClaudeSteeringTests {
     const next = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Read"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Read")]),
       new WaitForInputStep(),
       next,
       SteeredClaude.returns("tu-1", "Read"),
-      ...SteeredClaude.uses([["tu-2", "Read"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-2", "Read")]),
       SteeredClaude.returns("tu-2", "Read"),
       ...SteeredClaude.says("Done", [0]),
       SteeredClaude.ends("Done", [0]),
@@ -527,7 +528,7 @@ export class ClaudeSteeringTests {
     const read = new GateStep();
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebFetch")]),
       new WaitForInputStep(),
       read,
       new MessageStateStep("started"),
@@ -553,7 +554,7 @@ export class ClaudeSteeringTests {
   public async refusesACommandAndAMessageWhosePictureIsGone(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebFetch")]),
       new WaitForCloseStep()
     ]);
     const listener = new RecordingTurnListener();
@@ -574,7 +575,7 @@ export class ClaudeSteeringTests {
   public async handsTextThePersonDidNotWriteAloneOnlyAfterTheToolAndNeverAsThePersons(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       SteeredClaude.reports("tu-1"),
       SteeredClaude.returns("tu-1", "Done"),
@@ -637,7 +638,7 @@ export class ClaudeSteeringTests {
   public async saysAWebCallThatMovedStillRunsAndKeepsItsChatOpen(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebSearch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebSearch")]),
       new WaitForInputStep(),
       SteeredClaude.returns("tu-1", "Still running", { [Resources.claudeDetachedCallField]: true }),
       new MessageStateStep("started"),
@@ -666,7 +667,7 @@ export class ClaudeSteeringTests {
     const isMcp = taskType === "mcp_task";
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", tool]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", tool)]),
       ...isMcp ? [] : [SteeredClaude.reports("tu-1", taskType)],
       new WaitForInputStep(),
       isMcp ? SteeredClaude.reports("tu-1", taskType) : SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
@@ -697,7 +698,7 @@ export class ClaudeSteeringTests {
   public async saysATerminalStepThatMovedStillRunsUntilItsTaskEndsAndKeepsItsKeysHidden(tool: string, command: string): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", `mcp__teamrun__${tool}`, { terminal_id: "t1", ...tool === "terminal_run" ? { command: "npm test" } : { keys: "typed" } }]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", `mcp__teamrun__${tool}`, { terminal_id: "t1", ...tool === "terminal_run" ? { command: "npm test" } : { keys: "typed" } })]),
       new WaitForInputStep(),
       SteeredClaude.reports("tu-1", "mcp_task"),
       SteeredClaude.returns("tu-1", "Moved", []),
@@ -726,7 +727,7 @@ export class ClaudeSteeringTests {
   public async saysACommandThatMovedAndEndedBeforeItsResultNoLongerRuns(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       SteeredClaude.reports("tu-1"),
       new WaitForInputStep(),
       SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
@@ -755,7 +756,7 @@ export class ClaudeSteeringTests {
   public async saysASubAgentMovedOnlyWhenItWasNotStartedInTheBackground(isLaunchedThere: boolean): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Agent"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Agent")]),
       SteeredClaude.reports("tu-1", "local_agent", isLaunchedThere),
       new WaitForInputStep(),
       SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
@@ -862,7 +863,7 @@ export class ClaudeSteeringTests {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
       SteeredClaude.reports("server", "local_bash", true),
-      ...SteeredClaude.uses([["tu-1", "WebSearch"], ["tu-2", "WebSearch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebSearch"), new SteeredTool("tu-2", "WebSearch")]),
       new WaitForInputStep(),
       SteeredClaude.returns("tu-1", "Still running", { [Resources.claudeDetachedCallField]: true }),
       SteeredClaude.returns("tu-2", "Still running", { [Resources.claudeDetachedCallField]: true }),
@@ -900,7 +901,7 @@ export class ClaudeSteeringTests {
   public async waitsNoLongerForAWebCallThatMovedOnceThePersonStopsTheReply(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "WebSearch"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "WebSearch")]),
       new WaitForInputStep(),
       SteeredClaude.returns("tu-1", "Still running", { [Resources.claudeDetachedCallField]: true }),
       new MessageStateStep("started"),
@@ -926,7 +927,7 @@ export class ClaudeSteeringTests {
   public async sendsAMessageAgainWithThePictureItReadFirstWhenTheFileIsGoneSince(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
-      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
       new WaitForInputStep(),
       SteeredClaude.reports("tu-1"),
       new WaitForInputStep(),

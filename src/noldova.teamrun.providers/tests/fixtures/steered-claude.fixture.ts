@@ -12,7 +12,6 @@ import type { SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
 import { type SteerOutcome, type TurnResult, TurnSteer } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 import type { ClaudeAdapter } from "@noldova/teamrun.providers";
@@ -23,6 +22,7 @@ import { MessageStateStep } from "./message-state-step.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { SdkMessages } from "./sdk-messages.fixture.js";
 import { StampedStep } from "./stamped-step.fixture.js";
+import type { SteeredTool } from "./steered-tool.fixture.js";
 import { Wait } from "./wait.fixture.js";
 import { WaitForInputStep } from "./wait-for-input-step.fixture.js";
 
@@ -51,10 +51,10 @@ export class SteeredClaude implements AsyncDisposable {
     return [new WaitForInputStep(), SdkMessages.init(SteeredClaude.session, "none", null, [], version), new MessageStateStep("started")];
   }
 
-  public static uses(tools: readonly (readonly [string, string, JsonObject?])[], inputs: readonly number[] = [0]): readonly FakeQueryStep[] {
+  public static uses(tools: readonly SteeredTool[], inputs: readonly number[] = [0]): readonly FakeQueryStep[] {
     return [
       new StampedStep(SdkMessages.messageStart(SteeredClaude.session, SteeredClaude.first), inputs),
-      new StampedStep(SdkMessages.assistant(SteeredClaude.first, tools.map(([id, name, input]) => SdkMessages.toolUse(id, name, input ?? {})), "claude-opus-5"), inputs),
+      new StampedStep(SdkMessages.assistant(SteeredClaude.first, tools.map(t => SdkMessages.toolUse(t.id, t.name, t.input)), "claude-opus-5"), inputs),
       new StampedStep(SdkMessages.messageStop(SteeredClaude.session, SteeredClaude.first), inputs)
     ];
   }
