@@ -8,6 +8,7 @@
 
 import type { JsonObject } from "@noldova/context.json";
 import { DetailKind, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { page } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -53,6 +54,8 @@ describe("HistoryComponent with a line of another teammate's work under a name",
   const shownWords = (): readonly string[] => feed.all("nol-teamrun-work-line .sent-toggle").map(t => [...t.querySelectorAll<HTMLElement>(".work-fixed, .work-names, .work-joint")]
     .filter(u => u.checkVisibility()).map(u => u.innerText).join(String.empty));
 
+  const linesNamed = (name: string): number => page.getByRole("button", { name, exact: false }).elements().filter(t => t.matches("nol-teamrun-work-line .work-open")).length;
+
   const textWidthOf = (words: HTMLElement): number => {
     const range = document.createRange();
     range.selectNodeContents(words);
@@ -91,17 +94,19 @@ describe("HistoryComponent with a line of another teammate's work under a name",
         feed.reply("Done.", 3, "Ada");
       await feed.openAsync();
       const owners = !isLastTextOnly && !isRunning ? [...names, "Ada"] : names;
-      const seen: (string | undefined)[] = [];
+      const words = Resources.formatNameList(owners);
+      const seen: string[] = [];
+      const named: number[] = [];
       const read = (): readonly string[] => feed.all(".work-open").flatMap(t => [...t.querySelectorAll<HTMLElement>(".work-worker .work-fixed")]).filter(t => t.checkVisibility()).map(t => t.innerText);
       await Wait.until(() => expect(read()).toHaveLength(1), MarkdownWait.coldImport);
       for (const width of ["900px", "340px"]) {
         feed.view.element().style.width = width;
         await feed.view.settleAsync();
         seen.push(...read());
+        named.push(linesNamed(words));
       }
 
-      const words = Resources.formatNameList(owners);
-      expect(seen).toEqual([words, words]);
+      expect([seen, named]).toEqual([[words, words], [1, 1]]);
       expect(Required.of(feed.all(".work-open")[0]).textContent.split(words)).toHaveLength(2);
     });
 
@@ -167,19 +172,19 @@ describe("HistoryComponent with a line of another teammate's work under a name",
       await feed.openAsync();
       await Wait.until(() => expect(shownWords()).toEqual([`1 message from Bob · ${name}`]), MarkdownWait.coldImport);
       const seen = new Set<string>();
-      const read = new Set<string>();
+      const named = new Set<number>();
       const cut: string[] = [];
       for (let width = 640; width >= 260; width -= 10) {
         feed.view.element().style.width = `${width}px`;
         await feed.view.settleAsync();
         seen.add(Required.of(shownWords()[0]));
-        read.add(Required.of(feed.all(".work-worker")[0]).innerText);
+        named.add(linesNamed(name));
         const worker = Required.of(feed.all(".work-worker .work-fixed")[0]);
         if (worker.scrollWidth > worker.clientWidth && Required.of(feed.all(".work-count")[0]).checkVisibility())
           cut.push(`${width}px: ${shownWords().join()}`);
       }
 
-      expect([[...seen], [...read], cut]).toEqual([[`1 message from Bob · ${name}`, `1 message · ${name}`, name], [name], []]);
+      expect([[...seen], [...named], cut]).toEqual([[`1 message from Bob · ${name}`, `1 message · ${name}`, name], [1], []]);
     });
 
   it("keeps the name and the time whole above what a teammate does now in a narrow chat", async () => {
