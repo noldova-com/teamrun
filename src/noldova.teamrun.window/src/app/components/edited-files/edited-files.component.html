@@ -27,10 +27,10 @@ LICENSE file in the root directory of this source tree.
 }
 @if (isListOpen()) {
   <ul class="files">
-    @for (edit of shown(); track edit.path) {
+    @for (edit of shown(); track edit.past.identity) {
       <li>
-        <div class="file" [class.open]="isOpen(edit.path)">
-          <button type="button" class="name" data-nol-resizes-row [nolTooltip]="edit.path" (click)="toggle(edit.path)" [disabled]="!edit.hasDiff" [attr.aria-expanded]="edit.hasDiff ? isOpen(edit.path) : null">
+        <div class="file" [class.open]="isOpen(edit)">
+          <button type="button" class="name" data-nol-resizes-row [nolTooltip]="edit.path" (click)="toggle(edit)" [disabled]="!edit.hasDiff" [attr.aria-expanded]="edit.hasDiff ? isOpen(edit) : null">
             <span class="label">
               <nol-file-badge [fileName]="edit.path" />
               <span class="path"><span class="directory">{{ directoryOf(edit.path) }}</span>{{ fileNameOf(edit.path) }}</span>
@@ -42,18 +42,18 @@ LICENSE file in the root directory of this source tree.
             }
           </button>
           @if (edit.hasDiff) {
-            @if (isOpen(edit.path)) {
-              <button nol-icon-button class="wrap" type="button" data-nol-resizes-row [icon]="resources.wordWrapIcon" [pressed]="isWrapped(edit.path)"
-                [label]="isWrapped(edit.path) ? resources.disableWordWrapLabel : resources.enableWordWrapLabel"
-                [nolTooltip]="isWrapped(edit.path) ? resources.disableWordWrapLabel : resources.enableWordWrapLabel" (click)="toggleWrap(edit.path)"></button>
+            @if (isOpen(edit)) {
+              <button nol-icon-button class="wrap" type="button" data-nol-resizes-row [icon]="resources.wordWrapIcon" [pressed]="isWrapped(edit)"
+                [label]="isWrapped(edit) ? resources.disableWordWrapLabel : resources.enableWordWrapLabel"
+                [nolTooltip]="isWrapped(edit) ? resources.disableWordWrapLabel : resources.enableWordWrapLabel" (click)="toggleWrap(edit)"></button>
             }
-            <button nol-icon-button class="arrow" type="button" data-nol-resizes-row [icon]="isOpen(edit.path) ? resources.expandedIcon : resources.collapsedIcon"
-              [label]="isOpen(edit.path) ? resources.collapseDiffLabel : resources.expandDiffLabel" [attr.aria-expanded]="isOpen(edit.path)"
-              [nolTooltip]="isOpen(edit.path) ? resources.collapseDiffLabel : resources.expandDiffLabel" (click)="toggle(edit.path)"></button>
+            <button nol-icon-button class="arrow" type="button" data-nol-resizes-row [icon]="isOpen(edit) ? resources.expandedIcon : resources.collapsedIcon"
+              [label]="isOpen(edit) ? resources.collapseDiffLabel : resources.expandDiffLabel" [attr.aria-expanded]="isOpen(edit)"
+              [nolTooltip]="isOpen(edit) ? resources.collapseDiffLabel : resources.expandDiffLabel" (click)="toggle(edit)"></button>
           }
         </div>
-        @if (isOpen(edit.path) && linesOf(edit.path).length > 0) {
-          <div class="diff" [class.wrapped]="isWrapped(edit.path)">
+        @if (isOpen(edit) && linesOf(edit.path).length > 0) {
+          <div class="diff" [class.wrapped]="isWrapped(edit)">
             @for (line of linesOf(edit.path); track $index) {
               <div [class.reply-start]="startsReply(edit.path, $index)" [class.added-line]="line.kind === added"
                 [class.removed-line]="line.kind === removed" [class.meta-line]="line.kind === meta">{{ prefixOf(line.kind) }}{{ line.text }}</div>

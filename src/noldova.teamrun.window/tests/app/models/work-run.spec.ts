@@ -57,6 +57,22 @@ describe("WorkRun", () => {
     expect([new WorkRun(asked, [asked], entries).failedTasks, new WorkRun(asked, [asked], [said]).failedTasks]).toEqual([2, 0]);
   });
 
+  it("lists no empty reply beside another entry, and lists it when there is nothing else", () => {
+    const empty = new WorkEntry("m2:empty", WorkEntryKind.Empty, follower, SampleData.timestamp, "Lead", "Empty reply");
+    const mixed = new WorkRun(asked, [asked, follower], [quiet, said, empty]);
+    const alone = new WorkRun(follower, [follower], [empty]);
+
+    expect([mixed.listed, mixed.entries, mixed.emptyReplies]).toEqual([[quiet, said], [quiet, said, empty], [follower]]);
+    expect([alone.listed, alone.emptyReplies]).toEqual([[empty], [follower]]);
+  });
+
+  it("holds a search hit in an empty reply in the entry listed before it, else in the first one, and in the reply's own when it's all there is", () => {
+    const empty = new WorkEntry("m2:empty", WorkEntryKind.Empty, follower, SampleData.timestamp, "Lead", "Empty reply");
+    const holding = (entries: readonly WorkEntry[]): string | null => new WorkRun(asked, [asked, follower], entries).entryHolding(["m2"], null, "ok")?.key ?? null;
+
+    expect([holding([said, empty]), holding([empty]), holding([empty, said])]).toEqual(["m1:1", "m2:empty", "m1:1"]);
+  });
+
   it("holds no entry for a search hit in a message the line has no entry of", () => {
     expect(new WorkRun(asked, [asked], [said]).entryHolding(["m9", null], null, "links")).toBeNull();
   });

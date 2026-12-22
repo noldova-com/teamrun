@@ -8,19 +8,26 @@
 
 import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { ChatPullRequest } from "./chat-pull-request";
+import type { PullRequestBranch } from "./pull-request-branch";
+import type { SourceFailure } from "./source-failure";
 
 export class ChatPullRequestList {
-  public static readonly reading: ChatPullRequestList = new ChatPullRequestList(TeammateSourceState.Reading, [], []);
+  public static readonly reading: ChatPullRequestList = new ChatPullRequestList(TeammateSourceState.Reading, [], [], [], [], true);
 
   public readonly state: TeammateSourceState;
   public readonly items: readonly ChatPullRequest[];
   public readonly repositories: readonly string[];
-  public readonly failure: string | null;
+  public readonly branches: readonly PullRequestBranch[];
+  public readonly failures: readonly SourceFailure[];
+  public readonly isPending: boolean;
 
-  public constructor(state: TeammateSourceState, items: readonly ChatPullRequest[], repositories: readonly string[], failure: string | null = null) {
+  public constructor(state: TeammateSourceState, items: readonly ChatPullRequest[], repositories: readonly string[], branches: readonly PullRequestBranch[],
+    failures: readonly SourceFailure[], isPending: boolean) {
     this.state = state;
     this.items = items;
     this.repositories = repositories;
-    this.failure = failure;
+    this.branches = branches;
+    this.failures = failures;
+    this.isPending = isPending;
   }
 }

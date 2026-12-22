@@ -32,6 +32,7 @@ export class PullRequestRowComponent {
   private readonly titleText: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("titleText");
 
   public readonly item: InputSignal<ChatPullRequest> = input.required<ChatPullRequest>();
+  public readonly hasLines: InputSignal<boolean> = input<boolean>(false);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
@@ -41,6 +42,11 @@ export class PullRequestRowComponent {
   protected readonly review: Signal<string | null> = computed(() => {
     const item = this.item();
     return item.item.state === ReferenceState.Draft ? Resources.teammateDraftPullRequest : item.reviewLabel;
+  });
+  protected readonly lines: Signal<string | null> = computed(() => {
+    const changes = this.item().item.changes;
+    return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null
+      : Resources.formatLineTotals(changes.additions, changes.deletions);
   });
 
   public constructor() {
