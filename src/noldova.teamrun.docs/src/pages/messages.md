@@ -356,6 +356,12 @@ The line shows above the message box:
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 
+A flag that a teammate of this chat raised in another chat shows there too, under the chat's own, with that chat's name in front.
+Click it to open that chat at the message it came with, where you can answer it or choose **Done**.
+The newest three show, and **Show 2 more** opens the rest in place; [Questions from other chats](settings.md#chat-details) sets how many.
+
+![A teammate's question above the message box, and under it three from other chats, each with its chat's name, then Show 2 more](/screenshots/messages-flags-other-chats.png)
+
 You can also answer in your own words: with each message, the teammate gets its open flags in that chat, and removes those you answered.
 A teammate has at most five open flags, and can take one back once it no longer matters.
 

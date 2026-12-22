@@ -10,22 +10,25 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { MethodName, type PersonFlag, PersonFlagIdParams } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, ChatMember, MethodName, OrganizationChat, type PersonFlag, PersonFlagIdParams } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { PersonFlagsComponent } from "../../../../src/app/components/person-flags/person-flags.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PersonFlagStoreService } from "../../../../src/app/services/person-flag-store.service";
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
 import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("PersonFlagsComponent", () => {
@@ -65,6 +68,7 @@ describe("PersonFlagsComponent", () => {
   });
 
   afterEach(() => {
+    ChatDetails.release(context);
     PersonFlagStoreService.release(context);
     TeammateStatusStoreService.release(context);
     ChatStoreService.release(context);
@@ -204,5 +208,139 @@ describe("PersonFlagsComponent", () => {
 
     expect([line.scrollWidth > line.clientWidth, getComputedStyle(line).textOverflow, done.scrollWidth <= done.clientWidth,
       done.getBoundingClientRect().right <= element().getBoundingClientRect().right + 1]).toEqual([true, "ellipsis", true, true]);
+  });
+
+  describe("with flags in other chats", () => {
+    const chats = [SampleData.conversation, new Chat("c2", "p1", "Icon set", SampleData.timestamp, SampleData.timestamp),
+      new Chat("c3", "p1", "Docs search", SampleData.timestamp, SampleData.timestamp)];
+    const many = (count: number): readonly PersonFlag[] =>
+      Array.from({ length: count }, (_, t) => SampleFlags.at(`2026-09-10T08:${String(t + 10)}:00.000Z`, `o${t + 1}`, "alice", t % 2 === 0 ? "c2" : "c3"));
+    const said = (index: number): string => `${index % 2 === 1 ? "Icon set" : "Docs search"}: Flag o${index}`;
+    const list = (): HTMLElement | null => element().querySelector<HTMLElement>(".elsewhere");
+    const others = (): (string | undefined)[] => [...element().querySelectorAll(".elsewhere .line")].map(t => t.textContent?.trim());
+    const rest = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".elsewhere-more");
+    const renderAll = async (shown: readonly Chat[], ...flags: readonly PersonFlag[]): Promise<void> => {
+      new TeammateFixture(context).members.push(new ChatMember("c2", "bob", "t", null, false));
+      context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? shown.map(u => u.toJson()) : []);
+      ChatDetails.register(context);
+      const store = ChatStoreService.of(context);
+      await Wait.until(() => expect(store.conversationsOf("p1")).toHaveLength(shown.length));
+      await store.selectConversation("c1");
+      await render(...flags);
+    };
+
+    it("lists them under the chat's own flag, newest first, each with its chat's name and the blue dot, without Answer or Done", async () => {
+      await renderAll(chats, ...many(3), branch, SampleFlags.of("f7", "Zoe isn't in this chat.", "zoe", "c2"));
+
+      expect([lines(), others(), rest(), list()?.getAttribute("aria-label"), list()?.querySelectorAll(".dot").length, list()?.querySelectorAll("button").length,
+        element().querySelectorAll(".answer, .done").length]).toEqual([[branch.line, said(3), said(2), said(1)], [said(3), said(2), said(1)], null,
+        "For you in other chats", 3, 3, 2]);
+    });
+
+    it("shows them without a flag of the chat's own, and nothing of a chat that is gone", async () => {
+      await renderAll(chats, ...many(1), SampleFlags.of("f8", "Gone.", "alice", "c9"));
+
+      expect([lines(), element().querySelector("section")?.getAttribute("aria-label")]).toEqual([[said(1)], "For you, no rush"]);
+    });
+
+    it("lists the flags of an Organization chat's own teammate before that teammate has a message there", async () => {
+      const own = new Chat("c1", "p1", "Bob", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null,
+        new OrganizationChat("o1", "bob"));
+      await renderAll([own, ...chats.slice(1)], SampleFlags.of("f9", "Which icon?", "bob", "c2"));
+
+      expect(others()).toEqual(["Icon set: Which icon?"]);
+    });
+
+    it("shows three and how many more there are, opens them all in place and closes them again", async () => {
+      await renderAll(chats, ...many(5));
+      const closed = [others(), rest()?.textContent?.trim(), rest()?.getAttribute("aria-expanded")];
+
+      await click(rest());
+      const open = [others(), rest()?.textContent?.trim(), rest()?.getAttribute("aria-expanded")];
+      await click(rest());
+
+      expect([closed, open, others()]).toEqual([[[said(5), said(4), said(3)], "Show 2 more", "false"],
+        [[said(5), said(4), said(3), said(2), said(1)], Resources.showLessLabel, "true"], [said(5), said(4), said(3)]]);
+    });
+
+    it.each([[1, 1, "Show 4 more"], [3, 3, "Show 2 more"], [5, 5, undefined], [9, 5, undefined]])(
+      "shows as many as the setting's %i at once, and says how many more", async (count, shown, label) => {
+        await renderAll(chats, ...many(5));
+
+        context.changeSetting(Resources.otherChatFlagsSetting, count);
+        await fixture.whenStable();
+
+        expect([others().length, rest()?.textContent?.trim()]).toEqual([shown, label]);
+      });
+
+    it("drops one that ends elsewhere at once, and keeps the list open while it changes, but not in another chat", async () => {
+      const flags = many(5);
+      await renderAll(chats, ...flags);
+      await click(rest());
+
+      SampleFlags.emitIn(context, "c3", ...flags.filter(t => t.id === "o2"));
+      await fixture.whenStable();
+      const left = [others(), rest()?.getAttribute("aria-expanded")];
+      SampleFlags.emitIn(context, "c3");
+      await fixture.whenStable();
+      const few = [others(), rest()];
+      SampleFlags.emitIn(context, "c3", ...flags.filter(t => t.chatId === "c3"));
+      await fixture.whenStable();
+      const again = [others().length, rest()?.getAttribute("aria-expanded")];
+      fixture.componentRef.setInput("chatId", "c2");
+      await fixture.whenStable();
+      fixture.componentRef.setInput("chatId", "c1");
+      await fixture.whenStable();
+
+      expect([left, few, again, [others().length, rest()?.getAttribute("aria-expanded")]])
+        .toEqual([[[said(5), said(3), said(2), said(1)], "true"], [[said(5), said(3), said(1)], null], [5, "true"], [3, "false"]]);
+    });
+
+    it("opens the flag's chat at its message, from the keyboard too, since each line is a button", async () => {
+      await renderAll(chats, ...many(2));
+      const line = Required.of(element().querySelector<HTMLButtonElement>(".elsewhere .line"));
+
+      await click(line);
+
+      await Wait.until(() => expect(ChatStoreService.of(context).focus()).toEqual(new MessageFocus("c3", "m-o2", 2)));
+      expect([line.localName, line.tabIndex, context.openedDocuments.map(t => t.instance)]).toEqual(["button", 0, ["c3"]]);
+    });
+
+    it("scrolls an open list inside eight and a half lines, and grows no further with a large number set", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      await renderAll(chats, ...many(12));
+      const height = (selector: string): number => Required.of(element().querySelector(selector)).getBoundingClientRect().height;
+      const row = height(".elsewhere .row");
+      const closed = height(".elsewhere");
+      await click(rest());
+      const open = [height(".elsewhere"), Required.of(list()).scrollHeight];
+      context.changeSetting(Resources.otherChatFlagsSetting, 20);
+      await fixture.whenStable();
+
+      for (const [actual, expected] of [[closed, 3 * row], [open[0], 8.5 * row], [open[1], 12 * row], [height(".elsewhere"), 8.5 * row]])
+        expect(Math.abs(Number(actual) - Number(expected))).toBeLessThanOrEqual(1);
+      expect(rest()).toBeNull();
+    });
+
+    it("keeps each on one line in a narrow chat, its dot and Show more in line, and tells a cut one whole in its tooltip", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      const long = SampleFlags.of("o9", "The icon set needs your look before the release, the small sizes first.", "alice", "c2");
+      await renderAll(chats, ...many(3), long);
+      element().style.width = "18rem";
+      const line = Required.of([...element().querySelectorAll<HTMLElement>(".elsewhere .line")].find(t => t.scrollWidth > t.clientWidth));
+      const box = (part: Element): DOMRect => part.getBoundingClientRect();
+      const row = Required.of(line.closest(".row"));
+      const text = document.createRange();
+      text.selectNodeContents(Required.of(rest()));
+
+      expect([line.textContent?.trim(), getComputedStyle(line).textOverflow, box(line).right <= box(element()).right + 1])
+        .toEqual([`Icon set: ${long.line}`, "ellipsis", true]);
+      const dot = box(Required.of(row.querySelector(".dot")));
+      AppearanceFixture.expectPixels(dot.top + dot.height / 2, box(line).top + box(line).height / 2);
+      AppearanceFixture.expectPixels(text.getBoundingClientRect().left, box(line).left);
+      expect(await HoverTooltip.readAsync(line)).toBe(`Icon set: ${long.line}`);
+    });
   });
 });

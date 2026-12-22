@@ -276,6 +276,9 @@ export class Resources {
   public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
+  public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
+  public static readonly defaultOtherChatFlags: number = 3;
+  public static readonly otherChatFlagsLabel: string = "For you in other chats";
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
@@ -2715,6 +2718,10 @@ export class Resources {
     const gap = draft.length === 0 || draft.endsWith(Resources.paragraphSeparator) ? String.empty
       : draft.endsWith(Resources.lineSeparator) ? Resources.lineSeparator : Resources.paragraphSeparator;
     return `${gap}${Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], name, String.empty)}`;
+  }
+
+  public static formatOtherChatFlag(title: string, line: string): string {
+    return `${title}: ${line}`;
   }
 
   public static formatMoreFlags(count: number): string {

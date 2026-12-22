@@ -139,6 +139,17 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.otherChatFlags",
+      "title": "Questions from other chats",
+      "description": "How many questions and notes that this chat's teammates left for you in other chats show above the message box. Show more opens the rest.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 100, "step": 1 },
+      "default": 3,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.messageFooter",
       "title": "Show a message's footer",
       "description": "The line under a message with how long the reply took and its tools.",

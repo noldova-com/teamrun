@@ -388,6 +388,11 @@ describe("TeamRun's window part", () => {
     minutes.push(ChatDetails.groupMinutes());
     context.changeSetting(Resources.groupMinutesSetting, 0);
     minutes.push(ChatDetails.groupMinutes());
+    const flags = [ChatDetails.otherChatFlags()];
+    for (const value of [5, 0, 1, 2.5]) {
+      context.changeSetting(Resources.otherChatFlagsSetting, value);
+      flags.push(ChatDetails.otherChatFlags());
+    }
     const footer = [ChatDetails.footerAlways()];
     context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
     footer.push(ChatDetails.footerAlways());
@@ -403,6 +408,7 @@ describe("TeamRun's window part", () => {
       ChatDetails.otherChatsOpen()];
 
     expect(others).toEqual([[], [".", "ok"], []]);
+    expect([flags, ChatDetails.otherChatFlags(), context.watchedSettings.includes(Resources.otherChatFlagsSetting)]).toEqual([[3, 5, 3, 1, 3], 3, false]);
     expect([before, active, changed, after,
       context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
         || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
@@ -547,6 +553,15 @@ describe("TeamRun's window part", () => {
       { kind: "Number", minimum: 0, maximum: 60, step: 1 }, 10, "Shared", "TeamRun", "Chat details",
       "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own."]);
     expect(declaration.contributes.settings).toContain("teamrun.groupMinutes");
+  });
+
+  it("declares Questions from other chats on the TeamRun page's Chat details, a whole number from 1, 3 by default", () => {
+    const flags = settings.settings.find(t => t.name === "teamrun.otherChatFlags");
+
+    expect([flags?.title, flags?.type, flags?.default, flags?.locality, flags?.page, flags?.group, flags?.description]).toEqual(["Questions from other chats",
+      { kind: "Number", minimum: 1, maximum: 100, step: 1 }, 3, "Shared", "TeamRun", "Chat details",
+      "How many questions and notes that this chat's teammates left for you in other chats show above the message box. Show more opens the rest."]);
+    expect(declaration.contributes.settings).toContain("teamrun.otherChatFlags");
   });
 
   it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100 or Unlimited, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
