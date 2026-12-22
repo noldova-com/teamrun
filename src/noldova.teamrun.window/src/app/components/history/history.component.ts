@@ -7,8 +7,8 @@
  */
 
 import {
-  Component, computed, DestroyRef, effect, ElementRef, EnvironmentInjector, forwardRef, inject, Injector, input, type InputSignal, type Signal, signal, untracked,
-  viewChild, type WritableSignal
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, EnvironmentInjector, forwardRef, inject, Injector, input, type InputSignal, type Signal,
+  signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -78,6 +78,7 @@ export class HistoryComponent implements IRowReveal {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly list: Signal<VirtualListComponent<Message> | undefined> = viewChild<VirtualListComponent<Message>>(VirtualListComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
   private stopFlash: (() => void) | null = null;
   private stopSave: (() => void) | null = null;
   private rowWait: AbortController = new AbortController();
@@ -146,7 +147,7 @@ export class HistoryComponent implements IRowReveal {
     });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.endFlash());
-    inject(HistoryWarmUpService).schedule(inject(EnvironmentInjector), inject(Injector), destroyRef);
+    inject(HistoryWarmUpService).schedule(inject(EnvironmentInjector), this.injector, destroyRef);
     effect(() => {
       const id = this.chatId();
       untracked(() => this.tasks.watch(id));
@@ -177,6 +178,14 @@ export class HistoryComponent implements IRowReveal {
       ChatDetails.otherChatsOpen();
       rows.shape();
       untracked(() => this.holdReader(rows));
+    });
+    effect(() => {
+      const rows = this.rows();
+      const folds = this.nameFolds();
+      if (Object.isNull(rows) || Object.isNull(folds))
+        return;
+      rows.source.revision();
+      untracked(() => this.keepLineFocus(rows, folds));
     });
     effect(() => {
       if (this.list()?.isSettled() === true)
@@ -350,6 +359,28 @@ export class HistoryComponent implements IRowReveal {
     }
   }
 
+  private keepLineFocus(rows: SourceRows, folds: NameFolds): void {
+    const button = this.host.querySelector<HTMLElement>(Resources.focusedLineSelector);
+    if (Object.isNull(button))
+      return;
+    const index = Number(button.closest(Resources.listRowSelector)?.getAttribute(Resources.listRowAttribute));
+    const message = rows.source.heldAt(index);
+    afterNextRender(() => {
+      if (Object.isNull(message) || button.isConnected || !this.isFocusLost())
+        return;
+      const buttons = [folds.closedNameOver(message), rows.work.runOf(message)?.host].filter(t => !Object.isNullOrUndefined(t))
+        .map(t => this.host.querySelector<HTMLElement>(Resources.formatGroupButtonSelector(t.sequence)));
+      const next = [...this.host.querySelectorAll<HTMLElement>(Resources.listArticleSelector)]
+        .find(t => Number(t.parentElement?.getAttribute(Resources.listRowAttribute)) > index);
+      [...buttons, next].find(t => !Object.isNullOrUndefined(t))?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  private isFocusLost(): boolean {
+    const { activeElement, body } = this.host.ownerDocument;
+    return [body, ...this.host.querySelectorAll(Resources.lostFocusSelector)].some(t => t === activeElement);
+  }
+
   private drawnRows(): readonly number[] {
     const view = this.host.querySelector(Resources.listViewportSelector);
     return [...this.host.querySelectorAll(Resources.listRowSelector)].filter(t => t.closest(Resources.listViewportSelector) === view)
@@ -361,7 +392,7 @@ export class HistoryComponent implements IRowReveal {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),
-      t => this.headerGroups()?.joins(t) === true && this.nameFolds()?.isClosed(t) !== true);
+      t => this.headerGroups()?.joins(t) === true && this.nameFolds()?.isClosed(t) !== true, t => this.nameFolds()?.isRowOpen(t) === true);
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());

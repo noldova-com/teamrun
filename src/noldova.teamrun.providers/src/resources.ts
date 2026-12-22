@@ -542,6 +542,9 @@ export class Resources {
   public static readonly xaiSubAgentIdParam: string = "subagentId";
   public static readonly xaiSubAgentCancelMethods: readonly string[] = ["_x.ai/subagent/cancel", "x.ai/subagent/cancel"];
   public static readonly xaiCancelledField: string = "cancelled";
+  public static readonly xaiCommandMoveMethods: readonly string[] = ["_x.ai/terminal/background", "x.ai/terminal/background"];
+  public static readonly xaiTerminalIdParam: string = "terminalId";
+  public static readonly xaiCommandOutput: string = "Bash";
   public static readonly xaiSubAgentTypeField: string = "subagent_type";
   public static readonly xaiToolCallCountField: string = "tool_call_count";
   public static readonly xaiToolCallsField: string = "tool_calls";
@@ -707,6 +710,7 @@ export class Resources {
   public static readonly acpReadKind: string = "read";
   public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
+  public static readonly acpInProgressStatus: string = "in_progress";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
   public static readonly acpOldTextField: string = "oldText";
@@ -992,8 +996,18 @@ export class Resources {
   public static readonly claudeDefaultModel: string = "default";
   public static readonly claudeStampingVersion: string = "2.1.246";
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
+  public static readonly claudeSteeringVersion: string = "2.1.286";
+  public static readonly claudeSteerSettleTime: number = 500;
+  public static readonly claudeSteerReadLimit: number = 5_000;
+  public static readonly claudeSteerUnanswered: string = "Claude Code ended before it said whether it read the message.";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
+  public static readonly claudeModelSuffix: RegExp = /\[\w+\]$/u;
+  public static readonly claudeExactModel: RegExp = /\d/u;
+  public static readonly claudeModelDate: RegExp = /-\d{8}$/u;
+  public static readonly claudeLongContextSuffix: string = "[1m]";
+  public static readonly claudeLongContextNote: string = " (1M context)";
+  public static readonly claudeLongContextName: RegExp = /\s*\(?(?:with )?\b1M\b(?: context)?\)?/iu;
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
   public static readonly claudeModelId: RegExp = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[\w+\])?$/u;
   public static readonly localImageInputType: string = "localImage";
@@ -1551,7 +1565,7 @@ export class Resources {
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES", "CLAUDE_CODE_GZIP_REQUEST_BODIES", "CLAUDE_CODE_HIDE_CWD", "CLAUDE_CODE_IDE_HOST_OVERRIDE",
     "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL", "CLAUDE_CODE_IDE_SKIP_VALID_CHECK", "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
     "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_MAX_RETRIES",
-    "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_TURNS", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION",
+    "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION",
     "CLAUDE_CODE_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
     "CLAUDE_CODE_NATIVE_CURSOR", "CLAUDE_CODE_NEW_INIT", "CLAUDE_CODE_NONBLOCKING_STDOUT", "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES",
     "CLAUDE_CODE_NO_FLICKER", "CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE", "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH", "CLAUDE_CODE_OTEL_DIAG_STDERR",
@@ -1612,7 +1626,8 @@ export class Resources {
   public static readonly maximumToolResultLength: number = 6000;
   public static readonly maximumInputKeys: number = 4;
   public static readonly maximumInputValueLength: number = 200;
-  public static readonly claudeMaximumTurns: number = 400;
+  public static readonly claudeStepLimit: number = 400;
+  public static readonly claudeStepLimitSubtype: string = "error_max_turns";
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
   public static readonly projectInstructionsFileName: string = "CLAUDE.md";
@@ -1658,6 +1673,7 @@ export class Resources {
   public static readonly silenceLimit: number = 14_400_000;
   public static readonly idleLimit: number = 1_800_000;
   public static readonly stopReportWait: number = 60_000;
+  public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;
   public static readonly idleCompactionTokens: number = 150_000;
 
@@ -1749,8 +1765,6 @@ export class Resources {
   public static readonly powerShellNames: readonly string[] = ["pwsh", "powershell"];
   public static readonly powerShellFlags: readonly string[] = ["-nologo", "-noprofile"];
   public static readonly powerShellScriptFlags: readonly string[] = ["-command", "-c"];
-  public static readonly powerShellEncodingLinePattern: RegExp =
-    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[ \t]*[^;\n{}]+?[ \t]*;?[ \t]*(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/i;
   public static readonly cmdShellName: string = "cmd";
   public static readonly cmdFlags: readonly string[] = ["/d", "/s", "/q"];
   public static readonly cmdScriptFlags: readonly string[] = ["/c", "/k"];
@@ -2512,6 +2526,13 @@ export class Resources {
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
+  public static readonly claudeMcpToolPrefix: string = "mcp__";
+  public static readonly claudeWebTools: readonly string[] = ["WebSearch", "WebFetch"];
+  public static readonly claudeDetachedCallField: "detachedToolCall" = "detachedToolCall";
+  public static readonly claudeMovedCommandField: string = "backgroundedToDeliverMessage";
+  public static readonly claudeSteerNow: "now" = "now";
+  public static readonly claudeSteerNext: "next" = "next";
+  public static readonly claudePersonOrigin: "human" = "human";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
   public static readonly claudeOwnServersNotSet: string = "Claude couldn't set this chat's MCP servers. Its reason isn't shown, since your own servers' settings can hold tokens.";
@@ -2521,6 +2542,8 @@ export class Resources {
     + "TeamRun's tools: it expired or the teammate was added again. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForToolsChange: string = "Claude's open chat ended, and its background tasks with it, because the tools TeamRun serves "
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
+  public static readonly claudeChatEndedForStepLimit: string = "Claude's open chat ended, and its background tasks with it, because Steps per reply changed "
+    + "in Settings. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
   public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
@@ -2603,7 +2626,7 @@ export class Resources {
   public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
   public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
     [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
-    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.statusField, [Resources.acpPendingStatus, Resources.acpInProgressStatus, Resources.acpCompletedStatus, Resources.acpFailedStatus]],
     [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
   ]);
   public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
@@ -2867,6 +2890,7 @@ export class Resources {
   public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
+  public static readonly claudeMcpTaskType: string = "mcp_task";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
     completed: BackgroundTaskStatus.Completed, failed: BackgroundTaskStatus.Failed, stopped: BackgroundTaskStatus.Stopped
@@ -2902,6 +2926,7 @@ export class Resources {
   public static readonly toolUseBlockType: "tool_use" = "tool_use";
   public static readonly streamEventType: "stream_event" = "stream_event";
   public static readonly messageStartEventType: "message_start" = "message_start";
+  public static readonly messageStopEventType: "message_stop" = "message_stop";
   public static readonly contentBlockDeltaEventType: "content_block_delta" = "content_block_delta";
   public static readonly textDeltaType: "text_delta" = "text_delta";
   public static readonly thinkingDeltaType: "thinking_delta" = "thinking_delta";
@@ -2967,6 +2992,7 @@ export class Resources {
   public static readonly silenceLimitParameterName: string = "silenceLimit";
   public static readonly idleLimitParameterName: string = "idleLimit";
   public static readonly stopReportWaitParameterName: string = "stopReportWait";
+  public static readonly commandMoveWaitParameterName: string = "commandMoveWait";
 
   public static readonly codexNotFound: string = "The Codex CLI was not found. Install it with `npm install -g @openai/codex` and sign in once with `codex login`.";
   public static readonly claudeNotFound: string = "The Claude Code executable was not found. Install Claude Code and sign in once with `claude auth login`.";
@@ -3228,7 +3254,7 @@ export class Resources {
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
   public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
   public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
-  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly grokMoveCommandAbility: string = "x.ai/terminal/background";
   public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
   public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
   public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
@@ -3371,7 +3397,6 @@ export class Resources {
   public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
   public static readonly localGeneratedImagesAbility: string = "its replies carry only text, thinking and tool calls";
-  public static readonly localSharedServersAbility: string = "it reaches TeamRun's tools only, not shared servers";
   public static readonly localOwnServersAbility: string = "it has no servers of its own";
   public static readonly localSignInAbility: string = "a model server needs no sign-in";
   public static readonly localAccountAbility: string = "a model server has no account";
@@ -3404,7 +3429,7 @@ export class Resources {
     "it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac";
   public static readonly acpSteerTurnAbility: string = "it takes no message during a running turn in the way TeamRun connects to it, so the message waits for the turn's end";
   public static readonly fxSteerTurnAbility: string = "a message sent during a running turn should reach it, and one with an image waits for the turn's end; this hasn't been seen yet";
-  public static readonly claudeSteerTurnAbility: string = "it answers a message added to its running query in a turn of its own that TeamRun doesn't show, so the message waits for the turn's end";
+  public static readonly claudeSteerTurnAbility: string = "a message reaches it while it uses a tool, from Claude Code 2.1.286 on; while it writes or asks, the message waits";
 
   public static formatClaudeSubAgentUnasked(toolName: string): string {
     return `Asked to use ${toolName} after its reply ended, with no reply running in the chat to ask in, so TeamRun denied it.`;
@@ -3958,6 +3983,11 @@ export class Resources {
     return `${kind} reached its usage limit.`;
   }
 
+  public static formatStepLimitReached(kind: string, limit: number): string {
+    return `${kind} stopped after ${limit === 1 ? "1 step" : `${limit} steps`}, the most one reply may take. Send a message to continue, or raise Steps per reply in `
+      + "Settings › TeamRun › Replies.";
+  }
+
   public static formatContextFull(kind: string): string {
     return `${kind}'s context is full. Send /compact to compact it, then retry.`;
   }
@@ -4294,6 +4324,10 @@ export class Resources {
 
   public static formatTaskProcessUnknown(providerName: string): string {
     return `${providerName} named no process for this task, so TeamRun can't stop it.`;
+  }
+
+  public static formatCommandMoveUnconfirmed(providerName: string): string {
+    return `${providerName} didn't confirm that it moved the command.`;
   }
 
   public static formatAcpTerminalUnknown(terminalId: string): string {

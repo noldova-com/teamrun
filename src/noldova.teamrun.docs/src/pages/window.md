@@ -2,7 +2,7 @@
 
 This page shows the parts of TeamRun's window, and where to find each thing.
 
-![The whole window at its default size: the Explorer with Git beside it on the left, a new chat in the middle, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Changes as icons on the collapsed bottom dock](/screenshots/window-tour.png)
+![The whole window at its default size: the Explorer with Git beside it on the left, a new chat in the middle, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Edited files as icons on the collapsed bottom dock](/screenshots/window-tour.png)
 
 ## The parts of the window
 
@@ -10,7 +10,7 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 |---|---|---|
 | **Explorer** | Left | **New chat**, **Open folder** and, when the Browser module is active, **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. **Git** is the tab beside it. |
 | **The chat** | Middle | The chat's history, the members bar and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
-| **Right dock** | Right | **Background tasks**, **Pages** and **Changes** on top; **Plans** and **Sub-agents** below. |
+| **Right dock** | Right | **Background tasks**, **Pages** and **Work** on top; **Plans** and **Sub-agents** below. |
 | **Bottom dock** | Bottom | **Activity** and **Edited files**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 
@@ -39,7 +39,10 @@ A chat row shows a mark while something happens in it:
 - a question mark: **Waiting for your answer**;
 - a blue dot: **For you, no rush**, something a teammate [flagged for you](messages.md#flags-for-you).
 
-A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, and a still amber one while a reply waits for your approval.
+A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, a still amber one while a reply waits for your approval, and a blue one while a teammate has something for you that can wait, which fades in and out while a reply runs.
+
+![Three chats' tabs: Photo import with a green dot, Offline maps with an amber one and Release notes with a blue one](/screenshots/window-tabs.png)
+
 The same dot shows on a reply's **Working for** line, a running sub-agent in the **Sub-agents** panel and an Organization card's running line, amber on the reply's line and the card while it waits for you.
 
 Click a chat to preview it in a tab; double-click to keep its tab open.

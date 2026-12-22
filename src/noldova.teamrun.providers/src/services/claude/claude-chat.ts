@@ -35,13 +35,16 @@ import { ClaudeModes } from "./claude-modes.js";
 import { ClaudePendingRun } from "./claude-pending-run.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudePrompt } from "./claude-prompt.js";
+import { ClaudeSteering } from "./claude-steering.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
+import { ClaudeWakeRun } from "./claude-wake-run.js";
 
 export class ClaudeChat {
   public readonly key: string;
+  public readonly stepLimit: number | null;
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
@@ -55,14 +58,16 @@ export class ClaudeChat {
   private readonly wakeGrace: number;
   private readonly onClosed: (chat: ClaudeChat) => void;
   private readonly live: Set<string> = new Set();
+  private readonly steering: ClaudeSteering;
   private query: IClaudeQuery | null = null;
+  private hasDetached: boolean = false;
   private pumping: boolean = false;
   private pumped: Promise<void> = Promise.resolve();
   private pending: ClaudePendingRun | null = null;
   private replying: ClaudeTurn | null = null;
   private applied: ClaudeTurn | null = null;
   private waking: boolean = false;
-  private waker: { turn: ClaudeTurn; wake: WakeTurn } | null = null;
+  private waker: ClaudeWakeRun | null = null;
   private rateLimit: Extract<SDKMessage, { type: "rate_limit_event" }> | null = null;
   private ended: EndedClaudeTask[] = [];
   private notified: boolean = false;
@@ -73,6 +78,7 @@ export class ClaudeChat {
   private early: SDKMessage[] = [];
   private idleReported: boolean = false;
   private hasRunEnded: boolean = false;
+  private hasStopped: boolean = false;
   private running: boolean = false;
   private discarding: boolean = false;
   private init: SDKSystemMessage | null = null;
@@ -118,8 +124,10 @@ export class ClaudeChat {
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
     ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
-    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach) {
+    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach,
+    stepLimit: number | null = null) {
     this.key = key;
+    this.stepLimit = stepLimit;
     this.refreshMasks = refreshMasks;
     this.reach = reach;
     this.requestTimeout = requestTimeout;
@@ -137,6 +145,7 @@ export class ClaudeChat {
     this.idle = new Deadline(timer, idleLimit, () => this.close());
     this.unstarted = new Deadline(timer, wakeGrace, () => this.endUnstartedWake(Resources.claudeWakeUnanswered));
     this.timer = timer;
+    this.steering = new ClaudeSteering(t => this.send(t), timer, requestTimeout);
     tasks.watch(() => this.silence.extend());
   }
 
@@ -196,7 +205,7 @@ export class ClaudeChat {
   }
 
   public get isRunningTasks(): boolean {
-    return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0;
+    return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0 || this.hasDetached;
   }
 
   public get isRetired(): boolean {
@@ -293,6 +302,20 @@ export class ClaudeChat {
     }
   }
 
+  public async finishWakeAsync(signal: AbortSignal): Promise<void> {
+    this.reserved = true;
+    const aborted = Promise.withResolvers<void>();
+    const end = (): void => aborted.resolve();
+    signal.addEventListener(Resources.abortEvent, end, { once: true });
+    try {
+      while (this.waking && !this.closed && !signal.aborted)
+        await Promise.race([this.toolGate.promise, aborted.promise]);
+    }
+    finally {
+      signal.removeEventListener(Resources.abortEvent, end);
+    }
+  }
+
   public async listedCommands(signal: AbortSignal): Promise<readonly string[]> {
     const query = this.query;
     if (!Object.isNull(this.commands) || Object.isNull(query))
@@ -366,8 +389,13 @@ export class ClaudeChat {
       await turn.finishAsync();
   }
 
-  public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
     reason: string | null = null): Promise<PermissionResult> {
+    return this.steering.whileAskingAsync(() => this.askAsync(toolName, input, signal, toolUseId, agentId, reason));
+  }
+
+  private async askAsync(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId: string | undefined,
+    reason: string | null): Promise<PermissionResult> {
     const subAgent = this.subAgents.ofTask(agentId);
     const owner = subAgent?.owner;
     const asked = new Set<ClaudeTurn>();
@@ -412,6 +440,8 @@ export class ClaudeChat {
     const pending = this.pending;
     if (pending?.turn !== turn)
       return;
+    if (!this.waking)
+      this.steering.stop();
     if (!Object.isNull(pending.held))
       this.settleHeld(pending);
     else if (pending.isGoing)
@@ -462,6 +492,7 @@ export class ClaudeChat {
     if (this.closed)
       return;
     this.closed = true;
+    this.steering.close();
     this.changeToolGate();
     this.dropEnded();
     this.clearGrace();
@@ -549,6 +580,10 @@ export class ClaudeChat {
     }
     this.discarding = false;
     this.unstarted.stop();
+    if (message.type !== Resources.resultMessageType)
+      this.steering.noteFrame(message);
+    if (message.type === Resources.userMessageType && ClaudeTurn.isDetached(message.tool_use_result))
+      this.hasDetached = true;
     if (message.type === Resources.userMessageType && this.stamped && Object.isNull(this.replying) && !this.waking && !Object.isNull(this.pending)) {
       this.early.push(message);
       return;
@@ -574,6 +609,10 @@ export class ClaudeChat {
     this.rateLimit = null;
     if (!Object.isNull(turn) && !Object.isNull(rateLimit))
       await turn.handle(rateLimit, query);
+    if (!Object.isNull(turn) && message.type === Resources.resultMessageType && await this.continueAsync(turn, message))
+      return;
+    if (!Object.isNull(turn) && message.type !== Resources.resultMessageType)
+      this.steering.follow(turn.turnListener, query);
     if (!Object.isNull(turn) && message.type === Resources.streamEventType && message.event.type === Resources.messageStartEventType)
       this.dropEnded();
     const refusal = message.type === Resources.resultMessageType && !Object.isNull(this.pending) && this.pending.turn === turn
@@ -585,6 +624,8 @@ export class ClaudeChat {
     if (message.type !== Resources.resultMessageType)
       return;
     this.currentSessionId = message.session_id;
+    if (!Object.isNull(turn))
+      this.hasStopped = turn.isInterrupted;
     this.compactable = this.compactsWhenIdle && turn?.compactsWhenIdle === true ? turn.turnListener : null;
     this.compactBy = this.timer.now() + Resources.idleCompactionDelay;
     if (this.waking)
@@ -592,6 +633,19 @@ export class ClaudeChat {
     else if (!Object.isNull(turn) && this.pending?.turn === turn)
       await this.settleAsync(null);
     await this.afterTurnAsync(query);
+  }
+
+  private async continueAsync(turn: ClaudeTurn, message: SDKResultMessage): Promise<boolean> {
+    const next = await this.steering.nextTurnAsync();
+    if (Object.isNull(next) || turn.isInterrupted || !Object.isNull(turn.outcome))
+      return false;
+    await turn.continueAsync(message);
+    this.currentSessionId = message.session_id;
+    if (this.pending?.turn === turn)
+      this.pending.continueWith(next, message);
+    else if (this.waker?.turn === turn)
+      this.waker.continueWith(next, message);
+    return true;
   }
 
   private async handOutAsync(turn: ClaudeTurn | null, message: SDKMessage, query: IClaudeQuery): Promise<void> {
@@ -623,6 +677,7 @@ export class ClaudeChat {
 
   private async routeSystem(message: Extract<SDKMessage, { type: "system" }>, query: IClaudeQuery): Promise<void> {
     if (message.subtype === Resources.taskStartedSubtype) {
+      this.steering.noteReported(message.tool_use_id);
       if (await this.subAgents.handleStartedAsync(message, query))
         return;
       const listener = this.waking && Object.isNull(this.waker) ? null : this.listener;
@@ -643,7 +698,10 @@ export class ClaudeChat {
       if (this.subAgents.endOwnedTask(message.task_id))
         return;
       const subAgent = await this.subAgents.handleNotificationAsync(message);
+      const call = this.tasks.callOf(message.task_id);
       const wake = Object.isNull(subAgent) ? await this.tasks.handleNotificationAsync(message) : new TurnWake(message.task_id, subAgent);
+      if (!Object.isNull(call))
+        await (this.waking ? this.waker?.turn : this.pending?.turn)?.endMovedAsync(call);
       this.ended.push(new EndedClaudeTask(wake, message));
       this.notified = true;
       if (this.pending?.hadWork === false)
@@ -655,6 +713,7 @@ export class ClaudeChat {
       this.running = message.state === Resources.runningSessionState;
       this.hasRunEnded = this.hasRunEnded && !this.running || this.idleReported;
       if (this.idleReported) {
+        this.hasDetached = false;
         await this.endOpenWakeAsync(Resources.claudeWakeWentIdle, query);
         if (this.waking && Object.isNull(this.waker))
           await this.afterTurnAsync(query);
@@ -680,6 +739,7 @@ export class ClaudeChat {
         this.stamped = true;
       if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeMessageStatesVersion)) >= 0)
         this.tellsStates = true;
+      this.steering.noteVersion(message.claude_code_version);
       this.commands = message.slash_commands.map(t => ClaudeChat.nameOf(t)).flatMap(t => [t, ...this.aliases.get(t) ?? []]);
       this.currentSessionId = message.session_id;
       this.sendStop();
@@ -709,6 +769,8 @@ export class ClaudeChat {
 
   private async followMessageAsync(state: ClaudeMessageState | null, query: IClaudeQuery): Promise<void> {
     this.tellsStates = true;
+    this.steering.noteState(state);
+    await this.followWakeMessageAsync(state, query);
     const pending = this.pending;
     if (Object.isNull(pending) || pending.uuid !== state?.uuid)
       return;
@@ -722,6 +784,7 @@ export class ClaudeChat {
     }
     if (state.isStarted) {
       pending.isTaken = true;
+      pending.ended = null;
       pending.isOwnTurn = !this.waking && Object.isNull(this.replying);
       this.sendStop();
     }
@@ -732,6 +795,16 @@ export class ClaudeChat {
       return;
     await this.settleAsync(Resources.claudeMessageDropped);
     this.closeWhenIdle();
+  }
+
+  private async followWakeMessageAsync(state: ClaudeMessageState | null, query: IClaudeQuery): Promise<void> {
+    const waker = this.waker;
+    if (Object.isNull(waker) || Object.isNull(waker.ended) || waker.uuid !== state?.uuid)
+      return;
+    if (state.isStarted)
+      waker.ended = null;
+    else if (state.isDropped)
+      await this.endOpenWakeAsync(null, query);
   }
 
   private async checkTakenAsync(pending: ClaudePendingRun, query: IClaudeQuery): Promise<void> {
@@ -820,18 +893,22 @@ export class ClaudeChat {
 
   private async openStartedWake(query: IClaudeQuery): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
-    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true,
-      false, cause.endedTaskIds);
+    const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
+      cause.endedTaskIds, this.hasStopped);
+    const isCutFirst = reason.precedesReply && reason.followsStop;
+    if (isCutFirst)
+      this.interruptQuery();
     if (!Object.isNull(this.stopping))
       this.dropEnded();
     const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
     this.ended = [];
     this.notified = false;
     this.keepOpen();
-    if (Object.isNull(wake) || !Object.isNull(this.stopping)) {
+    if (isCutFirst || Object.isNull(wake) || !Object.isNull(this.stopping)) {
       if (!Object.isNull(wake))
         await this.endUnsentWakeAsync(wake);
-      this.interruptQuery();
+      if (!isCutFirst)
+        this.interruptQuery();
       return;
     }
     const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);
@@ -1143,6 +1220,7 @@ export class ClaudeChat {
   }
 
   private interruptQuery(): void {
+    this.hasDetached = false;
     void this.query?.interrupt().catch(() => undefined);
   }
 
@@ -1151,10 +1229,13 @@ export class ClaudeChat {
     if (Object.isNull(waker))
       return;
     this.waker = null;
+    this.steering.release(waker.wake);
     this.admitted = false;
     this.renewing = null;
     this.rateLimit = null;
-    if (!Object.isNull(failure))
+    if (!Object.isNull(waker.ended))
+      waker.turn.settleResult(waker.ended);
+    else if (!Object.isNull(failure))
       waker.turn.fail(failure);
     try {
       await waker.turn.finishAsync();
@@ -1205,9 +1286,12 @@ export class ClaudeChat {
     if (Object.isNull(pending))
       return;
     this.pending = null;
+    this.steering.release(pending.turn.turnListener);
     if (this.replying === pending.turn)
       this.replying = null;
-    if (!Object.isNull(failure))
+    if (!Object.isNull(pending.ended))
+      pending.turn.settleResult(pending.ended);
+    else if (!Object.isNull(failure))
       pending.turn.fail(failure);
     try {
       await pending.turn.finishAsync();
@@ -1337,7 +1421,13 @@ export class ClaudeChat {
     const waker = this.waker;
     if (Object.isNull(waker))
       return false;
+    if (!Object.isNull(waker.ended)) {
+      this.unstarted.stop();
+      await this.closeStepAsync(this.endWakeAsync(null));
+      return true;
+    }
     this.waker = null;
+    this.steering.release(waker.wake);
     this.admitted = false;
     this.renewing = null;
     this.unstarted.stop();
@@ -1390,9 +1480,9 @@ export class ClaudeChat {
   private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
-      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit);
     turn.markSent();
-    this.waker = { turn, wake };
+    this.waker = new ClaudeWakeRun(turn, wake);
     this.admitted = false;
     this.listener = wake;
     this.applied = turn;
@@ -1400,6 +1490,8 @@ export class ClaudeChat {
       turn.markInterrupted();
       this.restartStop();
       const current = this.waker?.turn === turn;
+      if (current)
+        this.steering.stop();
       if (current && !this.admitted)
         this.denyUnadmitted();
       if (current && this.unstarted.isRunning)

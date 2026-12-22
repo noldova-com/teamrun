@@ -6,16 +6,34 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (newest(); as first) {
+@if (newest() !== null || elsewhere().length > 0) {
   <section class="flags" [attr.aria-label]="title">
-    @if (isOpen()) {
-      <div class="others">
-        @for (flag of others(); track flag.id) {
-          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: flag }" />
+    @if (newest(); as first) {
+      @if (isOpen()) {
+        <div class="others">
+          @for (flag of others(); track flag.id) {
+            <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: flag }" />
+          }
+        </div>
+      }
+      <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: first, more: others().length }" />
+    }
+    @if (elsewhere().length > 0) {
+      <ul class="elsewhere" [attr.aria-label]="resources.otherChatFlagsLabel">
+        @for (other of shownElsewhere(); track other.flag.id) {
+          <li class="row">
+            <nol-teamrun-teammate-status aria-hidden="true" [status]="forYou" [chatId]="other.flag.chatId" [labelled]="false" />
+            <button type="button" class="line" data-truncates (click)="showElsewhere(other.flag)" [nolTooltip]="other.text" [nolTooltipTruncated]="true">{{ other.text }}</button>
+          </li>
         }
+      </ul>
+    }
+    @if (hidden() > 0) {
+      <div class="row rest">
+        <button type="button" nol-button class="elsewhere-more" [variant]="text" [attr.aria-expanded]="isElsewhereOpen()" (click)="isElsewhereOpen.set(!isElsewhereOpen())">{{
+          isElsewhereOpen() ? resources.showLessLabel : resources.formatShowMore(hidden()) }}</button>
       </div>
     }
-    <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: first, more: others().length }" />
   </section>
 }
 

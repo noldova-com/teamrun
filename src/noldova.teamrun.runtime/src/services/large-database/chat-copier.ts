@@ -17,6 +17,8 @@ export class ChatCopier {
   private readonly database: IModuleDatabase;
   private readonly day: string;
   private readonly statements: ReadonlyMap<string, string>;
+  private readonly searchStatement: string =
+    LargeDatabaseResources.formatCopy(LargeDatabaseResources.searchTable, LargeDatabaseResources.searchColumns, LargeDatabaseResources.copiedSearchText);
   private copied: number = 0;
 
   public constructor(database: IModuleDatabase, day: string) {
@@ -57,11 +59,15 @@ export class ChatCopier {
     const newDay = new Date(Date.parse(this.day) - this.copied % LargeDatabaseResources.days * LargeDatabaseResources.millisecondsPerDay)
       .toISOString().slice(0, LargeDatabaseResources.dayLength);
     const names = [template.chatMark, LargeDatabaseResources.formatMark(this.copied * 2), template.pageMark, LargeDatabaseResources.formatMark(this.copied * 2 + 1), this.day, newDay];
+    const earlier = this.lastRowOf(LargeDatabaseResources.messagesTable);
     for (const [table, statement] of this.statements) {
       const range = template.ranges.get(table);
       if (!Object.isUndefined(range))
         this.database.run(statement, ...names, range.after, range.last);
     }
+    const written = template.ranges.get(LargeDatabaseResources.messagesTable);
+    if (!Object.isUndefined(written))
+      this.database.run(this.searchStatement, earlier - written.after, ...names, written.after, written.last);
   }
 
   private copyOf(table: string): string {

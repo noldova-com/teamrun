@@ -61,7 +61,7 @@
 }
 
 .work-waiting {
-  flex: none;
+  flex: 0 10000000 auto;
   box-sizing: border-box;
   min-height: var(--nol-pointer-target);
   margin-block: calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);

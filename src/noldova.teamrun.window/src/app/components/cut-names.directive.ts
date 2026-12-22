@@ -39,13 +39,41 @@ export class CutNamesDirective {
 
   private fit(): void {
     const heading = this.host.closest(Resources.headingSelector);
-    heading?.removeAttribute(Resources.namesLeftOutAttribute);
+    for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
+      heading?.removeAttribute(attribute);
+    const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
+    workers.forEach(t => t.style.removeProperty("max-width"));
     for (const text of this.texts()) {
       this.host.textContent = text;
-      if (this.host.scrollWidth <= this.host.clientWidth)
+      if (!CutNamesDirective.isCut(this.host))
         break;
     }
-    heading?.toggleAttribute(Resources.namesLeftOutAttribute,
-      [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => t.scrollWidth > t.clientWidth));
+    for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
+      heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => CutNamesDirective.isCut(t)));
+    workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
+  }
+
+  private static isCut(element: Element): boolean {
+    const words = document.createRange();
+    words.selectNodeContents(element);
+    return words.getBoundingClientRect().width - element.getBoundingClientRect().width > Resources.cutNamesSlack;
+  }
+
+  private static widthOf(element: HTMLElement): number {
+    return Number.parseFloat(getComputedStyle(element).width);
+  }
+
+  private static closeGap(words: HTMLElement): void {
+    const room = CutNamesDirective.widthOf(words);
+    const letters = [...words.textContent];
+    const probe = document.createElement("span");
+    probe.style.position = "absolute";
+    words.append(probe);
+    const widths = letters.map((_, index) => {
+      probe.textContent = `${letters.slice(0, index + 1).join(String.empty)}${Resources.cutNamesMark}`;
+      return Math.ceil(CutNamesDirective.widthOf(probe) * 64) / 64;
+    });
+    probe.remove();
+    words.style.maxWidth = `${Math.max(...widths.filter(t => t <= room))}px`;
   }
 }

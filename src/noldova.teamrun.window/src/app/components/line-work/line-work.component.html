@@ -12,13 +12,13 @@ LICENSE file in the root directory of this source tree.
 @if (words(); as text) {
   <span class="work-words" [class.written]="written() !== null"><span [nolTeamrunTextClick]="line()">{{ text }}</span></span>
 }
-@if (waiting() > 0) {
-  <button type="button" class="work-waiting" data-nol-resizes-row [attr.aria-expanded]="isWaitingOpen()" (click)="waitingToggled.emit()">{{ resources.formatTurnsWaiting(waiting()) }}</button>
+@if (waiting().length > 0) {
+  <button type="button" class="work-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" data-nol-resizes-row [attr.aria-expanded]="isWaitingOpen()" (click)="waitingToggled.emit()"></button>
 }
 @if (canStop()) {
   <button type="button" nol-icon-button class="work-stop" [icon]="resources.stopGlyph" [label]="stopLabel()" [nolTooltip]="stopLabel()"
     [nolTooltipDescription]="stopNames()" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="stop()"></button>
 }
 @if (hasRunningWork()) {
-  <nol-teamrun-running-work class="work-running" [replies]="replies()" />
+  <nol-teamrun-running-work class="work-running" [replies]="counted()" />
 }

@@ -24,6 +24,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ProviderSignInCommand);
     Assert.isDefined(api.Teammate);
     Assert.isDefined(api.TeammateUsage);
+    Assert.isDefined(api.TeammateChatSettings);
     Assert.isDefined(api.TeammateLastReply);
     Assert.isDefined(api.TeammateWork);
     Assert.isDefined(api.TeammateDocument);
@@ -255,6 +256,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ImageHeaderReader);
     Assert.isDefined(api.WrittenImageReader);
     Assert.isDefined(api.FileEdit);
+    Assert.isDefined(api.FileTrail);
     Assert.isDefined(api.DiffLine);
     Assert.isDefined(api.DiffLineKind);
     Assert.isDefined(api.ObservedSettings);
