@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { EffortLevel, McpServerConfig, McpServerStatus, ModelInfo, Options, PermissionMode, SDKUserMessage }
+import type { EffortLevel, McpServerConfig, McpServerStatus, Options, PermissionMode, SDKUserMessage }
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
@@ -65,6 +65,7 @@ import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
 import { DeltaStream } from "../delta-stream.js";
 import { ClaudeChat } from "./claude-chat.js";
 import { ClaudeCompactionReader } from "./claude-compaction.reader.js";
+import { ClaudeModelRows } from "./claude-model-rows.js";
 import { ClaudeModes } from "./claude-modes.js";
 import { ClaudeSessionFile } from "./claude-session-file.js";
 import { ClaudeStopWait } from "./claude-stop-wait.js";
@@ -254,14 +255,14 @@ export class ClaudeAdapter implements IProviderAdapter {
       const models = await Promise.race([query.supportedModels(), timeout]);
       const clean = models.filter(t => this.diagnostics.isClean(t.value)
         && (Object.isUndefined(t.resolvedModel) || this.diagnostics.isClean(t.resolvedModel)));
-      const list = new ProviderModelList(clean.map(t => {
+      const list = new ProviderModelList(ClaudeModelRows.of(clean).map(({ id, name, info: t, resolvedModel, movingIds }) => {
         const levels = t.supportedEffortLevels ?? (t.supportsEffort === false ? [] : null);
         const reported = this.reportedEfforts.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null;
-        return new ProviderModel(t.value, this.diagnostics.hide(ClaudeAdapter.nameOf(t, models)), this.diagnostics.hide(t.description), levels,
-          t.value === Resources.claudeDefaultModel, t.resolvedModel ?? null, null,
+        return new ProviderModel(id, this.diagnostics.hide(name), this.diagnostics.hide(t.description), levels,
+          id === Resources.claudeDefaultModel, resolvedModel, null,
           !Object.isNull(reported) && (levels ?? []).includes(reported as EffortLevel) ? reported : null, {},
           t.supportsFastMode === true ? ClaudeAdapter.speeds : [], t.supportsFastMode === true ? Resources.claudeStandardSpeed : null,
-          ClaudeAdapter.windowsOf(this.reportedWindows.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null));
+          ClaudeAdapter.windowsOf(this.reportedWindows.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null), null, null, {}, movingIds);
       }),
         await Promise.race([signedIn, timeout]).catch(() => null), false, null, false, ClaudeModes.all, Resources.acceptEditsPermissionMode);
       this.listed.set(provider?.id ?? null, list.models);
@@ -437,7 +438,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const models = this.listed.get(request.provider?.id ?? null) ?? await this.listUntilStopped(request.provider, signal);
     if (Object.isNull(models))
       return null;
-    return models.find(t => t.matches(requested.model))?.speeds.some(t => t.id === requested.speed) === true ? request
+    return ProviderModel.findIn(models, requested.model)?.speeds.some(t => t.id === requested.speed) === true ? request
       : request.withRequested(new RequestedSettings(requested.kind, requested.model, requested.effort, null, requested.mode, requested.planFirst,
         requested.contextWindow));
   }
@@ -465,36 +466,6 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (!Object.isNull(model) && !Object.isNull(window))
       this.reportedWindows.set(ClaudeAdapter.effortKey(request.provider, model), window);
     return result;
-  }
-
-  private static nameOf(model: ModelInfo, models: readonly ModelInfo[]): string {
-    if (model.value !== Resources.claudeDefaultModel)
-      return ClaudeAdapter.versionedName(model);
-    const same = models.find(t => t !== model && !Object.isUndefined(t.resolvedModel) && t.resolvedModel === model.resolvedModel);
-    if (!Object.isUndefined(same))
-      return ClaudeAdapter.versionedName(same);
-    const parts = ClaudeAdapter.idParts(model.resolvedModel);
-    return Object.isNull(parts) ? model.displayName : `${parts.family.charAt(0).toUpperCase()}${parts.family.slice(1)} ${parts.version}`;
-  }
-
-  private static versionedName(model: ModelInfo): string {
-    if (Resources.claudeModelVersion.test(model.displayName))
-      return model.displayName;
-    const noteAt = model.displayName.indexOf(Resources.claudeModelNoteStart);
-    const family = noteAt < 0 ? model.displayName : model.displayName.slice(0, noteAt);
-    const described = model.description.startsWith(`${family} `)
-      ? Resources.claudeModelVersionStart.exec(model.description.slice(family.length + 1)) : null;
-    const parts = ClaudeAdapter.idParts(model.resolvedModel);
-    const version = described?.[1] ?? (parts?.family === family.toLowerCase() ? parts.version : null);
-    return Object.isNull(version) ? model.displayName : `${family} ${version}${model.displayName.slice(family.length)}`;
-  }
-
-  private static idParts(id: string | undefined): { readonly family: string; readonly version: string } | null {
-    const match = Object.isUndefined(id) ? null : Resources.claudeModelId.exec(id);
-    const [, family, major, minor] = match ?? [];
-    if (Object.isUndefined(family) || Object.isUndefined(major))
-      return null;
-    return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
   private static serverEnvironmentOf(served: ServedModel | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
@@ -654,7 +625,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, this.diagnostics),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
-        this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
+        ProviderModel.findIn(this.listed.get(request.provider?.id ?? null) ?? [], request.requested.model)?.displayName ?? request.requested.model
           ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
@@ -867,6 +838,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       chat.endUnused();
       throw this.diagnostics.hiddenFailure(error);
     }
+  }
+
+  public isMovingModel(provider: Provider, model: string): boolean {
+    return Object.isNull(provider.serverAddress) && ClaudeModelRows.isMoving(model);
   }
 
   public compactsOwnSessionAt(windowTokens: number): boolean {

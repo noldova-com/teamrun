@@ -1068,7 +1068,7 @@ export class FormatterService {
   }
 
   private static listedName(model: string, catalog: ModelCatalog | undefined): string {
-    return catalog?.models.find(t => t.matches(model))?.displayName ?? ProviderModel.nameOf(model);
+    return ProviderModel.findIn(catalog?.models ?? [], model)?.displayName ?? ProviderModel.nameOf(model);
   }
 
   private static usageOf(agent: SubAgent, catalog: ModelCatalog | undefined): string | null {

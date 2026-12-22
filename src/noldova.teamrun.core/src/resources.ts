@@ -204,6 +204,12 @@ export class Resources {
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
     + "WHERE COALESCE(json_extract(m.json, '$.sessionProviderId'), json_extract(t.json, '$.providerId')) = ? "
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectMembersWithModelByProvider: string =
+    "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
+    + "WHERE json_extract(t.json, '$.providerId') = ? AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectChatsWithModelByProvider: string =
+    "SELECT json FROM chats WHERE (json_extract(json, '$.responder.providerId') = ? AND json_extract(json, '$.responder.requested.model') IS NOT NULL) "
+    + "OR (json_extract(json, '$.defaultResponder.providerId') = ? AND json_extract(json, '$.defaultResponder.requested.model') IS NOT NULL) ORDER BY createdAt, rowid";
   public static readonly selectChatsWithForkByProvider: string =
     "SELECT id AS chatId FROM chats WHERE json_extract(json, '$.forkedSession.providerId') = ?";
   public static readonly forgetProviderSessions: string =

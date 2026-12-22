@@ -34,7 +34,7 @@ import {
   ProviderContextWindows,
   type ProviderKind,
   type ProviderMode,
-  type ProviderModel,
+  ProviderModel,
   RequestedSettings,
   type Teammate,
   type TeammateChatSettings,
@@ -132,7 +132,7 @@ export class TeammateDialogComponent {
   protected readonly title: Signal<string> = computed(() => this.choosesDefault() ? Resources.defaultTeammateTitle : this.first() ? Resources.firstTeammateTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
-  protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => this.catalog()?.models.find(t => t.matches(this.model())));
+  protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
   protected readonly descriptor: Signal<ProviderKind | undefined> = computed(() => this.store().kinds().find(t => t.id === this.provider()?.kind));
   protected readonly defaultModel: Signal<string> = computed(() =>
     this.descriptor()?.defaultModelName ?? Resources.formatDefaultModel(this.catalog()?.defaultModelName ?? null));
@@ -381,6 +381,7 @@ export class TeammateDialogComponent {
 
     this.catalog.set(catalog);
     this.loading.set(false);
+    this.model.set(catalog.exactModelOf(this.model()));
     const family = catalog.familyOf(this.model());
     if (!Object.isUndefined(family)) {
       this.effort.set(this.model());
