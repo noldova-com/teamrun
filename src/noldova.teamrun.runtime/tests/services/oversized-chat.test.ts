@@ -6,18 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeFileSync } from "node:fs";
+
 import { FrameWriter, Response as WireResponse } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import type { JsonValue } from "@noldova/context.json";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, MessagesService, ProviderKindRegistry } from "@noldova/teamrun.core";
+import { DatabaseContext, MessagesService, ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
 import {
   Chat,
   ChatSearchParams,
   ContentRange,
+  Department,
   DetailKind,
+  Harness,
   Message,
   MessageAuthor,
   MessageContentReadParams,
@@ -30,11 +35,16 @@ import {
   MessagePageParams,
   MessageStatus,
   MethodName,
+  NodeType,
   ObservedSettings,
+  Organization,
+  OrganizationParent,
   Project,
   Provenance,
   RequestedSettings,
-  Resources as ProtocolResources
+  Resources as ProtocolResources,
+  Teammate,
+  TeammatePlacement
 } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseProvider, Resources, RuntimePart } from "@noldova/teamrun.runtime";
 
@@ -48,6 +58,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 export class OversizedChatTests {
   private static readonly OUTPUT_LENGTH: number = 17_000_000;
   private static readonly REPLIES: number = 28;
+  private static readonly UNITS: number = 2_000;
 
   @TestMethod
   public async opensAChatWithAnOutputOverTheFrameCapAtItsEndAndReadsTheWholeOutputInRanges(): Promise<void> {
@@ -119,6 +130,70 @@ export class OversizedChatTests {
         "MessageDetailsAfter served", "MessageDetailsPage served", "MessageActivityPage served", "MessageChangesPage served", "MessagePlanPage served",
         "MessageSubAgentsPage served", "TeammateLastReplyList served"
       ]), JSON.stringify(outcomes));
+    }
+    finally {
+      await part.deactivateAsync();
+    }
+  }
+
+  @TestMethod
+  public async answersATeammatesToolsWithLongMessagesAndPagesWithinNoldovaDesktopsLimits(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new GivenRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    try {
+      const chatId = await OversizedChatTests.createChatAsync(context, directory.path);
+      const text = "answer ".repeat(50_000);
+      const whole = "word ".repeat(40_000);
+      await OversizedChatTests.seedAsync(database, directory.path, [text, whole, whole].map((t, index) =>
+        OversizedChatTests.reply(chatId, index, [new MessageDetail(0, DetailKind.Text, t, null, "t")])));
+      const page = MessagePage.fromJson(await OversizedChatTests.callAsync(context, MethodName.MessagePage, new MessagePageParams(chatId, null, null, 50).toJson()));
+      const clip = page.messages[0]?.details[0]?.clips[0];
+      Assert.isDefined(clip);
+      writeFileSync(directory.resolve("page.html"), `<p>${"words ".repeat(500_000)}</p>`);
+      const session = context.tools.openSession(`${chatId}/default`, { [Resources.terminalFolderBinding]: directory.path, [Resources.browserAgentBinding]: "Bob" });
+
+      const listed = await session.callAsync("teamrun_list_messages", { chat_id: chatId });
+      const read = await session.callAsync("teamrun_read_content", { message_id: "r0", path: clip.path, detail: 0, length: 1_048_576 });
+      const shown = await session.callAsync("teamrun_show_page", { path: "page.html", title: "Words" });
+      Assert.isFalse(shown.isFailure);
+      const opened = await session.callAsync("teamrun_read_page", { page_id: JsonReader.parse(String(shown.content[0]?.value)).readString("id") });
+      session.end();
+
+      for (const result of [listed, read, opened]) {
+        Assert.isFalse(result.isFailure);
+        Assert.isTrue(result.content.length > 1);
+      }
+      Assert.isTrue(read.content.map(t => t.value).join(String.empty).includes(text));
+      Assert.areEqual(Resources.toolAnswerCut, opened.content.at(-1)?.value);
+    }
+    finally {
+      await part.deactivateAsync();
+    }
+  }
+
+  @TestMethod
+  public async answersATeammatesOrganizationToolWithALongTreeWithinNoldovaDesktopsLimits(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new GivenRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    try {
+      await OversizedChatTests.seedOrganizationAsync(database, directory.path, "t1");
+      const session = context.tools.openSession("c1/t1", {});
+
+      const result = await session.callAsync(Resources.readOrganizationTool, {});
+      session.end();
+
+      Assert.isFalse(result.isFailure, result.isFailure ? result.message : String.empty);
+      Assert.isTrue(result.content.length > 1);
+      const [tree] = JsonReader.parse(`{"trees":${result.content.map(t => t.value).join(String.empty)}}`).readObjectArray("trees");
+      Assert.areEqual(OversizedChatTests.UNITS, tree?.readObjectArray(Resources.unitsField).length);
     }
     finally {
       await part.deactivateAsync();
@@ -201,6 +276,24 @@ export class OversizedChatTests {
     const service = new MessagesService(seeding);
     for (const message of messages)
       await service.insertAsync(message);
+  }
+
+  private static async seedOrganizationAsync(database: MemoryModuleDatabase, folder: string, teammateId: string): Promise<void> {
+    const organization = new Organization("o1", "Studio", null, 0, "t", "t", [new NodeType("team", "Team", null, null, "t", "t")], [], []);
+    const teammate = new Teammate(teammateId, "Ada", null, "v1", Harness.Provider, null, null, "t", "t");
+    const placement = new TeammatePlacement(teammateId, OrganizationParent.person, 0);
+    await using seeding = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("seeding", folder)), folder);
+    await seeding.database.connection.runInTransactionAsync(async transaction => {
+      await transaction.executeAsync(new SqlQuery(CoreResources.insertOrganization, [organization.id, JSON.stringify(organization.toJson()), "t", "t"]));
+      await transaction.executeAsync(new SqlQuery(CoreResources.insertTeammate, [teammate.id, "ada", JSON.stringify(teammate.toJson()), "t", "t"]));
+      await transaction.executeAsync(
+        new SqlQuery(CoreResources.insertTeammatePlacement, [organization.id, placement.teammateId, JSON.stringify(placement.toJson())]));
+      for (let index = 0; index < OversizedChatTests.UNITS; index++) {
+        const unit = new Department(`d${index}`, `${"Studio ".repeat(12)}${index}`, "team", OrganizationParent.person, null, index, "t", "t");
+        await transaction.executeAsync(
+          new SqlQuery(CoreResources.insertDepartment, [unit.id, organization.id, unit.parentId, JSON.stringify(unit.toJson()), "t", "t"]));
+      }
+    });
   }
 
   private static user(chatId: string, sequence: number): Message {
