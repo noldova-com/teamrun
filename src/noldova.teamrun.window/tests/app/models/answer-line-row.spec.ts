@@ -29,11 +29,11 @@ describe("AnswerLineRow", () => {
     createdAt: string = at, isWhole: boolean = true): Approval => new Approval(id, "m2", kind, "commandExecution", summary, payload, offered,
       ApprovalStatus.Pending, null, createdAt, null, [], null, isWhole);
 
-  it("keeps a request without a denial option withdrawn when a mode change stops it", () => {
+  it("names TeamRun even when a mode change stops a request without a denial option", () => {
     const pending = ask("a1", ApprovalKind.Command, "npm test", null, [allow]);
     const row = new AnswerLineRow(pending.withRefusal(null, later, ApprovalRefusal.ModeChanged), "/w");
 
-    expect([row.answered?.answer, row.answered?.isByYou, row.isDenied]).toEqual(["Withdrawn", false, false]);
+    expect([row.answered?.answer, row.answered?.isByYou, row.isDenied]).toEqual(["Denied by TeamRun", false, true]);
   });
 
   it("reads a pending command on one line, with its one way to allow once and its way to deny", () => {

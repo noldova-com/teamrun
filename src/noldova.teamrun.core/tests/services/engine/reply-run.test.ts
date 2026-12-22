@@ -227,6 +227,7 @@ export class ReplyRunTests {
     updating.mock.restore();
     const saved = await host.approvals.findAsync(approval.id);
 
+    Assert.isNull(saved?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
     Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
   }

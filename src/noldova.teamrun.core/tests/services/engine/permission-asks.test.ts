@@ -255,6 +255,7 @@ export class PermissionAsksTests {
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
+    Assert.isNull((await host.approvals.findAsync(asked.id))?.refusal);
     Assert.areEqual(PermissionAnswer.Denied, answer);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(asked.id))?.status);
     Assert.areEqual(ErrorCode.Conflict, late.info.name);
