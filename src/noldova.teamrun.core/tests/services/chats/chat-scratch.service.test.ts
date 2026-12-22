@@ -256,12 +256,15 @@ export class ChatScratchServiceTests {
       }
     };
     await ChatScratchServiceTests.sendAsync(host, id);
-    await host.until("the helper's turn", () => host.adapter.requests.length > 1);
-
-    Assert.isNull(host.context.scratchActivity.tryClean(id));
-    Assert.areEqual("Conflict", await ChatScratchServiceTests.refusalAsync(host, MethodName.ChatScratchClean, new ChatScratchCleanParams(id, ["notes.md"])));
+    await host.adapter.requested(2);
+    const release = host.context.scratchActivity.tryClean(id);
+    const refusal = await ChatScratchServiceTests.refusalAsync(host, MethodName.ChatScratchClean, new ChatScratchCleanParams(id, ["notes.md"]));
     helper.resolve();
     await host.runsEndAsync();
+
+    Assert.isNull(release);
+    Assert.areEqual("Conflict", refusal);
+    Assert.areEqual(0, host.trash.asked.length);
   }
 
   @TestMethod
