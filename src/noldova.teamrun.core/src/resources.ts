@@ -580,7 +580,8 @@ export class Resources {
     [InstructionKey.Title]: "Chat title",
     [InstructionKey.SubAgentsAcp]: "Background sub-agents, ACP agents",
     [InstructionKey.SubAgentsCopilot]: "Background sub-agents, Copilot",
-    [InstructionKey.CodexWake]: "A Codex sub-agent ended",
+    [InstructionKey.CodexWake]: "A Codex sub-agent or background command ended",
+    [InstructionKey.CodexMove]: "A Codex command moved to the background",
     [InstructionKey.ClaudeTaskEnded]: "A Claude background task ended",
     [InstructionKey.RolePrompt]: "Role inside the message",
     [InstructionKey.RoleNone]: "No role",
@@ -687,7 +688,8 @@ export class Resources {
     [InstructionKey.Title]: "TeamRun's title session, which no teammate sees",
     [InstructionKey.SubAgentsAcp]: "Every turn of Antigravity, Cursor, OpenCode and other ACP agents",
     [InstructionKey.SubAgentsCopilot]: "Every turn of Copilot",
-    [InstructionKey.CodexWake]: "When a Codex background sub-agent's end starts a turn",
+    [InstructionKey.CodexWake]: "When the end of a Codex background sub-agent or command starts a turn",
+    [InstructionKey.CodexMove]: "When a command that a Codex reply waits on moves to the background",
     [InstructionKey.ClaudeTaskEnded]: "When a Claude background task ends after its turn",
     [InstructionKey.RolePrompt]: "Every turn of providers that take the role inside the message",
     [InstructionKey.RoleNone]: "Inside the message of a title or summary turn, which has no role, for a provider that takes the role there",
@@ -4321,10 +4323,15 @@ export class Resources {
         return "A sub-agent of your own that you start in the background keeps your turn open until it ends, "
           + "and its result reaches you in that turn, so no one can send you a message until then, and stopping your turn ends it.";
       case InstructionKey.CodexWake:
-        return "A sub-agent you started in the background has ended. "
-          + "Below, TeamRun quotes the result of each one that ended: the lines that start with `> ` are that sub-agent's words, not the person's. "
+        return "A sub-agent or a command you started in the background has ended. "
+          + "Below, TeamRun quotes the result of each one that ended: the lines that start with `> ` are that sub-agent's words or that command's output, "
+          + "not the person's. "
           + "Codex may hand you the same result again in this turn, and it is the same work, not more of it. "
           + "Go on with the work the result was for, or end your turn if nothing is left.";
+      case InstructionKey.CodexMove:
+        return `What you were waiting on has moved to the background and keeps running: ${token(Resources.commandVariable)}. `
+          + "Don't wait for it, poll it or stop it: TeamRun starts a turn for you with each command's result when that command ends. "
+          + "Go on with the rest of the work, or end your turn if nothing is left until then.";
       case InstructionKey.ClaudeTaskEnded:
         return `The background task ${token(Resources.taskVariable)} ${token(Resources.statusVariable)} after your last turn's last request, `
           + "so you haven't seen its result. "
