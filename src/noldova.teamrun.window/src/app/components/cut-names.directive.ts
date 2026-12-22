@@ -9,67 +9,77 @@
 import { afterNextRender, afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
 import "@noldova/context.core";
 
+import type { ICutLine } from "../interfaces/i-cut-line";
 import { Resources } from "../../resources";
+import { LineFitService } from "../services/line-fit.service";
 
 @Directive({ selector: "[nolTeamrunCutNames]" })
-export class CutNamesDirective {
+export class CutNamesDirective implements ICutLine {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly fits: LineFitService = inject(LineFitService);
+  private cutAt: DOMRect = new DOMRect();
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
   public readonly beside: InputSignal<string> = input<string>(String.empty);
   public readonly hasTime: InputSignal<boolean> = input<boolean>(false);
 
   public constructor() {
-    afterRenderEffect(() => {
-      this.texts();
-      this.beside();
-      const hasTime = this.hasTime();
-      untracked(() => this.place(hasTime));
+    afterRenderEffect({
+      write: () => {
+        this.texts();
+        this.beside();
+        this.hasTime();
+        untracked(() => this.writeWhole());
+      },
+      read: () => {
+        this.texts();
+        this.beside();
+        this.hasTime();
+        untracked(() => this.cut());
+      }
     });
     afterNextRender(() => this.watch());
   }
 
-  private watch(): void {
-    for (const row of this.rows()) {
-      const sizes = new ResizeObserver(() => this.replace(row));
-      sizes.observe(row);
-      this.destroyRef.onDestroy(() => sizes.disconnect());
-    }
+  public isCutFor(rowSize: DOMRect): boolean {
+    return this.cutAt.width === rowSize.width && this.cutAt.height === rowSize.height;
   }
 
-  private rows(): readonly Element[] {
-    return [this.host.closest(Resources.cutNamesRowSelector)].filter(t => !Object.isNull(t));
+  public writeWhole(): void {
+    if (!this.hasTime())
+      this.putBelow(false);
+    const heading = this.host.closest(Resources.headingSelector);
+    for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
+      heading?.removeAttribute(attribute);
+    heading?.querySelectorAll<HTMLElement>(Resources.workerWordsSelector).forEach(t => t.style.removeProperty("max-width"));
+    this.texts().slice(0, 1).forEach(t => this.host.textContent = t);
+  }
+
+  public cut(): void {
+    const width = this.cutAt.width;
+    this.cutWords();
+    if (!this.hasTime())
+      return;
+    if (width > 0 && this.cutAt.width !== width)
+      requestAnimationFrame(() => this.placeStep());
+    else if (this.isTimeCut())
+      this.placeStep();
+  }
+
+  private placeStep(): void {
+    this.putBelow(false);
+    this.writeWhole();
+    this.cutWords();
+    if (!this.hasTime() || !this.isTimeCut())
+      return;
+    this.putBelow(true);
+    this.writeWhole();
+    this.cutWords();
   }
 
   private putBelow(isBelow: boolean): void {
-    this.rows().forEach(t => t.toggleAttribute(Resources.workBelowAttribute, isBelow));
-  }
-
-  private place(hasTime: boolean): void {
-    if (!hasTime)
-      this.putBelow(false);
-    this.fit();
-    if (!hasTime || !this.isTimeCut())
-      return;
-    this.putBelow(true);
-    this.fit();
-  }
-
-  private replace(row: Element): void {
-    const wasBelow = row.hasAttribute(Resources.workBelowAttribute);
-    row.removeAttribute(Resources.workBelowAttribute);
-    this.fit();
-    const isBelow = this.hasTime() && this.isTimeCut();
-    row.toggleAttribute(Resources.workBelowAttribute, wasBelow);
-    if (wasBelow)
-      this.fit();
-    if (isBelow === wasBelow)
-      return;
-    requestAnimationFrame(() => {
-      row.toggleAttribute(Resources.workBelowAttribute, isBelow);
-      this.fit();
-    });
+    this.host.closest(Resources.cutNamesRowSelector)?.toggleAttribute(Resources.workBelowAttribute, isBelow);
   }
 
   private isTimeCut(): boolean {
@@ -78,20 +88,26 @@ export class CutNamesDirective {
         .some(t => CutNamesDirective.isCut(t) || t.getBoundingClientRect().top > heading.getBoundingClientRect().bottom - 1));
   }
 
-  private fit(): void {
-    const heading = this.host.closest(Resources.headingSelector);
-    for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
-      heading?.removeAttribute(attribute);
-    const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
-    workers.forEach(t => t.style.removeProperty("max-width"));
-    for (const text of this.texts()) {
-      this.host.textContent = text;
+  private cutWords(): void {
+    this.cutAt = this.host.closest(Resources.cutNamesRowSelector)?.getBoundingClientRect() ?? this.cutAt;
+    for (const text of this.texts().slice(1)) {
       if (!CutNamesDirective.isCut(this.host))
         break;
+      this.host.textContent = text;
     }
+    const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => CutNamesDirective.isCut(t)));
+    const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
     workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
+  }
+
+  private watch(): void {
+    const row = this.host.closest(Resources.cutNamesRowSelector);
+    if (Object.isNull(row))
+      return;
+    this.fits.watchLine(this, row);
+    this.destroyRef.onDestroy(() => this.fits.leaveLine(this, row));
   }
 
   private static isCut(element: Element): boolean {

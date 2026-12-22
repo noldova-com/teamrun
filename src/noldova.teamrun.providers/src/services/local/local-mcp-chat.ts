@@ -80,8 +80,8 @@ export class LocalMcpChat {
     await this.dropAsync([...this.connections.values()].filter(t => !t.isOpen || launches.get(t.name)?.key !== t.key));
     const missing = [...launches.values()].filter(t => !this.connections.has(t.name));
     const failures = await Promise.all(missing.filter(t => !this.retries.has(t.name)).map(t => this.connectAsync(t, request, signal)));
-    const silent = missing.filter(t => this.retries.has(t.name) ? this.retries.get(t.name)?.hasFailed === true
-      : limit.aborted && !stop.aborted && !this.connections.has(t.name));
+    const silent = stop.aborted ? [] : missing.filter(t => this.retries.has(t.name) ? this.retries.get(t.name)?.hasFailed === true
+      : limit.aborted && !this.connections.has(t.name));
     for (const launch of silent)
       this.retries.set(launch.name, new LocalMcpRetry(launch, this.clientInfo, this.connectTimeout, this.timer));
     return failures.filter(t => !Object.isNull(t));

@@ -3290,6 +3290,106 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  @TestData(false, "accept,true,accept")
+  @TestData(true, "accept,false,decline")
+  public async letsAHandedTeammateOfAnotherProviderWorkOnceItsPlanIsApprovedUnlessPlanFirstIsTurnedOnAgainAsync(replanned: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    host.adapter.planMode = "plan";
+    host.adapter.planExitKind = "ExitPlanMode";
+    other.planMode = "plan";
+    other.planExitKind = "submit_plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    const rows = ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const seen: string[] = [];
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      seen.push(await listener.onApprovalRequested(new ApprovalAsk("plan-1", ApprovalKind.Tool, "submit_plan", "Tidy", { plan: "# Tidy" },
+        [ChildRunsTests.allow, ChildRunsTests.deny])));
+      if (replanned)
+        host.engine.planFirstRequested(chat.id);
+      const leaves = await listener.onPlanLeavingAsync?.();
+      seen.push(String(leaves));
+      if (leaves === true)
+        listener.onPlanLeft?.();
+      seen.push(await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test", "npm test",
+        [ChildRunsTests.allow, ChildRunsTests.deny])));
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
+    for (let count = 1; count <= 2; count++) {
+      await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+      const [approval] = await host.approvals.listPendingAsync(reply.id);
+      Assert.isDefined(approval);
+      await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+    }
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
+    Assert.areEqual(expected, seen.join(","));
+    const details = (await host.messages.findAsync(reply.id))?.details ?? [];
+    const row = details.find(t => t.kind === DetailKind.SubAgent);
+    Assert.areEqual(1, rows.length);
+    Assert.isDefined(row);
+    Assert.areEqual(JSON.stringify(replanned ? [row.sequence] : []),
+      JSON.stringify(details.filter(t => t.text === Resources.planApprovalWithdrawn).map(t => t.parentSequence)));
+  }
+
+  @TestMethod
+  public async selectsTheSharedServersOfAHandedTeammateOnlyOnceItLeftItsPlanAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    other.planMode = "plan";
+    other.sharedServerUnavailable = () => null;
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, dana.providerId, true));
+    const unset = await host.sharedServers.createAsync(new SharedMcpServerDefinition("unset", SharedMcpTransport.Stdio, "npx", [], ["UNSET_KEY"], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(unset.id, dana.providerId, true));
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const stop = new AbortController();
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    let stops = true;
+    host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      const selected = await select(chosen, teammateId, folder, consent);
+      if (stops)
+        stop.abort();
+      return selected;
+    };
+    const seen: string[] = [];
+    other.holdTurn = async request => {
+      const names = async (signal?: AbortSignal): Promise<string> => (await request.selectServersAsync(signal)).servers.map(t => t.name).join();
+      seen.push(request.sharedServers.map(t => t.name).join(), await names());
+      other.lastListener?.onPlanLeft?.();
+      seen.push(await names(stop.signal));
+      stops = false;
+      seen.push(await names(), await names());
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
+    Assert.isTrue(stop.signal.aborted);
+    Assert.areEqual(JSON.stringify(["", "", "", "search", "search"]), JSON.stringify(seen));
+    const left = Resources.formatSharedMcpServerLeftOut("unset", Resources.formatSharedMcpVariableUnset("UNSET_KEY"));
+    Assert.areEqual(1, (await host.messages.findAsync(reply.id))?.details.filter(t => t.text === left).length);
+  }
+
+  @TestMethod
   public async refusesATeammateWhoseProviderIsntInstalledOrWhoseSignInExpired(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "ask");

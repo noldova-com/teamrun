@@ -10,11 +10,13 @@ import { afterNextRender, DestroyRef, Directive, ElementRef, inject } from "@ang
 import "@noldova/context.core";
 
 import { Resources } from "../../resources";
+import { LineFitService } from "../services/line-fit.service";
 
 @Directive({ selector: "[nolTeamrunStatsWidth]" })
 export class StatsWidthDirective {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly fits: LineFitService = inject(LineFitService);
 
   public constructor() {
     afterNextRender(() => this.watch());
@@ -24,14 +26,7 @@ export class StatsWidthDirective {
     const row = this.host.closest<HTMLElement>(Resources.statsRowSelector);
     if (Object.isNull(row))
       return;
-    const sizes = new ResizeObserver(entries => {
-      for (const { inlineSize } of entries.flatMap(t => t.borderBoxSize))
-        row.style.setProperty(Resources.statsWidthProperty, `${inlineSize}px`);
-    });
-    sizes.observe(this.host);
-    this.destroyRef.onDestroy(() => {
-      sizes.disconnect();
-      row.style.removeProperty(Resources.statsWidthProperty);
-    });
+    this.fits.watchStats(this.host);
+    this.destroyRef.onDestroy(() => this.fits.leaveStats(this.host, row));
   }
 }

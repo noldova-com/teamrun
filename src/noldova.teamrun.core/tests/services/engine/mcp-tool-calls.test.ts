@@ -422,6 +422,38 @@ export class McpToolCallsTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsPlanningFirstForItsOwnMemberOnceAPlanIsApprovedInAReplyPlanFirstWasTurnedOnForAsync(approves: boolean): Promise<void> {
+    await using host = await McpToolCallsTests.hostAsync(new FakeTurnToolSessions(McpToolCallsTests.url));
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.returnsToPlan = true;
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const send = async (): Promise<void> => {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+      await host.engine.waitForIdle();
+    };
+    host.adapter.holdTurn = async () => {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      await McpToolCallsTests.listenerOf(host).onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy",
+        new ReplyPlan([], null, "# Tidy", !approves, approves).toJson(), "plan-text"));
+    };
+
+    await send();
+    const decided = await McpToolCallsTests.chatOf(host, chat.id);
+    host.adapter.holdTurn = null;
+    await send();
+
+    Assert.areEqual(1, host.adapter.plannedSessions.length);
+    Assert.areEqual(JSON.stringify([!approves, true]), JSON.stringify([decided.plansFirst(null), decided.plansFirst("another")]));
+    Assert.areEqual(JSON.stringify([false, !approves]), JSON.stringify(host.adapter.requests.filter(t => !t.isolated).map(t => t.requested.planFirst)));
+  }
+
+  @TestMethod
   public async takesACompletedPlanFirstReplysFinalAnswerAsItsPlanOnlyWhenItsProviderGaveNoPlanText(): Promise<void> {
     await using host = await McpToolCallsTests.hostAsync(new FakeTurnToolSessions(McpToolCallsTests.url));
     host.adapter.modeIds = ["ask", "plan"];
