@@ -96,9 +96,9 @@ export class MessageShorteningTests {
     const shortened = await MessageShorteningTests.readWholeAsync(host);
 
     Assert.areEqual(2, preparer.count);
-    Assert.areEqual(JSON.stringify(LongReply.of("m1", 3).toJson()), JSON.stringify(JSON.parse(moved)));
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 3).toJson()), moved);
     Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
-    Assert.areEqual(JSON.stringify(LongReply.of("m1", 12).toJson()), JSON.stringify(JSON.parse(shortened)));
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 12).toJson()), shortened);
   }
 
   @TestMethod

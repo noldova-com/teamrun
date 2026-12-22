@@ -1835,7 +1835,7 @@ export class Resources {
     + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
   public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
   public static readonly moveMessage: string =
-    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', ?), json) WHERE id = ?";
+    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', CAST(? AS INTEGER)), json) WHERE id = ?";
   public static readonly placeMovedMessages: string = "UPDATE messages SET sequence = -1 - sequence WHERE chatId = ? AND sequence < 0";
   public static readonly moveMessageFacts: string = "UPDATE messageFacts SET sequence = ? WHERE messageId = ?";
   public static readonly moveReadingPosition: string =
