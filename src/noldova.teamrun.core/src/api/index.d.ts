@@ -1669,9 +1669,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param chatId The chat.
    * @param teammateId The teammate, or `null` for the chat's own provider.
    * @param transaction The transaction to work in, or none for its own.
+   * @param isCurrent Tells, as the change is written, whether the approval still holds; one that no longer does records nothing. It holds by default.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
+  approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent?: () => boolean): Promise<Chat>;
 
   /**
    * Records that a member's plan is no longer approved, so that member's replies plan first again, as when its approval couldn't go ahead;
@@ -3228,6 +3229,12 @@ export interface IChatEngine {
   modeChanged(teammateId: string | null, chatId: string | null): void;
 
   /**
+   * Notes that the person turns a chat's Plan first on, before the change is written, so a plan approved earlier no longer counts.
+   * @param chatId The chat.
+   */
+  planFirstRequested(chatId: string): void;
+
+  /**
    * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
    * its stop note; then withdraws each waiting card of the teammate's replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param teammateId The teammate whose mode or provider changed.
@@ -3912,6 +3919,10 @@ export declare class Resources {
    * The note on a reply that started nothing because its member began to plan first after its last check.
    */
   public static readonly planFirstBeforeLaunch: string;
+  /**
+   * The note on a reply that goes on planning because Plan first was turned on after the person approved its plan.
+   */
+  public static readonly planApprovalWithdrawn: string;
   /**
    * The refusal of a send whose Starts changed before the person allowed it.
    */
@@ -10038,6 +10049,7 @@ export declare class TurnRequest {
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
+   * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -10064,7 +10076,8 @@ export declare class TurnRequest {
     extraDirectories?: readonly string[],
     memory?: TurnMemory | null,
     delegates?: boolean,
-    instructionEdits?: ReadonlyMap<string, string>);
+    instructionEdits?: ReadonlyMap<string, string>,
+    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -10087,6 +10100,23 @@ export declare class TurnRequest {
    * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
    */
   public withoutSession(): TurnRequest;
+
+  /**
+   * Selects the shared MCP servers of a turn that was launched to plan, and so without any, after the person approved its plan. It asks the
+   * same consent as a launch does, and notes in the reply the servers left out. An adapter that keeps the session it planned in calls it once
+   * it has reported `onPlanLeft`.
+   * @param signal Ends the selection, such as when the turn plans again; none by default.
+   * @returns The selection; none when the signal ended it, when the reply still plans or plans again by the time the servers are chosen, or when
+   * its mode only reads or is no longer allowed.
+   */
+  public selectServersAsync(signal?: AbortSignal): Promise<SharedMcpSelection>;
+
+  /**
+   * This request with other shared MCP servers.
+   * @param selection The servers, with their saved secrets' values.
+   * @returns A new request, the same in all else.
+   */
+  public withServers(selection: SharedMcpSelection): TurnRequest;
 
   /**
    * This request with other settings.
@@ -12113,9 +12143,10 @@ export declare class ChatsService implements IChatsService {
    * @param chatId The chat.
    * @param teammateId The teammate, or `null` for the chat's own provider.
    * @param transaction The transaction to work in, or none for its own.
+   * @param isCurrent Tells, as the change is written, whether the approval still holds; one that no longer does records nothing. It holds by default.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  public approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
+  public approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent?: () => boolean): Promise<Chat>;
 
   /**
    * Records that a member's plan is no longer approved, so that member's replies plan first again, as when its approval couldn't go ahead;
@@ -14762,7 +14793,16 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public static readsWith(payload: JsonValue, reads: readonly string[]): boolean;
 
   /**
-   * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it.
+   * Notes which of the chat's Plan first requests came before the person approved a plan, so a later one withdraws that approval. A card that
+   * doesn't hand in a plan is left alone. A handed teammate's card is told by its own provider's `planExitKind`, not by the reply's.
+   * @param approval The card the person approved.
+   * @param planVersion The gate's {@link ModeGate.planVersion} when the decision arrived.
+   */
+  public notePlanDecision(approval: Approval, planVersion: number): void;
+
+  /**
+   * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it. A turn may not leave, and goes on
+   * planning, once the person turned Plan first on after approving its plan; a note in the reply then says so.
    * @param helper The id of the helper whose turn leaves it, or `null` (the default) for the reply's own turn.
    * @returns Whether the turn may leave.
    */
@@ -14773,6 +14813,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param helper The id of the helper whose turn left it, or `null` (the default) for the reply's own turn.
    */
   public onPlanLeft(helper?: string | null): void;
+
+  /**
+   * Tells whether a turn that planned may now work: it left its plan mode, its tools no longer only read, the gate still allows its mode, and Plan
+   * first wasn't turned on after its plan was approved.
+   * @param helper The id of the helper whose turn it is, or `null` (the default) for the reply's own turn.
+   * @returns Whether it may, so its shared MCP servers can be selected.
+   */
+  public hasLeftPlanAsync(helper?: string | null): Promise<boolean>;
+
+  /**
+   * Adds the notes about shared MCP servers a turn was left without, each only once in a reply.
+   * @param notes The notes, one step each.
+   */
+  public noteServersAsync(notes: readonly string[]): Promise<void>;
 
   /**
    * Notes that the reply's own session returned to its plan mode after Plan first was turned on during the turn, so its gate checks a later plan
@@ -15386,6 +15440,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public modeChanged(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public planFirstRequested(chatId: string): void;
 
   /**
    * @inheritdoc
@@ -19095,6 +19154,25 @@ export declare class ModeGate {
    * @param chatId The chat, or `null` for every chat.
    */
   public changed(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * Notes that the person turns a chat's Plan first on.
+   * @param chatId The chat.
+   */
+  public planFirst(chatId: string): void;
+
+  /**
+   * How many times Plan first was turned on, over all chats.
+   */
+  public get planVersion(): number;
+
+  /**
+   * Tells whether the person turned a chat's Plan first on after a decision.
+   * @param chatId The chat.
+   * @param version The {@link ModeGate.planVersion} when the decision arrived.
+   * @returns `true` only for a later request of that chat.
+   */
+  public plansAgainSince(chatId: string, version: number): boolean;
 
   /**
    * The version of an item's teammate and chat, which changes with every change {@link ModeGate.changed} notes.

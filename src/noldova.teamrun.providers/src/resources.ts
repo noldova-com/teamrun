@@ -3391,10 +3391,8 @@ export class Resources {
   public static readonly localChooseEffortAbility: string = "the levels its model's server names, or else thinking on or off";
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
-  public static readonly localPlanModeAbility: string = "it has no plan mode";
   public static readonly localModesAbility: string = "TeamRun's own file and command tools";
   public static readonly localQuestionsAbility: string = "it asks in its reply's text";
-  public static readonly localPlanChecklistAbility: string = "it writes its checklist as plain text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
   public static readonly localBackgroundCommandsAbility: string = "it has no background commands";

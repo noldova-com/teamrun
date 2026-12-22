@@ -170,6 +170,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private leaveGrant: number;
   private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
+  private readonly planDecisions: Map<string | null, number> = new Map();
+  private readonly notedServers: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
   private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
@@ -266,8 +268,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
         : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
           ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
-      for (const note of notes)
-        await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
+      await this.noteServersAsync(notes);
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
       const gate = this.launchGate;
@@ -397,7 +398,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
     const gated = this.gated;
-    const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.gate.decisionPathOf(gated.kind, approval.nativeKind);
+    const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.decisionPathOf(this.gate, gated, approval);
     for (;;) {
       const verdict = await this.grantVerdictAsync(path, this.helperApprovals.get(approval.id) ?? null);
       if (!Object.isNull(verdict.refusal) || this.readOnlyAsks.has(approval.id))
@@ -433,16 +434,39 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  public notePlanDecision(approval: Approval, planVersion: number): void {
+    const gated = this.gated;
+    if (!Object.isNull(this.gate) && !Object.isNull(gated) && this.decisionPathOf(this.gate, gated, approval) === ModeGatePath.PlanExit)
+      this.planDecisions.set(this.helperApprovals.get(approval.id) ?? null, planVersion);
+  }
+
   public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
     const grant = this.ceiling.grantLeave();
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
     if (Object.isNull(verdict.refusal)) {
+      if (this.plansAgain(helper)) {
+        await this.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.planApprovalWithdrawn, null, null, helper));
+        return false;
+      }
       if (Object.isNull(helper))
         this.leaveGrant = grant;
       return true;
     }
     this.stopRefused(verdict.refusal);
     return false;
+  }
+
+  public async hasLeftPlanAsync(helper: string | null = null): Promise<boolean> {
+    if (Object.isNull(helper) ? !this.leftPlan || !Object.isNull(await this.readsAsync()) : !this.helpersLeftPlan.has(helper))
+      return false;
+    return Object.isNull((await this.grantVerdictAsync(ModeGatePath.Grant, helper)).refusal) && !this.plansAgain(helper);
+  }
+
+  public async noteServersAsync(notes: readonly string[]): Promise<void> {
+    for (const note of notes.filter(t => !this.notedServers.has(t))) {
+      this.notedServers.add(note);
+      await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
+    }
   }
 
   public onPlanReturned(): void {
@@ -459,6 +483,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public trackHelper(helper: ITrackedSubAgent): void {
     this.helpers.set(helper.id, helper);
+  }
+
+  private decisionPathOf(gate: ModeGate, gated: ModeGateItem, approval: Approval): ModeGatePath {
+    const item = this.itemOf(ModeGatePath.ApprovalDecision, gated, this.helperApprovals.get(approval.id) ?? null);
+    return gate.decisionPathOf(Object.isNull(item.planner) ? item.kind : item.planner.kind, approval.nativeKind);
+  }
+
+  private plansAgain(helper: string | null): boolean {
+    const decided = this.planDecisions.get(helper);
+    return !Object.isNull(this.gate) && !Object.isUndefined(decided) && this.gate.plansAgainSince(this.message.chatId, decided);
   }
 
   private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
@@ -1661,7 +1695,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {
     const chats = this.chats;
-    if (detail.kind !== DetailKind.Plan || !Object.isNull(detail.parentItemId) || !this.provenance.requested.planFirst || Object.isNull(chats)
+    if (detail.kind !== DetailKind.Plan || !Object.isNull(detail.parentItemId) || Object.isNull(chats)
+      || !this.provenance.requested.planFirst && !this.returnedToPlan
       || (await chats.findAsync(this.message.chatId))?.plansFirst(this.message.teammateId) !== true)
       return;
     let approved: boolean;
@@ -1673,7 +1708,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (!approved)
       return;
-    await chats.approvePlanAsync(this.message.chatId, this.message.teammateId);
+    await chats.approvePlanAsync(this.message.chatId, this.message.teammateId, undefined, () => !this.plansAgain(null));
     this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 

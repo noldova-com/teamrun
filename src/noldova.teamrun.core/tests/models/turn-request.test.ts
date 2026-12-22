@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, TurnMemory, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { Resources, SharedMcpSelection, SharedMcpValues, TurnMemory, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { MessageAttachment, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -117,6 +117,28 @@ export class TurnRequestTests {
     Assert.isFalse(fresh.delegates);
     Assert.isTrue(fresh.adoptSender("t1"));
     Assert.areEqual("Look", new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1").withoutSession().prompt);
+  }
+
+  @TestMethod
+  public async takesOtherServersAndSelectsThemInEveryCopyAsync(): Promise<void> {
+    const [shared, later] = ["search", "later"].map(t => new SharedMcpServerDefinition(t, SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    Assert.isDefined(shared);
+    Assert.isDefined(later);
+    const selection = new SharedMcpSelection([later], ["Left out"], new SharedMcpValues(new Map([["later", new Map([["KEY", "saved"]])]])));
+    const image = new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png");
+    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [image], "Role", "Context", {}, false, null, [shared], null,
+      undefined, undefined, null, false, null, false, null, [], null, false, undefined, () => Promise.resolve(selection));
+
+    const sent = request.withServers(selection);
+    const selected = await Promise.all([request, sent, request.withRequested(TurnRequestTests.requested), request.withoutSession(), request.withoutImages()]
+      .map(t => t.selectServersAsync()));
+
+    Assert.areEqual("later", sent.sharedServers.map(t => t.name).join());
+    Assert.areEqual(selection.values, sent.sharedValues);
+    Assert.areEqual(JSON.stringify(["Look", "session-1", "Role", "Context", false]),
+      JSON.stringify([sent.prompt, sent.resumeNativeSessionId, sent.instructions, sent.freshPrompt, sent.delegates]));
+    Assert.isTrue(selected.every(t => t === selection));
+    Assert.areEqual(SharedMcpSelection.none, await new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).selectServersAsync());
   }
 
   @TestMethod
