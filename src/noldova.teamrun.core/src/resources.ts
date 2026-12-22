@@ -1525,17 +1525,29 @@ export class Resources {
   public static readonly selectMessagesMatching: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
     + "ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
   public static readonly countMessagesMatching: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? LIMIT ?)";
+  public static readonly selectSearchStep: string =
+    "SELECT id, position, foundRows, json_array_length(foundRows) AS count FROM (SELECT min(id) AS id, count(*) AS position, "
+    + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
+    + "(SELECT rowid AS id, text FROM messageText WHERE rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?) HAVING count(*) > 0)";
+  public static readonly selectSearchHits: string =
+    "SELECT m.json, c.json AS chat FROM json_each(?) t JOIN messages m ON m.rowid = t.value JOIN chats c ON c.id = m.chatId ORDER BY m.rowid DESC LIMIT ?";
+  public static readonly firstSearchStepRows: number = 64;
+  public static readonly maximumSearchStepRows: number = 512;
+  public static readonly selectMessagesAtEdges: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
+    + "AND (' ' || text || ' ') GLOB ? ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
+  public static readonly countMessagesAtEdges: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
+    + "AND (' ' || text || ' ') GLOB ? LIMIT ?)";
   public static readonly selectMessagesContaining: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM (SELECT rowid, text FROM messageText "
-    + "ORDER BY rowid DESC LIMIT ?) WHERE text GLOB ? ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId "
+    + "ORDER BY rowid DESC LIMIT ?) WHERE (' ' || text || ' ') GLOB ? ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId "
     + "ORDER BY t.rowid DESC";
   public static readonly countMessagesContaining: string = "SELECT count(*) AS count FROM (SELECT rowid FROM (SELECT rowid, text FROM messageText "
-    + "ORDER BY rowid DESC LIMIT ?) WHERE text GLOB ? LIMIT ?)";
+    + "ORDER BY rowid DESC LIMIT ?) WHERE (' ' || text || ' ') GLOB ? LIMIT ?)";
   public static readonly countLatestIndexed: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText ORDER BY rowid DESC LIMIT ?)";
   public static readonly selectLatestChats: string = "SELECT json FROM chats ORDER BY updatedAt DESC, rowid DESC LIMIT ?";
   public static readonly countChats: string = "SELECT count(*) AS count FROM chats";
   public static readonly selectChatsByTitleLimited: string =
-    "SELECT json FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\' ORDER BY updatedAt DESC, rowid DESC LIMIT ?";
-  public static readonly countChatsByTitle: string = "SELECT count(*) AS count FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\'";
+    "SELECT json FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC, rowid DESC LIMIT ?";
+  public static readonly countChatsByTitle: string = "SELECT count(*) AS count FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ?";
   public static readonly selectTeammateNamesByChat: string =
     "SELECT json_extract(t.json, '$.name') AS name FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId WHERE m.chatId = ? ORDER BY m.joinedAt, m.rowid";
   public static readonly trigramLength: number = 3;
@@ -1656,13 +1668,13 @@ export class Resources {
   public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatsByTitle: string =
-    "SELECT json FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\' ORDER BY updatedAt DESC";
+    "SELECT json FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC";
   public static readonly selectChatsMatching: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE messageText MATCH ?");
   public static readonly selectChatsContaining: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE +text GLOB ?");
   public static readonly foundRowsColumn: string = "foundRows";
   public static readonly selectLatestHolding: string =
     `SELECT m.json FROM messages m WHERE m.chatId = ? AND +m.rowid IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
-    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' AND json_extract(d.value, '$.text') GLOB ?) ORDER BY m.updatedAt DESC, m.rowid DESC LIMIT 1`;
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' AND (' ' || json_extract(d.value, '$.text') || ' ') GLOB ?) ORDER BY m.updatedAt DESC, m.rowid DESC LIMIT 1`;
   public static readonly likeEscapePattern: RegExp = /[\\%_]/g;
   public static readonly likeEscapePrefix: string = "\\";
   public static readonly likeWildcard: string = "%";
@@ -2952,7 +2964,7 @@ export class Resources {
   }
 
   public static formatGlobPattern(query: string): string {
-    const characters = [...query].map(t => {
+    const characters = Resources.searchCharacters(query, t => {
       const cases = [...Resources.foldClassOf(t)];
       return cases.length > 1 || Resources.globSpecials.includes(t) ? `[${cases.join(String.empty)}]` : t;
     });
@@ -2971,9 +2983,12 @@ export class Resources {
   }
 
   private static createFoldTable(): ReadonlyMap<string, string> {
+    const changesCase = /[\p{Changes_When_Uppercased}\p{Changes_When_Lowercased}]/u;
     const table = new Map<string, string>();
     for (let code = 0; code <= Resources.lastFoldedCodePoint; code++) {
       const character = String.fromCodePoint(code);
+      if (!changesCase.test(character))
+        continue;
       const folded = Resources.foldOf(character);
       if (folded !== character)
         table.set(folded, `${table.get(folded) ?? folded}${character}`);
@@ -2983,8 +2998,8 @@ export class Resources {
 
   public static formatSnippet(text: string, query: string): string {
     const flat = text.replace(Resources.whitespacePattern, Resources.space).trim();
-    const found = text.search(Resources.formatFoldPattern(query));
-    const before = found < 0 ? String.empty : text.slice(0, found + query.length - query.trimStart().length);
+    const found = `${Resources.space}${text}${Resources.space}`.search(Resources.formatFoldPattern(query));
+    const before = found < 0 ? String.empty : text.slice(0, found - 1 + query.length - query.trimStart().length);
     const index = before.replace(Resources.whitespacePattern, Resources.space).trimStart().length;
     const start = Math.max(0, index - Resources.snippetLead);
     const end = Math.min(flat.length, start + Resources.snippetLength);
@@ -2994,8 +3009,13 @@ export class Resources {
     return `${lead}${flat.slice(start, end)}${tail}`;
   }
 
+  private static searchCharacters(query: string, render: (character: string) => string): string[] {
+    return [...query].map((character, index, characters) =>
+      character === Resources.space && (index === 0 || index === characters.length - 1) ? "[ \r\n]" : render(character));
+  }
+
   private static formatFoldPattern(query: string): RegExp {
-    const classes = [...query].map(t => `[${Resources.foldClassOf(t).replace(Resources.classSpecialsPattern, Resources.classSpecialEscaped)}]`);
+    const classes = Resources.searchCharacters(query, t => `[${Resources.foldClassOf(t).replace(Resources.classSpecialsPattern, Resources.classSpecialEscaped)}]`);
     return new RegExp(classes.join(String.empty), "u");
   }
 

@@ -665,7 +665,7 @@ export class RequestDispatcher {
       case MethodName.TeammatePullRequestList:
         return (await RequestDispatcher.require(this.branchPushes, method).listOfTeammateAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.MessageSearch:
-        return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
+        return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload), signal)).toJson();
       case MethodName.MessageList:
         return (await this.messages.listFirstAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.MessageListOpen:

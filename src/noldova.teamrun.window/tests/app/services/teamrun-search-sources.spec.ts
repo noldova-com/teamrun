@@ -165,6 +165,26 @@ describe("TeamRunSearchSources", () => {
       [{ query: "term", limit: Resources.searchLimit }, { query: "term", limit: Resources.searchLimit }], [0, 0, 0, 7, 14]]);
   });
 
+  it("cancels a running search when another letter is typed and starts the next without waiting for the old result", async () => {
+    await load();
+    const first = new DeferredResponse();
+    let calls = 0;
+    context.answer(MethodName.MessageSearch, () => calls++ === 0 ? first.promise : new MessageSearchResult(messages, 14, false).toJson());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const source = sources().messages;
+    const old = new AbortController();
+    const slow = source.searchAsync(" AI", old.signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    old.abort();
+    const next = source.searchAsync(" AIR", signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    const sent = calls;
+    first.resolve(new MessageSearchResult(messages, 14, false).toJson());
+
+    expect(context.cancelled.map(t => t.parameters)).toEqual([{ query: " AI", limit: Resources.searchLimit }]);
+    expect([sent, (await slow).total, (await next).total]).toEqual([2, 0, 14]);
+  });
+
   it("sends a message search only once the one before it has answered, and drops one typed over while it waited", async () => {
     await load();
     const first = new DeferredResponse();

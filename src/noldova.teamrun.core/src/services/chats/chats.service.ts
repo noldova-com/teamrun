@@ -67,6 +67,7 @@ import type { DatabaseContext } from "../database-context.js";
 import type { MessageTable } from "../messages/message-table.js";
 import { OrganizationService } from "../organization/organization.service.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
+import { StepPace } from "../step-pace.js";
 import { ChatFolders } from "./chat-folders.js";
 
 export class ChatsService implements IChatsService {
@@ -752,9 +753,8 @@ export class ChatsService implements IChatsService {
       const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)
         : new MessageQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word)], MessageReach.none);
       const holding = Resources.formatGlobPattern(params.query);
-      const pattern = Resources.formatLikePattern(params.query);
       const hits = new Map<string, ChatSearchHit>();
-      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [pattern]))) {
+      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [holding]))) {
         const chat = Chat.fromJson(ChatsService.parse(record));
         const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, null, chat.title, chat.updatedAt);
         hits.set(chat.id, hit);
@@ -785,7 +785,7 @@ export class ChatsService implements IChatsService {
 
   public async findChatsAsync(params: ChatFindParams): Promise<ChatFindResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
-      const pattern = Resources.formatLikePattern(params.query);
+      const pattern = Resources.formatGlobPattern(params.query);
       const blank = params.query.length === 0;
       const records = await transaction.queryAsync(blank ? new SqlQuery(Resources.selectLatestChats, [params.limit])
         : new SqlQuery(Resources.selectChatsByTitleLimited, [pattern, params.limit]));
@@ -797,33 +797,73 @@ export class ChatsService implements IChatsService {
     });
   }
 
-  public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
+  public async searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult> {
+    const query = params.query;
+    const short = [...query].length < Resources.trigramLength;
+    const edges = query.startsWith(Resources.space) || query.endsWith(Resources.space);
+    const word = edges ? query.trim() : query;
+    if (!short && [...word].length < Resources.trigramLength)
+      return this.searchInStepsAsync(params, signal);
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const query = params.query;
-      const short = [...query].length < Resources.trigramLength;
-      const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);
-      const window = short ? [Resources.shortSearchRows] : [];
-      const selected = new MessageQuery(short ? Resources.selectMessagesContaining : Resources.selectMessagesMatching, [...window, pattern, params.limit],
-        MessageReach.none);
-      const hits = (await this.table.queryAsync(selected, transaction)).flatMap(t => {
-        const message = this.table.reader.read(t);
-        if (Object.isNull(message))
-          return [];
-        const chat = Chat.fromJson(JsonReader.parse(t.readString(Resources.chatColumn)).toJson());
-        const text = message.details.filter(u => u.kind === DetailKind.Text).map(u => u.text).join(Resources.space);
-        const provenance = message.provenance;
-        return [new MessageSearchHit(chat.id, chat.projectId, chat.title, message.id, message.sequence, message.author, message.sender?.name ?? null, message.teammateName,
-          provenance?.providerId ?? null, Object.isNull(provenance) ? null : provenance.observed.kind ?? provenance.requested.kind, Resources.formatSnippet(text, query),
-          message.createdAt)];
-      });
+      const count = short ? Resources.countMessagesContaining : edges ? Resources.countMessagesAtEdges : Resources.countMessagesMatching;
+      const filters = short ? [Resources.shortSearchRows, Resources.formatGlobPattern(query)]
+        : edges ? [Resources.formatMatchPhrase(word), Resources.formatGlobPattern(query)] : [Resources.formatMatchPhrase(word)];
+      const selected = new MessageQuery(short ? Resources.selectMessagesContaining : edges ? Resources.selectMessagesAtEdges : Resources.selectMessagesMatching,
+        [...filters, params.limit], MessageReach.none);
+      const hits = this.searchHits(await this.table.queryAsync(selected, transaction), query);
       const counted = hits.length < params.limit ? hits.length
-        : await this.countOfAsync(new SqlQuery(short ? Resources.countMessagesContaining : Resources.countMessagesMatching,
-          [...window, pattern, Resources.messageSearchCountCap + 1]), transaction);
+        : await this.countOfAsync(new SqlQuery(count, [...filters, Resources.messageSearchCountCap + 1]), transaction);
       const unread = short
         && await this.countOfAsync(new SqlQuery(Resources.countLatestIndexed, [Resources.shortSearchRows + 1]), transaction) > Resources.shortSearchRows;
       const capped = unread || counted > Resources.messageSearchCountCap;
       return new MessageSearchResult(hits, capped ? Resources.messageSearchCountCap : Math.max(hits.length, counted), capped);
+    });
+  }
+
+  private async searchInStepsAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult> {
+    const pattern = Resources.formatGlobPattern(params.query);
+    const hits: MessageSearchHit[] = [];
+    let before = Number.MAX_SAFE_INTEGER;
+    let rows = Resources.firstSearchStepRows;
+    let total = 0;
+    for (;;) {
+      const started = performance.now();
+      const more = await this.context.database.connection.runInTransactionAsync(async transaction => {
+        signal?.throwIfAborted();
+        await this.requireSearchReadyAsync(transaction);
+        const [step] = await transaction.queryAsync(new SqlQuery(Resources.selectSearchStep, [pattern, before, rows]));
+        if (Object.isUndefined(step))
+          return false;
+        before = step.readInteger(Resources.idColumn);
+        const count = step.readInteger(Resources.countColumn);
+        total += count;
+        if (count > 0 && hits.length < params.limit) {
+          const selected = new MessageQuery(Resources.selectSearchHits, [step.readString(Resources.foundRowsColumn), params.limit - hits.length], MessageReach.none);
+          hits.push(...this.searchHits(await this.table.queryAsync(selected, transaction), params.query));
+        }
+        return total <= Resources.messageSearchCountCap && step.readInteger(Resources.positionColumn) === rows;
+      });
+      if (!more)
+        return new MessageSearchResult(hits, Math.min(total, Resources.messageSearchCountCap), total > Resources.messageSearchCountCap);
+      const elapsed = performance.now() - started;
+      rows = StepPace.next(rows, Resources.firstSearchStepRows, Resources.maximumSearchStepRows, elapsed);
+      await StepPace.yieldAsync();
+      signal?.throwIfAborted();
+    }
+  }
+
+  private searchHits(records: readonly DataRecord[], query: string): MessageSearchHit[] {
+    return records.flatMap(t => {
+      const message = this.table.reader.read(t);
+      if (Object.isNull(message))
+        return [];
+      const chat = Chat.fromJson(JsonReader.parse(t.readString(Resources.chatColumn)).toJson());
+      const text = message.details.filter(u => u.kind === DetailKind.Text).map(u => u.text).join(Resources.space);
+      const provenance = message.provenance;
+      return [new MessageSearchHit(chat.id, chat.projectId, chat.title, message.id, message.sequence, message.author, message.sender?.name ?? null, message.teammateName,
+        provenance?.providerId ?? null, Object.isNull(provenance) ? null : provenance.observed.kind ?? provenance.requested.kind, Resources.formatSnippet(text, query),
+        message.createdAt)];
     });
   }
 

@@ -37,7 +37,7 @@ export class TeamRunSearchSources {
           await searching;
           if (signal.aborted)
             return new SearchAnswer([], 0);
-          const request = store().searchMessages(query);
+          const request = store().searchMessages(query, signal);
           searching = request.then(() => undefined, () => undefined);
           try {
             const found = await request;
@@ -46,6 +46,8 @@ export class TeamRunSearchSources {
             return new SearchAnswer(found.hits.map(t => TeamRunSearchSources.messageResult(context, store(), t, query, now)), total);
           }
           catch (error) {
+            if (signal.aborted)
+              return new SearchAnswer([], 0);
             if (!(error instanceof RuntimeRequestException) || error.code !== ErrorCode.Unavailable)
               throw error;
             return new SearchAnswer([new SearchResult(Resources.messagesSearchUnavailable, Resources.messagesSearchUnavailableTitle, error.message, () => Promise.resolve())], 1);

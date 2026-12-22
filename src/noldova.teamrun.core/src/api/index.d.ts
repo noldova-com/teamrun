@@ -2038,9 +2038,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    */
-  searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -5266,6 +5267,31 @@ export declare class Resources {
    */
   public static readonly countMessagesMatching: string;
   /**
+   * Reads the next batch below an exclusive rowid. Returns its oldest rowid as `id`, rows read as `position`,
+   * matching rowids as `foundRows` and their number as `count`. Takes a GLOB pattern, rowid and batch size.
+   */
+  public static readonly selectSearchStep: string;
+  /**
+   * Reads the matching messages and chats for a JSON array of rowids, newest first, up to the remaining result limit.
+   */
+  public static readonly selectSearchHits: string;
+  /**
+   * Number of rows in the first batch of a spaced search without an indexable inner phrase.
+   */
+  public static readonly firstSearchStepRows: number;
+  /**
+   * Maximum rows per batch as the search adapts to the time each read takes.
+   */
+  public static readonly maximumSearchStepRows: number;
+  /**
+   * Selects the newest phrase matches whose space-padded text matches the boundary GLOB, up to the requested limit.
+   */
+  public static readonly selectMessagesAtEdges: string;
+  /**
+   * Counts the same phrase and boundary matches as `selectMessagesAtEdges`, up to the count limit.
+   */
+  public static readonly countMessagesAtEdges: string;
+  /**
    * Selects, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, each with its chat's
    * JSON as `chat`, the last saved first by the index's rowid, at most a limit; for a text shorter than a trigram, which the index
    * can't match.
@@ -5289,11 +5315,11 @@ export declare class Resources {
    */
   public static readonly countChats: string;
   /**
-   * Selects the chats whose title matches a LIKE pattern, the latest updated first, at most a limit.
+   * Selects the chats whose space-padded title matches a GLOB pattern, the latest updated first, at most a limit.
    */
   public static readonly selectChatsByTitleLimited: string;
   /**
-   * Counts the chats whose title matches a LIKE pattern, as `count`.
+   * Counts the chats whose space-padded title matches a GLOB pattern, as `count`.
    */
   public static readonly countChatsByTitle: string;
   /**
@@ -6092,7 +6118,7 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title matches a LIKE pattern, the latest first.
+   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
    */
   public static readonly selectChatsByTitle: string;
   /**
@@ -6110,7 +6136,7 @@ export declare class Resources {
   public static readonly foundRowsColumn: string;
   /**
    * Selects the message updated last in a chat, among the found rowids, that has a `Text` detail matching a GLOB pattern on its own: the
-   * chat's id, the rowids as a JSON array, and the pattern.
+   * chat's id, the rowids as a JSON array, and the pattern. Each detail is padded with a space at each end.
    */
   public static readonly selectLatestHolding: string;
   /**
@@ -8938,7 +8964,7 @@ export declare class Resources {
 
   /**
    * Renders a text as a GLOB pattern that finds it anywhere, each character that folds with others as a bracket of its fold class,
-   * and each GLOB special in brackets, so it matches case-insensitively as the trigram index does.
+   * and each GLOB special in brackets. An outer space matches a space, CR or LF, including padding at the ends of the text.
    * @param query The text to find.
    * @returns The pattern.
    */
@@ -12395,8 +12421,8 @@ export declare class ChatsService implements IChatsService {
   public setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Finds the conversations whose title contains a text, with SQLite's `LIKE`, or whose messages do, through the `messageText` index as
-   * `searchMessagesAsync` reads it, a text of fewer than 3 characters in the last 2,000 index rows only: one hit per conversation, the title
+   * Finds the conversations whose title or messages contain the text. An outer space matches a space, a line break or a text edge.
+   * Even a short query looks through the entire index, with one hit per conversation, the title
    * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
    * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
@@ -12406,7 +12432,7 @@ export declare class ChatsService implements IChatsService {
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
   /**
-   * Finds chats for the window's search through SQLite's `LIKE` over each chat's title: with a blank text the latest updated
+   * Finds chats for the window's search by matching a GLOB against each padded title: with a blank text the latest updated
    * chats, else those whose title contains it, the latest updated first, at most the limit, each with the names of its
    * teammates in the order they joined, and a count of every chat that matches.
    * @param params The text, possibly blank, and the most chats.
@@ -12415,19 +12441,21 @@ export declare class ChatsService implements IChatsService {
   public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
-   * which indexes spaces as it does other characters, as one quoted phrase, so a
-   * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
+   * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
+   * For a spaced query of at least three characters with a shorter inner phrase, each batch reads the index text in its own
+   * transaction and releases the connection between batches. An older row can change before its batch is read.
+   * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
-  public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
