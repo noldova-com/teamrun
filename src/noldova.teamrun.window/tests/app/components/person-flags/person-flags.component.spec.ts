@@ -328,6 +328,7 @@ describe("PersonFlagsComponent", () => {
       onTestFinished(() => AppearanceFixture.reset());
       const long = SampleFlags.of("o9", "The icon set needs your look before the release, the small sizes first.", "alice", "c2");
       await renderAll(chats, ...many(3), long);
+      await click(rest());
       element().style.width = "18rem";
       const line = Required.of([...element().querySelectorAll<HTMLElement>(".elsewhere .line")].find(t => t.scrollWidth > t.clientWidth));
       const box = (part: Element): DOMRect => part.getBoundingClientRect();

@@ -560,7 +560,7 @@ describe("TeamRun's window part", () => {
 
     expect([flags?.title, flags?.type, flags?.default, flags?.locality, flags?.page, flags?.group, flags?.description]).toEqual(["Questions from other chats",
       { kind: "Number", minimum: 1, maximum: 100, step: 1 }, 3, "Shared", "TeamRun", "Chat details",
-      "How many questions and notes that this chat's teammates left for you in other chats show above the message box. Show more opens the rest."]);
+      "Above the message box, a chat lists the questions its teammates left for you in other chats. This is how many show before Show more, which opens the rest."]);
     expect(declaration.contributes.settings).toContain("teamrun.otherChatFlags");
   });
 
