@@ -33,7 +33,7 @@
   ],
   "dependencies": {
     "@csstools/css-tokenizer": "4.0.3",
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@noldova/teamrun.cli": "__VERSION__",
     "@noldova/teamrun.core": "__VERSION__",
     "@noldova/teamrun.protocol": "__VERSION__",

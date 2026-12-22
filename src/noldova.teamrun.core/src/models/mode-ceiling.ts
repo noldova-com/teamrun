@@ -22,6 +22,7 @@ export class ModeCeiling {
   private work: number;
   private workName: string;
   private planning: boolean;
+  private running: string;
   private planRequests: number = 0;
 
   public constructor(work: number, workName: string, planName: string | null = null, planning: boolean = false, modes: readonly ProviderMode[] = [],
@@ -32,6 +33,7 @@ export class ModeCeiling {
     this.modes = modes;
     this.planId = planId;
     this.planning = planning && !Object.isNull(planName);
+    this.running = this.name;
   }
 
   public get level(): number {
@@ -44,6 +46,10 @@ export class ModeCeiling {
 
   public get name(): string {
     return this.planning && !Object.isNull(this.planName) ? this.planName : this.workName;
+  }
+
+  public get runningName(): string {
+    return this.running;
   }
 
   public static of(adapters: readonly IProviderAdapter[], requested: RequestedSettings): ModeCeiling {
@@ -77,7 +83,10 @@ export class ModeCeiling {
 
   public planFirst(): void {
     this.planRequests += 1;
-    if (this.planning || Object.isNull(this.planName))
+    if (Object.isNull(this.planName))
+      return;
+    this.running = this.planName;
+    if (this.planning)
       return;
     this.planning = true;
     for (const watcher of [...this.watchers])
@@ -85,12 +94,25 @@ export class ModeCeiling {
   }
 
   public leavePlan(mode: string, grant: number): void {
-    const listed = this.modes.find(t => t.id === mode);
-    if (!this.planning || grant !== this.planRequests || Object.isUndefined(listed) || listed.id === this.planId)
+    const listed = this.leftFor(mode, grant);
+    if (Object.isUndefined(listed))
+      return;
+    this.running = listed.name;
+    if (!this.planning)
       return;
     this.planning = false;
     this.work = ModeLevels.of(listed, Resources.handOffReadOnlyLevel);
     this.workName = listed.name;
+  }
+
+  public noteMode(mode: string, grant: number): void {
+    const listed = this.leftFor(mode, grant);
+    if (!Object.isUndefined(listed) && this.running === this.planName)
+      this.running = listed.name;
+  }
+
+  private leftFor(mode: string, grant: number): ProviderMode | undefined {
+    return grant === this.planRequests && mode !== this.planId ? this.modes.find(t => t.id === mode) : undefined;
   }
 
   public watch(watcher: ICeilingWatcher): void {

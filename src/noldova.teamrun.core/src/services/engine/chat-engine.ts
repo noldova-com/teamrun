@@ -30,6 +30,10 @@ import {
   ChatCreateParams,
   ChatResponderParams,
   ChatIdParams,
+  type ChatListParams,
+  type ChatReplySettings,
+  type RunningSettings,
+  type RunningSettingsParams,
   type ChatRewindParams,
   ChatRewindResult,
   type ChatRewindScope,
@@ -106,6 +110,7 @@ import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import type { IKnownModels } from "../../interfaces/i-known-models.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
@@ -154,6 +159,7 @@ import { OrganizationChats } from "./organization-chats.js";
 import { OwnCompactions } from "./own-compactions.js";
 import { ReplyOrigins } from "./reply-origins.js";
 import { ReplyStops } from "./reply-stops.js";
+import { ReplySettingsReader } from "./reply-settings.reader.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { ReplyTurns } from "./reply-turns.js";
 import { OwedWakes } from "./owed-wakes.js";
@@ -263,6 +269,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly ownCompactions: OwnCompactions;
   private readonly replyStops: ReplyStops;
   private readonly replySustain: ReplySustain;
+  private readonly replySettings: ReplySettingsReader;
   private readonly replyTurns: ReplyTurns;
   private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
@@ -433,6 +440,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
+    this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, events, timer, log);
@@ -1454,6 +1462,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public runningReplyOf(senderToken: string): Message {
     return this.requireTurn(senderToken).message;
+  }
+
+  public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]> {
+    return this.replySettings.listAsync(params, models);
+  }
+
+  public readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings> {
+    return this.replySettings.readRunningAsync(params, models);
   }
 
   private requireTurn(token: string): ReplyWork {
