@@ -165,9 +165,9 @@ export class ConversationMembersComponent {
   }
 
   private mainFolderOf(chat: Chat): MainFolder | null {
-    if (this.isOrganizationUnread(chat))
-      return null;
     const inherited = chat.attachedFolder ?? this.organizationOf(chat)?.folder ?? null;
+    if (Object.isNull(inherited) && this.isFolderUnread(chat))
+      return null;
     const path = inherited ?? this.store.folderOf(chat.id);
     if (Object.isNull(path))
       return null;
@@ -178,9 +178,9 @@ export class ConversationMembersComponent {
     return new MainFolder(path, isOwn ? Resources.ownFolderLabel : this.folderNameOf(path), isMissing);
   }
 
-  protected isOrganizationUnread(chat: Chat): boolean {
-    return Object.isNull(chat.attachedFolder) && !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed()
-      && Object.isNull(this.organizationOf(chat));
+  protected isFolderUnread(chat: Chat): boolean {
+    return this.store.isFolderInherited(chat.id)
+      || !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed() && Object.isNull(this.organizationOf(chat));
   }
 
   private organizationOf(chat: Chat): Organization | null {

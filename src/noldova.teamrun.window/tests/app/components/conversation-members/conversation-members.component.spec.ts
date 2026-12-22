@@ -11,7 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
@@ -933,6 +934,43 @@ describe("ConversationMembersComponent", () => {
       expect([before, after]).toEqual([[FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site", attached), ...replace],
         [FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("company", shared), ...attach]]);
     });
+
+    it.each(organizationChats.flatMap(t => [false, true].map(isFailed => ({ ...t, isFailed }))))(
+      "names no folder for $chat between a detach and the next read of the chats once the organization has none (failed: $isFailed)", async ({ record, isFailed }) => {
+        const read = new DeferredResponse();
+        let isDetached = false;
+        await create(t => listed(t, record).answer(MethodName.ChatList, u => !Object.isNull(ChatListParams.fromJson(u).projectId) ? []
+          : isDetached ? read.promise : [record.withAttachedFolder(attached, SampleData.timestamp).withFolder(attached).toJson()])
+          .answer(MethodName.OrganizationList, () => [withFolder(shared).toJson()])
+          .answer(MethodName.ChatFolderDetach, () => {
+            isDetached = true;
+            return record.withFolder(shared).toJson();
+          }));
+        const catalog = OrganizationCatalog.of(context);
+        await Wait.until(() => expect(catalog.organizations().map(t => t.folder)).toEqual([shared]));
+        const reads = context.count(MethodName.ChatList);
+        const detaching = store.detachFolder(record.id);
+        await Wait.until(() => expect(context.count(MethodName.ChatList)).toBeGreaterThan(reads));
+        if (isFailed) {
+          read.reject(new RuntimeRequestException(FailureCode.Internal, "The chats can't be read."));
+          await detaching;
+        }
+        await folders.openAsync();
+        const inherited = mainSection();
+        context.emit(EventName.OrganizationChanged, withFolder(null).toJson());
+        await Wait.until(() => expect(mainSection()).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), ...attach]));
+        if (isFailed) {
+          context.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [record.toJson()] : []);
+          await store.reload();
+        }
+        else {
+          read.resolve([record.toJson()]);
+          await detaching;
+        }
+        await Wait.until(() => expect(mainSection()[1]).toEqual(FolderMenuEntry.folder(Resources.ownFolderLabel, own)));
+
+        expect(inherited).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("company", shared), ...attach]);
+      });
 
     it("reads its chats no second time after a detach in a chat of no organization", async () => {
       await create(t => listed(t, chatOf(null, attached).withAttachedFolder(attached, SampleData.timestamp))
