@@ -2382,6 +2382,27 @@ export interface IMessagesService {
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
 
   /**
+   * Finds the place before a chat's waiting replies: those still `Pending`, each with the person's or another chat's message it answers
+   * while none of that message's replies has started.
+   * @param chatId The conversation id.
+   * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
+   * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
+   * @param transaction The transaction to read in.
+   * @returns The place; the chat's end when nothing waits.
+   */
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
+   * sequence in its row, its stored form, its facts and the chat's reading position, and logs an update.
+   * @param place The place `findWaitingPlaceAsync` gave in the same transaction.
+   * @param count How many messages the caller inserts at the place.
+   * @param transaction The transaction to work in.
+   * @returns What moved; empty when nothing had to.
+   */
+  makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
+
+  /**
    * Inserts a message and logs the insert.
    * @param message The message.
    * @param transaction The transaction to work in, or none for its own.
@@ -5674,7 +5695,7 @@ export declare class Resources {
    */
   public static readonly nativeSessionIdColumn: string;
   /**
-   * Selects the latest compatible native session using the conversation sequence index.
+   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -12905,6 +12926,16 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * @inheritdoc
+   */
+  public makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
+
+  /**
+   * @inheritdoc
+   */
   public insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
@@ -18029,6 +18060,51 @@ export declare class MessageReach {
   public includes(reply: SteppedReply): boolean;
 }
 
+/** A message's place in its chat. */
+export declare class MessageRow {
+  public readonly messageId: string;
+  public readonly sequence: number;
+  public constructor(messageId: string, sequence: number);
+}
+
+/** A message's move from one sequence to another. */
+export declare class MessageMove {
+  public readonly messageId: string;
+  public readonly from: number;
+  public readonly to: number;
+  public constructor(messageId: string, from: number, to: number);
+}
+
+/** The place before a chat's waiting replies, where whatever overtakes them goes. */
+export declare class WaitingPlace {
+  public readonly chatId: string;
+  /** The sequence the first message inserted at the place takes. */
+  public readonly sequence: number;
+  /**
+   * @param chatId The conversation id.
+   * @param first The sequence of the first of the rows, or the chat's next one when there are none.
+   * @param settled The rows from there on that don't wait, in the order they keep.
+   * @param waiting The rows that wait, in the order they keep.
+   */
+  public constructor(chatId: string, first: number, settled?: readonly MessageRow[], waiting?: readonly MessageRow[]);
+  /** The moves that put the waiting rows last, with room for `count` messages before them; a row that stays is left out. */
+  public movesFor(count: number): readonly MessageMove[];
+}
+
+/** What a move of a chat's waiting replies changed. */
+export declare class MovedMessages {
+  public readonly chatId: string;
+  /** The stored messages from the first changed place to the chat's end, without the ones the caller inserts. */
+  public readonly messages: readonly Message[];
+  /** Whether nothing moved. */
+  public readonly isEmpty: boolean;
+  public constructor(chatId: string, moves: readonly MessageMove[], messages: readonly Message[]);
+  /** The message at its new sequence, or the message itself when it didn't move. */
+  public placed(message: Message): Message;
+  /** A place among the messages, such as a wake's, kept behind every message it was behind before the move. */
+  public placeOf(place: number): number;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -18131,6 +18207,11 @@ export declare class MessageTable {
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
    */
   public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a chat's messages to other sequences, in their rows, their stored forms, their facts and the chat's reading position, and adds each
+   * one's `Update` to the change feed. The caller gives each sequence to one message only.
+   */
+  public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -19583,6 +19664,12 @@ export declare class ReplyWork {
   public get sentTo(): ReadonlySet<string>;
 
   /**
+   * Takes the new sequences of the reply, of the message it answers and of its place after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.
    * @param handOff The handing reply, with its mentions.
    * @param hop The hand-off's chain length: the handing reply's `hop` and one.
@@ -20115,13 +20202,21 @@ export declare class ParticipantContext {
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
 
   /**
-   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
-   * turn that was running or queued when the reset landed doesn't save its session.
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply that opened the session, by a divider later in the
+   * chat, so a turn that was running when the reset landed doesn't save its session. A background task's reply goes on in the session of the
+   * reply it continues, so that one's place counts.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
    * @param before Only dividers before this sequence count; every later one by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

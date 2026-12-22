@@ -66,6 +66,18 @@ export class MessageIndex {
     this.kept.set(message.id, entry);
   }
 
+  public place(messages: readonly Message[]): void {
+    for (const message of messages) {
+      const entry = this.find(message.id);
+      if (!Object.isNull(entry))
+        entry.sequence = message.sequence;
+    }
+    for (const message of messages)
+      if ([...this.byId.values()].some(t => Math.abs(t.sequence - message.sequence) === 1))
+        this.add(message);
+    this.publish();
+  }
+
   public removeFrom(sequence: number): void {
     for (const entry of [...this.byId.values(), ...this.kept.values()])
       if (entry.sequence >= sequence)

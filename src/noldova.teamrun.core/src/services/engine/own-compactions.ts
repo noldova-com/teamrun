@@ -9,11 +9,10 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import { AbilityAnswer, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
+import { AbilityAnswer, ChatMemberParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
   ProviderAbility, Resources as ProtocolResources, type RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
-import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
@@ -26,6 +25,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { ParticipantContext } from "./participant-context.js";
 import { PendingCompaction } from "./pending-compaction.js";
+import type { ReplyPlaces } from "./reply-places.js";
 
 export class OwnCompactions {
   private readonly context: DatabaseContext;
@@ -33,19 +33,19 @@ export class OwnCompactions {
   private readonly chats: IChatsService;
   private readonly registry: ProviderKindRegistry;
   private readonly summaries: HandoverSummaries;
-  private readonly events: IEventSink;
+  private readonly places: ReplyPlaces;
   private readonly timer: ITimer;
   private readonly log: ILog | null;
   private readonly pending: Map<string, PendingCompaction> = new Map<string, PendingCompaction>();
 
   public constructor(context: DatabaseContext, messages: IMessagesService, chats: IChatsService, registry: ProviderKindRegistry, summaries: HandoverSummaries,
-    events: IEventSink, timer: ITimer, log: ILog | null) {
+    places: ReplyPlaces, timer: ITimer, log: ILog | null) {
     this.context = context;
     this.messages = messages;
     this.chats = chats;
     this.registry = registry;
     this.summaries = summaries;
-    this.events = events;
+    this.places = places;
     this.timer = timer;
     this.log = log;
   }
@@ -196,14 +196,12 @@ export class OwnCompactions {
     const divider = await this.context.database.connection.runInTransactionAsync(async transaction => {
       signal.throwIfAborted();
       const now = new Date().toISOString();
-      const sequence = await this.messages.nextSequenceAsync(reply.chatId, transaction);
-      const posted = new Message(Guid.createVersion7().toString(), reply.chatId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
-      await this.messages.insertAsync(posted, transaction);
+      const posted = await this.places.insertAsync(reply.chatId, sequence => new Message(Guid.createVersion7().toString(), reply.chatId, sequence,
+        MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now), transaction);
       await keepAsync(transaction);
       return posted;
     });
-    this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
+    this.places.tellInserted(divider);
   }
 
   private editsInPlace(kind: string): boolean {

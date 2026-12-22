@@ -19,7 +19,6 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -42,6 +41,7 @@ import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
 import { ReplyOrder } from "./reply-order.js";
+import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
@@ -49,9 +49,9 @@ import { WaitingMessages } from "./waiting-messages.js";
 export class WaitingSends {
   private readonly context: DatabaseContext;
   private readonly chats: IChatsService;
-  private readonly messages: IMessagesService;
   private readonly teammates: ITeammatesService;
   private readonly events: IEventSink;
+  private readonly places: ReplyPlaces;
   private readonly log: ILog | null;
   private readonly attachments: AttachmentStore;
   private readonly removals: AttachmentRemovals;
@@ -79,12 +79,12 @@ export class WaitingSends {
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, wakes: ChatWakes) {
     this.context = services.context;
     this.chats = services.chats;
-    this.messages = services.messages;
     this.teammates = services.teammates;
     this.events = services.events;
     this.log = services.log;
     this.attachments = services.attachments;
     this.removals = new AttachmentRemovals(services.context, services.attachments, services.log);
+    this.places = services.places;
     this.state = state;
     this.waiting = new WaitingMessages(services.context, services.log);
     this.wakes = wakes;
@@ -569,10 +569,10 @@ export class WaitingSends {
     if (Object.isNull(steered))
       this.discardCopies(steer);
     else {
-      await this.removeWaitingFilesAsync(waiting);
-      this.events.publish(new Event(EventName.MessageCreated, steered.message.toJson()));
+      this.places.tellInserted(steered.placed);
       if (!Object.isNull(steered.flags))
         this.events.publish(new Event(EventName.PersonFlagsChanged, steered.flags.toJson()));
+      await this.removeWaitingFilesAsync(waiting);
     }
     await this.showWaitingAsync(chatId);
   }
@@ -588,12 +588,11 @@ export class WaitingSends {
       if (Object.isNull(await this.chats.findAsync(chatId, transaction)))
         return null;
       const mentions = (await this.teammates.listAsync(transaction)).filter(t => params.mentionedTeammateIds.includes(t.id)).map(t => new TeammateMention(t.id, t.name));
-      const message = new Message(Guid.createVersion7().toString(), chatId, await this.messages.nextSequenceAsync(chatId, transaction), MessageAuthor.User, null,
-        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, params.text, { [Resources.steeredIntoField]: steer.replyId }, steer.answeredAt)], null,
-        steer.answeredAt, null, steer.answeredAt, steer.attachments, null, null, mentions, null);
       await this.waiting.removeAsync(waiting, transaction);
-      await this.messages.insertAsync(message, transaction);
-      return new SteeredMessage(message,
+      const placed = await this.places.insertAsync(chatId, sequence => new Message(Guid.createVersion7().toString(), chatId, sequence, MessageAuthor.User, null,
+        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, params.text, { [Resources.steeredIntoField]: steer.replyId }, steer.answeredAt)], null,
+        steer.answeredAt, null, steer.answeredAt, steer.attachments, null, null, mentions, null), transaction);
+      return new SteeredMessage(placed,
         await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, [steer.replyTeammateId], transaction));
     });
   }

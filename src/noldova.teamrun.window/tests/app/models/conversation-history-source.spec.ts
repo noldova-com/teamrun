@@ -291,6 +291,50 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m9")).toBe(running);
   });
 
+  it("puts new rows before the ones that wait as one insertion, and those keep their keys and rows", () => {
+    const source = new ConversationHistorySource(page(range(0, 6), 6), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    const before = source.revision();
+    source.place([message(40).withSequence(4), message(41).withSequence(5), message(4).withSequence(6), message(5).withSequence(7)]);
+
+    expect(log.changes).toEqual(["+4:2"]);
+    expect(source.revision()).toBe(before + 1);
+    expect(source.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:m2", "3:m3", "4:m40", "5:m41", "6:m4", "7:m5"]);
+  });
+
+  it("puts new rows before waiting ones it hasn't loaded as one insertion too", () => {
+    const source = new ConversationHistorySource(page(range(4, 6), 6), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    source.place([message(40).withSequence(2), message(2).withSequence(3), message(3).withSequence(4), message(4).withSequence(5), message(5).withSequence(6)]);
+
+    expect(log.changes).toEqual(["+2:1"]);
+    expect(source.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["2:m40", "3:m2", "4:m3", "5:m4", "6:m5"]);
+  });
+
+  it("reports the moved rows as changed when their order changed, when nothing was added, and when a reader holds an older end", () => {
+    const source = new ConversationHistorySource(page(range(0, 4), 4), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    const moved = [message(3).withSequence(2), message(2).withSequence(3)];
+    source.place(moved);
+    source.place([message(2).withSequence(2), message(3), message(4)]);
+    source.place([message(9).withSequence(5)]);
+
+    expect(log.changes).toEqual(["~2:2", "+4:1", "~2:3", "+5:1"]);
+    expect(source.length()).toBe(6);
+    expect(source.held.map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4", "m9"]);
+  });
+
+  it("keeps a held row at its place when a change of it still names an older one", () => {
+    const source = new ConversationHistorySource(page(range(0, 3), 3), () => Promise.resolve([]));
+    source.place([message(9).withSequence(1), message(1).withSequence(2), message(2).withSequence(3)]);
+    source.upsert(message(1, MessageStatus.Failed));
+
+    expect(source.held.map(t => `${t.sequence}:${t.id}:${t.status}`)).toEqual(["0:m0:Completed", "1:m9:Completed", "2:m1:Failed", "3:m2:Completed"]);
+  });
+
   it("holds only a page read again, and has the list read its rows again, as many as the page counts", async () => {
     const reads: string[] = [];
     const source = new ConversationHistorySource(page(range(8, 10), 10), (start, end) => {

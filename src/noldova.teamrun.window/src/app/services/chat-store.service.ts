@@ -98,6 +98,7 @@ import {
   MessagePageParams,
   MessageSendParams,
   MessageSendResult,
+  MessagesMovedPayload,
   MessageStatus,
   MethodName,
   NameOrder,
@@ -2616,6 +2617,12 @@ export class ChatStoreService {
         this.completeLater(message);
         break;
       }
+      case EventName.MessagesMoved: {
+        const payload = MessagesMovedPayload.fromJson(event.payload);
+        this.captureEvent(event, JSON.stringify([EventName.MessagesMoved, payload.chatId, payload.fromSequence]));
+        this.applyMoved(payload.chatId, payload.messages.map(t => this.withHeldDetails(t)));
+        break;
+      }
       case EventName.PlanUsageUpdated:
         this.upsertPlanUsage(PlanUsage.fromJson(event.payload));
         break;
@@ -3794,6 +3801,29 @@ export class ChatStoreService {
       window.pendingPosition.set(null);
     const removedIds = new Set(window.history()?.removeFrom(payload.fromSequence));
     this.updateApprovals(t => t.filter(u => !removedIds.has(u.messageId)));
+  }
+
+  private applyMoved(conversationId: string, messages: readonly Message[]): void {
+    for (const message of messages)
+      this.trackWorking(message);
+    this.lastRepliesSignal.update(t => messages.reduce((all, message) => LastReply.merge(all, LastReply.ofMessage(message)), t));
+    this.rememberSteers(messages);
+    const position = this.positions.get(conversationId);
+    if (!Object.isUndefined(position))
+      this.positions.set(conversationId, position.placed(messages));
+    const window = this.windowOf(conversationId);
+    const history = window?.history() ?? null;
+    if (Object.isNull(window) || Object.isNull(history))
+      return;
+
+    if (this.conversationsInViewSignal().includes(conversationId))
+      for (const message of messages.filter(t => Object.isNull(history.find(t.id))))
+        this.arrivedMessages.set(message.id, conversationId);
+    window.pendingPosition.update(t => t?.placed(messages) ?? null);
+    const index = this.indexFor(conversationId);
+    index.place(messages);
+    window.index.set(index.entries);
+    history.place(messages);
   }
 
   private applyDetail(payload: DetailEventPayload): void {

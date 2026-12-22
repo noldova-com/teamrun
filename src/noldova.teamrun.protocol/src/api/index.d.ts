@@ -1606,6 +1606,12 @@ export declare enum EventName {
    */
   MessageUpdated = "MessageUpdated",
   /**
+   * Messages of a chat took new sequences, because something was written before replies that still wait, or a waiting reply
+   * started before others. It names every message from the first changed place to the chat's end, also a new one, whose
+   * `MessageCreated` follows. Payload: `MessagesMovedPayload`.
+   */
+  MessagesMoved = "MessagesMoved",
+  /**
    * A detail was added to a message. Payload: `DetailEventPayload`.
    */
   DetailAppended = "DetailAppended",
@@ -6374,6 +6380,14 @@ export declare class Message {
    * @returns The copy.
    */
   public withFiles(files: readonly FileChangeSummary[] | null): Message;
+
+  /**
+   * Returns the message at another place in its chat.
+   * @param sequence The place's sequence; must not be negative.
+   * @returns A copy at that place, or this message when it's there already.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative.
+   */
+  public withSequence(sequence: number): Message;
 
   /**
    * A copy that says another chat waits for this reply's answer.
@@ -12158,6 +12172,51 @@ export declare class ChatRewoundPayload {
    * path.
    */
   public static fromJson(value: unknown, path?: string): ChatRewoundPayload;
+
+  /**
+   * Renders the payload.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Payload of `MessagesMoved`: a chat's last messages, as they stand after the move.
+ *
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessagesMovedPayload {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The sequence of the first message.
+   */
+  public readonly fromSequence: number;
+  /**
+   * Every message from the first changed place to the chat's end, in sequence order without a gap.
+   */
+  public readonly messages: readonly Message[];
+
+  /**
+   * Initializes the payload.
+   * @param chatId The `Chat` id.
+   * @param messages The messages, copied on construction; at least one, in sequence order without a gap.
+   * @throws ArgumentException when `chatId` is blank, or `messages` is empty or has a gap.
+   */
+  public constructor(chatId: string, messages: readonly Message[]);
+
+  /**
+   * Reads the payload from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `messages`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The payload.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): MessagesMovedPayload;
 
   /**
    * Renders the payload.
