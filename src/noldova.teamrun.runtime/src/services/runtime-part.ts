@@ -117,6 +117,7 @@ import { RuntimeCommandStarter } from "./runtime-command-starter.js";
 import { CommandStartTool } from "./command-start-tool.js";
 import { CommandTools } from "./command-tools.js";
 import { RuntimeRememberedAppGrants } from "./runtime-remembered-app-grants.js";
+import { RuntimeScratchTrash } from "./runtime-scratch-trash.js";
 import { McpHttpEndpoint } from "./mcp-http-endpoint.js";
 import { OutsideConnectionMethod } from "./outside-connection-method.js";
 import { OutsideSessions } from "./outside-sessions.js";
@@ -376,7 +377,7 @@ export class RuntimePart implements IRuntimePart {
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),
-      new ChatScratchService(database, chats, messages, engine, null, context.log));
+      new ChatScratchService(database, chats, messages, engine, new RuntimeScratchTrash(context.trash), context.log));
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));
