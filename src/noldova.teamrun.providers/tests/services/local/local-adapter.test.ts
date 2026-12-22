@@ -99,7 +99,7 @@ export class LocalAdapterTests {
 
     await turn.runAsync({ mode: "read-only" });
 
-    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan"]), JSON.stringify(turn.server.toolNames(0)));
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "ask_person"]), JSON.stringify(turn.server.toolNames(0)));
     Assert.areEqual(0, turn.listener.asks.length);
     Assert.isFalse(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
     Assert.areEqual("There's no tool run_command.", turn.server.messages(1).at(-1)?.["content"]);
@@ -123,7 +123,7 @@ export class LocalAdapterTests {
     const outcome = (await turn.runAsync({})).outcome;
 
     Assert.areEqual(TurnOutcome.Completed, outcome);
-    Assert.areEqual(JSON.stringify([8, 0, 0]), JSON.stringify([0, 1, 2].map(t => turn.server.toolNames(t).length)));
+    Assert.areEqual(JSON.stringify([9, 0, 0]), JSON.stringify([0, 1, 2].map(t => turn.server.toolNames(t).length)));
     Assert.isTrue(String(turn.server.messages(1)[0]?.["content"]).startsWith("# Tools"));
     Assert.isTrue(String(turn.server.messages(2).at(-1)?.["content"]).endsWith("1\tseen"));
     const texts = turn.listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text);
@@ -238,7 +238,7 @@ export class LocalAdapterTests {
 
     await turn.runAsync({ mode: "read-only", tools: new TurnTools(host, []) });
 
-    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "teamrun_read"]), JSON.stringify(turn.server.toolNames(0)));
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "ask_person", "teamrun_read"]), JSON.stringify(turn.server.toolNames(0)));
     Assert.areEqual(0, host.calls.length);
     Assert.areEqual("There's no tool teamrun_send.", turn.server.messages(1).at(-1)?.["content"]);
   }

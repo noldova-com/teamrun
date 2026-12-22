@@ -533,7 +533,7 @@ export class LocalCommandsTests {
     chat.starter.signal("go");
     await LocalCommandsTests.followAsync(wake);
 
-    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan"]), JSON.stringify(chat.server.toolNames(2)));
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "ask_person"]), JSON.stringify(chat.server.toolNames(2)));
   }
 
   @TestMethod

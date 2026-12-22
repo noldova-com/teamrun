@@ -3392,7 +3392,6 @@ export class Resources {
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
   public static readonly localModesAbility: string = "TeamRun's own file and command tools";
-  public static readonly localQuestionsAbility: string = "it asks in its reply's text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";

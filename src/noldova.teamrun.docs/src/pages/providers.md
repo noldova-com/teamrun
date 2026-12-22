@@ -389,6 +389,8 @@ With no file in the folder, a turn says no local model was found, and asks for a
 - **Modes:** **Ask**, the default, asks before it changes a file, runs a command or calls a shared MCP server; **Read only** reads files only and gets no shared MCP server; **Plan** reads files and plans, and gets no shared MCP server until you approve the plan; **Allow all** does everything without asking.
 - **Plans:** with [Plan first](permissions.md#plan-first), the model hands its plan in for your approval before it changes anything, and then carries it out in the same reply.
   For work of several steps, the reply shows the model's checklist.
+- **Questions:** in every mode, the model can ask you questions in a card, with options to choose from and room for your own answer; see [Questions](approving.md#questions).
+  Skip them, and it decides by itself.
 - **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools and your [shared MCP servers](mcp-servers.md).
 - **Long replies:** a reply goes on, however many tool steps it takes, until the model answers or you stop it.
   When the same tool calls give the same results five times in a row, the reply stops and says which call it was.

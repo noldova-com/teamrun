@@ -539,7 +539,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.UnrestrictedMode]: AbilityCell.works(AbilitySource.Outside, Resources.localModesAbility),
     [ProviderAbility.PermissionCards]: AbilityCell.works(AbilitySource.Outside, Resources.localModesAbility),
     [ProviderAbility.ApprovedTools]: AbilityCell.works(AbilitySource.Outside),
-    [ProviderAbility.Questions]: AbilityCell.cannot(Resources.localQuestionsAbility),
+    [ProviderAbility.Questions]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.PlanChecklist]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.ReplyUsage]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.PlanLimits]: AbilityCell.cannot(Resources.localPlanLimitsAbility),

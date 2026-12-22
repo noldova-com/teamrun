@@ -40,6 +40,7 @@ import type { LocalHistoryCut } from "./local-history-cut.js";
 import type { LocalMcpTool } from "./local-mcp-tool.js";
 import type { LocalModel } from "./local-model.js";
 import { LocalPlan } from "./local-plan.js";
+import { LocalQuestions } from "./local-questions.js";
 import { LocalRepeats } from "./local-repeats.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalRoom } from "./local-room.js";
@@ -72,6 +73,7 @@ export class LocalTurn {
   private readonly repeats: LocalRepeats = new LocalRepeats();
   private readonly history: LocalChatMessage[] = [];
   private readonly plan: LocalPlan;
+  private readonly questions: LocalQuestions;
   private mode: string;
   private shared: readonly LocalMcpTool[];
   private serves: boolean;
@@ -106,6 +108,7 @@ export class LocalTurn {
     this.usage = new LocalTurnUsage(window);
     this.room = new LocalRoom(window);
     this.plan = new LocalPlan(listener, signal);
+    this.questions = new LocalQuestions(listener, signal);
     this.mode = request.requested.planFirst || request.requested.mode === LocalResources.planMode ? LocalResources.planMode : this.workingMode;
     this.serves = this.mode !== LocalResources.planMode;
   }
@@ -190,7 +193,7 @@ export class LocalTurn {
     this.own = LocalTools.definitions(readOnly, this.sources.platform);
     const approved = Object.isNull(this.request.tools) ? [] : this.request.tools.approvedTools;
     this.free = new Set([...approved, ...this.listed.filter(t => t.readOnly).map(t => t.name)]);
-    this.tools = [...this.own, ...LocalPlan.definitions(planning), ...this.listed.filter(t => !readOnly || t.readOnly).map(t => t.tool),
+    this.tools = [...this.own, ...LocalPlan.definitions(planning), LocalQuestions.definition, ...this.listed.filter(t => !readOnly || t.readOnly).map(t => t.tool),
       ...readOnly ? [] : this.shared.map(t => t.tool)];
     this.room.offer(this.tools);
   }
@@ -380,6 +383,11 @@ export class LocalTurn {
   }
 
   private async callAsync(call: LocalToolCall): Promise<LocalToolResult> {
+    if (call.name === LocalQuestions.askPerson) {
+      const answered = await this.questions.askAsync(call);
+      this.tell(call, answered.output);
+      return answered;
+    }
     if (LocalPlan.owns(call.name) && this.tools.some(t => t.name === call.name)) {
       const planned = await this.planAsync(call);
       this.tell(call, planned.output);
