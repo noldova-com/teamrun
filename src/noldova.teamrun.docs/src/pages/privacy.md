@@ -80,13 +80,13 @@ While **Block ads and trackers** is on, as it is by default, TeamRun's browser a
 
 | What TeamRun downloads | When | TeamRun connects to |
 |---|---|---|
-| EasyList and EasyPrivacy | when blocking is first on, then once a day | `easylist.to` |
-| uBlock Origin's five filter lists | when blocking is first on, then once a day | `ublockorigin.github.io` |
-| One fixed release of uBlock Origin, for its scriptlets | once, and again only when TeamRun moves to another release of it | `addons.mozilla.org`, or `github.com` and GitHub's release file hosts if that fails |
+| EasyList and EasyPrivacy | as TeamRun starts for the first time, even if you never open the browser, then once a day, and when you choose **Update now** | `easylist.to` |
+| uBlock Origin's five filter lists | at the same moments | `ublockorigin.github.io` |
+| One fixed release of uBlock Origin, for its scriptlets | once, with the first lists, and again only when TeamRun moves to another release of it | `addons.mozilla.org`, or `github.com` and GitHub's release file hosts if that fails |
 
 When a list can't be downloaded, TeamRun tries again within an hour.
 These requests don't name the pages you open: TeamRun checks each page's requests against the lists on your computer.
-With **Block ads and trackers** off, it makes none of them.
+With **Block ads and trackers** off, TeamRun downloads them only when you choose **Update now** on Settings' **Filter lists** page.
 
 While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to, the pull request of a chat folder's branch, and the open pull requests of the GitHub repositories your teammates pushed to, to show them.
 

@@ -50,7 +50,7 @@ class News {
   public static readonly BLOCKED: string = "10 requests blocked on this page";
   private static readonly SCRIPTS: ReadonlyMap<string, number> = new Map<string, number>().set("ads", 5).set("metrics", 3).set("tracker", 2);
   public static readonly SITES: string = [News.ORIGIN, ...[...News.SCRIPTS.keys()].map(t => `http://${t}.localhost:${Browser.PORT}`)].join(",");
-  public static readonly PAGE: string = `<!doctype html><title>${News.TITLE}</title><h1>${News.TITLE}</h1><p>Summit Trail opens again on Saturday.</p>`
+  public static readonly PAGE: string = `<!doctype html><title>${News.TITLE}</title><style>body { background: #fff; color: #1f1f1f; }</style><h1>${News.TITLE}</h1><p>Summit Trail opens again on Saturday.</p>`
     + "<p>Ridge Loop and Lake Path stay open all week.</p>"
     + [...News.SCRIPTS].flatMap(([host, count]) => Array.from({ length: count }, (_, t) => `<script src="http://${host}.localhost:${Browser.PORT}/${t}.js"></script>`)).join("");
 }

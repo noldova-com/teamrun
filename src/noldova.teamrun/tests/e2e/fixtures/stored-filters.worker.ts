@@ -10,21 +10,19 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { workerData } from "node:worker_threads";
 
-interface IStoringData {
-  readonly services: string;
-  readonly workFolder: string;
-  readonly text: string;
-}
+import type { IFilterCompiler } from "../interfaces/i-filter-compiler.ts";
+import type { IFilterStore } from "../interfaces/i-filter-store.ts";
+import type { StoredFiltersData } from "./stored-filters-data.ts";
 
 interface ICompilerModule {
-  readonly FilterCompiler: { compile(texts: unknown): Uint8Array };
+  readonly FilterCompiler: IFilterCompiler;
 }
 
 interface IStoreModule {
-  readonly FilterStore: new(readFolderAsync: () => Promise<string>) => { writeAsync(bytes: Uint8Array, updatedAt: number): Promise<unknown> };
+  readonly FilterStore: new(readFolderAsync: () => Promise<string>) => IFilterStore;
 }
 
-const { services, workFolder, text }: IStoringData = workerData;
+const { services, workFolder, text }: StoredFiltersData = workerData;
 const { FilterCompiler }: ICompilerModule = await import(pathToFileURL(path.join(services, "filter-compiler.js")).href);
 const { FilterStore }: IStoreModule = await import(pathToFileURL(path.join(services, "filter-store.js")).href);
 const bytes = FilterCompiler.compile({ lists: [{ text, isTrusted: true }], scriptlets: JSON.stringify({ redirects: [], scriptlets: [] }) });
