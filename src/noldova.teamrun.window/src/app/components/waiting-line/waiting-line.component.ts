@@ -102,10 +102,8 @@ export class WaitingLineComponent {
       : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null,
         row.hiddenKeys);
   });
-  protected readonly plan: Signal<ApprovalPlan | null> = computed(() => {
-    const row = this.openRow();
-    return Object.isNull(row) ? null : ApprovalPlan.of(this.contents.withRead(row.approval));
-  });
+  protected readonly plan: Signal<ApprovalPlan | null> = computed(() =>
+    this.rows().filter(t => this.isOpen(t)).map(t => ApprovalPlan.of(this.contents.withRead(t.approval))).find(t => !Object.isNull(t)) ?? null);
   protected readonly providerName: Signal<string | null> = computed(() => {
     const teammateId = this.chat()?.organizationChat?.teammateId;
     const providerId = this.store.teammates().find(t => t.id === teammateId)?.providerId;
