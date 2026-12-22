@@ -78,7 +78,7 @@ export interface IChatEngine {
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
-  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;

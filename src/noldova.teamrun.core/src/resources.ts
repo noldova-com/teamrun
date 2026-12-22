@@ -153,6 +153,7 @@ export class Resources {
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
+  public static readonly wakeNotNeeded: string = "The sender didn't ask to be woken, so this wakes no one.";
   public static readonly wakeSentByItself: string = "The reply sent its own message to this chat, so it wakes no one.";
   public static readonly unrestrictedModeRefused: string = "A teammate's message can't start a turn in an unrestricted mode; only the person can choose one.";
   public static readonly unchosenModeRefused: string = "A message from outside TeamRun's window can only ask for the mode the person chose for the chat or for the default teammate.";
@@ -1850,6 +1851,8 @@ export class Resources {
     + "rather than risk a server or an account the chat may no longer allow. The next message starts the teammate again.";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
+  public static readonly quietField: string = "quiet";
+  public static readonly recipientIdField: string = "recipientId";
   public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly kindField: string = "kind";
   public static readonly chatIdField: string = "chatId";
@@ -1875,6 +1878,10 @@ export class Resources {
   public static readonly permissionAskAllowsNothing: string = "A permission ask offers Allow once, Allow in this chat or a labelled Allow always.";
   public static readonly wakeWatchesNothing: string = "A wake watches at least one reply or sub-agent.";
   public static readonly wakeQuoteLength: number = 2_000;
+  public static readonly unreadMessageLength: number = 200;
+  public static readonly replyNotStartedEnding: string = "didn't start";
+  public static readonly unknownTeammate: string = "a teammate";
+  public static readonly wakeOthersRun: string = "The other replies to your message still run; another turn brings them once they end.";
   public static readonly wakeReadWhole: string = "Read a message whole with `teamrun_list_messages`.";
   public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string> = new Map([[MessageStatus.Cancelled, "was cancelled"],
     [MessageStatus.Failed, "failed"], [MessageStatus.Interrupted, "was interrupted"]]);
@@ -2082,6 +2089,9 @@ export class Resources {
   public static readonly contextWindowUnavailable: string = "This model doesn't take a chosen context window.";
   public static readonly sustainEntryProviderMissing: string = "That provider no longer exists.";
   private static foldTable: ReadonlyMap<string, string> | null = null;
+  private static readonly endingSpacePattern: RegExp = /\s+/gu;
+  private static readonly endingStopPattern: RegExp = /[.\s]+$/u;
+  private static readonly turnFailedOpening: string = "The provider's turn failed: ";
   private static readonly activityReplyPredicate: string =
     `EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') NOT IN ('${DetailKind.Text}', '${DetailKind.Error}', '${DetailKind.Plan}') `
     + "AND json_type(d.value, '$.parentSequence') IS NULL AND coalesce(json_extract(d.value, '$.payload.itemType'), '') != 'imageGeneration' "
@@ -3341,11 +3351,36 @@ export class Resources {
     return Resources.formatInstruction(InstructionKey.WakeChat, edits, new Map([[Resources.chatVariable, Resources.formatChatName(title, chatId)]]));
   }
 
-  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null,
+  public static formatReplyEnding(words: string, unread: string | null, reason: string | null): string {
+    const before = Object.isNull(unread) ? String.empty : ` before it read the message ${JSON.stringify(unread)}`;
+    return `${words}${before}${Object.isNull(reason) ? String.empty : `: ${reason}`}`;
+  }
+
+  public static formatReplyStopped(teammateName: string | null): string {
+    return `was stopped by ${teammateName ?? "the person"}`;
+  }
+
+  public static cleanReason(reason: string): string {
+    return Resources.shorten(reason.replace(Resources.turnFailedOpening, String.empty), Resources.wakeQuoteLength).replace(Resources.endingStopPattern, String.empty);
+  }
+
+  public static shortenMessage(text: string): string {
+    return Resources.shorten(text, Resources.unreadMessageLength);
+  }
+
+  public static formatManagerNoticeHeader(title: string, chatId: string): string {
+    return `A reply that a teammate you manage started with its own background work has ended in chat ${Resources.formatChatName(title, chatId)}. No teammate waits for it, so TeamRun tells you.`;
+  }
+
+  private static shorten(text: string, length: number): string {
+    const line = text.trim().replace(Resources.endingSpacePattern, " ");
+    return line.length <= length ? line : `${line.slice(0, length)}${Resources.ellipsis}`;
+  }
+
+  public static formatWakeReply(name: string, messageId: string, ending: string | null, quote: string | null,
     edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     const values = new Map([[Resources.teammateVariable, `@${name}`], [Resources.messageIdVariable, messageId]]);
-    const ending = Resources.unfinishedReplyEndings.get(status);
-    if (!Object.isUndefined(ending))
+    if (!Object.isNull(ending))
       return Resources.formatInstruction(InstructionKey.WakeReplyUnfinished, edits, values.set(Resources.endingVariable, ending));
     return Object.isNull(quote) ? Resources.formatInstruction(InstructionKey.WakeReplyEmpty, edits, values)
       : `${Resources.formatInstruction(InstructionKey.WakeReply, edits, values)}${Resources.lineSeparator}${Resources.formatWakeQuote(quote)}`;
@@ -3840,7 +3875,7 @@ export class Resources {
   }
 
   public static formatTurnFailed(error: string): string {
-    return `The provider's turn failed: ${error}`;
+    return `${Resources.turnFailedOpening}${error}`;
   }
 
   public static formatTurnFailedAgain(error: string): string {

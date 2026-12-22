@@ -17,7 +17,7 @@ export class WakeReceived {
   }
 
   public isChatReply(): boolean {
-    return !Object.isNull(this.chatId) && this.tasks.length === 0 && Object.isNull(this.end) && this.replies.some(t => !Object.isNull(t.text));
+    return !Object.isNull(this.chatId) && this.tasks.length === 0 && Object.isNull(this.end) && this.replies.some(t => t.isAnswered);
   }
 
   public repliesHolding(phrase: string | null): readonly number[] {

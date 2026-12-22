@@ -417,6 +417,27 @@ export declare enum OutsideReplyState {
 }
 
 /**
+ * One stop of one or more replies.
+ */
+export declare class ReplyStop {
+  /**
+   * The stop's id, by which a wake tells the replies one stop ended from those another ended.
+   */
+  public readonly id: string;
+
+  /**
+   * The name of the teammate that stopped them, with `teamrun_cancel_replies` or `teamrun cancel` in its turn, or null for the person.
+   */
+  public readonly teammateName: string | null;
+
+  /**
+   * Initializes a stop.
+   * @param teammateName The name of the teammate that stops the replies; null, the default, for the person.
+   */
+  public constructor(teammateName?: string | null);
+}
+
+/**
  * What became of a person's message given to a running turn through its steer.
  */
 export declare enum SteerOutcome {
@@ -3055,9 +3076,10 @@ export interface IChatEngine {
    * had already ended, that an earlier Stop is still ending, or that completed before the Stop reached it is left out, so each
    * reply is listed by one Stop at most; of two chat Stops that overlap, such as the window's and `teamrun cancel`, the second
    * answers with none of the replies the first is ending.
+   * @param stopper Who stops them, the person when left out, which the senders of the messages they answer are told.
    * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
    */
-  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -4614,6 +4636,20 @@ export declare class Resources {
   public static readonly piReadOnlyDenied: string;
   /** Pi's answer to a tool the person refused; a locked instruction. */
   public static readonly piToolRefused: string;
+  /** The most characters of a message a wake quotes when its reply ended before it read it. */
+  public static readonly unreadMessageLength: number;
+  /** How a wake says that a message started no reply, since no one had usage left to answer it. */
+  public static readonly replyNotStartedEnding: string;
+  /** Who a wake says stopped a reply when the turn that asked for it has ended: `a teammate`. */
+  public static readonly unknownTeammate: string;
+  /** What a wake says after the replies that didn't finish while the other replies to the same message still run. */
+  public static readonly wakeOthersRun: string;
+  /** Why a wake of a sender that didn't ask to be woken settled without waking anyone. */
+  public static readonly wakeNotNeeded: string;
+  /** The field that marks a stored wake whose sender hears only of a reply that didn't finish. */
+  public static readonly quietField: string;
+  /** The field of a stored wake that names the teammate it wakes when that isn't the one whose reply it goes back to. */
+  public static readonly recipientIdField: string;
   /** How a wake says a reply ended that didn't finish, by its status. */
   public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string>;
   /**
@@ -7502,14 +7538,47 @@ export declare class Resources {
   public static formatSubAgentResultCut(left: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
+   * How a wake says a reply ended that didn't finish, on one line.
+   * @param words How it ended, such as `failed`.
+   * @param unread The text of the message it ended before reading, or null when it had started.
+   * @param reason Why, in the words the reply's chat shows, or null when it shows none.
+   */
+  public static formatReplyEnding(words: string, unread: string | null, reason: string | null): string;
+
+  /**
+   * How a wake says who stopped a reply.
+   * @param teammateName The name of the teammate that stopped it, or null for the person.
+   */
+  public static formatReplyStopped(teammateName: string | null): string;
+
+  /**
+   * A reply's failure on one line, without the words that open every failed turn and without its last stop.
+   * @param reason The failure, as the reply's chat shows it.
+   */
+  public static cleanReason(reason: string): string;
+
+  /**
+   * The start of a message on one line, cut at {@link unreadMessageLength}.
+   * @param text The message's text.
+   */
+  public static shortenMessage(text: string): string;
+
+  /**
+   * The opening of the message that tells a manager of a reply that goes back to no teammate.
+   * @param title The title of the chat the reply is in.
+   * @param chatId The chat's id.
+   */
+  public static formatManagerNoticeHeader(title: string, chatId: string): string;
+
+  /**
    * A wake's lines on one reply to the work it waited for: its text, shortened, under a line naming its teammate and message, or how it ended.
    * @param name The teammate's name.
    * @param messageId The reply's id.
-   * @param status How the reply ended.
+   * @param ending How the reply ended when it didn't finish, or null when it did.
    * @param quote The reply's last text, or null for a reply without one.
    * @param edits The person's edits of the instructions.
    */
-  public static formatWakeReply(name: string, messageId: string, status: MessageStatus, quote: string | null, edits?: ReadonlyMap<string, string>): string;
+  public static formatWakeReply(name: string, messageId: string, ending: string | null, quote: string | null, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * A wake's line on the hand-offs that ended in the chat it watched.
@@ -9116,6 +9185,17 @@ export declare class ActiveRun {
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
    */
   public get isCancelled(): boolean;
+
+  /**
+   * The stop that ended the reply, or null when none did or it isn't known.
+   */
+  public get stop(): ReplyStop | null;
+
+  /**
+   * Records the stop that ends the reply, called before {@link cancel}; the first one stays.
+   * @param stop The stop.
+   */
+  public noteStopper(stop: ReplyStop): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -15243,7 +15323,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc

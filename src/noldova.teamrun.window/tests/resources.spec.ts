@@ -12,6 +12,7 @@ import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, Provider
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
 import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
+import { WakeEnding } from "../src/app/models/wake-ending";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
@@ -250,9 +251,12 @@ describe("Resources", () => {
 
   it("heads each reply a chat's wake names by how it ended, and one that ended without text", () => {
     expect([MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReplyHeading("Bob", t, "Done.")))
-      .toEqual(["Bob's reply was cancelled.", "Bob's reply failed.", "Bob's reply was interrupted."]);
+      .toEqual(["Bob · Cancelled", "Bob · Failed", "Bob · Interrupted"]);
     expect([null, "Done."].map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, t)))
       .toEqual(["Bob replied without text.", "Bob replied:"]);
+    expect([new WakeEnding("It broke"), new WakeEnding(null, "s1"), new WakeEnding(null, "s1", "Ann", [], 3)]
+      .map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Failed, null, t))).toEqual(["Bob · Failed: It broke", "Bob · Stopped by you", "Bob · 3 replies stopped by Ann"]);
+    expect(Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, null, new WakeEnding("No usage is left"))).toBe("Bob · Didn't start: No usage is left");
   });
 
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {

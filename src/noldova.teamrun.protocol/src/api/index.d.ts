@@ -2309,6 +2309,22 @@ export declare class Resources {
    */
   public static readonly endingField: string;
   /**
+   * Name of the field carrying the id of the stop that ended a wake's reply, the same for each reply one stop ended: `stop`.
+   */
+  public static readonly stopField: string;
+  /**
+   * Name of the field carrying the name of the teammate that stopped a wake's reply, or null for the person: `stoppedBy`.
+   */
+  public static readonly stoppedByField: string;
+  /**
+   * Name of the field carrying the start of the message a wake's unfinished reply was for: `asked`.
+   */
+  public static readonly askedField: string;
+  /**
+   * Name of the field that marks a wake's reply that ended before it read its message: `unread`.
+   */
+  public static readonly unreadField: string;
+  /**
    * The `wakeEnd` of a wake TeamRun lost by restarting before the work it sent ended: `lost`.
    */
   public static readonly wakeLostEnd: string;

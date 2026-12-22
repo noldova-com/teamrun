@@ -197,6 +197,7 @@ export { EventSubscription } from "../models/event-subscription.js";
 export { ForkRequest } from "../models/fork-request.js";
 export { SessionCompaction } from "../models/session-compaction.js";
 export { Guid } from "../models/guid.js";
+export { ReplyStop } from "../models/reply-stop.js";
 export { ReplyWork } from "../models/reply-work.js";
 export { PlanReading } from "../models/plan-reading.js";
 export { SignInCheck } from "../models/sign-in-check.js";

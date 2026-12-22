@@ -198,7 +198,7 @@ export class ReplyOrderTests {
     await host.engine.sendAsync(new MessageSendParams(third.id, "@Bob #fix", null, null, [], [chat.bob.id], null,
       SenderEnvironment.read(chat.requestOf("first").environment), true));
     await host.until("the ready wake", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes")))
-      .map(t => t.readString("state")).join() === "Ready");
+      .some(t => t.readString("state") === "Ready"));
     await chat.sendFromOtherAsync("two");
     release();
     await chat.endsAsync(5);
@@ -247,7 +247,7 @@ export class ReplyOrderTests {
     const states = (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes ORDER BY id"))).map(t => t.readString("state"));
 
     Assert.areEqual("first,one", order);
-    Assert.areEqual("Undeliverable,Ready", states.join());
+    Assert.areEqual("Delivered,Undeliverable,Ready", states.join());
     Assert.isTrue(host.log.lines.some(t => t.startsWith(`The wakes waiting on chat ${chat.home.id} weren't settled: `)), host.log.lines.join("\n"));
   }
 
