@@ -1500,7 +1500,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A saved message that can't be read never takes its chat, the search, a rewind, a delete or the start with it.
   `MessageTable` hands its rows to `StoredMessageReader`, as `ApprovalsService` does.
   A step that can't be read becomes a note that says so and keeps the step's JSON as text, and a message whose other fields can't be read becomes one such note of TeamRun's, and saving either again changes nothing that couldn't be read.
-  When a message with such a note is written whole, `MessageTable` reads its row in the same transaction and `UnreadableSteps` puts each of those steps back as it is stored, `StoredValues.keepOnlyAsync` keeps the uses of the values they name, and the rest of the message isn't shortened again.
+  When a message with such a note is written whole, `MessageTable` reads its row in the same transaction and `UnreadableSteps` puts each of those steps back as it is stored, also one whose stored value is gone or on a damaged part of the database, `StoredValues.keepOnlyAsync` keeps the uses of the values they name, and the rest of the message isn't shortened again.
   A message that stands for a row that can't be read at all isn't written, so a late note on it fails as on a deleted one and is named in the log.
   The window shows both as a line with the info icon, and a step without a state, since TeamRun doesn't know how it ended.
   A message whose JSON isn't valid, or lacks an id, a chat or a place, takes them from its row's columns, so it keeps its place, and a page that holds only such a message still leads to the ones around it.

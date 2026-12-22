@@ -10950,11 +10950,11 @@ export declare class StoredValues {
   public static messageOf(json: string): JsonObject;
 
   /**
-   * Gives what a read gives for a step whose stored values can't be read.
+   * Gives what a read can give for a step it can't put together.
    * @param detail The step's stored JSON value.
-   * @returns The step in `Resources.unreadableField`, or the step itself when it isn't shortened.
+   * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
-  public static unreadableOf(detail: JsonValue): JsonValue;
+  public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
 
   /**
    * Stops a message from using any stored value but those its JSON names.

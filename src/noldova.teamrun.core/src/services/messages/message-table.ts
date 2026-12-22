@@ -182,7 +182,7 @@ export class MessageTable {
     await this.joinAsync(MessageReach.ofMessage(message.id), transaction);
     const stored = await transaction.queryAsync(new SqlQuery(Resources.selectMessageById, [message.id]));
     const [record] = stored;
-    const [expanded] = await this.stored.expandAsync(stored, transaction);
+    const [expanded] = await this.stored.expandAsync(stored, transaction, undefined, true);
     return Object.isUndefined(record) || Object.isUndefined(expanded) ? json
       : new UnreadableSteps(record.readString(Resources.jsonColumn), expanded.readString(Resources.jsonColumn)).putBack(message);
   }

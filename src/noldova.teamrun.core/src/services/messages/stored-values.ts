@@ -45,8 +45,9 @@ export class StoredValues {
     return StoredValues.objectOf(StoredValues.valueOf(json));
   }
 
-  public static unreadableOf(detail: JsonValue): JsonValue {
-    return StoredValues.isShortened(detail) ? StoredValues.unreadable(detail) : detail;
+  public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[] {
+    return StoredValues.isShortened(detail)
+      ? [Resources.unreadableField, Resources.missingField].map(t => StoredValues.kept(detail, t)) : [detail];
   }
 
   public static async keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void> {

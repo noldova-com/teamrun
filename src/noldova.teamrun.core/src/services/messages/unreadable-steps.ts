@@ -24,7 +24,7 @@ export class UnreadableSteps {
     const read = UnreadableSteps.detailsOf(StoredValues.messageOf(expanded));
     const steps = new Map<string, JsonValue>();
     for (const [index, step] of UnreadableSteps.detailsOf(this.message).entries())
-      for (const shown of [read[index], StoredValues.unreadableOf(step)])
+      for (const shown of [read[index], ...StoredValues.unreadableFormsOf(step)])
         steps.set(JSON.stringify(shown), step);
     this.steps = steps;
   }

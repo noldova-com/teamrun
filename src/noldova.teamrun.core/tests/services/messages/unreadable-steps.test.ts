@@ -18,6 +18,7 @@ import {
   type Message,
   MessageDetail,
   MessageIdParams,
+  MessagePageParams,
   MessageSendParams,
   MessageStatus,
   ProviderEnabledParams,
@@ -29,6 +30,7 @@ import {
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { DamagedPages } from "../../fixtures/damaged-pages.fixture.js";
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 
@@ -60,7 +62,7 @@ export class UnreadableStepsTests {
     const stored = await host.messages.findAsync(reply.id);
     Assert.areEqual("[]", JSON.stringify(moved.unrecorded));
     Assert.areEqual(Resources.formatCommandMoved(null), stored?.details.at(-1)?.text);
-    Assert.areEqual(Resources.storedStepUnreadable, stored?.details[place]?.text);
+    Assert.areEqual(isDamaged ? Resources.storedStepIncomplete : Resources.storedStepUnreadable, stored?.details[place]?.text);
     Assert.areEqual(before, await UnreadableStepsTests.keptAsync(host, reply.id, place));
   }
 
@@ -96,7 +98,7 @@ export class UnreadableStepsTests {
     Assert.isNotNull(takenBack);
     Assert.isNotNull(approved);
     Assert.areEqual("false,true", [takenBack, approved].map(t => ReplyPlan.ofDetails(t.details)?.approved).join());
-    Assert.areEqual(Resources.storedStepUnreadable, approved.details[place]?.text);
+    Assert.areEqual(isDamaged ? Resources.storedStepIncomplete : Resources.storedStepUnreadable, approved.details[place]?.text);
     Assert.areEqual(before, afterTakeBack);
     Assert.areEqual(before, await UnreadableStepsTests.keptAsync(host, id, place));
   }
@@ -148,6 +150,26 @@ export class UnreadableStepsTests {
     Assert.areEqual(Resources.storedMessageUnreadable, read.details[0]?.text);
     Assert.isFalse(isSaved);
     Assert.areEqual(before, await UnreadableStepsTests.rowAsync(host, reply.id));
+  }
+
+  @TestMethod
+  public async keepsAStepWhoseStoredValueIsOnADamagedPartOfTheDatabase(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await UnreadableStepsTests.settledAsync(host);
+    const data = await UnreadableStepsTests.readTextAsync(host, "SELECT hex(substr(data, 1, 64)) AS text FROM messageContents ORDER BY id LIMIT 1");
+    const step = "SELECT json -> '$.details[0]' AS text FROM messages WHERE id = 'reply-1'";
+    const before = await UnreadableStepsTests.readTextAsync(host, step);
+    await DamagedPages.breakAsync(host, "messageContents", Buffer.from(data, "hex"));
+    const read = (await host.messages.pageAsync(new MessagePageParams(reply.chatId, null, null, 10))).messages.find(t => t.id === reply.id);
+    Assert.isDefined(read);
+
+    const isSaved = await host.messages.updateFoundAsync(read.withDetail(new MessageDetail(1, DetailKind.Note, "Late", null, "t")));
+
+    Assert.isTrue(isSaved);
+    Assert.areEqual(Resources.storedStepIncomplete, read.details[0]?.text);
+    Assert.isTrue(before.includes(Resources.storedValuesField));
+    Assert.areEqual(before, await UnreadableStepsTests.readTextAsync(host, step));
+    Assert.areEqual("Late", await UnreadableStepsTests.readTextAsync(host, "SELECT json ->> '$.details[1].text' AS text FROM messages WHERE id = 'reply-1'"));
   }
 
   @TestMethod
