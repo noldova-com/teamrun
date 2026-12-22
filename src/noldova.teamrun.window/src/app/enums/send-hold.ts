@@ -9,6 +9,7 @@
 export enum SendHold {
   Preparing = "Preparing",
   ReadsDraft = "ReadsDraft",
+  ReadsChat = "ReadsChat",
   Acting = "Acting",
   NoKind = "NoKind",
   ReadsModels = "ReadsModels",

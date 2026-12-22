@@ -800,7 +800,7 @@ export class ChatsService implements IChatsService {
   public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const query = params.query.trim();
+      const query = params.query;
       const short = [...query].length < Resources.trigramLength;
       const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);
       const window = short ? [Resources.shortSearchRows] : [];
