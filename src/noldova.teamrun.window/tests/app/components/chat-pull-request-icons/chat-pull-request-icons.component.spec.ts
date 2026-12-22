@@ -20,6 +20,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
+import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -49,7 +50,7 @@ describe("ChatPullRequestIconsComponent", () => {
         ReferenceState.Open)], ["noldova-com/web:old", PullRequestSamples.item("web", 2, ReferenceState.Closed)]]);
     created = [PullRequestSamples.created("c1", "lib", 3, "fix"), PullRequestSamples.created("c2", "web", 4, "page"),
       PullRequestSamples.created("c2", "app", 7, "feature"), PullRequestSamples.created("c2", "web", 2, "old")];
-    context = SampleData.createContext()
+    context = PullRequestBatches.serve(SampleData.createContext())
       .answerModule("git.scanRepositories", () => new GitRepositoryScan(ScanEnd.Repository, [SampleData.project.rootPath]).toJson())
       .answerModule("git.status", () => new GitStatus("feature", "a".repeat(40), null, [], false, "f", null,
         new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson())

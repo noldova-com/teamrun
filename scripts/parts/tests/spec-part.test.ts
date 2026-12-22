@@ -22,7 +22,7 @@ describe("SpecPart", () => {
     const refused = ["", "2", "0/2", "3/2", "1/1", "1/9", "1/2/3", "a/2", "01/2", "1/02", " 1/2"];
 
     assert.ok(!Object.isNull(part) && !Object.isNull(first));
-    assert.deepEqual([part.part, part.parts, part.label, part.isFirst, first.isFirst], [2, 3, "2/3", false, true]);
+    assert.deepEqual([part.part, part.parts, part.label, part.isFirst, first.isFirst, part.isLast, SpecPart.parse("3/3")?.isLast], [2, 3, "2/3", false, true, false, true]);
     assert.deepEqual(refused.map(t => SpecPart.parse(t)), refused.map(() => null));
   });
 
@@ -31,6 +31,13 @@ describe("SpecPart", () => {
 
     assert.deepEqual(parts.map(t => Object.isNull(t) ? null : t.select(specs)),
       [["a.spec.ts"], ["b.spec.ts", "e.spec.ts"], ["c.spec.ts", "d.spec.ts", "f.spec.ts"]]);
+  });
+
+  it("gives the first part less when it has work of its own", () => {
+    const parts = [1, 2].map(t => SpecPart.parse(`${t}/2`));
+
+    assert.deepEqual(parts.map(t => Object.isNull(t) ? null : t.select(specs, 100)),
+      [["c.spec.ts", "d.spec.ts", "f.spec.ts"], ["a.spec.ts", "b.spec.ts", "e.spec.ts"]]);
   });
 
   it("gives every spec file to exactly one part, whatever order they come in", () => {

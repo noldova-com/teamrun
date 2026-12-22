@@ -177,7 +177,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.BackgroundSubAgents]: AbilityCell.works(AbilitySource.AcpAddition),
     [ProviderAbility.StopSubAgent]: AbilityCell.works(AbilitySource.AcpAddition, Resources.grokStopSubAgentAbility),
     [ProviderAbility.BackgroundCommands]: AbilityCell.works(AbilitySource.AcpAddition),
-    [ProviderAbility.MoveCommand]: AbilityCell.cannot(Resources.grokMoveCommandAbility),
+    [ProviderAbility.MoveCommand]: AbilityCell.works(AbilitySource.AcpAddition, Resources.grokMoveCommandAbility),
     [ProviderAbility.Explorer]: AbilityCell.notBuilt(Resources.grokExplorerAbility),
     [ProviderAbility.GeneratedImages]: AbilityCell.works(AbilitySource.AcpAddition, Resources.grokGeneratedImagesAbility),
     [ProviderAbility.TeamRunTools]: AbilityCell.works(AbilitySource.Acp, Resources.grokTeamRunToolsAbility),

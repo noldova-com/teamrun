@@ -8,6 +8,7 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Resources } from "@noldova/teamrun.core";
 import { ChatSearchParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -44,6 +45,7 @@ export class ChatSearchTests {
     await host.messages.insertAsync(ChatSearchTests.reply("running", old.id, 1, MessageStatus.Running, "Migrating the tables"));
     await host.messages.insertAsync(ChatSearchTests.reply("paused", waiting.id, 0, MessageStatus.AwaitingApproval, "May I drop the tables, 100% sure?"));
     await host.context.database.connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "onlyApart"]));
+    await host.context.database.connection.executeAsync(new SqlQuery(`${Resources.indexMessageText} AND m.id GLOB 'n[0-9]*'`));
     await ChatSearchTests.finishAsync(host, "first", "2026-02-01");
     const whole = new WholeReadSearch(host.context.database.connection);
 

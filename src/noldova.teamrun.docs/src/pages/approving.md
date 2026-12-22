@@ -86,6 +86,8 @@ The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
 The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files, moved 1 file` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
 Each row ends with the lines added and removed, then `Added`, `Edited`, `Deleted` or `Moved`, each in a column of its own; a long path is cut before them.
+A file has one row however often it was edited and moved: at its last path, with all its lines, and `Moved` when it ended at another path than it started at.
+One that was added and then moved says `Added`.
 A picture, or another file without counted lines, shows no line numbers.
 Each file with a diff opens to it; **Enable word wrap**, at the end of an open file's path, wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
@@ -277,11 +279,11 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and Claude Code offers to move it.
+On Claude Code and Grok, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and can be moved.
 
 ![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
-It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
+It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
 If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.

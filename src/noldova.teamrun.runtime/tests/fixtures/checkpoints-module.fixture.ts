@@ -131,6 +131,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("shortcuts");
   }
 
+  public get trash(): IRuntimePartContext["trash"] {
+    return CheckpointsPartContext.unused("trash");
+  }
+
   public beginWork(description: string): WorkItem {
     return this.work.begin(description);
   }
