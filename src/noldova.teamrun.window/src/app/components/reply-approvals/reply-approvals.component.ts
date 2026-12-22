@@ -10,7 +10,7 @@ import { Component, type InputSignal, type OutputEmitterRef, type Signal, comput
 
 import "@noldova/context.core";
 import { type Approval, ApprovalKind, ApprovalStatus, type Message, type QuestionAnswer } from "@noldova/teamrun.protocol";
-import { type LinkOpenEvent, type MentionCandidate, PermissionCardComponent } from "@noldova/ui.components.angular";
+import { type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, PermissionDetailsDirective } from "@noldova/ui.components.angular";
 
 import { ApprovalPermission } from "../../models/approval-permission";
 import { MessageControlState } from "../../models/message-control-state";
@@ -19,11 +19,12 @@ import { Resources } from "../../../resources";
 import { ApprovalContentService } from "../../services/approval-content.service";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
+import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
 @Component({
   selector: "nol-teamrun-reply-approvals",
-  imports: [PermissionCardComponent, QuestionCardComponent],
+  imports: [PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
   providers: [ApprovalContentService.provider, ChatStoreService.provider],
   templateUrl: "./reply-approvals.component.html",
   styleUrl: "./reply-approvals.component.css"
@@ -51,8 +52,9 @@ export class ReplyApprovalsComponent {
     const chatTitle = this.chatTitle();
     return this.shown().map(t => {
       const answer = this.store.answerOf(t.id);
+      const read = this.contents.withRead(t);
       return new ReplyApproval(t, answer, t.kind === ApprovalKind.Question ? null
-        : ApprovalPermission.toRequest(this.contents.withRead(t), requester, answer, providerName, chatTitle));
+        : ApprovalPermission.toRequest(read, requester, answer, providerName, chatTitle), ApprovalPermission.planOf(read));
     });
   });
 

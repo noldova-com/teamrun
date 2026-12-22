@@ -15,8 +15,8 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, type QuestionAnswer } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, type PermissionRequest, PermissionStatus }
-  from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, PermissionDetailsDirective, type PermissionRequest,
+  PermissionStatus } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { AnswerLineGroup } from "../../models/answer-line-group";
@@ -35,11 +35,12 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
+import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
 @Component({
   selector: "nol-teamrun-waiting-line",
-  imports: [ButtonComponent, PermissionCardComponent, QuestionCardComponent],
+  imports: [ButtonComponent, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
   providers: [ApprovalContentService.provider, ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./waiting-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "./waiting-line.component.css"],
@@ -99,6 +100,10 @@ export class WaitingLineComponent {
     return Object.isNull(row) || row.isQuestion ? null
       : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null,
         row.hiddenKeys);
+  });
+  protected readonly plan: Signal<string | null> = computed(() => {
+    const row = this.openRow();
+    return Object.isNull(row) ? null : ApprovalPermission.planOf(this.contents.withRead(row.approval));
   });
   protected readonly providerName: Signal<string | null> = computed(() => {
     const teammateId = this.chat()?.organizationChat?.teammateId;

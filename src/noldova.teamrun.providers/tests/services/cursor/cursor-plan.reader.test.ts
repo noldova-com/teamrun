@@ -62,12 +62,13 @@ export class CursorPlanReaderTests {
         return Promise.resolve(null);
       });
       const reply = await turn.onRequest("7", CursorPlanReaderTests.method, JsonReader.fromValue(CursorPlanReaderTests.plan()));
-      const ask = listener.asks.map(t => [t.providerRequestId, t.kind, t.nativeKind, t.summary, t.options.map(u => `${u.id}=${u.label}:${u.outcome}`).join("/")].join(" "));
+      const ask = listener.asks.map(t => [t.providerRequestId, t.kind, t.nativeKind, t.summary, t.options.map(u => `${u.id}=${u.label}:${u.outcome}`).join("/"),
+        JSON.stringify(t.payload)].join(" "));
       return [JSON.stringify(reply), CursorPlanReaderTests.plansOf(listener), ask.join(","), left.join(",")].join(" | ");
     };
 
-    const asked = `cursor-session:7 Tool create_plan Tidy the cache ${Resources.acpApprovePlanOption}=${Resources.approvePlanLabel}:Approved/` +
-      `${Resources.acpKeepPlanningOption}=${Resources.keepPlanningLabel}:Denied`;
+    const asked = `cursor-session:7 Plan create_plan Tidy the cache ${Resources.acpApprovePlanOption}=${Resources.approvePlanLabel}:Approved/` +
+      `${Resources.acpKeepPlanningOption}=${Resources.keepPlanningLabel}:Denied ${JSON.stringify({ plan: CursorPlanReaderTests.plan()["plan"] })}`;
     Assert.areEqual(JSON.stringify([
       `{"outcome":{"outcome":"accepted"}} | text:open,steps:1,text:approved | ${asked} | cursor-session`,
       `{"outcome":{"outcome":"rejected"}} | text:open,steps:1,text:refused | ${asked} | `,

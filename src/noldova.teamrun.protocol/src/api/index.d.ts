@@ -174,6 +174,10 @@ export declare enum ApprovalKind {
    */
   Tool = "Tool",
   /**
+   * Going on with the plan the provider wrote in its plan mode: the summary is the plan's title, and the payload's `plan` the whole plan as Markdown.
+   */
+  Plan = "Plan",
+  /**
    * Questions for the person, answered with the chosen options or their own text.
    */
   Question = "Question",

@@ -733,6 +733,7 @@ export class Resources {
     [ApprovalKind.Command]: "Run a command",
     [ApprovalKind.FileChange]: "Change files",
     [ApprovalKind.Tool]: "Use a tool",
+    [ApprovalKind.Plan]: "Approve the plan",
     [ApprovalKind.Question]: "Answer questions",
     [ApprovalKind.Permission]: "Allow a change"
   };
@@ -740,6 +741,7 @@ export class Resources {
     [ApprovalKind.Command]: "command",
     [ApprovalKind.FileChange]: "file change",
     [ApprovalKind.Tool]: "tool",
+    [ApprovalKind.Plan]: "plan",
     [ApprovalKind.Question]: null,
     [ApprovalKind.Permission]: null
   };
@@ -1223,6 +1225,7 @@ export class Resources {
     Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options",
     ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
+  public static readonly approvalPlanField: string = "plan";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
@@ -1362,6 +1365,7 @@ export class Resources {
     [ApprovalKind.Command]: "Run a command",
     [ApprovalKind.FileChange]: "Change files",
     [ApprovalKind.Tool]: "Use a tool",
+    [ApprovalKind.Plan]: Resources.approvalHeadings[ApprovalKind.Plan],
     [ApprovalKind.Question]: "Answer a question",
     [ApprovalKind.Permission]: null
   };
@@ -1408,6 +1412,10 @@ export class Resources {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
     [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
   };
+  public static readonly answeredPlans: Readonly<Record<ApprovalOutcome, string>> = {
+    [ApprovalOutcome.Approved]: "Approved",
+    [ApprovalOutcome.Denied]: "Not approved"
+  };
   public static readonly answeredAllowed: string = "Allowed";
   public static readonly answeredDenied: string = "Denied";
   public static readonly answeredRequest: string = "request";
@@ -1415,6 +1423,7 @@ export class Resources {
     [ApprovalKind.Command]: "command",
     [ApprovalKind.FileChange]: "file change",
     [ApprovalKind.Tool]: "tool call",
+    [ApprovalKind.Plan]: "plan",
     [ApprovalKind.Question]: Resources.answeredRequest,
     [ApprovalKind.Permission]: Resources.answeredRequest
   };

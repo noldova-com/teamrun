@@ -7035,6 +7035,10 @@ export declare class Resources {
   public static readonly claudeExitPlanModeTool: string;
   public static readonly claudePlanInputField: string;
   /**
+   * What `ExitPlanMode`'s input says of the plan itself, the plan and the path of Claude Code's own plan file, which its approval doesn't list again.
+   */
+  public static readonly claudePlanOwnFields: readonly string[];
+  /**
    * How many Claude sessions' to-do lists the adapter keeps for the queries that resume them, the least recently used leaving first.
    */
   public static readonly maximumClaudePlans: number;
@@ -12702,6 +12706,14 @@ export declare class PlanDetails {
    * @returns The detail, or `null` when the text isn't a non-blank string.
    */
   public static text(text: unknown, rejected?: boolean, approved?: boolean): TurnDetail | null;
+
+  /**
+   * The two answers to a request to approve a plan: Approve plan and Keep planning.
+   * @param approveId The id of the option that approves the plan, as the provider's adapter reads it.
+   * @param keepId The id of the option that refuses it, so the provider plans on.
+   * @returns The options, each for this plan alone.
+   */
+  public static decisions(approveId: string, keepId: string): readonly ApprovalOption[];
 }
 
 /**
@@ -12740,6 +12752,16 @@ export declare class ClaudePlan {
    * person to approve.
    */
   public static tracks(name: string): boolean;
+
+  /**
+   * What to ask the person when Claude Code asks to run `ExitPlanMode`: whether to approve the plan, under its title.
+   * @param requestId The approval's request id.
+   * @param toolName The tool Claude Code asks to run.
+   * @param input The tool's input. Its `plan` becomes the payload's, and whatever else it holds beside the plan file's path stays the payload's `input`.
+   * @param further What else the payload says, such as the asking sub-agent.
+   * @returns The ask, or `null` for another tool or an input without a plan, which is asked about as any tool is.
+   */
+  public static askOf(requestId: string, toolName: string, input: JsonValue, further: JsonObject): ApprovalAsk | null;
 
   /**
    * Whether the tool call was a to-do tool's or `ExitPlanMode`'s, so its result belongs to the plan.

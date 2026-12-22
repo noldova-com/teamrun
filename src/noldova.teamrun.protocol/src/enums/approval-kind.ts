@@ -10,6 +10,7 @@ export enum ApprovalKind {
   Command = "Command",
   FileChange = "FileChange",
   Tool = "Tool",
+  Plan = "Plan",
   Question = "Question",
   Permission = "Permission"
 }

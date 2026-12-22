@@ -53,7 +53,8 @@ export class ApprovalInputs {
       && !(key === Resources.approvalCallLocationsField && ApprovalInputs.isPlaced(value, [inputs, toolCall[Resources.approvalCallContentField] ?? null])));
     const variables = this.variablesOf(request);
     const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key)
-      && !(variables.length > 0 && key === Resources.approvalVariablesField));
+      && !(variables.length > 0 && key === Resources.approvalVariablesField)
+      && !(approval.kind === ApprovalKind.Plan && key === Resources.approvalPlanField));
     this.details = [
       ...names,
       ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => this.detailOf(key, label, labelled[key] ?? null)),

@@ -3047,6 +3047,7 @@ export class Resources {
   public static readonly claudeTaskListTool: string = "TaskList";
   public static readonly claudeExitPlanModeTool: string = "ExitPlanMode";
   public static readonly claudePlanInputField: string = "plan";
+  public static readonly claudePlanOwnFields: readonly string[] = [Resources.claudePlanInputField, "planFilePath"];
   public static readonly maximumClaudePlans: number = 50;
   public static readonly claudePlanTools: readonly string[] = ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"];
   public static readonly claudeTodosField: string = "todos";

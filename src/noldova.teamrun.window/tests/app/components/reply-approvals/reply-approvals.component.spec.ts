@@ -40,6 +40,7 @@ import {
   RequestedSettings
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
+import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
@@ -51,6 +52,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -62,7 +64,7 @@ describe("ReplyApprovalsComponent", () => {
   let fixture: ComponentFixture<ReplyApprovalsComponent>;
 
   const render = async (shown: Message = reply): Promise<ChatStoreService> => {
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, provideMarkdown()] });
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.selectConversation("c1");
@@ -179,6 +181,30 @@ describe("ReplyApprovalsComponent", () => {
     expect(textOf(".nol-permission-card-requester")).toBe("Alice, Teammate");
     expect(textOf(".nol-permission-card-code")).toBe("run tests\nKind: exec");
     expect([option("yes")?.textContent?.trim(), option("no")?.textContent?.trim()]).toEqual(["Approve", "Deny"]);
+  });
+
+  it("shows a plan to approve formatted, folds a long one behind Show all, reads a cut one whole and hands its links and files on to open", async () => {
+    const steps = Array.from({ length: 40 }, (_, index) => `1. Step ${String(index + 1)}`).join("\n");
+    const whole = `# Move the cache\n\nSee [the notes](https://notes.example.com/) and [the cache](src/cache.ts).\n\n${steps}`;
+    const plan = new Approval("ap1", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", input: { allowedPrompts: ["run tests"] } },
+      [new ApprovalOption("allow", "Approve plan", ApprovalOutcome.Approved, ApprovalScope.Once), new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)],
+      ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false, [new ContentClip("$.\"payload\".\"plan\"", 9_000)]);
+    context.answer(MethodName.ApprovalList, () => [plan.toJson()]).answer(MethodName.ApprovalContentRead, () => [new ContentRange(whole, 9_000, true).toJson()]);
+    await render();
+    const opened: string[] = [];
+    fixture.componentInstance.linkOpen.subscribe(t => opened.push(t.url));
+    fixture.componentInstance.fileActivate.subscribe(t => opened.push(t));
+    await Wait.until(() => expect(root().querySelectorAll("nol-teamrun-plan-approval li")).toHaveLength(40), MarkdownWait.coldImport);
+    await Wait.until(() => expect(textOf(".nol-permission-card-more")).toContain("Show all"));
+    required("a.nol-markdown-link:not(.nol-markdown-file-link)").click();
+    required("a.nol-markdown-file-link").click();
+    const folded = required("nol-teamrun-plan-approval").getBoundingClientRect().bottom > required("nol-permission-card").getBoundingClientRect().bottom;
+    await click(required(".nol-permission-card-more"));
+
+    expect([textOf(".nol-permission-card-heading"), textOf(".nol-teamrun-plan-further"), root().querySelector(".nol-permission-card-code"), folded, opened])
+      .toEqual(["Approve the plan", "allowedPrompts: [\"run tests\"]", null, true, ["https://notes.example.com/", "src/cache.ts"]]);
+    expect([option("allow")?.textContent?.trim(), option("deny")?.textContent?.trim(), cards()[0]?.textContent.includes("ExitPlanMode")])
+      .toEqual(["Approve plan", "Keep planning", false]);
   });
 
   it("says above a long request's folded text that a part of it is nested too deeply to show", async () => {

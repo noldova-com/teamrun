@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind, PlanStep, type PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
+import { ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, PlanStep, type PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -34,5 +34,10 @@ export class PlanDetails {
       return null;
     const plan = new ReplyPlan([], null, text, rejected, approved);
     return new TurnDetail(DetailKind.Plan, plan.title!, plan.toJson(), Resources.planTextDetailId);
+  }
+
+  public static decisions(approveId: string, keepId: string): readonly ApprovalOption[] {
+    return [new ApprovalOption(approveId, Resources.approvePlanLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption(keepId, Resources.keepPlanningLabel, ApprovalOutcome.Denied, ApprovalScope.Once)];
   }
 }

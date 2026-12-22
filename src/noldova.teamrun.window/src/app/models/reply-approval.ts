@@ -15,10 +15,12 @@ export class ReplyApproval {
   public readonly approval: Approval;
   public readonly answer: ApprovalAnswer | null;
   public readonly request: PermissionRequest | null;
+  public readonly plan: string | null;
 
-  public constructor(approval: Approval, answer: ApprovalAnswer | null, request: PermissionRequest | null) {
+  public constructor(approval: Approval, answer: ApprovalAnswer | null, request: PermissionRequest | null, plan: string | null = null) {
     this.approval = approval;
     this.answer = answer;
     this.request = request;
+    this.plan = plan;
   }
 }

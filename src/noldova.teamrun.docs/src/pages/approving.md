@@ -149,8 +149,7 @@ Once a reply ends, a step it left in progress shows as not done.
 
 With **Plan first** on for a chat (see [Permissions and plans](permissions.md#plan-first)), each teammate first plans in its provider's plan mode, which changes nothing, and waits for your approval:
 
-- **Claude** and **Grok** hand over their plan and ask you to approve it on a card.
-- **Cursor**'s plan card asks you to **Approve plan** or **Keep planning**.
+- **Claude**, **Cursor** and **Grok** hand over their plan and ask about it on an **Approve the plan** card, which shows the whole plan, formatted, with **Approve plan** and **Keep planning**.
 - **Codex** ends its planning turn with its plan, and **OpenCode** and **GitHub Copilot** with an answer, which becomes the plan.
   The plan card then shows **Approve plan**.
   Approving sends "Go ahead with the plan." for you, and the teammate goes on in its usual mode.
@@ -292,7 +291,7 @@ When a teammate wants to do something its mode doesn't allow by itself, the repl
 
 ![An Open a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
 
-A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**.
+A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**, and **Approve the plan** when it asks you to [approve its plan](#plan-first).
 A request from one of TeamRun's modules is headed by what it asks for.
 It shows:
 
