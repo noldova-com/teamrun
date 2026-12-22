@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
+
+import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DiskRoom, type IMessagePreparer, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
 import { ControlledPreparer } from "../../fixtures/controlled-preparer.fixture.js";
+import { DamagedPages } from "../../fixtures/damaged-pages.fixture.js";
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
 import { MessageChangeHost } from "../../fixtures/message-change-host.fixture.js";
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
@@ -116,6 +120,29 @@ export class MessageShorteningTests {
     Assert.areEqual("false,true", (await host.readMessagesAsync()).map(t => StoredValues.isStored(t)).join());
     Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
     Assert.areEqual(Resources.formatMessageNotShortened("MessageWorkerException"), log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async takesTheNextMessageWhenAValueItHasAgainIsDamaged(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync();
+    const kept = ["first", "second", "third", "fourth", "fifth"];
+    for (const [index, id] of kept.entries())
+      await MessageShorteningTests.saveAsync(host, id, index + 1, MessageShorteningTests.noiseOf(id));
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer());
+    const [value] = await host.connection.queryAsync(new SqlQuery("SELECT hex(substr(data, 1, 64)) AS data FROM messageContents ORDER BY id"));
+    await DamagedPages.breakAsync(host, "messageContents", Buffer.from(value?.readString(Resources.dataColumn) ?? String.empty, "hex"));
+    await MessageShorteningTests.saveAsync(host, "again", 6, MessageShorteningTests.noiseOf("first"));
+    await MessageShorteningTests.saveAsync(host, "later", 7, MessageShorteningTests.noiseOf("later"));
+
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer(), log);
+
+    const messages = await host.readMessagesAsync();
+    Assert.areEqual("true,true,true,true,true,false,true", messages.map(t => StoredValues.isStored(t)).join());
+    Assert.areEqual(LongReply.jsonOf("again", MessageShorteningTests.noiseOf("first")), messages[5]);
+    Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
+    Assert.areEqual(1, log.lines.length);
+    Assert.isTrue(log.lines[0]?.startsWith("A message couldn't be stored compactly, so it stays whole: ") === true, log.lines.join("|"));
   }
 
   @TestMethod
@@ -232,9 +259,13 @@ export class MessageShorteningTests {
     Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
   }
 
-  private static async saveAsync(host: MessageChangeHost, id: string, sequence: number): Promise<void> {
-    await host.saveAsync(id, sequence, LongReply.jsonOf(id));
+  private static async saveAsync(host: MessageChangeHost, id: string, sequence: number, output?: string): Promise<void> {
+    await host.saveAsync(id, sequence, LongReply.jsonOf(id, output));
     await host.connection.executeAsync(new SqlQuery(Resources.markUnshortened, [id]));
+  }
+
+  private static noiseOf(name: string): string {
+    return Array.from({ length: 90 }, (_, index) => createHash("sha256").update(`${name} ${String(index)}`).digest("hex")).join("\n");
   }
 
   private static shorteningOf(host: MessageChangeHost, preparer: IMessagePreparer, log: RecordingLog | null = null,

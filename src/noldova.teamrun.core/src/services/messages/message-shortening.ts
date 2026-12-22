@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 import type { DiskRoom } from "../disk-room.js";
 import { StepPace } from "../step-pace.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { DatabaseDamage } from "./database-damage.js";
 import { MessagePreparer } from "./message-preparer.js";
 import type { StoredValues } from "./stored-values.js";
 import { WorkerMessagePreparer } from "./worker-message-preparer.js";
@@ -89,7 +90,8 @@ export class MessageShortening implements AsyncDisposable {
     if (Object.isNull(prepared))
       return true;
     const started = performance.now();
-    await UnflushedTransaction.runAsync(this.connection, t => this.swapAsync(id, json, prepared, t));
+    await DatabaseDamage.recoverAsync(() => UnflushedTransaction.runAsync(this.connection, t => this.swapAsync(id, json, prepared, t)),
+      async error => this.skip(id, error));
     await this.pace.restAsync(performance.now() - started, signal);
     return true;
   }
@@ -100,10 +102,14 @@ export class MessageShortening implements AsyncDisposable {
     }
     catch (error) {
       signal.throwIfAborted();
-      this.failed.add(id);
-      this.log?.write(Resources.formatMessageNotShortened(Resources.formatDatabaseFailure(error)));
+      this.skip(id, error);
       return null;
     }
+  }
+
+  private skip(id: string, error: unknown): void {
+    this.failed.add(id);
+    this.log?.write(Resources.formatMessageNotShortened(Resources.formatDatabaseFailure(error)));
   }
 
   private async swapAsync(id: string, json: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<void> {
