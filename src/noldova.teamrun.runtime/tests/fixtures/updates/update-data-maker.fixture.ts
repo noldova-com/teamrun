@@ -16,7 +16,6 @@ import { AttachmentInput, ChatPosition, ComposerDefaultSaveParams, DefaultTeamma
   MessageSendParams, ProjectsLayoutSaveParams, ReadingPositionSaveParams, RequestedSettings, SharedMcpServerDefinition, SharedMcpSetting, SharedMcpTransport,
   TeammateCreateParams, TeammateFallback, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
-import { CheckpointsModule } from "../checkpoints-module.fixture.js";
 import type { RecordingPartContext } from "../recording-part-context.fixture.js";
 import { SampleAdapter } from "./sample-adapter.fixture.js";
 import { SampleContents } from "./sample-contents.fixture.js";
@@ -73,8 +72,7 @@ export class UpdateDataMaker {
   }
 
   public static async makeAsync(root: string): Promise<JsonObject> {
-    await using checkpoints = await CheckpointsModule.startAsync();
-    await using run = await SampleRun.startAsync(root, checkpoints.services);
+    await using run = await SampleRun.startAsync(root);
     const maker = new UpdateDataMaker(root, run);
     await maker.fillAsync();
     const contents: JsonObject = { root, settings: UpdateDataMaker.settingsOfVersion(), ...await new SampleContents(run.methods, maker.decided).readAsync() };
