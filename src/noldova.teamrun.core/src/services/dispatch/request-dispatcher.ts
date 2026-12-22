@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
   AttachmentInput,
@@ -705,7 +705,7 @@ export class RequestDispatcher {
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
-        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload), RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
       case MethodName.RunningRepliesStop:
         return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
@@ -881,6 +881,11 @@ export class RequestDispatcher {
     if (!windows.allows(contextWindow))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatContextWindowOutOfBounds(contextWindow,
         RequestDispatcher.windowNameOf(windows.minimum), RequestDispatcher.windowNameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
+  }
+
+  private static senderTokenOf(payload: JsonValue): string | null {
+    const reader = JsonReader.fromValue(payload);
+    return reader.hasField(ProtocolResources.senderTokenField) ? reader.readNonBlankString(ProtocolResources.senderTokenField) : null;
   }
 
   private static windowNameOf(tokens: number | null): string | null {

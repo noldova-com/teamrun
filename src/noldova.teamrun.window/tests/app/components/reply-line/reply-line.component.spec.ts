@@ -90,7 +90,7 @@ describe("ReplyLineComponent", () => {
   });
 
   it.each([
-    { index: 0, outcomes: ["Bob's reply failed."], texts: 0, notes: [] },
+    { index: 0, outcomes: ["Bob · Failed"], texts: 0, notes: [] },
     { index: 1, outcomes: [], texts: 1, notes: ["Woken when a sub-agent or background command of this chat ended."] }
   ])("says once opened whether reply $index failed, and shows the wake's notes only under its last reply", async ({ index, outcomes, texts, notes }) => {
     const received = new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Failed, null), reply], null, null);

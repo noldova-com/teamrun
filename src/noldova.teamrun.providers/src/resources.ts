@@ -481,7 +481,7 @@ export class Resources {
   public static readonly codexToolsAwaitTasks: string = "TeamRun's tools are unavailable in this turn until the chat's background tasks end.";
   public static readonly codexSenderRefused: string = "The teamrun command from Codex's shell doesn't act as this reply: another reply still "
     + "takes the token Codex's thread holds.";
-  public static readonly codexWakeTaken: string = "Codex's next turn on this chat took the sub-agent's result, so no turn ran for it here.";
+  public static readonly codexWakeTaken: string = "Codex's next turn on this chat took the result, so no turn ran for it here.";
   public static readonly grokAgentVersionField: string = "agentVersion";
   public static readonly acpAuthMethodsField: string = "authMethods";
   public static readonly acpAgentAuthType: string = "agent";
@@ -1672,6 +1672,7 @@ export class Resources {
   public static readonly modelListTimeout: number = 15_000;
   public static readonly silenceLimit: number = 14_400_000;
   public static readonly idleLimit: number = 1_800_000;
+  public static readonly codexPollQuiet: number = 5_000;
   public static readonly stopReportWait: number = 60_000;
   public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;
@@ -2128,6 +2129,7 @@ export class Resources {
   public static readonly archivedMarker: string = "is archived";
   public static readonly activeWriterMarker: string = "active writer";
   public static readonly resumeRetryCount: number = 3;
+  public static readonly codexTrialLimit: number = 3;
   public static readonly turnStartMethod: string = "turn/start";
   public static readonly threadCompactStartMethod: string = "thread/compact/start";
   public static readonly turnInterruptMethod: string = "turn/interrupt";
@@ -2440,6 +2442,7 @@ export class Resources {
   public static readonly agentMessageItemType: string = "agentMessage";
   public static readonly reasoningItemType: string = "reasoning";
   public static readonly userMessageItemType: string = "userMessage";
+  public static readonly clientIdField: string = "clientId";
   public static readonly planItemType: string = "plan";
   public static readonly commandExecutionItemType: string = "commandExecution";
   public static readonly fileChangeItemType: string = "fileChange";
@@ -3252,12 +3255,12 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
-  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly codexMoveCommandAbility: string = "its turn is interrupted, which leaves the command running, and goes on in the same reply";
   public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
   public static readonly grokMoveCommandAbility: string = "x.ai/terminal/background";
   public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
   public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
-  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly fxMoveCommandAbility: string = "its model chooses how long it waits, up to 5 minutes at a time, and then leaves the command running";
   public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
@@ -3638,8 +3641,7 @@ export class Resources {
   }
 
   public static formatCodexSubAgentResult(description: string, status: SubAgentStatus, result: string | null): string {
-    const task = description.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ")
-      .slice(0, Resources.maximumInputValueLength).toWellFormed();
+    const task = Resources.oneLineOf(description);
     const ending = `The sub-agent for the task "${task}" ${CoreResources.formatSubAgentEnding(status)}`;
     if (Object.isNull(result))
       return `${ending}, without a message.`;
@@ -3648,6 +3650,25 @@ export class Resources {
     const block = `${ending}. Its result:${Resources.lineSeparator}${quote}`;
     return result.length <= Resources.maximumCodexResultLength ? block
       : `${block}${Resources.lineSeparator}TeamRun cut this result after its first ${Resources.maximumCodexResultLength} characters of ${result.length}.`;
+  }
+
+  public static formatCodexCommandName(command: string): string {
+    return `"${Resources.oneLineOf(command)}"`;
+  }
+
+  public static formatCodexCommandResult(command: string, exitCode: number | null, output: string): string {
+    const ending = `The background command ${Resources.formatCodexCommandName(command)} ended${Object.isNull(exitCode) ? String.empty : ` with exit code ${exitCode}`}`;
+    if (String.isNullOrWhitespace(output))
+      return `${ending}, without output.`;
+    const kept = output.trimEnd();
+    const quote = kept.slice(-Resources.maximumCodexResultLength).toWellFormed().split(Resources.lineBreakPattern).map(t => `> ${t}`).join(Resources.lineSeparator);
+    const title = kept.length <= Resources.maximumCodexResultLength ? "Its output"
+      : `The last ${Resources.maximumCodexResultLength} characters of its output, of ${kept.length}`;
+    return `${ending}. ${title}:${Resources.lineSeparator}${quote}`;
+  }
+
+  private static oneLineOf(text: string): string {
+    return text.split(Resources.lineBreakPattern).join(" ").replace(Resources.spaceRuns, " ").slice(0, Resources.maximumInputValueLength).toWellFormed();
   }
 
   public static formatCodexTurnAwaitsThread(threadId: string): string {

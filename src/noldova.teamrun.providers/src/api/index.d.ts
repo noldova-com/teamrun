@@ -1934,6 +1934,24 @@ export declare class ProcessExit {
  * The timeouts and grace periods the adapters use, in milliseconds.
  */
 /**
+ * Lets a set number of pieces of work run at once; the others wait, first come, first served.
+ */
+export declare class WorkSlots {
+  /**
+   * Creates the slots, all free.
+   * @param limit How many pieces of work run at once.
+   */
+  public constructor(limit: number);
+
+  /**
+   * Waits for a free slot and takes it.
+   * @param signal Gives up the place in the line, and rejects with its reason; `null` to wait however long it takes.
+   * @returns The slot, which is free again once disposed.
+   */
+  public takeAsync(signal: AbortSignal | null): Promise<Disposable>;
+}
+
+/**
  * Calls back once a given time passes since it last started, unless it is stopped first: a kept session's limit for sitting idle or silent.
  */
 export declare class Deadline {
@@ -2080,7 +2098,7 @@ export declare class ProviderTimings {
    */
   public readonly stopGrace: number;
   /**
-   * How long a terminated ACP agent may take to exit before stopping fails.
+   * How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    */
   public readonly killWait: number;
   /**
@@ -2140,7 +2158,7 @@ export declare class ProviderTimings {
    * @param interruptTimeout How long `turn/interrupt` may take.
    * @param interruptGrace The grace after an abort before a Codex turn is given up.
    * @param stopGrace The grace before a stopping app-server is terminated.
-   * @param killWait How long a terminated ACP agent may take to exit before stopping fails.
+   * @param killWait How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    * @param abortGrace The grace after an abort before a Claude Code process is aborted, and the wait
    * for Codex's answer to a sign-in's cancel.
    * @param streamInterval How often, at most, a streamed text is reported while it grows.
@@ -3040,7 +3058,7 @@ export declare class Resources {
   public static readonly codexToolsAwaitTasks: string;
   /** The note on a Codex turn or wake whose thread's sender token another reply still takes, so the shell's `teamrun` command doesn't act as it. */
   public static readonly codexSenderRefused: string;
-  /** The note on a Codex wake whose sub-agent's result a turn that started on the thread after the sub-agent ended took. */
+  /** The note on a Codex wake whose result, a sub-agent's or a command's, a turn that started on the thread after it ended took. */
   public static readonly codexWakeTaken: string;
   public static readonly grokAgentVersionField: string;
   public static readonly acpAuthMethodsField: string;
@@ -4275,6 +4293,7 @@ export declare class Resources {
   public static readonly agentMessageDeltaNotification: string;
   public static readonly deltaField: string;
   public static readonly userMessageItemType: string;
+  public static readonly clientIdField: string;
   public static readonly streamEventType: "stream_event";
   public static readonly messageStartEventType: "message_start";
   public static readonly messageStopEventType: "message_stop";
@@ -5639,6 +5658,10 @@ export declare class Resources {
    */
   public static readonly resumeRetryCount: number;
   /**
+   * How many app-servers of their own Codex turns and forks try a session on at once, after the shared one stopped under them.
+   */
+  public static readonly codexTrialLimit: number;
+  /**
    * Milliseconds between the tries of a busy thread's resume.
    */
   public static readonly resumeRetryDelay: number;
@@ -5662,6 +5685,11 @@ export declare class Resources {
    * Milliseconds a kept process with no session left stays open: 30 minutes.
    */
   public static readonly idleLimit: number;
+  /**
+   * How long a Codex turn with a command in the background reports nothing before TeamRun takes it to wait on that command, in milliseconds: Codex says
+   * nothing when its model starts to poll one.
+   */
+  public static readonly codexPollQuiet: number;
   /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
@@ -8435,6 +8463,23 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
+
+  /**
+   * Formats a command for a text Codex reads: on one line in quotation marks, cut to `maximumInputValueLength`.
+   * @param command The command.
+   * @returns The text.
+   */
+  public static formatCodexCommandName(command: string): string;
+
+  /**
+   * Formats an ended Codex background command's result for a wake's prompt: the command, its exit code and its output, each line quoted with `> `. Only
+   * the last `maximumCodexResultLength` characters of a longer output are quoted, and the text says so.
+   * @param command The command.
+   * @param exitCode Its exit code, or `null` when Codex reported none.
+   * @param output Its output.
+   * @returns The text.
+   */
+  public static formatCodexCommandResult(command: string, exitCode: number | null, output: string): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
@@ -12326,13 +12371,19 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
  * a task once Codex lists it among the thread's background terminals, and it ends when Codex completes its item, after the reply if it runs that long.
  */
 export declare class CodexTasks implements INotificationHandler, IExitHandler {
+  /** The thread whose commands it follows. */
+  public readonly threadId: string;
+
   /**
    * @param client The app-server client that runs the thread.
    * @param threadId The thread.
    * @param listener Receives the tasks' starts, output and ends.
    * @param requestTimeout How long a list or stop request may take, in milliseconds.
+   * @param woken Called with each command that ended without being stopped, its result for the model and whether a move told the model that a turn with that
+   * result starts, after the listener took its end; not called for a command the stopped turn still waited on.
    */
-  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number);
+  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
+    woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>);
 
   /**
    * Whether the turn ended and no task is running or waiting to be listed, or the app-server exited.
@@ -12366,15 +12417,102 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public stopAll(): Promise<void>;
 
   /**
-   * Marks the turn as interrupted: a token count Codex sends after that ends no model round, so a command still in its first wait is shown only if a
-   * listing of the background terminals finds it.
+   * Marks the turn as interrupted: a token count Codex sends after that ends no model round, and a command still in its first wait ends with the turn, once
+   * a listing of the background terminals finds it; one that can't be ended is shown and wakes no one. A command being moved counts as moved.
+   * @param waitedOn The commands past their first wait the turn still waits on, whose ends wake no one, or `null` for every one.
    */
-  public interrupt(): void;
+  public interrupt(waitedOn: readonly string[] | null): void;
+
+  /**
+   * Keeps the ends of commands from waking the teammate, as when the person stops a later turn that waited on one; a moved command still wakes it.
+   * @param ids The commands' item ids.
+   */
+  public silence(ids: readonly string[]): void;
+
+  /**
+   * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
+   * once {@link startMovedAsync} ran; a poll that ends before that was cut off by the move.
+   * @param ids The commands' item ids.
+   */
+  public markMoved(ids: readonly string[]): void;
+
+  /**
+   * Takes back {@link markMoved}, as when Codex refused the interruption.
+   * @param ids The commands' item ids.
+   */
+  public unmarkMoved(ids: readonly string[]): void;
+
+  /**
+   * Shows each moved command as a background task, if it isn't one yet.
+   * @returns A promise that resolves once the listener has taken the starts.
+   */
+  public startMovedAsync(): Promise<void>;
 
   /**
    * Stops tracking new commands at the end of the turn, and lists the background terminals once more if a command is still running.
    */
   public finishTurn(): void;
+}
+
+/**
+ * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
+ * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
+ * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
+ * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
+ */
+export declare class CodexMoves implements INotificationHandler {
+  /**
+   * @param turn The turn, whose asks it watches.
+   * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
+   * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
+   * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
+   */
+  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
+    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
+
+  /**
+   * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, also one an earlier turn started, or else the
+   * one started last, while no item runs. It can name one while the model thinks without a sign, since Codex reports nothing then either.
+   */
+  public get waitedOn(): readonly string[];
+
+  /**
+   * Follows the thread's items, polls and token counts.
+   * @param method The notification method.
+   * @param params The notification parameters.
+   * @returns A resolved promise.
+   */
+  public handleNotificationAsync(method: string, params: JsonReader): Promise<void>;
+
+  /**
+   * Withdraws every offer for good, as when the turn ended; a move that still waits for the turn's other work moves nothing.
+   */
+  public close(): void;
+}
+
+/**
+ * Keeps each message steered into a Codex turn until Codex reports that the model read it, since an interruption drops the ones it hasn't.
+ */
+export declare class CodexSteers {
+  /**
+   * Sends a message into the turn and keeps it as unread; a refused one is dropped.
+   * @param input The message's input items.
+   * @param sendAsync Sends it under the id Codex names once the model read it.
+   * @returns A promise that settles as the sending does.
+   */
+  public sendAsync(input: readonly JsonObject[], sendAsync: (id: string) => Promise<void>): Promise<void>;
+
+  /**
+   * Notes that the model read a message.
+   * @param id The id the message was sent under.
+   */
+  public noteRead(id: string): void;
+
+  /**
+   * Takes the messages the model hasn't read, in order, once Codex has answered each one's sending.
+   * @returns Their input items.
+   */
+  public takeUnreadAsync(): Promise<readonly JsonObject[]>;
 }
 
 /**
@@ -12391,6 +12529,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * The label of the API key the turn runs on, whose first refusal fails the turn and stops Codex's retries, or `null`.
    */
   public readonly keyLabel: string | null;
+
+  /**
+   * The messages steered into the turn that the model hasn't read.
+   */
+  public readonly steers: CodexSteers;
 
   /**
    * Initializes the turn.
@@ -12438,6 +12581,18 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public get followUpItems(): number;
 
   /**
+   * How many of the model's answers Codex has counted in the turn, by the token totals it reported; a total reported again counts once. An answer is counted
+   * once every tool call it made has returned, so of the answers counted after a command ended, the second was asked for after that end, and Codex
+   * tells the model with each request which of its commands have ended.
+   */
+  public get answeredSamples(): number;
+
+  /**
+   * Whether the turn waits for the person's answer to an approval or a question of its own.
+   */
+  public get isAsking(): boolean;
+
+  /**
    * Records the turn id so that `turn/completed` of other turns is ignored.
    * @param turnId The turn id.
    * @throws ArgumentException when the turn id is blank.
@@ -12451,6 +12606,30 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @returns The turn id once the turn has it, the first time; null after.
    */
   public requestInterrupt(): Promise<string> | null;
+
+  /**
+   * Waits until the turn has an id.
+   * @returns The id of the turn that runs, the newest one once the reply went on in another turn.
+   */
+  public waitForId(): Promise<string>;
+
+  /**
+   * Sets who hears of each change of {@link isAsking}.
+   * @param changed Called after an ask starts and after it ends.
+   */
+  public watchAsks(changed: () => void): void;
+
+  /**
+   * Keeps the turn unsettled when Codex next reports it interrupted, so that the reply can go on in another turn, whose id {@link begin} records.
+   * @returns Resolves true once Codex reported the interruption, and false when the turn ended in another way or was let go.
+   */
+  public hold(): Promise<boolean>;
+
+  /**
+   * Ends a {@link hold}, so an interruption settles the turn again; nothing when the turn isn't held.
+   * @param isInterrupted What the hold resolves with; false by default.
+   */
+  public letGo(isInterrupted?: boolean): void;
 
   /**
    * Waits until the turn ends.
@@ -14829,11 +15008,12 @@ export declare class LocalAdapter implements IProviderAdapter {
    * two minutes by default.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
-   * @param idleTimer Tells the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
+   * @param timer Tells the time a command has run, for `commandTimeout`, the time servers have had to connect, for `connectTimeout`,
+   * and the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
    * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
-    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, idleTimer?: ITimer, idleLimit?: number);
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -18911,8 +19091,8 @@ export declare class CodexKeyTicket {
 }
 
 /**
- * One app-server start of `CodexAdapter` and the tickets waiting for it. It never holds the provider's API key, and is wanted while one of its
- * tickets isn't withdrawn.
+ * One app-server start of `CodexAdapter`, the tickets waiting for it and the app-servers it launched. It never holds the provider's API key, and is
+ * wanted while one of its tickets isn't withdrawn.
  */
 export declare class CodexKeyStart {
   public readonly provider: Provider | null;
@@ -18920,11 +19100,25 @@ export declare class CodexKeyStart {
   public readonly generation: number;
   /** Whether the start signs Codex in with the provider's API key. */
   public readonly isKeyed: boolean;
-  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
+  /** Whether the start is for an app-server that tries one session alone, so that at most one of its app-servers runs at a time. */
+  public readonly isTrial: boolean;
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean, isTrial?: boolean);
   /** Whether a ticket still waits for the start. */
   public get isWanted(): boolean;
+  /** The app-servers the start launched, the one that failed before its replacement included. */
+  public get clients(): readonly AppServerClient[];
+  /** Whether every app-server the start launched has exited. */
+  public get hasAllExited(): boolean;
+  /** Whether the start was ended, so that it launches nothing more. */
+  public get isEnded(): boolean;
   /** Adds a caller that reuses the start. */
   public join(ticket: CodexKeyTicket): void;
+  /** Adds an app-server the start launches. */
+  public add(client: AppServerClient): void;
+  /** Waits until every app-server the start has launched so far has exited. */
+  public waitForExitAsync(): Promise<void>;
+  /** Ends the start: `CodexKeyDelivery.checkStart` refuses it from now on. */
+  public end(): void;
 }
 
 /**
@@ -18938,10 +19132,10 @@ export declare class CodexKeyDelivery {
   public static isKeyed(provider: Provider | null): boolean;
   /** A ticket at the provider's current generation. */
   public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
-  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial?: boolean): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;
-  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
+  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when the start was ended or no caller waits for a keyed one. */
   public checkStart(start: CodexKeyStart): void;
   /**
    * Checks, before Codex starts, that a keyed start's key can be read with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking

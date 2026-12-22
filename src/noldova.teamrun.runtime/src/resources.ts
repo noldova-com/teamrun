@@ -477,6 +477,7 @@ export class Resources {
   public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat.";
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
+    + "a new turn tells you by itself when a reply to it fails or is stopped, and why; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it. "
     + "Answers with the id and the teammate of each reply it stopped, without their steps.";
@@ -549,7 +550,8 @@ export class Resources {
   public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
     + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
     + "when it ends, and the chat shows that you moved it. Only a provider that can move a running command, such as Claude Code, offers one. "
-    + "It answers with the commands that moved, the ones that had already ended, the ones someone else was already moving, the ones that couldn't "
+    + "It answers with the commands that moved, the ones that had already ended, the ones already in the background, moved by "
+    + "someone else or together with another command, the ones that couldn't "
     + "move, with why, and whether it stopped midway because you can no longer move them.";
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";

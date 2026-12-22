@@ -400,6 +400,21 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect([pushed.readsOf(app).open, pushed.readsOf(app).failure]).toEqual([null, text]));
   });
 
+  it("drops the list of a repository GitHub no longer shows and says so, unlike one without open pull requests", async () => {
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).open?.size).toBe(2));
+    const count = sent.length;
+    context.answerModule(heads, () => HostPullRequestHeads.unseen().toJson());
+    pushed.readAgain(app);
+    await Wait.until(() => expect([pushed.readsOf(app).open, pushed.readsOf(app).failure])
+      .toEqual([null, "GitHub doesn't show noldova-com/app to the sign-in it's read with"]));
+    expect(sent.length).toBe(count);
+
+    context.answerModule(heads, () => new HostPullRequestHeads([], false).toJson());
+    pushed.readAgain(app);
+    await Wait.until(() => expect([pushed.readsOf(app).open?.size, pushed.readsOf(app).failure]).toEqual([0, null]));
+  });
+
   it("reads at once for another account that signs in during a rate limit, and takes no limit from the former account's late answer", async () => {
     const limited = new RuntimeRequestException(FailureCode.Internal, "limited", { [HostingNames.rateLimitedUntilDetail]: timer.time + 900_000 });
     failure = limited;

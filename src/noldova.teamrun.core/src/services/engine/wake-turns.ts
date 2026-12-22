@@ -317,7 +317,7 @@ export class WakeTurns {
       watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.chatId));
     const newest: Map<string, ChatWake> = new Map();
     for (const wake of watching.toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
-      newest.set(wake.chatId, wake);
+      newest.set(`${wake.chatId}:${wake.isQuiet}`, wake);
     for (const wake of newest.values()) {
       if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
         continue;
@@ -328,8 +328,9 @@ export class WakeTurns {
       await (wake.state === ChatWakeState.Waiting
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
-          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.turnsSoFar + 1, [new WakeLink(source.id, reply.id)]), transaction));
-      isAwaited ||= wake.chatId !== reply.chatId;
+          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.isQuiet ? wake.turnsSoFar : wake.turnsSoFar + 1,
+          [new WakeLink(source.id, reply.id)], null, null, wake.isQuiet, wake.recipientId), transaction));
+      isAwaited ||= !wake.isQuiet && wake.chatId !== reply.chatId;
     }
     return isAwaited;
   }

@@ -37,6 +37,7 @@ export class FakeCodexAppServer {
   private interrupts: number = 0;
   private heldStart: (() => void) | null = null;
   private readonly heldAnswers: (() => void)[] = [];
+  private heldMove: (() => void) | null = null;
   private holdsTurnStart: boolean = process.env["TEAMRUN_FAKE_CODEX_HOLD_TURN_START"] === "1";
   private readonly answers: Map<number, (message: Json) => void> = new Map();
   private readonly unarchived: Set<string> = new Set();
@@ -53,6 +54,7 @@ export class FakeCodexAppServer {
   private endsTerminal: boolean = false;
   private pendingResume: (() => void) | null = null;
   private beforeInterrupted: (() => void) | null = null;
+  private afterInterrupted: (() => void) | null = null;
   private streamsOnInterrupt: Json | null = null;
   private streamsDuringFlush: boolean = false;
   private unarchiveRefused: boolean = false;
@@ -166,6 +168,8 @@ export class FakeCodexAppServer {
       }, 10);
       return;
     }
+    if (process.env["TEAMRUN_FAKE_CODEX_STOP_METHOD"] === method && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "method-stopped")))
+      process.exit(3);
     const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
     if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined)) {
       this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
@@ -226,6 +230,8 @@ export class FakeCodexAppServer {
           this.fail(id, -32000, "the person's MCP servers would start");
         else if (params["threadId"] === "crashing")
           process.exit(3);
+        else if (String(params["threadId"]).startsWith("steps-"))
+          this.handleSteps(id, String(params["threadId"]), String(params["threadId"]));
         else if (params["threadId"] === "long" || params["threadId"] === "endless")
           this.respond(id, {
             thread: { id: String(params["threadId"]), turns: FakeCodexAppServer.turnsOver(params) }, model: "gpt-5.6-sol", reasoningEffort: null
@@ -254,6 +260,8 @@ export class FakeCodexAppServer {
           FakeCodexAppServer.holdUntilReleased("fork", id, () => this.respond(id, { thread: { id: "fork-held" }, model: "gpt-5.6-sol", reasoningEffort: null }));
         else if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
+        else if (String(params["threadId"]).startsWith("steps-"))
+          this.handleSteps(id, String(params["threadId"]), `fork-${String(params["threadId"])}`);
         else if (params["threadId"] === "busy") {
           this.forkTries += 1;
           FakeCodexAppServer.mark("fork-tries", String(this.forkTries));
@@ -874,7 +882,11 @@ export class FakeCodexAppServer {
       thread.running = true;
     }
 
-    if (prompt.startsWith("A sub-agent you started")) {
+    if (JSON.stringify(input).includes("has moved to the background")) {
+      this.handleMovedTurn(id, threadId, turnId, input.map(t => String(t["text"] ?? t["path"])).join("|"));
+      return;
+    }
+    if (prompt.startsWith("A sub-agent ")) {
       this.respond(id, { turn: { id: turnId } });
       if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "hold") {
         this.holding.set(threadId, turnId);
@@ -904,11 +916,89 @@ export class FakeCodexAppServer {
     void this.runScenario(scenario, threadId, turnId);
   }
 
+  private handleMovedTurn(id: number | string, threadId: string, turnId: string, prompt: string): void {
+    const mode = process.env["TEAMRUN_FAKE_CODEX_MOVE"];
+    if (mode === "refuse") {
+      this.fail(id, -32000, "turn refused");
+      return;
+    }
+    if (mode === "hold") {
+      this.heldMove = () => {
+        this.holding.set(threadId, turnId);
+        this.respond(id, { turn: { id: turnId } });
+      };
+      FakeCodexAppServer.mark("move-held", turnId);
+      return;
+    }
+    const turn = { threadId, turnId };
+    this.respond(id, { turn: { id: turnId } });
+    this.notify("turn/started", { threadId, turn: { id: turnId, status: "inProgress" } });
+    this.notify("item/completed", { ...turn, item: { id: "moved", type: "agentMessage", text: prompt } });
+    const counted = (totalTokens: number): void => this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens } } });
+    const output: Json = mode === "endsWithoutOutput" ? {} : { aggregatedOutput: mode === "endsWithNullOutput" ? null : "starting\ndone\n" };
+    const ended = (): void => this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1",
+      status: "completed", exitCode: 0, ...output } });
+    counted(30);
+    if (mode === "endsDuring" || mode === "polledDuring" || mode === "polledAfter") {
+      if (mode === "polledAfter")
+        this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
+      ended();
+      counted(40);
+      counted(50);
+      counted(60);
+    }
+    this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
+    if (mode === "ends" || mode === "endsUncounted" || mode === "endsWithoutOutput" || mode === "endsWithNullOutput")
+      ended();
+  }
+
+  private emitMovableScenario(threadId: string, turnId: string, isBeside: boolean): void {
+    const turn = { threadId, turnId };
+    if (isBeside) {
+      this.notify("item/started", { ...turn, item: { id: "tool", type: "mcpToolCall", server: "srv", tool: "tool", status: "inProgress" } });
+      FakeCodexAppServer.holdUntilReleased("tool", "tool", () => this.notify("item/completed", { ...turn, item: { id: "tool", type: "mcpToolCall", server: "srv",
+        tool: "tool", status: "completed" } }));
+    }
+    this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
+      source: "agent", status: "inProgress" } });
+    this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+    this.holding.set(threadId, turnId);
+    this.beforeInterrupted = (): void => {
+      if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] !== "endsUncounted")
+        this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+      if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] === "polledDuring")
+        this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
+    };
+  }
+
+  private emitEndedCommandScenario(threadId: string, turnId: string, isRead: boolean): void {
+    const turn = { threadId, turnId };
+    const counted = (totalTokens: number): void => this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens } } });
+    this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
+      source: "agent", status: "inProgress" } });
+    counted(12);
+    this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1", status: "completed",
+      exitCode: 0, aggregatedOutput: "done\n" } });
+    counted(24);
+    counted(24);
+    if (isRead)
+      counted(36);
+    this.notify("item/completed", { ...turn, item: { id: "said", type: "agentMessage", text: "Finished." } });
+    this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
+  }
+
   private handleSteer(id: number | string, params: Json): void {
     const threadId = String(params["threadId"]);
     const turnId = this.holding.get(threadId);
     if (turnId === undefined || turnId !== params["expectedTurnId"]) {
       this.fail(id, -32600, "expected active turn id does not match");
+      return;
+    }
+    const steering = process.env["TEAMRUN_FAKE_CODEX_STEER"];
+    if (steering !== undefined) {
+      this.respond(id, { turnId });
+      if (steering === "read")
+        this.notify("item/completed", { threadId, turnId, item: { id: "read", type: "userMessage", clientId: params["clientUserMessageId"], content: params["input"] } });
       return;
     }
     this.holding.delete(threadId);
@@ -932,8 +1022,15 @@ export class FakeCodexAppServer {
       this.fail(id, -32000, "interrupt refused");
       return;
     }
+    if (process.env["TEAMRUN_FAKE_CODEX_INTERRUPT"] === "endedNext" && params["turnId"] === "turn-2") {
+      this.fail(id, -32600, "no active turn");
+      this.notify("turn/completed", { threadId: params["threadId"], turn: { id: "turn-2", status: "completed" } });
+      return;
+    }
 
     this.respond(id, {});
+    this.heldMove?.();
+    this.heldMove = null;
     const threadId = String(params["threadId"]);
     const turnId = this.holding.get(threadId);
     if (turnId !== String(params["turnId"]))
@@ -942,7 +1039,10 @@ export class FakeCodexAppServer {
     this.acceptedInterrupts.push({ threadId, turnId });
     this.beforeInterrupted?.();
     this.beforeInterrupted = null;
-    this.notify("turn/completed", { threadId, turn: { id: turnId, status: "interrupted" } });
+    const status = process.env["TEAMRUN_FAKE_CODEX_INTERRUPT"] === "late" ? "completed" : "interrupted";
+    this.notify("turn/completed", { threadId, turn: { id: turnId, status } });
+    this.afterInterrupted?.();
+    this.afterInterrupted = null;
   }
 
   private streamOnceFlushHeld(turn: Json): void {
@@ -1132,6 +1232,24 @@ export class FakeCodexAppServer {
       case "backgroundRound":
       case "backgroundRoundEnds":
         this.emitRoundScenario(threadId, turnId, scenario === "backgroundRoundEnds");
+        break;
+      case "movable":
+      case "movableBeside":
+        this.emitMovableScenario(threadId, turnId, scenario === "movableBeside");
+        break;
+      case "commandEnds":
+      case "commandEndsRead":
+        this.emitEndedCommandScenario(threadId, turnId, scenario === "commandEndsRead");
+        break;
+      case "firstWaitStopped":
+        this.emitLeftScenario(threadId, turnId, false, false);
+        break;
+      case "pollStopped":
+      case "answerStopped":
+        this.emitLeftScenario(threadId, turnId, true, scenario === "answerStopped");
+        break;
+      case "earlierPollStopped":
+        this.emitEarlierPollScenario(threadId, turnId);
         break;
       case "backgroundStoppedWait":
         this.emitStoppedWaitScenario(threadId, turnId);
@@ -1377,6 +1495,39 @@ export class FakeCodexAppServer {
     };
   }
 
+  private emitLeftScenario(threadId: string, turnId: string, isInBackground: boolean, isAnswering: boolean): void {
+    const turn = { threadId, turnId };
+    const command = { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1" };
+    this.notify("item/started", { ...turn, item: { ...command, source: "agent", status: "inProgress" } });
+    this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+    this.holding.set(threadId, turnId);
+    if (isInBackground)
+      this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+    if (isAnswering)
+      this.notify("item/started", { ...turn, item: { id: "said", type: "agentMessage", text: "" } });
+    this.notify("item/completed", { ...turn, item: { id: "shown", type: "agentMessage", text: "Waiting" } });
+    if (isInBackground)
+      this.afterInterrupted = (): void => this.notify("item/completed", { ...turn, item: { ...command, status: "completed", exitCode: 0, aggregatedOutput: "done\n" } });
+    else
+      this.endsTerminal = true;
+  }
+
+  private emitEarlierPollScenario(threadId: string, turnId: string): void {
+    const turn = { threadId, turnId };
+    const command = (id: string, processId: string, text: string): Json => ({ id, type: "commandExecution", command: text, processId });
+    const ended = (item: Json): void => this.notify("item/completed", { ...turn, item: { ...item, status: "completed", exitCode: 0, aggregatedOutput: "done\n" } });
+    const build = command("build", "p-2", "npm run build");
+    this.notify("item/started", { ...turn, item: { ...build, source: "agent", status: "inProgress" } });
+    this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+    this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
+    this.holding.set(threadId, turnId);
+    this.notify("item/completed", { ...turn, item: { id: "shown", type: "agentMessage", text: "Waiting" } });
+    this.afterInterrupted = (): void => {
+      ended(command("server", "p-1", "npm run dev"));
+      ended(build);
+    };
+  }
+
   private emitStoppedWaitScenario(threadId: string, turnId: string): void {
     const turn = { threadId, turnId };
     this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
@@ -1517,6 +1668,27 @@ export class FakeCodexAppServer {
   private static version(): string | undefined {
     const file = process.env["TEAMRUN_FAKE_CODEX_VERSION_FILE"];
     return file === undefined ? process.env["TEAMRUN_FAKE_CODEX_VERSION"] : readFileSync(file, "utf8").trim();
+  }
+
+  private handleSteps(id: number | string, threadId: string, opened: string): void {
+    const steps = threadId.split("-").slice(2);
+    const home = String(process.env["CODEX_HOME"]);
+    let tries = 1;
+    while (!FakeCodexAppServer.claim(join(home, `${threadId}.${tries}`)))
+      tries += 1;
+    const answer = (): void => this.respond(id, { thread: { id: opened }, model: "gpt-5.6-sol", reasoningEffort: null });
+    switch (steps[tries - 1]) {
+      case "stop":
+        return process.exit(3);
+      case "wait":
+        break;
+      case "hold":
+        FakeCodexAppServer.holdUntilReleased(`${threadId}.held`, id, answer);
+        break;
+      default:
+        answer();
+        break;
+    }
   }
 
   private static holdUntilReleased(name: string, id: number | string, answer: () => void): void {
