@@ -670,8 +670,7 @@ export class ComposerComponent {
       const only = store.onlyTeammateChoice();
       const starting = store.startingKind();
       untracked(() => {
-        const first = kinds.at(0);
-        if (Object.isUndefined(first))
+        if (kinds.length === 0)
           return;
         const follows = !Object.isNullOrUndefined(kept) && (conversationId !== this.keptConversationId || !ComposerComponent.sameResponder(kept, this.lastKept));
         const fresh = Object.isNullOrUndefined(kept) ? ComposerSettings.startingWith(preferred, null) ?? only : null;
@@ -682,8 +681,8 @@ export class ComposerComponent {
         const opens = Object.isNull(own) && Object.isNullOrUndefined(kept) && (!Object.isNull(found) || Object.isNull(this.kind()));
         const local = opens ? this.store.startingChoiceOf(this.store.membersOf(conversationId).map(t => t.teammateId), found) : found;
         const listed = Object.isNull(local) || !kinds.some(t => t.id === local.kind) ? null : local;
-        const base = listed ?? this.currentSettings() ?? new ComposerSettings(starting ?? first.id, null, null, null);
-        const remembered = follows ? base.following(kept) : local;
+        const base = listed ?? this.currentSettings() ?? (Object.isNull(starting) ? null : new ComposerSettings(starting, null, null, null));
+        const remembered = !follows ? local : Object.isNull(base) ? ComposerSettings.fromResponder(kept) : base.following(kept);
         const applies = !Object.isNull(remembered) && kinds.some(t => t.id === remembered.kind);
         if (applies) {
           if (!remembered.equals(this.currentSettings()))

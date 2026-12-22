@@ -9087,7 +9087,7 @@ describe("ComposerComponent", () => {
         expect(hint()).toBe(Resources.formatNoProviderYet([]));
       });
 
-      it("keeps a chat's teammate as the one who answers", async () => {
+      it("names no provider for a chat's teammate whose provider is gone, and the teammate again once it's back", async () => {
         const alice = new TeammateFixture(context).alice;
         context.answer(MethodName.ProviderList, () => [])
           .answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("alice")).toJson()]);
@@ -9095,8 +9095,12 @@ describe("ComposerComponent", () => {
         await render();
         await ready();
 
-        expect(summary()).toContain(alice.name);
+        expect(summary()).not.toContain("Codex");
         expect(hint()).toBe(Resources.formatNoProviderYet([]));
+
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(summary()).toContain(alice.name));
+        expect(hinted()).toBeNull();
       });
     });
 
