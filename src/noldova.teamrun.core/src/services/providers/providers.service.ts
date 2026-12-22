@@ -271,6 +271,7 @@ export class ProvidersService implements IProvidersService {
         await adapter.signIn(provider, controller.signal, { openLink: url => this.events.publish(new Event(EventName.SignInLink, new SignInLinkPayload(provider.id, url).toJson())) });
       }
       catch (error) {
+        await this.checkUnfinishedAsync(params);
         if (!controller.signal.aborted)
           throw error;
         if (timedOut)
@@ -290,11 +291,19 @@ export class ProvidersService implements IProvidersService {
     }
   }
 
+  private async checkUnfinishedAsync(params: ProviderIdParams): Promise<void> {
+    const provider = await this.findAsync(params.providerId);
+    if (provider?.enabled === true && provider.authStatus === AuthStatus.Unknown)
+      await this.checkAsync(params).catch(ProvidersService.ignore);
+  }
+
   public async readSignInCommandAsync(params: ProviderIdParams): Promise<ProviderSignInCommand | null> {
     const provider = await this.requireEnabledAsync(params.providerId);
     ProvidersService.throwIfOnServer(provider);
     return await this.registry.get(provider.kind).readSignInCommand?.(provider) ?? null;
   }
+
+  private static ignore(): void { }
 
   private static throwIfOnServer(provider: Provider): void {
     if (!Object.isNull(provider.serverAddress))

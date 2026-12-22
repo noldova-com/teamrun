@@ -2188,6 +2188,15 @@ export class ChatStoreService {
     }, report);
   }
 
+  public async recheckSignIn(providerId: string): Promise<void> {
+    if (this.signingIn().has(providerId) || this.terminalSignIns().has(providerId))
+      return;
+    await this.attempt(async () => {
+      const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    }, () => undefined);
+  }
+
   public startingProviderOf(kind: string): string | null {
     const enabled = this.enabledProviders().filter(t => t.kind === kind);
     const usual = this.usualProviderOf(kind);
@@ -3916,6 +3925,9 @@ export class ChatStoreService {
       const command = (await launch).command;
       this.unfinishedSignInsSignal.update(t => new Map(t).set(providerId, command));
     }
+    if (ended === false && !this.disposed && !this.leavingProviders.has(providerId)
+      && this.providersSignal().some(t => t.id === providerId && t.enabled && t.authStatus === AuthStatus.Unknown))
+      await this.recheckSignIn(providerId);
   }
 
   private forgetSignInCommand(providerId: string): void {
