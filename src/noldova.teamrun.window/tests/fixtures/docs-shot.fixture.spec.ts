@@ -32,6 +32,7 @@ describe("DocsShot", () => {
     });
 
     afterEach(() => {
+      vi.restoreAllMocks();
       view.remove();
       AppearanceFixture.reset();
     });
@@ -89,6 +90,7 @@ describe("DocsShot", () => {
       view.append(list, jump);
       jump.addEventListener("click", () => jump.classList.remove("nol-virtual-list-jump-shown"));
       const checked: string[] = [];
+      const pictures = vi.spyOn(page, "screenshot");
 
       await expect(DocsShot.takeAsync("checked-look", view, true, () => {
         const look = getComputedStyle(document.documentElement).colorScheme;
@@ -97,6 +99,7 @@ describe("DocsShot", () => {
       })).rejects.toThrow(`cut in ${failing}`);
 
       expect(checked).toEqual(failing === "light" ? ["light"] : ["light", "dark"]);
+      expect(pictures).toHaveBeenCalledTimes(failing === "light" ? 0 : 1);
     });
   });
 
