@@ -99,12 +99,13 @@ export class Pages {
 
   public async removeChatAsync(chatId: string): Promise<void> {
     await this.store.removeChatAsync(chatId);
+    await this.host.pagesRemovedAsync(chatId);
   }
 
   public async sweepAsync(): Promise<void> {
     let chatIds: readonly string[];
     try {
-      chatIds = await this.store.chatIdsAsync();
+      chatIds = await this.host.deletedChatsAsync();
     }
     catch (error) {
       this.log.write(PagesResources.formatChatsNotListed(PagesResources.formatFailureKind(error)));
@@ -112,8 +113,7 @@ export class Pages {
     }
     for (const chatId of chatIds) {
       try {
-        if (!(await this.host.hasChatAsync(chatId)))
-          await this.store.removeChatAsync(chatId);
+        await this.removeChatAsync(chatId);
       }
       catch (error) {
         this.log.write(PagesResources.formatChatNotSwept(chatId, PagesResources.formatFailureKind(error)));

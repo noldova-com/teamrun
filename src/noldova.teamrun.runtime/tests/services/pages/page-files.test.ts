@@ -44,17 +44,21 @@ export class PageFilesTests {
   }
 
   @TestMethod
-  public async sweepsAChatFolderOnDiskWithNoSavedPageAndIgnoresLooseFiles(): Promise<void> {
+  public async sweepsADeletedChatsFolderWithNoSavedPageAndKeepsAnUnknownChatsAndLooseFiles(): Promise<void> {
     using pages = new PagesHarness();
-    mkdirSync(join(pages.data, "pages", "gone"), { recursive: true });
-    writeFileSync(join(pages.data, "pages", "gone", "x.html"), "x");
+    for (const chatId of ["gone", "unknown"]) {
+      mkdirSync(join(pages.data, "pages", chatId), { recursive: true });
+      writeFileSync(join(pages.data, "pages", chatId, "x.html"), "x");
+    }
     writeFileSync(join(pages.data, "pages", "loose.html"), "loose");
+    pages.host.deleted = ["gone"];
 
     await pages.pages.sweepAsync();
 
     Assert.isFalse(existsSync(join(pages.data, "pages", "gone")));
+    Assert.isTrue(existsSync(join(pages.data, "pages", "unknown", "x.html")));
     Assert.isTrue(existsSync(join(pages.data, "pages", "loose.html")));
-    Assert.areEqual(0, pages.lines.length);
+    Assert.areEqual(0, pages.lines.length + pages.host.deleted.length);
   }
 
   @TestMethod

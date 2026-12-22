@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
+import { ChatEngine, OwedRemovalKind, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   Approval,
@@ -506,7 +506,7 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
-  public async sweepsAtTheStartTheFoldersOfGoneAndMovedChatsAndKeepsTheRest(): Promise<void> {
+  public async finishesAtTheStartTheFoldersOfDeletedAndMovedChatsAndKeepsTheRest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const [kept, deleted, moved] = [await host.chats.createAsync(new ChatCreateParams(null, null)),
@@ -526,12 +526,12 @@ export class KeptSessionsTests {
 
     Assert.isTrue(existsSync(keptFolder));
     Assert.isFalse(existsSync(deletedFolder) || existsSync(movedFolder));
-    Assert.areEqual(kept.id, host.context.chatFolders.list().join(","));
-    Assert.areEqual([deleted.id, moved.id, "orphan"].sort().join(","), host.checkpoints.deletes.map(t => t.folder.identity).sort().join(","));
+    Assert.areEqual([kept.id, "orphan"].sort().join(","), KeptSessionsTests.foldersOf(host, "chats").join(","));
+    Assert.areEqual([deleted.id, moved.id].sort().join(","), host.checkpoints.deletes.map(t => t.folder.identity).sort().join(","));
   }
 
   @TestMethod
-  public async sweepsAtTheStartTheScratchFoldersOfGoneChatsAndKeepsThoseOfLiveChats(): Promise<void> {
+  public async finishesAtTheStartTheScratchFoldersOfDeletedChatsAndKeepsTheRest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const [kept, moved, deleted] = [await host.chats.createAsync(new ChatCreateParams(null, null)),
@@ -543,45 +543,55 @@ export class KeptSessionsTests {
 
     await host.engine.sweepFoldersAsync(new AbortController().signal);
 
-    Assert.areEqual([kept.id, moved.id].sort().join(","), [...host.context.chatScratch.list()].sort().join(","));
+    Assert.areEqual([kept.id, moved.id, "orphan"].sort().join(","), [...host.context.chatScratch.list()].sort().join(","));
   }
 
   @TestMethod
-  public async stopsTheScratchSweepOnceItsSignalAbortsAndKeepsTheFoldersLeft(): Promise<void> {
+  public async stopsTheStartsRemovalsOnceTheSignalAbortsAndKeepsWhatIsLeftForTheNext(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.context.chatScratch.prepare("orphan");
+    const project = await host.openProjectAsync();
+    const deleted = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+    await host.projects.forgetAsync(new ProjectIdParams(project.id));
+    host.context.chatScratch.prepare(deleted.id);
     const stop = new AbortController();
     stop.abort();
 
     await host.engine.sweepFoldersAsync(stop.signal);
+    const kept = [KeptSessionsTests.foldersOf(host, "scratch").join(), host.checkpoints.deletes.length].join("|");
+    await host.engine.sweepFoldersAsync(new AbortController().signal);
 
-    Assert.areEqual("orphan", host.context.chatScratch.list().join(","));
+    Assert.areEqual(`${deleted.id}|0`, kept);
+    Assert.areEqual([deleted.id, project.id].join(), host.checkpoints.deletes.map(t => t.folder.identity).join());
+    Assert.areEqual(0, KeptSessionsTests.foldersOf(host, "scratch").length);
   }
 
   @TestMethod
-  public async logsASweepWhoseScratchFolderCantBeListedAndKeepsSweepingTheChatsFolders(): Promise<void> {
+  public async finishesAForgottenProjectsCheckpointsAtTheNextStartAndThenOwesNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
+    host.checkpoints.deleteOutcome = DeleteFolderOutcome.Deleted;
+
+    await host.engine.sweepFoldersAsync(new AbortController().signal);
+    await host.engine.sweepFoldersAsync(new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([[project.id, project.rootPath], [project.id, project.rootPath]]),
+      JSON.stringify(host.checkpoints.deletes.map(t => [t.folder.identity, t.folder.path])));
+  }
+
+  @TestMethod
+  public async removesNoFolderAndLogsWhyWhenItCantReadWhatDeletesWroteDown(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const deleted = await host.chats.createAsync(new ChatCreateParams(null, null));
     await host.chats.deleteAsync(new ChatIdParams(deleted.id));
-    writeFileSync(join(host.directory.path, "scratch"), "not a folder");
+    host.context.owedRemovals.listAsync = () => Promise.reject(new TypeError("closed"));
 
     await host.engine.sweepFoldersAsync(new AbortController().signal);
 
-    Assert.areEqual(Resources.formatScratchFoldersNotSwept("Error ENOTDIR"), host.log.lines.join("\n"));
-    Assert.areEqual(deleted.id, host.checkpoints.deletes.map(t => t.folder.identity).join(","));
-  }
-
-  @TestMethod
-  public async logsASweepWhoseChatsFolderCantBeListedAndReleasesNoChatFolderButStillSweepsTheScratchFolders(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    writeFileSync(join(host.directory.path, "chats"), "not a folder");
-    host.context.chatScratch.prepare("orphan");
-
-    await host.engine.sweepFoldersAsync(new AbortController().signal);
-
-    Assert.areEqual(Resources.formatChatFoldersNotSwept("Error ENOTDIR"), host.log.lines.join("\n"));
-    Assert.areEqual(0, host.checkpoints.deletes.length);
-    Assert.areEqual(0, host.context.chatScratch.list().length);
+    Assert.areEqual("The folders that go with an earlier delete were not read, and the next start tries again: TypeError.", host.log.lines.join("\n"));
+    Assert.areEqual(deleted.id, KeptSessionsTests.foldersOf(host, "chats").join());
   }
 
   @TestMethod
@@ -590,7 +600,7 @@ export class KeptSessionsTests {
     for (const chat of [await host.chats.createAsync(new ChatCreateParams(null, null)),
       await host.chats.createAsync(new ChatCreateParams(null, null))])
       await host.chats.deleteAsync(new ChatIdParams(chat.id));
-    const [first] = host.context.chatFolders.list();
+    const [first] = (await host.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder)).map(t => t.name);
     const stop = new AbortController();
     host.chats.findAsync = (): Promise<null> => {
       stop.abort();
@@ -601,7 +611,7 @@ export class KeptSessionsTests {
 
     Assert.areEqual(Resources.formatChatFolderKept(first ?? "", "TypeError"), host.log.lines.join("\n"));
     Assert.areEqual(0, host.checkpoints.deletes.length);
-    Assert.areEqual(2, host.context.chatFolders.list().length);
+    Assert.areEqual(2, KeptSessionsTests.foldersOf(host, "chats").length);
   }
 
   @TestMethod
@@ -610,7 +620,7 @@ export class KeptSessionsTests {
     for (const chat of [await host.chats.createAsync(new ChatCreateParams(null, null)),
       await host.chats.createAsync(new ChatCreateParams(null, null))])
       await host.chats.deleteAsync(new ChatIdParams(chat.id));
-    const [first] = host.context.chatFolders.list();
+    const [first] = (await host.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder)).map(t => t.name);
     const stop = new AbortController();
     const signals: (AbortSignal | undefined)[] = [];
     host.checkpoints.deleteFolderAsync = (_request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> => {
@@ -623,7 +633,7 @@ export class KeptSessionsTests {
 
     Assert.areEqual("true", signals.map(t => String(t?.aborted === true && t.reason === stop.signal.reason)).join(","));
     Assert.areEqual(Resources.formatChatFolderKept(first ?? "", "AbortError"), host.log.lines.join("\n"));
-    Assert.areEqual(2, host.context.chatFolders.list().length);
+    Assert.areEqual(2, KeptSessionsTests.foldersOf(host, "chats").length);
   }
 
   @TestMethod
@@ -657,6 +667,11 @@ export class KeptSessionsTests {
     Assert.isTrue(Listed.at(host.adapter.requests, 5).prompt.includes("User: @Alice @Bob first"));
     await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
     await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
+  }
+
+  private static foldersOf(host: CoreHost, name: string): readonly string[] {
+    const folder = join(host.directory.path, name);
+    return existsSync(folder) ? readdirSync(folder).sort() : [];
   }
 
   private static scopeText(scope: ChatRewindScope): string {

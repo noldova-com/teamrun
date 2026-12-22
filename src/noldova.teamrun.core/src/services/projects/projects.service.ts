@@ -18,6 +18,7 @@ import { AttachedFolderState, type Chat, ChatIdParams, ChatListParams, ErrorCode
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -136,12 +137,13 @@ export class ProjectsService implements IProjectsService {
       ? await this.context.database.connection.runInTransactionAsync(t => this.forgetRecordAsync(params, t))
       : await this.forgetRecordAsync(params, transaction);
     this.missingFolders.forget(params.projectId, ++this.checks);
-    for (const [chat, sent] of deleted) {
-      this.drafts?.removeChatFiles(chat.id);
-      this.drafts?.removeSentFiles(chat.id, sent);
-    }
-    if (Object.isUndefined(transaction))
+    if (Object.isUndefined(transaction)) {
+      for (const [chat, sent] of deleted) {
+        await this.drafts?.removeChatFilesAsync(chat.id);
+        await this.drafts?.removeSentFilesAsync(chat.id, sent);
+      }
       this.context.reclaimSpace();
+    }
     return deleted.map(([t]) => t.id);
   }
 
@@ -159,6 +161,7 @@ export class ProjectsService implements IProjectsService {
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteProject, [params.projectId]));
     await this.context.recordDeletionAsync(ChangeEntity.Project, project.id, transaction);
+    await this.context.owedRemovals.addAsync(OwedRemovalKind.Project, [project.id], transaction, project.rootPath);
     await this.context.oweReclaimAsync(transaction);
     return deleted;
   }

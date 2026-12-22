@@ -32,6 +32,7 @@ import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { NodeTimer } from "./node-timer.js";
 import { BranchPushStore } from "./pushes/branch-push-store.js";
 import { ProjectActivity } from "./projects/project-activity.js";
+import { OwedRemovalStore } from "./removals/owed-removal-store.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { MessageCompaction } from "./message-compaction.js";
 import { StoredValues } from "./messages/stored-values.js";
@@ -48,6 +49,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly instructionEdits: InstructionEditStore;
   public readonly personFlags: PersonFlagStore;
   public readonly branchPushes: BranchPushStore;
+  public readonly owedRemovals: OwedRemovalStore;
   public readonly messageTable: MessageTable;
   private readonly log: ILog | null;
   private readonly owedFile: string;
@@ -68,6 +70,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.instructionEdits = new InstructionEditStore(this);
     this.personFlags = new PersonFlagStore(this);
     this.branchPushes = new BranchPushStore(this);
+    this.owedRemovals = new OwedRemovalStore(this);
     this.messageTable = new MessageTable(this, log, stored);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);

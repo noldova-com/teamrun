@@ -9,7 +9,7 @@
 import type { ToolCall } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Resources as CoreResources } from "@noldova/teamrun.core";
+import { OwedRemovalKind, type OwedRemovalStore, Resources as CoreResources } from "@noldova/teamrun.core";
 import { PageAuthor } from "@noldova/teamrun.protocol";
 
 import type { IChatLookup } from "../interfaces/i-chat-lookup.js";
@@ -18,9 +18,11 @@ import { Resources } from "../resources.js";
 
 export class TeamRunPagesHost implements IPagesHost {
   private readonly chats: IChatLookup;
+  private readonly removals: OwedRemovalStore;
 
-  public constructor(chats: IChatLookup) {
+  public constructor(chats: IChatLookup, removals: OwedRemovalStore) {
     this.chats = chats;
+    this.removals = removals;
   }
 
   public chatOf(call: ToolCall): string {
@@ -42,7 +44,11 @@ export class TeamRunPagesHost implements IPagesHost {
       JsonReader.fromValue(call.bindings).readNonBlankString(Resources.browserAgentBinding));
   }
 
-  public async hasChatAsync(chatId: string): Promise<boolean> {
-    return !Object.isNull(await this.chats.findAsync(chatId));
+  public async deletedChatsAsync(): Promise<readonly string[]> {
+    return (await this.removals.listAsync(OwedRemovalKind.Pages)).map(t => t.name);
+  }
+
+  public async pagesRemovedAsync(chatId: string): Promise<void> {
+    await this.removals.settleAsync(OwedRemovalKind.Pages, [chatId]);
   }
 }

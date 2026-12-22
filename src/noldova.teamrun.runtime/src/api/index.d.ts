@@ -93,6 +93,7 @@ import type {
   TeammateCommand,
   ToolCallRecord,
   IPushRemotes,
+  OwedRemovalStore,
   PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
@@ -3445,14 +3446,15 @@ export declare class ChatPagesRemover implements IEventListener {
 
 /**
  * TeamRun's side of the Pages API: a call's chat and teammate come from its scope, `<chatId>/<teammateId>` or `<chatId>/default` for the
- * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; a chat exists while TeamRun finds it.
+ * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; the deleted chats come from `owedRemovals`.
  */
 export declare class TeamRunPagesHost implements IPagesHost {
   /**
    * Initializes the host.
    * @param chats The chats.
+   * @param removals The files each delete left to remove.
    */
-  public constructor(chats: IChatLookup);
+  public constructor(chats: IChatLookup, removals: OwedRemovalStore);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -3470,7 +3472,10 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
-  public hasChatAsync(chatId: string): Promise<boolean>;
+  public deletedChatsAsync(): Promise<readonly string[]>;
+
+  /** @inheritdoc */
+  public pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -4523,8 +4528,8 @@ export declare class WorkingMethod implements IMethodHandler {
 }
 
 /**
- * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which chats
- * still exist. Pages takes nothing else from the app.
+ * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which
+ * deleted chats still have pages to remove. Pages takes nothing else from the app.
  */
 export interface IPagesHost {
   /**
@@ -4557,11 +4562,16 @@ export interface IPagesHost {
   authorOf(call: ToolCall): PageAuthor;
 
   /**
-   * Whether a chat still exists; Pages removes the pages of one that doesn't when it sweeps.
-   * @param chatId The chat's id.
-   * @returns `true` while the chat exists.
+   * The chats deleted whose pages may still be there, as each delete wrote them down; Pages removes only these when it sweeps.
+   * @returns The chats' ids.
    */
-  hasChatAsync(chatId: string): Promise<boolean>;
+  deletedChatsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Notes that a deleted chat's pages are gone.
+   * @param chatId The chat's id.
+   */
+  pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -4687,13 +4697,13 @@ export declare class Pages {
   public closeAsync(): Promise<void>;
 
   /**
-   * Removes a chat's pages, their versions and their copies.
+   * Removes a chat's pages, their versions and their copies, then tells the host they are gone.
    * @param chatId The chat's id.
    */
   public removeChatAsync(chatId: string): Promise<void>;
 
   /**
-   * Removes the pages of every chat the host no longer has, such as one deleted while Pages couldn't hear it; a chat it can't sweep is
+   * Removes the pages of the deleted chats the host names, such as one deleted right before a crash, and no other; a chat it can't sweep is
    * logged with the failure's kind, and the rest are still swept; a listing of the chats that fails is logged and ends the sweep.
    */
   public sweepAsync(): Promise<void>;

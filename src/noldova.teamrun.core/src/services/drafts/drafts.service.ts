@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { basename } from "node:path";
+import { resolve } from "node:path";
 
 import "@noldova/context.core";
 import { type DataRecord } from "@noldova/context.data";
@@ -18,48 +18,56 @@ import {
   type MessageAttachment
 } from "@noldova/teamrun.protocol";
 
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import { MessageQuery } from "../../models/message-query.js";
-import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { AttachmentStore } from "../engine/attachment-store.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
+import { AttachmentRemovals } from "../removals/attachment-removals.js";
 
 export class DraftsService implements IDraftsService {
   private readonly context: DatabaseContext;
   private readonly attachments: AttachmentStore;
   private readonly log: ILog;
+  private readonly removals: AttachmentRemovals;
 
   public constructor(context: DatabaseContext, attachments: AttachmentStore, log: ILog) {
     this.context = context;
     this.attachments = attachments;
     this.log = log;
+    this.removals = new AttachmentRemovals(context, attachments, log);
   }
 
   public async saveAsync(params: DraftSaveParams): Promise<Draft> {
-    let restore: readonly MessageAttachment[] | null = null;
+    let written: readonly MessageAttachment[] = [];
+    let dropped: readonly string[] = [];
     let draft: Draft;
     try {
       draft = await this.context.database.connection.runInTransactionAsync(async transaction => {
         await this.requireChatAsync(params.chatId, transaction);
-        const current = await this.findAsync(params.chatId, transaction);
+        const earlier = AttachmentNames.draft(params.chatId, await this.pathsAsync(params.chatId, transaction));
         const revision = await this.nextRevisionAsync(params, transaction);
         const files = this.attachments.saveDraft(params.chatId, params.attachments);
-        restore = current?.attachments ?? [];
+        const given = new Set(params.attachments.flatMap(t => Object.isNull(t.path) ? [] : [resolve(t.path)]));
+        written = files.filter(t => !given.has(t.path));
+        const held = AttachmentNames.draft(params.chatId, files.map(t => t.path));
+        dropped = earlier.filter(t => !held.includes(t));
         const saved = new Draft(params.chatId, params.text, files, [], revision, new Date().toISOString());
         await transaction.executeAsync(new SqlQuery(Resources.upsertDraft,
           [saved.chatId, JSON.stringify(saved.toJson()), saved.revision, saved.updatedAt]));
         await this.recordAsync(params, revision, files, transaction);
+        await this.context.owedRemovals.settleAsync(OwedRemovalKind.Attachment, held, transaction);
+        await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, dropped, transaction);
         return saved;
       });
     }
     catch (error) {
-      if (!Object.isNull(restore))
-        this.removeFilesExcept(params.chatId, restore);
+      this.discardWritten(params.chatId, written);
       throw error;
     }
-    this.removeFilesExcept(params.chatId, draft.attachments);
+    await this.finishDraftAsync(params.chatId, dropped);
     return draft;
   }
 
@@ -87,13 +95,16 @@ export class DraftsService implements IDraftsService {
   }
 
   public async discardAsync(params: DraftDiscardParams): Promise<DraftState> {
+    let dropped: readonly string[] = [];
     const state = await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireChatAsync(params.chatId, transaction);
+      dropped = AttachmentNames.draft(params.chatId, await this.readPathsAsync(params.chatId, transaction));
       const revision = await this.nextRevisionAsync(params, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.upsertDraft, [params.chatId, null, revision, new Date().toISOString()]));
+      await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, dropped, transaction);
       return new DraftState(revision, null, await this.recordAsync(params, revision, [], transaction));
     });
-    this.removeFiles(params.chatId);
+    await this.finishDraftAsync(params.chatId, dropped);
     return state;
   }
 
@@ -109,61 +120,45 @@ export class DraftsService implements IDraftsService {
     });
   }
 
-  public removeFiles(chatId: string): void {
-    this.removeFilesExcept(chatId, []);
+  public async removeChatFilesAsync(chatId: string): Promise<void> {
+    await this.finishDraftAsync(chatId, [AttachmentNames.draftFolder(chatId)]);
+    await this.removals.finishAsync([AttachmentNames.waitingFolder(chatId)],
+      t => Resources.formatChatWaitingFilesNotRemoved(chatId, Resources.formatFailureReason(t)));
   }
 
-  public removeChatFiles(chatId: string): void {
-    this.removeFiles(chatId);
-    try {
-      this.attachments.removeWaitingFiles(chatId);
-    }
-    catch (error) {
-      this.log.write(Resources.formatChatWaitingFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
-    }
-  }
-
-  public removeSentFiles(chatId: string, paths: readonly string[]): void {
-    try {
-      this.attachments.removeSent(paths);
-    }
-    catch (error) {
-      this.log.write(Resources.formatSentFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
-    }
+  public async removeSentFilesAsync(chatId: string, paths: readonly string[]): Promise<void> {
+    await this.removals.finishAsync(AttachmentNames.sent(paths), t => Resources.formatSentFilesNotRemoved(chatId, Resources.formatFailureReason(t)));
   }
 
   public async sweepAsync(): Promise<void> {
-    for (const chatId of this.attachments.listDraftFolders())
-      try {
-        await this.context.database.connection.runInTransactionAsync(async transaction =>
-          this.removeFilesExcept(chatId, (await this.findAsync(chatId, transaction))?.attachments ?? []));
-      }
-      catch (error) {
-        this.log.write(Resources.formatDraftNotRead(chatId, Resources.formatFailureReason(error)));
-      }
-    try {
-      const files = this.attachments.listSent();
-      const named = new Set((await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectAttachmentPaths, [], MessageReach.all)))
-        .map(t => basename(t.readString(Resources.pathColumn))));
-      if ([...named].some(t => String.isNullOrWhitespace(t)))
-        this.log.write(Resources.formatSentFilesNotSwept(Resources.sentPathBlank));
-      else
-        this.attachments.removeSent(files.filter(t => !named.has(basename(t))));
-    }
-    catch (error) {
-      this.log.write(Resources.formatSentFilesNotSwept(Resources.formatFailureReason(error)));
-    }
+    await this.removals.finishOwedAsync();
   }
 
-  private removeFilesExcept(chatId: string, keep: readonly MessageAttachment[]): boolean {
+  private async finishDraftAsync(chatId: string, names: readonly string[]): Promise<void> {
+    await this.removals.finishAsync(names, t => Resources.formatDraftFilesNotRemoved(chatId, Resources.formatFailureReason(t)));
+  }
+
+  private discardWritten(chatId: string, written: readonly MessageAttachment[]): void {
     try {
-      this.attachments.removeDraftFiles(chatId, keep);
-      return true;
+      this.attachments.discard(written);
     }
     catch (error) {
       this.log.write(Resources.formatDraftFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
-      return false;
     }
+  }
+
+  private async readPathsAsync(chatId: string, transaction: SqlTransaction): Promise<readonly string[]> {
+    try {
+      return await this.pathsAsync(chatId, transaction);
+    }
+    catch (error) {
+      this.log.write(Resources.formatDraftNotRead(chatId, Resources.formatFailureReason(error)));
+      return [];
+    }
+  }
+
+  private async pathsAsync(chatId: string, transaction: SqlTransaction): Promise<readonly string[]> {
+    return (await this.findAsync(chatId, transaction))?.attachments.map(t => t.path) ?? [];
   }
 
   private async findAsync(chatId: string, transaction?: SqlTransaction): Promise<Draft | null> {

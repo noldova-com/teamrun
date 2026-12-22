@@ -960,7 +960,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.chosenModes.delete(chatId);
       this.replyHops.delete(chatId);
       this.restrictions.delete(chatId);
-      this.keptSessions.forget(chatId);
+      await this.keptSessions.forgetAsync(chatId);
       this.ownCompactions.forget(chatId);
     }
     this.sharedFailures.forget(chatIds);

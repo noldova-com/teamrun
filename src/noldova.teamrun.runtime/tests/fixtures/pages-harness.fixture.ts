@@ -22,7 +22,7 @@ import { MemoryModuleDatabase } from "./memory-module-database.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class FakePagesHost implements IPagesHost {
-  public chats: ReadonlySet<string> = new Set(["c1", "c2", "c3"]);
+  public deleted: readonly string[] = [];
   public failure: unknown = null;
   public chatFailure: unknown = null;
   public extras: readonly string[] = [];
@@ -51,10 +51,14 @@ export class FakePagesHost implements IPagesHost {
     return new PageAuthor(`t-${name.toLowerCase()}`, name);
   }
 
-  public async hasChatAsync(chatId: string): Promise<boolean> {
+  public async deletedChatsAsync(): Promise<readonly string[]> {
     if (!Object.isNull(this.chatFailure))
       throw this.chatFailure;
-    return this.chats.has(chatId);
+    return this.deleted;
+  }
+
+  public async pagesRemovedAsync(chatId: string): Promise<void> {
+    this.deleted = this.deleted.filter(t => t !== chatId);
   }
 }
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { access, cp, lstat, mkdir, readdir, readlink, realpath, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -45,12 +45,6 @@ export class ChatFolders {
       renameSync(written, head);
     }
     return folder;
-  }
-
-  public list(): readonly string[] {
-    if (!existsSync(this.root))
-      return [];
-    return readdirSync(this.root, { withFileTypes: true }).filter(t => t.isDirectory()).map(t => t.name);
   }
 
   public async countFilesAsync(chatId: string): Promise<number> {
