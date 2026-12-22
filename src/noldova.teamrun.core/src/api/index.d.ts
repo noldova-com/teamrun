@@ -40,6 +40,11 @@ import type {
   AttachmentInput,
   AttachmentReadParams,
   AuthStatus,
+  ChatScratch,
+  ChatScratchCleanParams,
+  ChatScratchCleanResult,
+  ChatScratchMeasureParams,
+  ChatScratchSize,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -6423,6 +6428,30 @@ export declare class Resources {
    */
   public static readonly chatDetachChange: string;
   /**
+   * What a refused cleaning of a scratch folder says the chat can't do.
+   */
+  public static readonly chatScratchCleanChange: string;
+  /**
+   * The refusal of a cleaning while a reply, or another cleaning, uses the chat's scratch folder.
+   */
+  public static readonly scratchInUse: string;
+  /**
+   * The refusal of a cleaning in an app without a trash.
+   */
+  public static readonly scratchTrashUnavailable: string;
+  /**
+   * The refusal of a name that is a path, or no name at all.
+   */
+  public static readonly scratchNameInvalid: string;
+  /**
+   * How many items of a scratch folder are read at a time: 8.
+   */
+  public static readonly scratchReadsAtOnce: number;
+  /**
+   * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
+   */
+  public static readonly scratchSizeKeptTime: number;
+  /**
    * Lines kept of an added file's diff.
    */
   public static readonly maximumDiffLines: number;
@@ -8726,6 +8755,14 @@ export declare class Resources {
   public static formatScratchFolderKept(chatId: string, reason: string): string;
 
   /**
+   * The log line of an item of a chat's scratch folder that the trash didn't take; it never names the item.
+   * @param chatId The conversation id.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchItemNotMoved(chatId: string, reason: string): string;
+
+  /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
    * @param chatId The conversation id.
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
@@ -11018,6 +11055,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Coordinates operations on overlapping projects in this runtime.
    */
   public readonly projectActivity: ProjectActivity;
+  /**
+   * Keeps a cleaning of a chat's scratch folder and the replies that use it apart.
+   */
+  public readonly scratchActivity: ScratchActivity;
   /**
    * The data directory the database lives in.
    */
@@ -15129,6 +15170,7 @@ export declare class RequestDispatcher {
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
    * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
+   * @param scratch The chats' scratch folders for the person; without them the `ChatScratch` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -15154,7 +15196,8 @@ export declare class RequestDispatcher {
     apiKeys?: IApiKeysService | null,
     instructions?: IInstructionsService | null,
     personFlags?: IPersonFlagsService | null,
-    branchPushes?: IBranchPushesService | null);
+    branchPushes?: IBranchPushesService | null,
+    scratch?: IChatScratchService | null);
 
   /**
    * Answers one request; never throws.
@@ -17527,6 +17570,78 @@ export declare class BranchPushStore {
   public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Forgets a deleted teammate's pushes and pull requests. */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** What the trash did with an item of a scratch folder. */
+export declare enum ScratchTrashOutcome {
+  /** The trash took it. */
+  Moved = "Moved",
+  /** It wasn't there any more. */
+  Gone = "Gone",
+  /** The trash didn't take it, so it stays where it was. */
+  Refused = "Refused"
+}
+
+/** The system's trash, for the items of a scratch folder. */
+export interface IScratchTrash {
+  /**
+   * Moves one item, a link itself and never what it points to; never deletes it for good.
+   * @param folder The scratch folder's path.
+   * @param name The item's name in it.
+   */
+  moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
+}
+
+/** The chats' scratch folders for the person: what they hold, how much, and moving it to the trash. */
+export interface IChatScratchService {
+  /** Lists the chats whose scratch folder holds something, with the size last counted. */
+  listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /** Reads what is at the top of a chat's scratch folder; a folder that is a link isn't read. */
+  readAsync(params: ChatIdParams): Promise<ChatScratch>;
+  /** Counts the bytes of a chat's scratch folder or of one item in it; a count of the whole folder answers for a minute. */
+  measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
+  /** Moves the named items to the trash, one at a time, while no reply and nothing a reply left running can use them. */
+  cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** Answers from the folders on the disk; keeps only the counted sizes, in memory. */
+export declare class ChatScratchService implements IChatScratchService {
+  /**
+   * @param trash The system's trash; without it `cleanAsync` fails with `Unavailable`.
+   * @param log Where an item the trash failed on is noted, without its name.
+   */
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
+    log?: ILog | null, timer?: ITimer);
+  public listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public readAsync(params: ChatIdParams): Promise<ChatScratch>;
+  public measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
+  public cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** Keeps a cleaning of a chat's scratch folder and the runs that use the folder apart. */
+export declare class ScratchActivity {
+  /**
+   * Counts a run in, after the cleaning that holds the folder ends. An aborted run doesn't wait: it is on its way to its end.
+   * @returns Counts the run out; a second call does nothing.
+   */
+  public enterAsync(chatId: string, signal: AbortSignal): Promise<() => void>;
+  /**
+   * Holds the folder for a cleaning.
+   * @returns Lets the folder go, or `null` when a run or another cleaning has it.
+   */
+  public tryClean(chatId: string): (() => void) | null;
+}
+
+/** Counts what folders hold, one count at a time and a few items at once, without following links. */
+export declare class ScratchMeter {
+  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
+  /** Reads what is at a path, a link itself, or `null` when it can't be read. */
+  public static statAsync(path: string): Promise<Stats | null>;
+  /** Whether a folder can be read and holds something. */
+  public static holdsAsync(folder: string): Promise<boolean>;
+  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then. */
+  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<void>;
 }
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */

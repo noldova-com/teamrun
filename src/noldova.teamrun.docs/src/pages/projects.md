@@ -60,6 +60,14 @@ Ask the teammate to save anything you want to keep in the working folder.
 A picture in the scratch folder shows in a reply that names it by its full path, until you delete the chat.
 TeamRun removes the scratch folder when you delete the chat.
 
+The folder button at the end of the chat's members row says how much its scratch folder holds.
+**Show contents…** there lists what is in it, biggest first, and **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
+Choose items and then **Move to Trash…**, or **Move all to Trash…**; TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
+A link moves alone, and what it points to stays where it is.
+While a reply, a helper or a background command may still use the folder, nothing can be moved, and a message you send during a move is answered once the move ends.
+The chat and its messages stay, but a picture a reply shows from a moved file no longer appears.
+To see the scratch folders of all chats, open [Settings › Scratch folders](settings.md#scratch-folders).
+
 ## Extra folders
 
 A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.

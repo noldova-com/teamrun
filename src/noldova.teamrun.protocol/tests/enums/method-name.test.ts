@@ -58,6 +58,10 @@ export class MethodNameTests {
     Assert.areEqual("ChatFolderCount", MethodName.ChatFolderCount);
     Assert.areEqual("ChatRewind", MethodName.ChatRewind);
     Assert.areEqual("ChatRewindScope", MethodName.ChatRewindScope);
+    Assert.areEqual("ChatScratchList", MethodName.ChatScratchList);
+    Assert.areEqual("ChatScratchRead", MethodName.ChatScratchRead);
+    Assert.areEqual("ChatScratchMeasure", MethodName.ChatScratchMeasure);
+    Assert.areEqual("ChatScratchClean", MethodName.ChatScratchClean);
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);

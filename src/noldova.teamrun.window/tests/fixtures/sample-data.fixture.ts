@@ -26,6 +26,7 @@ import {
   ComposerDefaultSaveParams,
   Chat,
   ChatListParams,
+  ChatScratch,
   type Department,
   DetailKind,
   Draft,
@@ -198,6 +199,7 @@ export class SampleData {
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
+      .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)

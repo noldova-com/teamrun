@@ -1,0 +1,258 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import { ChatScratchCleanParams, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { AnnouncementPoliteness, Announcer, type DialogRef, DialogService } from "@noldova/ui.components.angular";
+
+import { ScratchDialogComponent } from "../../../../src/app/components/scratch-dialog/scratch-dialog.component";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { Resources } from "../../../../src/resources";
+import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
+import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
+import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("ScratchDialogComponent", () => {
+  let context: FakeWindowPartContext;
+  let store: ChatStoreService;
+  let chat: ScratchChat;
+  let close: () => void;
+  let closes: number;
+
+  const fill = (): void => {
+    chat.items = [ScratchChat.file("notes.md", 12 * 1024), ScratchChat.link("website"), ScratchChat.folder("map-builds"),
+      ScratchChat.file("visitors.csv", 212 * ScratchChat.megabyte), ScratchChat.folder("photos")];
+    chat.folderSizes = new Map([["map-builds", 14.8 * 1024 * ScratchChat.megabyte], ["photos", 6.1 * 1024 * ScratchChat.megabyte]]);
+  };
+  const createAsync = async (configure: () => void = fill, isRunning: boolean = false): Promise<void> => {
+    chat = new ScratchChat();
+    configure();
+    context = SampleData.createContext();
+    chat.answerOn(context);
+    if (isRunning)
+      context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    const dialog = TestBed.inject(DialogService).open(ScratchDialogComponent) as DialogRef<unknown, ScratchDialogComponent>;
+    dialog.componentRef?.setInput("context", context);
+    dialog.componentRef?.setInput("store", store);
+    dialog.componentRef?.setInput("conversationId", "c1");
+    closes = 0;
+    dialog.componentInstance?.closed.subscribe(() => closes++);
+    close = () => dialog.close();
+  };
+  const cleaned = (): readonly (readonly string[])[] => context.allParametersOf(MethodName.ChatScratchClean).map(t => ChatScratchCleanParams.fromJson(t).names);
+
+  afterEach(() => {
+    close();
+    ChatStoreService.release(context);
+  });
+
+  it("lists what the folder holds, biggest first and links last, each with its size and last change, and chooses nothing", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+
+    expect(ScratchDialogPart.rows()).toEqual(["map-builds | 14.8 GB | Mar 1, 4:40 PM", "photos | 6.1 GB | Mar 1, 4:40 PM", "visitors.csv | 212 MB | Mar 2, 9:12 AM",
+      "notes.md | 12 KB | Mar 2, 9:12 AM", "website | Link | Feb 12, 10:05 AM"]);
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-summary")).toBe("5 items, 21.1 GB");
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-line")).toBe(Resources.scratchLinkNote);
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-path")).toBe(ScratchChat.path);
+    expect([ScratchDialogPart.button("scratch-move").disabled, ScratchDialogPart.button("scratch-move-all").disabled]).toEqual([true, false]);
+    expect(chat.counted).toEqual(["map-builds", "photos"]);
+  });
+
+  it("says a change of today by its time, and shows a name's unseen characters", async () => {
+    const now = new Date();
+    now.setHours(9, 14, 0, 0);
+    await createAsync(() => {
+      chat.items = [ScratchChat.file("a\u202Eb.txt", 1, now.toISOString())];
+    });
+    await ScratchDialogPart.countedAsync();
+
+    expect(ScratchDialogPart.rows()).toEqual([`${ScratchDialogPart.read(".nol-teamrun-scratch-label")} | 1 B | Today, 9:14 AM`]);
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-label")).not.toContain("\u202E");
+  });
+
+  it("shows the folders it still counts, one after another, and stops when it closes", async () => {
+    const first = Promise.withResolvers<void>();
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = t => t === "map-builds" ? first.promise : new Promise(() => undefined);
+    });
+    await Wait.until(() => expect(chat.counted).toEqual(["map-builds"]));
+    await Wait.until(() => expect(ScratchDialogPart.rows()[0]).toBe("map-builds | Counting… | Mar 1, 4:40 PM"));
+    const before = ScratchDialogPart.read(".nol-teamrun-scratch-summary");
+    first.resolve();
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-summary")).toBe("5 items, 15 GB so far"));
+
+    close();
+    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.ChatScratchMeasure"]));
+
+    expect(before).toBe("5 items, 212 MB so far");
+  });
+
+  it("moves the chosen items after a question that names them and their size, says so, and lists what stayed without counting it again", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+    const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
+    await ScratchDialogPart.pickAsync("photos", "map-builds", "notes.md", "notes.md");
+    const summary = ScratchDialogPart.read(".nol-teamrun-scratch-summary");
+    const label = ScratchDialogPart.read(".nol-teamrun-scratch-move");
+
+    ScratchDialogPart.button("scratch-move").click();
+    const question = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(3));
+    await ScratchDialogPart.countedAsync();
+
+    expect([summary, label]).toEqual(["2 of 5 items, 20.9 GB of 21.1 GB", "Move 2 items to Trash…"]);
+    expect(question.title).toBe("Move 2 items to the Trash?");
+    expect(question.text).toContain("map-builds and photos, 20.9 GB, go to the Trash, where you can put them back. Their space comes free once you empty the Trash.");
+    expect(cleaned()).toEqual([["map-builds", "photos"]]);
+    expect(announce).toHaveBeenCalledWith("Moved 2 items to the Trash.", AnnouncementPoliteness.Polite);
+    expect(chat.counted).toEqual(["map-builds", "photos"]);
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-move")).toBe("Move to Trash…");
+  });
+
+  it("moves nothing when the question is cancelled", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+
+    ScratchDialogPart.button("scratch-move-all").click();
+    const question = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+
+    expect(question.title).toBe(Resources.scratchMoveAllTitle);
+    expect(question.text).toContain(Resources.formatScratchMoveAllText(5, "21.1 GB"));
+    expect(cleaned()).toEqual([]);
+  });
+
+  it("chooses and leaves everything by Choose all, and says the folder is empty once all of it moved", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+    await ScratchDialogPart.pickAsync(Resources.scratchChooseAllLabel);
+    const all = ScratchDialogPart.read(".nol-teamrun-scratch-move");
+    await ScratchDialogPart.pickAsync(Resources.scratchChooseAllLabel);
+    const none = ScratchDialogPart.read(".nol-teamrun-scratch-move");
+
+    ScratchDialogPart.button("scratch-move-all").click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-empty")).toBe(Resources.scratchEmpty));
+
+    expect([all, none]).toEqual(["Move 5 items to Trash…", "Move to Trash…"]);
+    expect(cleaned()).toEqual([["map-builds", "photos", "visitors.csv", "notes.md", "website"]]);
+    await Wait.until(() => expect(ScratchDialogPart.button("scratch-move-all").disabled).toBe(true));
+  });
+
+  it("keeps an item the Trash refused, chosen and marked, and says nothing was deleted", async () => {
+    await createAsync();
+    chat.refused.add("map-builds");
+    await ScratchDialogPart.countedAsync();
+    await ScratchDialogPart.pickAsync("photos", "map-builds");
+
+    ScratchDialogPart.button("scratch-move").click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(4));
+
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("1 of 2 items couldn't be moved to the Trash and is still here. Nothing was deleted.");
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-refused")).toBe(Resources.scratchItemRefused);
+    expect(ScratchDialogPart.box("map-builds").checked).toBe(true);
+  });
+
+  it("shows why a cleaning was refused and keeps every item", async () => {
+    await createAsync();
+    context.refuse(MethodName.ChatScratchClean, ErrorCode.Conflict, "A reply is using this chat's scratch folder.");
+    await ScratchDialogPart.countedAsync();
+
+    ScratchDialogPart.button("scratch-move-all").click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("A reply is using this chat's scratch folder."));
+
+    expect(ScratchDialogPart.rows().length).toBe(5);
+  });
+
+  it("chooses and moves nothing while a reply runs, says who replies, and reads the folder again once the reply ends", async () => {
+    await createAsync(fill, true);
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBe(Resources.formatScratchRunning(Resources.scratchDefaultTeammate)));
+    await ScratchDialogPart.countedAsync();
+    const boxes = [...ScratchDialogPart.element().querySelectorAll("input[type=checkbox]")].map(t => t.getAttribute("aria-disabled"));
+    const buttons = [ScratchDialogPart.button("scratch-move").disabled, ScratchDialogPart.button("scratch-move-all").disabled];
+    chat.items = [ScratchChat.file("new.txt", 5)];
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(ScratchDialogPart.rows().map(t => t.split(" | ")[0])).toEqual(["new.txt"]));
+
+    expect(new Set(boxes)).toEqual(new Set(["true"]));
+    expect(buttons).toEqual([true, true]);
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBeUndefined();
+    expect(ScratchDialogPart.button("scratch-move-all").disabled).toBe(false);
+  });
+
+  it("shows the folder in its place, says when that or a read fails, and leaves an uncounted folder's size unknown", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+    ScratchDialogPart.button("scratch-show").click();
+    await Wait.until(() => expect(context.shownInFolder).toEqual([ScratchChat.path]));
+    context.showInFolderFailure = "Not shown";
+    ScratchDialogPart.button("scratch-show").click();
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("Not shown"));
+    close();
+    ChatStoreService.release(context);
+
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = () => Promise.reject(new Error("The count failed."));
+    });
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("The count failed."));
+    await Wait.until(() => expect(ScratchDialogPart.rows()[0]).toBe("map-builds | Unknown | Mar 1, 4:40 PM"));
+    context.fail(MethodName.ChatScratchRead, "The folder can't be read.");
+    ScratchDialogPart.button("scratch-move-all").click();
+    const question = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("The folder can't be read."));
+
+    expect(question.text).toContain(Resources.formatScratchMoveAllText(5, null));
+  });
+
+  it("shows the first 200 of many items and the rest on Show more, and closes by Close", async () => {
+    await createAsync(() => {
+      chat.items = Array.from({ length: 203 }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));
+    });
+    await ScratchDialogPart.countedAsync();
+    const first = [ScratchDialogPart.rows().length, ScratchDialogPart.read(".nol-teamrun-scratch-more")];
+
+    ScratchDialogPart.button("scratch-more").click();
+    await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(203));
+    ScratchDialogPart.button("cancel").click();
+
+    expect(first).toEqual([200, "Show 3 more"]);
+    expect(closes).toBe(1);
+  });
+
+  it("names every control, reaches each by the keyboard, and stays visible under forced colours and whole at 200% zoom", async () => {
+    await createAsync();
+    chat.refused.add("photos");
+    await ScratchDialogPart.countedAsync();
+    await ScratchDialogPart.pickAsync("photos");
+
+    expect(AccessibilityFixture.expectNamed(ScratchDialogPart.element())).toBeGreaterThan(8);
+    await AccessibilityFixture.expectKeyboardAsync(ScratchDialogPart.element());
+    await AccessibilityFixture.expectVisibleForcedAsync(ScratchDialogPart.element());
+    await AccessibilityFixture.expectFitsZoomedAsync(ScratchDialogPart.element(), () => AccessibilityFixture.framesAsync(2),
+      [".nol-teamrun-scratch-path", ".nol-teamrun-scratch-label"]);
+  });
+});

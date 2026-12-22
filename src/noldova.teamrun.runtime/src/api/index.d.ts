@@ -53,6 +53,8 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IScratchTrash,
+  ScratchTrashOutcome,
   IApprovalsService,
   IChatsService,
   IEventListener,
@@ -1640,6 +1642,7 @@ export declare class Resources {
   public static readonly openChatIdArgument: string;
   public static readonly rewindWork: string;
   public static readonly moveWork: string;
+  public static readonly scratchCleanWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;
@@ -4254,6 +4257,18 @@ export declare class RuntimePart implements IRuntimePart {
    * @throws RuntimePartException when a provider did not stop.
    */
   public deactivateAsync(): Promise<void>;
+}
+
+/** The system's trash as the app gives it to a module. */
+export interface ISystemTrash {
+  /** Moves one item of a folder; rejects with a `MethodFailureException`, `NotFound` when the item isn't there. */
+  moveAsync(folder: string, name: string): Promise<void>;
+}
+
+/** Moves a scratch folder's items to the system's trash: an item that isn't there is `Gone`, and any other refusal of the app `Refused`. */
+export declare class RuntimeScratchTrash implements IScratchTrash {
+  public constructor(trash: ISystemTrash);
+  public moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
 }
 
 /**

@@ -1130,6 +1130,29 @@ export declare enum MethodName {
    */
   ChatRewindScope = "ChatRewindScope",
   /**
+   * Lists the chats whose scratch folder holds something, each with the size it had when it was last counted. Parameters: none.
+   * Result: an array of `ChatScratchSize`.
+   */
+  ChatScratchList = "ChatScratchList",
+  /**
+   * Reads what is at the top of a chat's scratch folder, without counting its folders. Parameters: `ChatIdParams`.
+   * Result: `ChatScratch`. Fails with `NotFound` for an unknown chat.
+   */
+  ChatScratchRead = "ChatScratchRead",
+  /**
+   * Counts the bytes of a chat's scratch folder, or of one item at its top, link by link without following any and without going into
+   * another disk. It counts one folder at a time, and stops when the caller does. Parameters: `ChatScratchMeasureParams`.
+   * Result: the number of bytes, 0 for an item that isn't there. Fails with `NotFound` for an unknown chat.
+   */
+  ChatScratchMeasure = "ChatScratchMeasure",
+  /**
+   * Moves items at the top of a chat's scratch folder to the system's trash, one at a time. A reply that starts meanwhile waits until it
+   * ends. Only the app's window may ask. Parameters: `ChatScratchCleanParams`. Result: `ChatScratchCleanResult`. Fails with `NotFound` for
+   * an unknown chat, `InvalidParams` for a name that is a path, `Conflict` while a reply, or work a reply left running, may use the folder or
+   * another cleaning runs, and `Unavailable` where the app has no trash.
+   */
+  ChatScratchClean = "ChatScratchClean",
+  /**
    * Finds chats whose title or message texts contain a text, case-insensitively for ASCII, one hit per
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
@@ -2390,9 +2413,25 @@ export declare class Resources {
    */
   public static readonly movedToolUseIdField: string;
   /**
-   * Name of a command move result's field listing the commands that moved: `moved`.
+   * Name of a command move result's field listing the commands that moved, and of a scratch folder's cleaning listing the items: `moved`.
    */
   public static readonly movedField: string;
+  /**
+   * Name of the field listing the items the system's trash didn't take: `refused`.
+   */
+  public static readonly refusedField: string;
+  /**
+   * Name of the field listing the names of a scratch folder's items: `names`.
+   */
+  public static readonly namesField: string;
+  /**
+   * Name of a scratch folder's field listing its items: `items`.
+   */
+  public static readonly itemsField: string;
+  /**
+   * Name of a scratch folder's field that says whether it is there: `exists`.
+   */
+  public static readonly existsField: string;
   /**
    * Name of a command move result's field listing the commands that had already ended: `ended`.
    */
@@ -11322,6 +11361,273 @@ export declare class ChatRewindResult {
 
   /**
    * Renders the result.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What an item of a chat's scratch folder is.
+ */
+export declare enum ScratchItemKind {
+  /**
+   * A file.
+   */
+  File = "File",
+  /**
+   * A folder.
+   */
+  Folder = "Folder",
+  /**
+   * A link, on Windows a junction too, whatever it points to.
+   */
+  Link = "Link"
+}
+
+/**
+ * One file, folder or link at the top of a chat's scratch folder.
+ */
+export declare class ScratchItem {
+  /**
+   * The item's name in the folder.
+   */
+  public readonly name: string;
+  /**
+   * What the item is.
+   */
+  public readonly kind: ScratchItemKind;
+  /**
+   * The item's size in bytes; for a link the link's own, and `null` for a folder, which `ChatScratchMeasure` counts.
+   */
+  public readonly size: number | null;
+  /**
+   * When the item last changed, in ISO 8601.
+   */
+  public readonly changedAt: string;
+
+  /**
+   * Initializes the item.
+   * @param name The item's name in the folder.
+   * @param kind What the item is.
+   * @param size The item's size in bytes; for a link the link's own, and `null` for a folder, which `ChatScratchMeasure` counts.
+   * @param changedAt When the item last changed, in ISO 8601.
+   * @throws ArgumentException when the name is empty or the time is blank.
+   */
+  public constructor(name: string, kind: ScratchItemKind, size: number | null, changedAt: string);
+
+  /**
+   * Reads the item from untrusted JSON.
+   * @param value The untrusted value, expected to carry `name`, `kind`, `size`, `changedAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The item.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ScratchItem;
+
+  /**
+   * Reads the item from a JSON reader.
+   * @param reader The reader, at the item's object.
+   * @returns The item.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): ScratchItem;
+
+  /**
+   * Renders the item as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ChatScratchRead`: a chat's scratch folder and what is at its top.
+ */
+export declare class ChatScratch {
+  /**
+   * The folder's path.
+   */
+  public readonly path: string;
+  /**
+   * Whether the folder is there; one no reply has used yet isn't.
+   */
+  public readonly exists: boolean;
+  /**
+   * The files, folders and links at the folder's top, in no set order.
+   */
+  public readonly items: readonly ScratchItem[];
+  /**
+   * The bytes the whole folder held when it was last counted, or `null` when it wasn't since the runtime started or its last cleaning.
+   */
+  public readonly size: number | null;
+
+  /**
+   * Initializes the folder.
+   * @param path The folder's path.
+   * @param exists Whether the folder is there; one no reply has used yet isn't.
+   * @param items The files, folders and links at the folder's top, in no set order.
+   * @param size The bytes the whole folder held when it was last counted, or `null` when it wasn't since the runtime started or its last cleaning.
+   * @throws ArgumentException when the path is blank.
+   */
+  public constructor(path: string, exists: boolean, items: readonly ScratchItem[], size: number | null);
+
+  /**
+   * Reads the folder from untrusted JSON.
+   * @param value The untrusted value, expected to carry `path`, `exists`, `items`, `size`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The folder.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatScratch;
+
+  /**
+   * Renders the folder as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One entry of `ChatScratchList`'s result: a chat with a scratch folder that holds something.
+ */
+export declare class ChatScratchSize {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The bytes the folder held when it was last counted, or `null` when it isn't known, as in `ChatScratch`.
+   */
+  public readonly size: number | null;
+
+  /**
+   * Initializes the entry.
+   * @param chatId The `Chat` id.
+   * @param size The bytes the folder held when it was last counted, or `null` when it isn't known, as in `ChatScratch`.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(chatId: string, size: number | null);
+
+  /**
+   * Reads the entry from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `size`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The entry.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatScratchSize;
+
+  /**
+   * Renders the entry as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatScratchMeasure`.
+ */
+export declare class ChatScratchMeasureParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The name of the one item to count, or `null` for the whole folder.
+   */
+  public readonly name: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param name The name of the one item to count, or `null` for the whole folder.
+   * @throws ArgumentException when the id is blank or the name is empty.
+   */
+  public constructor(chatId: string, name?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `name`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatScratchMeasureParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatScratchClean`.
+ */
+export declare class ChatScratchCleanParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The names of the items at the folder's top to move, never paths.
+   */
+  public readonly names: readonly string[];
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param names The names of the items at the folder's top to move, never paths.
+   * @throws ArgumentException when the id is blank or a name is empty.
+   */
+  public constructor(chatId: string, names: readonly string[]);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `names`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatScratchCleanParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ChatScratchClean`. An item that was already gone is in neither list.
+ */
+export declare class ChatScratchCleanResult {
+  /**
+   * The names of the items the system's trash took.
+   */
+  public readonly moved: readonly string[];
+  /**
+   * The names of the items it didn't take, which stay where they were.
+   */
+  public readonly refused: readonly string[];
+
+  /**
+   * Initializes the result.
+   * @param moved The names of the items the system's trash took.
+   * @param refused The names of the items it didn't take, which stay where they were.
+   */
+  public constructor(moved: readonly string[], refused: readonly string[]);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `moved`, `refused`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatScratchCleanResult;
+
+  /**
+   * Renders the result as JSON.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

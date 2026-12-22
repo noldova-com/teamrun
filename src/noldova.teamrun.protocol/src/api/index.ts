@@ -78,6 +78,13 @@ export { ComposerDefaultSaveParams } from "../models/methods/composer-default-sa
 export { ChatRewindParams } from "../models/methods/chat-rewind-params.js";
 export { ChatRewindResult } from "../models/methods/chat-rewind-result.js";
 export { ChatRewindScope } from "../models/methods/chat-rewind-scope.js";
+export { ChatScratch } from "../models/methods/chat-scratch.js";
+export { ChatScratchCleanParams } from "../models/methods/chat-scratch-clean-params.js";
+export { ChatScratchCleanResult } from "../models/methods/chat-scratch-clean-result.js";
+export { ChatScratchMeasureParams } from "../models/methods/chat-scratch-measure-params.js";
+export { ChatScratchSize } from "../models/methods/chat-scratch-size.js";
+export { ScratchItem } from "../models/scratch-item.js";
+export { ScratchItemKind } from "../enums/scratch-item-kind.js";
 export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";
 export { ChatWrittenFoldersParams } from "../models/methods/chat-written-folders-params.js";
 export { CreatedPullRequestList } from "../models/methods/created-pull-request-list.js";

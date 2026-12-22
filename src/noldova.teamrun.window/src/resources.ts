@@ -1464,6 +1464,36 @@ export class Resources {
   public static readonly abilitiesPageName: string = "teamrun.abilities";
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly instructionsPageName: string = "teamrun.instructions";
+  public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
+  public static readonly scratchFoldersTitle: string = "Scratch folders";
+  public static readonly scratchFoldersExplanation: string = "Each chat has a folder where its teammates keep the files they make for themselves. "
+    + "Cleaning one moves its files to the Trash; the chat stays.";
+  public static readonly scratchFoldersEmpty: string = "No chat's scratch folder holds anything.";
+  public static readonly scratchChatColumn: string = "Chat";
+  public static readonly scratchSizeColumn: string = "Size";
+  public static readonly scratchUsedColumn: string = "Last used";
+  public static readonly scratchChangedColumn: string = "Last change";
+  public static readonly scratchReplyRunning: string = "Reply running";
+  public static readonly scratchTodayLabel: string = "Today";
+  public static readonly scratchShowContentsLabel: string = "Show contents…";
+  public static readonly scratchChatLimit: number = 10;
+  public static readonly scratchRowLimit: number = 200;
+  public static readonly scratchFolderTitle: string = "Scratch folder";
+  public static readonly scratchExplanation: string = "Teammates keep the scripts, notes and other files they make for themselves in this chat here. "
+    + "TeamRun removes the folder with the chat.";
+  public static readonly scratchEmpty: string = "This folder is empty.";
+  public static readonly scratchEmptyShort: string = "Empty";
+  public static readonly scratchChooseAllLabel: string = "Choose all";
+  public static readonly scratchCountingLabel: string = "Counting…";
+  public static readonly scratchUnknownSize: string = "Unknown";
+  public static readonly scratchLinkLabel: string = "Link";
+  public static readonly scratchLinkNote: string = "Only the link moves, not its target";
+  public static readonly scratchItemRefused: string = "The Trash didn't take it.";
+  public static readonly scratchDefaultTeammate: string = "The default teammate";
+  public static readonly scratchMoveAllLabel: string = "Move all to Trash…";
+  public static readonly scratchMoveAllTitle: string = "Move everything to the Trash?";
+  public static readonly scratchMoveConfirmLabel: string = "Move to Trash";
+  public static readonly scratchNamedLimit: number = 3;
   public static readonly instructionsTitle: string = "Instructions";
   public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
     + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
@@ -3358,10 +3388,80 @@ export class Resources {
     return `${name}, saved as ${path}`;
   }
 
+  public static formatScratchItems(count: number): string {
+    return count === 1 ? "1 item" : `${count} items`;
+  }
+
+  public static formatScratchSize(bytes: number, isCounting: boolean): string {
+    return isCounting ? `${Resources.formatFileSize(bytes)} so far` : Resources.formatFileSize(bytes);
+  }
+
+  public static formatScratchSummary(count: number, size: string): string {
+    return `${Resources.formatScratchItems(count)}, ${size}`;
+  }
+
+  public static formatScratchChoice(chosen: number, count: number, size: string, total: string): string {
+    return `${chosen} of ${Resources.formatScratchItems(count)}, ${size} of ${total}`;
+  }
+
+  public static formatScratchFolderLine(count: number, bytes: number | null): string {
+    if (count === 0)
+      return Resources.scratchEmptyShort;
+    return Object.isNull(bytes) ? `Counting ${Resources.formatScratchItems(count)}…` : `${Resources.formatFileSize(bytes)} in ${Resources.formatScratchItems(count)}`;
+  }
+
+  public static formatScratchTotal(size: string, chats: number): string {
+    return `${size} in ${chats === 1 ? "1 chat" : `${chats} chats`}`;
+  }
+
+  public static formatShowMore(count: number): string {
+    return `Show ${count} more`;
+  }
+
+  public static formatScratchToday(time: string): string {
+    return `${Resources.scratchTodayLabel}, ${time}`;
+  }
+
+  public static formatScratchRunning(teammate: string): string {
+    return `${teammate} is replying in this chat and may be using these files. You can clean the folder once the reply ends.`;
+  }
+
+  public static formatScratchMove(count: number): string {
+    return count === 0 ? "Move to Trash…" : `Move ${Resources.formatScratchItems(count)} to Trash…`;
+  }
+
+  public static formatScratchMoveTitle(count: number): string {
+    return `Move ${Resources.formatScratchItems(count)} to the Trash?`;
+  }
+
+  public static formatScratchMoveText(names: readonly string[], size: string | null): string {
+    const what = names.length > Resources.scratchNamedLimit ? Resources.formatScratchItems(names.length) : new Intl.ListFormat("en-US").format(names);
+    const isOne = names.length === 1;
+    return `${what}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put ${isOne ? "it" : "them"} back. `
+      + `${isOne ? "Its" : "Their"} space comes free once you empty the Trash.`;
+  }
+
+  public static formatScratchMoveAllText(count: number, size: string | null): string {
+    const isOne = count === 1;
+    return `${isOne ? "The only item" : `All ${count} items`}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put `
+      + `${isOne ? "it" : "them"} back. ${isOne ? "Its" : "Their"} space comes free once you empty the Trash. `
+      + "The chat and its messages stay, but pictures its replies show from this folder no longer appear.";
+  }
+
+  public static formatScratchRefused(refused: number, count: number): string {
+    return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the Trash and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
+  }
+
+  public static formatScratchMoved(count: number): string {
+    return `Moved ${Resources.formatScratchItems(count)} to the Trash.`;
+  }
+
   public static formatFileSize(bytes: number): string {
     const kilobyte = 1024;
     if (bytes < kilobyte)
       return `${bytes} B`;
+    if (bytes >= kilobyte ** 3)
+      return `${Math.round(bytes / kilobyte ** 3 * 10) / 10} GB`;
     const isKilobytes = bytes < kilobyte * kilobyte;
     const value = bytes / (isKilobytes ? kilobyte : kilobyte * kilobyte);
     return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${isKilobytes ? "KB" : "MB"}`;

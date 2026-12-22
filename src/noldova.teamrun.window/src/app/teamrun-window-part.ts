@@ -164,6 +164,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/api-keys-page/api-keys-page.component").then(t => t.ApiKeysPageComponent)));
     context.registerSettingsPage(new SettingsPageContribution(Resources.instructionsPageName,
       () => import("./components/instructions-page/instructions-page.component").then(t => t.InstructionsPageComponent)));
+    context.registerSettingsPage(new SettingsPageContribution(Resources.scratchFoldersPageName,
+      () => import("./components/scratch-folders-page/scratch-folders-page.component").then(t => t.ScratchFoldersPageComponent)));
     return Promise.resolve();
   }
 

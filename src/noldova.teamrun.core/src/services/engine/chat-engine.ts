@@ -1591,7 +1591,13 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       item.beginTurn(item.run.startOnce(new Date().toISOString()));
       await this.messages.updateAsync(item.message);
       this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
-      await this.replyTurns.runTurnAsync(item, work, folder, context);
+      const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
+      try {
+        await this.replyTurns.runTurnAsync(item, work, folder, context);
+      }
+      finally {
+        leaveScratch();
+      }
     }
     catch (error) {
       const wasContinuing = this.state.continuing.delete(reply.id);

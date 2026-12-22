@@ -22,6 +22,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { ConversationMembersComponent } from "../../../../src/app/components/conversation-members/conversation-members.component";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
+import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
@@ -42,6 +44,8 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
+import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
@@ -753,11 +757,14 @@ describe("ConversationMembersComponent", () => {
 
       const extraSection = [FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"),
         FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("api")), FolderMenuEntry.separator];
-      expect(none).toEqual([FolderMenuEntry.item(Resources.addFolderLabel)]);
-      expect(extrasOnly).toEqual([...extraSection, FolderMenuEntry.item(Resources.addFolderLabel)]);
+      const scratchSection = [FolderMenuEntry.separator, FolderMenuEntry.caption(Resources.scratchFolderTitle),
+        FolderMenuEntry.folder(Resources.scratchEmptyShort, "/scratch/c1"), FolderMenuEntry.item(Resources.scratchShowContentsLabel),
+        FolderMenuEntry.item(FolderShowLabel.of(navigator.platform))];
+      expect(none).toEqual([FolderMenuEntry.item(Resources.addFolderLabel), ...scratchSection]);
+      expect(extrasOnly).toEqual([...extraSection, FolderMenuEntry.item(Resources.addFolderLabel), ...scratchSection]);
       expect(both).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("CONTEXT", "/work/CONTEXT"),
         FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel), FolderMenuEntry.separator, ...extraSection,
-        FolderMenuEntry.item(Resources.addFolderLabel)]);
+        FolderMenuEntry.item(Resources.addFolderLabel), ...scratchSection]);
     });
 
     it("removes the extra folder whose close button is pressed, closing the menu, names it in the button's label and tooltip and its path in its description, describes Replace and Detach by the main folder's name and path, and leaves a main folder of the same name", async () => {
@@ -830,9 +837,8 @@ describe("ConversationMembersComponent", () => {
       await userEvent.keyboard("{Enter}");
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/api", "/work/web", "/work/new"]));
       await folders.openByKeysAsync();
-      await userEvent.keyboard("{ArrowUp}");
-      await userEvent.keyboard("{ArrowUp}");
-      await userEvent.keyboard("{ArrowUp}");
+      for (let step = 0; step < 5; step++)
+        await userEvent.keyboard("{ArrowUp}");
       const removing = FoldersMenu.focusedLabel();
       await userEvent.keyboard("{Enter}");
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/web", "/work/new"]));
@@ -843,6 +849,68 @@ describe("ConversationMembersComponent", () => {
         Resources.addFolderLabel]);
       expect([opened, removing]).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api")]);
       expect(folders.requested(MethodName.ChatFolderRemove)).toEqual(["/work/api"]);
+    });
+  });
+
+  describe("with the chat's scratch folder", () => {
+    const chat = (): ScratchChat => {
+      const scratch = new ScratchChat();
+      scratch.items = [ScratchChat.folder("builds"), ScratchChat.file("notes.md", 1024)];
+      scratch.folderSizes = new Map([["builds", 1023 * 1024]]);
+      return scratch;
+    };
+    const line = (): string | undefined => PartReads.text(document, ".nol-teamrun-scratch-folder .nol-teamrun-folder-name");
+
+    it("counts the folder while its menu is open, then says its size and path, and stops the count when the menu closes", async () => {
+      const scratch = chat();
+      const counting = Promise.withResolvers<void>();
+      scratch.holdAsync = () => counting.promise;
+      await create(t => scratch.answerOn(t));
+
+      folders.button().click();
+      await Wait.until(() => expect(line()).toBe("Counting 2 items…"));
+      counting.resolve();
+      await Wait.until(() => expect(line()).toBe("1 MB in 2 items"));
+      const path = PartReads.text(document, ".nol-teamrun-scratch-folder .nol-teamrun-folder-path");
+      await folders.closeAsync();
+      scratch.holdAsync = () => new Promise(() => undefined);
+      folders.button().click();
+      await Wait.until(() => expect(line()).toBe("Counting 2 items…"));
+      await folders.closeAsync();
+
+      expect(path).toBe(ScratchChat.path);
+      expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.ChatScratchMeasure"]);
+    });
+
+    it("opens the folder's contents, and shows it in its place, saying when that fails", async () => {
+      await create(t => chat().answerOn(t));
+      await folders.openAsync();
+      menuItem(FolderShowLabel.of(navigator.platform)).click();
+      await Wait.until(() => expect(context.shownInFolder).toEqual([ScratchChat.path]));
+      context.showInFolderFailure = "Not shown";
+      const failed = vi.spyOn(store, "reportFailure");
+      await folders.openAsync();
+      menuItem(FolderShowLabel.of(navigator.platform)).click();
+      await Wait.until(() => expect(failed).toHaveBeenCalledWith(ChatAction.ShowInFolder, ScratchChat.path,
+        Resources.formatShowInFolderFailed(Resources.scratchFolderTitle), SampleData.conversation.id));
+
+      await folders.openAsync();
+      menuItem(Resources.scratchShowContentsLabel).click();
+      await ScratchDialogPart.countedAsync();
+      const rows = ScratchDialogPart.rows().length;
+      ScratchDialogPart.button("cancel").click();
+
+      await Wait.until(() => expect(ScratchDialogPart.isOpen).toBe(false));
+      expect(rows).toBe(2);
+    });
+
+    it("says why the folder can't be read and doesn't offer to show it", async () => {
+      await create(t => t.fail(MethodName.ChatScratchRead, "The chat is gone."));
+      await folders.openAsync();
+
+      expect(line()).toBe("The chat is gone.");
+      expect(menuItem(FolderShowLabel.of(navigator.platform)).getAttribute("aria-disabled") ?? String(menuItem(FolderShowLabel.of(navigator.platform)).disabled))
+        .toBe("true");
     });
   });
 

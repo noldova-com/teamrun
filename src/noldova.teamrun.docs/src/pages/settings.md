@@ -197,6 +197,12 @@ Click it to see your text beside the new default, with the changes marked, then 
 
 The search field finds a text by its name, when it's sent, or its words; a row that matches only in its text says so.
 
+## Scratch folders
+
+Settings has a page **Scratch folders**: every chat whose [scratch folder](projects.md#scratch-folders) holds something, biggest first, with its project or organization, its size and when the chat was last used.
+**Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
+The page counts one folder at a time, and shows a total under the table.
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.

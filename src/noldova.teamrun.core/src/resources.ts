@@ -1831,6 +1831,12 @@ export class Resources {
   public static readonly chatMoveChange: string = "move to a project";
   public static readonly chatAttachChange: string = "attach a folder";
   public static readonly chatDetachChange: string = "detach its folder";
+  public static readonly chatScratchCleanChange: string = "move its scratch files to the Trash";
+  public static readonly scratchInUse: string = "A reply is using this chat's scratch folder. Wait for it to end or stop it, then try again.";
+  public static readonly scratchTrashUnavailable: string = "This app can't move files to the Trash.";
+  public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
+  public static readonly scratchReadsAtOnce: number = 8;
+  public static readonly scratchSizeKeptTime: number = 60_000;
   public static readonly existsErrorCode: string = "EEXIST";
   public static readonly maximumDiffLines: number = ProtocolResources.maximumDiffLines;
   public static readonly checkpointPathSeparator: string = "/";
@@ -2861,6 +2867,10 @@ export class Resources {
 
   public static formatScratchFoldersNotSwept(reason: string): string {
     return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
+  }
+
+  public static formatScratchItemNotMoved(chatId: string, reason: string): string {
+    return `An item of the scratch folder of chat "${chatId}" wasn't moved to the Trash: ${reason}.`;
   }
 
   public static formatScratchFolderKept(chatId: string, reason: string): string {
