@@ -93,27 +93,36 @@ describe("HistoryComponent with a later reply's time", () => {
     expect([time.top >= start.top - 2, time.bottom <= start.top + 40]).toEqual([true, true]);
   });
 
-  it.each([
-    ["with a steered message", true, ThemeMode.Light], ["with a steered message", true, ThemeMode.Dark],
-    ["without one", false, ThemeMode.Light], ["without one", false, ThemeMode.Dark]
-  ] as const)("shows level with the reply's own first line %s: %s, %s", async (_, isSteered, mode) => {
-    feed = new OtherChatsFeed("1200px").set(Resources.showLastTextOnlySetting, false).own("Check the links.", 1).reply("They are right.", 1)
-      .reply("I check the pictures next.", 3);
-    if (isSteered)
-      feed.steer("Skip the large ones.", 4, "m2");
-    AppearanceFixture.apply(FixtureTheme.theme, mode);
-    await feed.openAsync();
-    await Wait.until(() => expect(rowOf("m2").querySelectorAll(".nol-markdown-paragraph")).toHaveLength(isSteered ? 2 : 1), MarkdownWait.coldImport);
-    const first = Required.of(rowOf("m2").querySelector<HTMLElement>(".nol-markdown-paragraph"));
-    await userEvent.hover(first);
-    await Wait.until(() => expect(shown()).toHaveLength(1));
-    const named = [...rowOf("m2").querySelectorAll(".steered-message, .steered-message *")]
-      .filter(t => getComputedStyle(t).getPropertyValue("anchor-name").includes("--nol-teamrun-"));
+  describe.each([
+    ["goes on under a text", false, [OrderedSteps.said(0, "I check the pictures next.", 3)], ".nol-markdown-paragraph"],
+    ["ended with its earlier text and step folded away", true, [OrderedSteps.said(0, "I check the pictures next.", 3), ...OrderedSteps.ran(1, "Open the page", 3),
+      OrderedSteps.said(3, "They all load.", 6)], null],
+    ["got the message before its first text", false, [OrderedSteps.said(0, "They all load.", 6)], ".nol-markdown-paragraph"],
+    ["got the message before its first step", false, [...OrderedSteps.ran(0, "Open the page", 5), OrderedSteps.said(2, "They all load.", 6)], ".run-toggle"]
+  ] as const)("beside a reply that %s", (_, isLastTextOnly, details, firstLine) => {
+    it.each([[true, ThemeMode.Light], [true, ThemeMode.Dark], [false, ThemeMode.Light], [false, ThemeMode.Dark]] as const)(
+      "shows level with the reply's own first line, with a steered message %s: %s", async (isSteered, mode) => {
+        feed = new OtherChatsFeed("1200px").set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).reply("They are right.", 1)
+          .replyWith(details, 3);
+        if (isSteered)
+          feed.steer("Skip the large ones.", 4, "m2");
+        AppearanceFixture.apply(FixtureTheme.theme, mode);
+        await feed.openAsync();
+        await Wait.until(() => expect(rowOf("m2").textContent).toContain(Required.of(details.at(-1)).text), MarkdownWait.coldImport);
+        await Wait.until(() => expect(rowOf("m2").querySelectorAll(".steered-message .nol-markdown-paragraph")).toHaveLength(isSteered ? 1 : 0));
+        await feed.view.settleAsync();
+        const own = Required.of([...rowOf("m2").querySelectorAll<HTMLElement>(".nol-message-part")]
+          .find(t => t.closest(".steered-message") === null && t.querySelector(".steered-message") === null && t.getBoundingClientRect().height > 0));
+        await userEvent.hover(own);
+        await Wait.until(() => expect(shown()).toHaveLength(1));
+        const line = (Object.isNull(firstLine) ? own : PartReads.one(own, firstLine)).getBoundingClientRect();
+        const time = timeOf("m2").getBoundingClientRect();
+        const named = [...rowOf("m2").querySelectorAll(".nol-message-part")].filter(t => t.querySelector(".steered-message") !== null)
+          .flatMap(t => [t, ...t.querySelectorAll("*")]).filter(t => getComputedStyle(t).getPropertyValue("anchor-name").includes("--nol-teamrun-"));
 
-    expect(first.closest(".steered-message")).toBeNull();
-    expect(rowOf("m2").querySelectorAll(".steered-message .nol-message-footer button").length > 0).toBe(isSteered);
-    expect(Math.abs(Required.of(wordsOf(timeOf("m2"))[0]).bottom - Required.of(wordsOf(first)[0]).bottom)).toBeLessThan(5);
-    expect(named).toEqual([]);
+        expect([time.top >= line.top - 5, time.bottom <= line.top + 40]).toEqual([true, true]);
+        expect(named).toEqual([]);
+      });
   });
 
   it("shows for a reply still being written and for one under a line from another chat, and never beside a name row or a line that has its time", async () => {

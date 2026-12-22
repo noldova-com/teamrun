@@ -957,21 +957,21 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation {
-  anchor-scope: --nol-teamrun-first-line, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
+  anchor-scope: --nol-teamrun-first-line, --nol-teamrun-first-row, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
-  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty):not(.nol-message-part:not(:empty) ~ *):not(:has(:is(
+  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)):not(.nol-message-part:not(:empty, :has(> .steered-message)) ~ *):not(:has(:is(
   .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
   nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row))) {
   anchor-name: --nol-teamrun-first-line;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
-  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty):not(.nol-message-part:not(:empty) ~ *) :is(
+  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)):not(.nol-message-part:not(:empty, :has(> .steered-message)) ~ *) :is(
   .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
   nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
-  anchor-name: --nol-teamrun-first-line;
+  anchor-name: --nol-teamrun-first-line, --nol-teamrun-first-row;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > :where(.nol-message-main) > .nol-message-footer > :is(.nol-message-actions, .nol-message-footer-end) > * {
@@ -988,19 +988,10 @@ span.sender-place {
   top: anchor(top, var(--nol-message-block-gap));
   inset-inline: calc(0px - var(--nol-teamrun-column-side)) calc(100% + var(--nol-space-3));
   justify-self: end;
-  justify-content: flex-end;
-  width: fit-content;
-  height: 1cap;
-  container-type: anchored;
-}
-
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:has(
-  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty):not(.nol-message-part:not(:empty) ~ *) :is(
-  .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
-  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row)) > .nol-message-gutter {
-  bottom: anchor(bottom);
   justify-content: center;
-  height: auto;
+  width: fit-content;
+  height: anchor-size(--nol-teamrun-first-row height, 1cap);
+  container-type: anchored;
 }
 
 @position-try --nol-teamrun-time-close {
