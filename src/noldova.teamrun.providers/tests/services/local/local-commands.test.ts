@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SharedMcpSelection, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, type Provider } from "@noldova/teamrun.protocol";
+import { Resources } from "@noldova/teamrun.providers";
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -377,12 +378,20 @@ export class LocalCommandsTests {
     });
     chat.listener.wakeTurns.push(wake);
     const listener = new RecordingTurnListener();
-    listener.decisions.push("approve-plan");
+    const decision = Promise.withResolvers<string>();
+    listener.heldDecisions.push(decision.promise);
 
     await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
+    chat.timer.advance(Resources.idleLimit);
     LocalCommandsTests.release(chat);
-    await wake.follow(listener, new AbortController().signal);
+    const running = wake.follow(listener, new AbortController().signal);
+    await Wait.untilOrSettled(() => listener.asks.length === 1, running);
+    const connections = [web.countOf("initialize")];
+    decision.resolve("approve-plan");
+    await running;
+    connections.push(web.countOf("initialize"));
 
+    Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify(connections));
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([2, 3].map(t => chat.server.toolNames(t).includes("mcp__web__count"))));
     Assert.areEqual(JSON.stringify(["p1"]), JSON.stringify(accounts.map(t => t?.id)));
   }
