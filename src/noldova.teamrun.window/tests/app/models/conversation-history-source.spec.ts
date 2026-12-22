@@ -303,6 +303,16 @@ describe("ConversationHistorySource", () => {
     expect(source.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:m2", "3:m3", "4:m40", "5:m41", "6:m4", "7:m5"]);
   });
 
+  it("puts new rows before waiting ones it hasn't loaded as one insertion too", () => {
+    const source = new ConversationHistorySource(page(range(4, 6), 6), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    source.place([message(40).withSequence(2), message(2).withSequence(3), message(3).withSequence(4), message(4).withSequence(5), message(5).withSequence(6)]);
+
+    expect(log.changes).toEqual(["+2:1"]);
+    expect(source.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["2:m40", "3:m2", "4:m3", "5:m4", "6:m5"]);
+  });
+
   it("reports the moved rows as changed when their order changed, when nothing was added, and when a reader holds an older end", () => {
     const source = new ConversationHistorySource(page(range(0, 4), 4), () => Promise.resolve([]));
     const log = new ChangeLog();

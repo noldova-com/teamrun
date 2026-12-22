@@ -2469,6 +2469,18 @@ describe("ChatStoreService", () => {
       .toEqual([new ReadingPositionSaveParams([new ChatPosition("c1", "m3", 4, 20)]).toJson()]);
   });
 
+  it("moves the rows of an open chat that isn't in view, with no place to return to and nothing marked as arrived", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered.slice(0, 4), t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    const added = new Message("s1", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp);
+    context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1", [added, Listed.at(numbered, 3).withSequence(4)]).toJson());
+
+    expect(store.history()?.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:m2", "3:s1", "4:m3"]);
+    expect(store.pendingPosition()).toBeNull();
+    expect(store.takeArrived("s1")).toBe(false);
+  });
+
   it("leaves a message a rewind removed out of the message index when a new one took its row before the read answered", async () => {
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();

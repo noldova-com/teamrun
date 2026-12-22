@@ -354,8 +354,15 @@ export class ParticipantContext {
   }
 
   public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence): Promise<boolean> {
-    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note])))
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply);
+    return (await messages.listAsync(new MessageListParams(reply.chatId, opener.sequence, [DetailKind.Note])))
       .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
+  }
+
+  private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message): Promise<Message> {
+    const isWake = reply.details.some(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
+    const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo) : null;
+    return Object.isNull(source) ? reply : ParticipantContext.sessionOpenerOfAsync(messages, source);
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {

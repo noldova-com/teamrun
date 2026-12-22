@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ParticipantContext, Resources, UsageLimit } from "@noldova/teamrun.core";
+import { ParticipantContext, Resources, TurnOutcome, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   ChatSessionResetParams, ChatMemberParams, ChatRewindParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
-  MessageListParams, MessageSendParams, MethodName, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment,
+  MessageListParams, MessageSendParams, MethodName, ObservedSettings, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment,
   type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -295,6 +295,36 @@ export class SessionResetsTests {
     Assert.isTrue(continued?.prompt.includes("plan the migration") ?? false, continued?.prompt);
     Assert.isNull(member?.nativeSessionId ?? null);
     Assert.isNull(host.adapter.requests[3]?.resumeNativeSessionId ?? null);
+  }
+
+  @TestMethod
+  public async dropsTheSessionABackgroundTasksReplyGoesOnInWhenTheResetLandsWhileThatReplyWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await SessionResetsTests.teammateAsync(host, "Alice");
+    const bob = await SessionResetsTests.teammateAsync(host, "Bob");
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice start the server", alice);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => host.adapter.requests.length === 2 ? gate.promise : Promise.resolve();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob review it", null, null, [], [bob.id]));
+    await host.adapter.requested(2);
+
+    const wake = await listener.onWakeAsync(new TurnWake("item-1", "npm run dev", false, null, false, true));
+    Assert.isNotNull(wake);
+    const divider = await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
+    wake.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const woken = (await SessionResetsTests.chatAsync(host, chat.id)).at(-1);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice go on", alice);
+
+    Assert.areEqual(`${divider.sequence + 1}:session-1`, `${woken?.sequence}:${woken?.provenance?.nativeSessionId}`);
+    Assert.isNull(member?.nativeSessionId ?? null);
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.isNull(host.adapter.requests[2]?.resumeNativeSessionId ?? null);
   }
 
   @TestMethod

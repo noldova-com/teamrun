@@ -165,7 +165,7 @@ export class ReplyPlacesTests {
     Assert.isNotNull(listener);
     await chat.startOutsiderAsync();
     await chat.sendFromOtherAsync("one");
-    ReplyPlacesTests.onReadAfterAMove(host, sent.message.id, () => host.engine.resetSessionAsync(new ChatSessionResetParams(chat.home.id, chat.ada.id)));
+    ReplyPlacesTests.onReadAfterAMove(host, sent.sent.id, () => host.engine.resetSessionAsync(new ChatSessionResetParams(chat.home.id, chat.ada.id)));
     const wake = await listener.onWakeAsync(new TurnWake("task-1", "npm test"));
     Assert.isNotNull(wake);
     const opened = await chat.rowsAsync();
