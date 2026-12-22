@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Approval, ApprovalKind, ApprovalRefusal, ApprovalStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalRefusal, ApprovalStatus, MethodName, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -33,16 +33,20 @@ describe("HistoryComponent with an answered request", () => {
     });
 
   it.each([
-    [ApprovalRefusal.Expired, "Expired", "Nobody answered this request in time."],
-    [ApprovalRefusal.Stopped, "Withdrawn", "The reply was stopped before this request was answered."],
-    [ApprovalRefusal.Withdrawn, "Withdrawn", "The teammate withdrew this request."],
-    [ApprovalRefusal.ModeChanged, "Denied by TeamRun", "TeamRun denied this request because the permission mode changed."],
-    [ApprovalRefusal.Restricted, "Denied by TeamRun", "TeamRun denied this request because the permission mode doesn't allow it."],
-    [null, "Denied by you", "You,"]
-  ] as const)("shows who ended a request with reason %s", async (reason, label, explanation) => {
+    [ApprovalKind.Command, ApprovalRefusal.Expired, "Expired", "Nobody answered this request in time."],
+    [ApprovalKind.Command, ApprovalRefusal.Stopped, "Withdrawn", "The reply was stopped before this request was answered."],
+    [ApprovalKind.Command, ApprovalRefusal.Withdrawn, "Withdrawn", "The teammate withdrew this request."],
+    [ApprovalKind.Permission, ApprovalRefusal.Withdrawn, "Withdrawn", "This request was withdrawn before it was answered."],
+    [ApprovalKind.Command, ApprovalRefusal.ModeChanged, "Denied by TeamRun", "TeamRun denied this request because the permission mode changed."],
+    [ApprovalKind.Command, ApprovalRefusal.Restricted, "Denied by TeamRun", "TeamRun denied this request because the permission mode doesn't allow it."],
+    [ApprovalKind.Command, null, "Denied by you", "You,"]
+  ] as const)("shows who ended a %s request with reason %s", async (kind, reason, label, explanation) => {
     const options = reason === ApprovalRefusal.ModeChanged ? SampleData.approval.options.filter(t => t.id === "yes") : SampleData.approval.options;
-    const pending = new Approval("q1", "r9", ApprovalKind.Command, "commandExecution", "npm test", { command: "npm test", cwd: "/work/trails" }, options,
-      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const pending = kind === ApprovalKind.Permission
+      ? new Approval("q1", "r9", kind, "notes.deleteItem", "Delete a note", new PermissionPayload("notes", null, PermissionRisk.High, []).toJson(), options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null)
+      : new Approval("q1", "r9", kind, "commandExecution", "npm test", { command: "npm test", cwd: "/work/trails" }, options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null);
     const answered = reason === null ? pending.withDecision("no", SampleData.timestamp)
       : pending.withRefusal(reason === ApprovalRefusal.Restricted ? "no" : null, SampleData.timestamp, reason);
     feed = new OtherChatsFeed("42rem").own("Check the tests.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });

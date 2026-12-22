@@ -84,8 +84,8 @@ export class ModeGate {
     if (!ModeGate.grants.includes(item.path))
       return new ModeGateVerdict(null, false);
     if (item.planning)
-      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false, "", ApprovalRefusal.Restricted);
-    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false, "", ApprovalRefusal.Restricted);
+      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false, String.empty, ApprovalRefusal.Restricted);
+    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false, String.empty, ApprovalRefusal.Restricted);
   }
 
   private readsOnly(ceiling: ModeGateCeiling): boolean {

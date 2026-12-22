@@ -93,8 +93,10 @@ It names the folder when that isn't the chat's own.
 **Denied by TeamRun** means the permission mode prevented the action.
 Open the card to see whether the mode changed while the request waited or already ruled it out.
 **Expired** means nobody answered in time.
-**Withdrawn** can mean the reply stopped or the teammate took the request back.
-The card explains when TeamRun knows which happened.
+**Withdrawn** means the request ended before anyone answered.
+The card says if the reply stopped or the teammate took the request back.
+For a module request, the card says “This request was withdrawn before it was answered.”
+Stopping agents or switching off a module can also withdraw its requests.
 Several answered permissions in a row fold into one line, such as **3 commands allowed once**, which opens to list them.
 Choose an answered request to open its card, with the whole request and when you answered.
 A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.

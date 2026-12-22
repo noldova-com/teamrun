@@ -240,6 +240,8 @@ export class ApprovalPermission {
   private static refusalNotes(approval: Approval): string[] {
     if (Object.isNull(approval.refusal))
       return [];
+    if (approval.refusal === ApprovalRefusal.Withdrawn && approval.kind === ApprovalKind.Permission)
+      return [Resources.moduleWithdrawal];
     return [Resources.approvalRefusals[approval.refusal]];
   }
 

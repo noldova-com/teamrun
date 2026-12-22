@@ -239,6 +239,30 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async keepsTheExpiryWhenTheRequestEndsDuringInsertion(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
+    const expiry = new AbortController();
+    const insertAsync = host.approvals.insertAsync.bind(host.approvals);
+    let id = String.empty;
+    host.approvals.insertAsync = async (approval, transaction): Promise<void> => {
+      await insertAsync(approval, transaction);
+      id = approval.id;
+      expiry.abort("Expired");
+    };
+
+    const answer = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, expiry.signal);
+    const saved = await host.approvals.findAsync(id);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+    Assert.areEqual(ApprovalRefusal.Expired, saved?.refusal);
+  }
+
+  @TestMethod
   @TestData(null, null)
   @TestData("Unknown", null)
   @TestData("Denied", null)

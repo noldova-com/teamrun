@@ -277,7 +277,7 @@ export declare enum ApprovalRefusal {
    */
   Stopped = "Stopped",
   /**
-   * The teammate withdrew the request.
+   * The request was withdrawn. A module request does not identify who withdrew it.
    */
   Withdrawn = "Withdrawn"
 }

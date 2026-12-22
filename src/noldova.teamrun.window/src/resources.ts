@@ -766,6 +766,7 @@ export class Resources {
   public static readonly providerMenuIcon: IconName = "more_horiz";
   public static readonly enableProviderIcon: IconName = "check_circle";
   public static readonly approvalRequesterKind: string = "Teammate";
+  public static readonly moduleWithdrawal: string = "This request was withdrawn before it was answered.";
   public static readonly approvalRefusals: Readonly<Record<ApprovalRefusal, string>> = {
     [ApprovalRefusal.Expired]: "Nobody answered this request in time.",
     [ApprovalRefusal.Stopped]: "The reply was stopped before this request was answered.",

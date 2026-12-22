@@ -52,7 +52,7 @@ describe("ApprovalPermission", () => {
 
     expect(denied.description).toBe("TeamRun denied this request because the permission mode changed.");
     expect(denied.decision?.decidedBy).toBe("TeamRun");
-    expect(withdrawn.description).toBe("The teammate withdrew this request.");
+    expect(withdrawn.description).toBe("This request was withdrawn before it was answered.");
     expect(withdrawn.status).toBe(PermissionStatus.Withdrawn);
   });
 
