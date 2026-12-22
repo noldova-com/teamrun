@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, ContentClip, PermissionDetail, PermissionDetailKind,
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, ContentClip, PermissionDetail, PermissionDetailKind,
   PermissionPayload, PermissionRisk as RequestRisk, QuestionOption
 } from "@noldova/teamrun.protocol";
 import { PermissionEffect, type PermissionRequest, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
@@ -32,6 +32,18 @@ describe("ApprovalPermission", () => {
     asking("Delete the chat \"Old\"", new PermissionPayload("teamrun", "c1", risk, details));
   const served = (module: string, tool: string): Approval =>
     asking("Commit 2 files to dev8/1719-gemini-folder-trust", new PermissionPayload(module, "teamrun", RequestRisk.Medium, [], { tool, input: { message: "Fix" } }));
+
+  it("keeps a mode refusal distinct from a withdrawal on a permission card", () => {
+    const pending = permission(RequestRisk.High, []);
+    const answer = new ApprovalAnswer("deny", PermissionStatus.Decided, new Date(SampleData.timestamp));
+    const denied = ApprovalPermission.toRequest(pending.withRefusal("deny", SampleData.timestamp, ApprovalRefusal.ModeChanged), "Bob", answer);
+    const withdrawn = ApprovalPermission.toRequest(pending.withRefusal(null, SampleData.timestamp, ApprovalRefusal.Withdrawn), "Bob", null);
+
+    expect(denied.description).toBe("TeamRun denied this request because the permission mode changed.");
+    expect(denied.decision?.decidedBy).toBe("TeamRun");
+    expect(withdrawn.description).toBe("The teammate withdrew this request.");
+    expect(withdrawn.status).toBe(PermissionStatus.Withdrawn);
+  });
 
   it("heads a request by the words that say its keys are hidden, and leaves their own row out then", () => {
     const own = asking("Send keys to a terminal", new PermissionPayload("terminal", null, RequestRisk.High,

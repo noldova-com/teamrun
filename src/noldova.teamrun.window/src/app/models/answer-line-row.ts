@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Approval, ApprovalKind, type ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, PermissionPayload, PermissionRisk }
+import { type Approval, ApprovalKind, type ApprovalOption, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, PermissionPayload, PermissionRisk }
   from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -78,7 +78,7 @@ export class AnswerLineRow {
   }
 
   public get isDenied(): boolean {
-    return this.approval.status === ApprovalStatus.Denied;
+    return this.approval.status === ApprovalStatus.Denied && this.approval.refusal !== ApprovalRefusal.Withdrawn;
   }
 
   public static of(approvals: readonly Approval[], chatFolder: string | null,

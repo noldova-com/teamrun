@@ -20,7 +20,7 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
-import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
   Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
@@ -196,6 +196,7 @@ export class ReplyRunTests {
     const texts = (await host.messages.findAsync(approval.messageId))?.details.map(t => t.text) ?? [];
 
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
+    Assert.areEqual(ApprovalRefusal.ModeChanged, saved?.refusal);
     Assert.isTrue(active.isCancelled);
     Assert.isTrue(texts.some(t => t.includes(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
     await Assert.throwsAsync(() => run.requireSendAsync("other"), ServiceException);
@@ -929,7 +930,9 @@ export class ReplyRunTests {
     const failure = await Assert.throwsAsync(() => withdrawn, ServiceException);
     Assert.areEqual(ErrorCode.Conflict, failure.info.name);
     Assert.areEqual(first.id, failure.info.arguments[0]);
-    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(first.id))?.status);
+    const saved = await host.approvals.findAsync(first.id);
+    Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+    Assert.areEqual(ApprovalRefusal.Withdrawn, saved?.refusal);
     Assert.areEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(second.id))?.status);
     Assert.areEqual([first.id].join(","), ReplyRunTests.updatedApprovals(host).join(","));
     Assert.areEqual(MessageStatus.AwaitingApproval, (await host.messages.findAsync(reply.id))?.status);

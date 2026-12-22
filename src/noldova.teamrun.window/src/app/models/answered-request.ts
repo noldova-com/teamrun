@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Approval, ApprovalKind, ApprovalOutcome, ApprovalStatus } from "@noldova/teamrun.protocol";
+import { type Approval, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalStatus } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ApprovalInputs } from "./approval-inputs";
@@ -26,6 +26,13 @@ export class AnsweredRequest {
     const chosen = approval.options.find(t => t.id === approval.decision);
     this.words = hiddenKeys ?? AnsweredRequest.wordsOf(approval, words);
     this.folder = Object.isNull(folder) ? null : AnsweredRequest.within(folder, chatFolder);
+    if (approval.status === ApprovalStatus.Denied && !Object.isNull(approval.refusal)) {
+      const withdrawn = approval.refusal === ApprovalRefusal.Withdrawn;
+      this.answer = withdrawn ? Resources.answerLineQuestionOutcomes[ApprovalStatus.Cancelled] : Resources.approvalDeniedByTeamRun;
+      this.outcome = (withdrawn ? this.answer : Resources.answeredDenied).toLowerCase();
+      this.isByYou = false;
+      return;
+    }
     if (Object.isUndefined(chosen) || approval.kind === ApprovalKind.Question) {
       this.answer = Resources.answerLineQuestionOutcomes[approval.status];
       this.outcome = this.answer.toLowerCase();

@@ -12,6 +12,7 @@ import {
   type Approval,
   ApprovalKind,
   ApprovalOutcome,
+  ApprovalRefusal,
   ApprovalScope,
   JsonDepth,
   PermissionDetail,
@@ -27,7 +28,8 @@ import {
   PermissionRequest,
   PermissionRequester,
   PermissionRisk,
-  PermissionScope
+  PermissionScope,
+  PermissionStatus
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -66,7 +68,8 @@ export class ApprovalPermission {
       ...inputs.details.map(t => t.text)];
     const isKindShown = Resources.approvalUnnamedKinds.includes(approval.nativeKind) || inputs.heading === approval.nativeKind
       || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
-    const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
+    const descriptions = [...ApprovalPermission.refusalNotes(approval),
+      ...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...approval.isPartial ? [Resources.approvalPartialNote] : [],
       ...ApprovalPermission.isUnsaid(approval) ? [Resources.formatApprovalUnsaid(ApprovalPermission.namedOf(providerName))] : [],
       ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
@@ -76,7 +79,7 @@ export class ApprovalPermission {
       details: [...lines, ...isKindShown ? [] : [Resources.formatApprovalNativeKind(UnseenCharacters.escape(approval.nativeKind))]].join(Resources.lineBreak),
       ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
-      ...ApprovalPermission.state(answer)
+      ...ApprovalPermission.state(approval, answer)
     });
   }
 
@@ -167,15 +170,18 @@ export class ApprovalPermission {
     answer: ApprovalAnswer | null, chatTitle: string | null, hiddenKeys: string | null): PermissionRequest {
     const payload = PermissionPayload.fromJson(approval.payload);
     const details = payload.details.filter(t => Object.isNull(hiddenKeys) || !HiddenKeys.isKeys(t)).map(t => ApprovalPermission.textOf(t));
+    const descriptions = ApprovalPermission.refusalNotes(approval);
+    if (approval.isPartial)
+      descriptions.push(Resources.approvalPartialNote);
     const separator = payload.details.some(t => ApprovalPermission.isShownBare(t)) ? Resources.permissionBlockSeparator : Resources.lineBreak;
     const chat = Object.isNull(chatTitle) ? null : UnseenCharacters.escape(chatTitle);
     return new PermissionRequest(approval.id, requester, hiddenKeys ?? UnseenCharacters.escape(approval.summary), ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chat) },
       ...details.length > 0 ? { details: details.join(separator) } : {},
-      ...approval.isPartial ? { description: Resources.approvalPartialNote } : {},
+      ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
       expiresAt: new Date(Date.parse(approval.createdAt) + Resources.permissionWaitMilliseconds),
-      ...ApprovalPermission.state(answer)
+      ...ApprovalPermission.state(approval, answer)
     });
   }
 
@@ -225,10 +231,19 @@ export class ApprovalPermission {
     return Object.isObject(value) && !Array.isArray(value);
   }
 
-  private static state(answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
+  private static refusalNotes(approval: Approval): string[] {
+    if (Object.isNull(approval.refusal))
+      return [];
+    return [approval.refusal === ApprovalRefusal.Withdrawn ? Resources.approvalWithdrawn : Resources.approvalModeChanged];
+  }
+
+  private static state(approval: Approval, answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
+    if (approval.refusal === ApprovalRefusal.Withdrawn)
+      return { status: PermissionStatus.Withdrawn };
     if (Object.isNull(answer))
       return {};
+    const by = approval.refusal === ApprovalRefusal.ModeChanged ? Resources.approvalTeamRun : Resources.approvalDecidedBy;
     return String.isNullOrEmpty(answer.optionId) ? { status: answer.status }
-      : { status: answer.status, decision: new PermissionDecision(answer.optionId, Resources.approvalDecidedBy, answer.answeredAt) };
+      : { status: answer.status, decision: new PermissionDecision(answer.optionId, by, answer.answeredAt) };
   }
 }

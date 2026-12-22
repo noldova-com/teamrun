@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnDetail, TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
-import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, type Chat,
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
   Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
   PermissionPayload, PermissionRisk, type Provider,
@@ -229,6 +229,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, withdrawn?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.isFalse(texts.includes(Resources.formatTurnStopped(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
@@ -389,6 +390,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, decided.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
     Assert.isFalse(texts.some(t => t.startsWith("left plan")));

@@ -766,6 +766,10 @@ export class Resources {
   public static readonly providerMenuIcon: IconName = "more_horiz";
   public static readonly enableProviderIcon: IconName = "check_circle";
   public static readonly approvalRequesterKind: string = "Teammate";
+  public static readonly approvalModeChanged: string = "TeamRun denied this request because the permission mode changed.";
+  public static readonly approvalWithdrawn: string = "The teammate withdrew this request.";
+  public static readonly approvalDeniedByTeamRun: string = "Denied by TeamRun";
+  public static readonly approvalTeamRun: string = "TeamRun";
   public static readonly approvalDecidedBy: string = "You";
   public static readonly approvalHeadings: Readonly<Record<ApprovalKind, string>> = {
     [ApprovalKind.Command]: "Run a command",

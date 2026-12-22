@@ -32,6 +32,7 @@ import type {
   ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
+  ApprovalRefusal,
   ApprovalOption,
   HiddenRequest,
   ApprovalQuestion,
@@ -19288,6 +19289,10 @@ export declare class ModeGate {
  */
 export declare class ModeGateVerdict {
   /**
+   * The reason to record when this verdict refuses an approval.
+   */
+  public readonly refusalReason: ApprovalRefusal;
+  /**
    * The refusal, or `null` when the item passes.
    */
   public readonly refusal: string | null;
@@ -19305,8 +19310,9 @@ export declare class ModeGateVerdict {
    * @param refusal The refusal, or `null` when the item passes.
    * @param stops Whether the refusal stops the run.
    * @param generation The generation the check read, or empty when nothing was checked.
+   * @param refusalReason The reason to record for a refusal, by default a mode change.
    */
-  public constructor(refusal: string | null, stops: boolean, generation?: string);
+  public constructor(refusal: string | null, stops: boolean, generation?: string, refusalReason?: ApprovalRefusal);
 }
 
 /**
