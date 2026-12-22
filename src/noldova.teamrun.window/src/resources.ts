@@ -90,6 +90,9 @@ export class Resources {
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
+  public static readonly waitingListSelector: string = ".nol-teamrun-waiting";
+  public static readonly aboveMessageBoxSelector: string = "nol-teamrun-person-flags, nol-teamrun-waiting-messages";
+  public static readonly aboveMessageBoxProperty: string = "--nol-teamrun-above-message-box";
   public static readonly rowStartRowSelector: string = ".nol-message-header";
   public static readonly rowStartClass: string = "starts-row";
   public static readonly rowStartShiftProperty: string = "--nol-teamrun-row-start-shift";
