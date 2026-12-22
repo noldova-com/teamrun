@@ -336,7 +336,7 @@ export class PiAdapterTests {
   public async failsTheSignInCheckWhenAuthCheckRunsPastItsTime(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
 
-    const check = await host.createAdapter(host.command, new ProviderTimings(5000, 200, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20)).checkSignIn(host.createProvider());
+    const check = await host.createAdapter(host.command, new ProviderTimings(5000, 20, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20)).checkSignIn(host.createProvider());
 
     Assert.areEqual(AuthStatus.Error, check.authStatus);
     Assert.areEqual(Resources.formatPiAuthInvalid("anthropic", true), check.error);
@@ -375,7 +375,7 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 300, "Pi did not answer get_state within the timeout.")
+  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 20, "Pi did not answer get_state within the timeout.")
   @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi exited (code 3")
   @TestData("TEAMRUN_FAKE_PI_TURN", "no-state", 20_000, "Not ready")
   public async failsTheSignInCheckWithItsReasonAndNeverSaysSignedOutWhenPiDoesntReportItsState(variable: string, value: string, limit: number,
@@ -462,7 +462,7 @@ export class PiAdapterTests {
   public async waitsForAPromptByItsOwnTimeRatherThanARequestsSinceAPreRunCompactionCanHoldItsAnswer(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "silent-prompt" });
 
-    const result = await host.createAdapter(host.command, host.timings, undefined, 100).runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
+    const result = await host.createAdapter(host.command, host.timings, undefined, 20).runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.formatPiTimedOut("prompt"), result.error);
@@ -1337,7 +1337,7 @@ export class PiAdapterTests {
   @TestData("deaf")
   @TestData("approval-held")
   public async abortsTheRunningTurnAndRefusesItsOpenApprovals(scenario: string): Promise<void> {
-    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: scenario });
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
     const listener = new RecordingTurnListener();
     listener.heldDecision = new Promise<string>(() => undefined);
     const controller = new AbortController();
@@ -1453,7 +1453,7 @@ export class PiAdapterTests {
     await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const terminator = new ControlledProcessTerminator(process.platform);
     terminator.failures = 1;
-    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, new NodeProcessStarter(terminator));
+    const adapter = host.createAdapter(undefined, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 50, 500, 200, 1, 20), undefined, undefined, new NodeProcessStarter(terminator));
     const stayed: number[] = [];
     try {
       const first = await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
