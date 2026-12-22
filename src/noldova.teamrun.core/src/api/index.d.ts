@@ -11010,7 +11010,12 @@ export declare class WakeReach {
    */
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
-  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]);
+  /**
+   * The saved values that go with `sharedServers`, by which a provider tells a value changed since its launch; none by default.
+   */
+  public readonly sharedValues: SharedMcpValues;
+
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[], sharedValues?: SharedMcpValues);
 }
 
 /**
@@ -16722,6 +16727,12 @@ export declare class SharedMcpValues {
    * A variable's saved value for a server, or `undefined` when the variable takes its value from the environment.
    */
   public valueOf(server: string, variable: string): string | undefined;
+  /**
+   * Tells whether a server's saved values changed, without telling them: a digest of them all, keyed with a random secret that this process alone
+   * holds in memory. It differs once a value is added, replaced or removed, and means nothing in another process.
+   * @returns The digest, or `null` when the server has no saved value.
+   */
+  public fingerprintOf(server: string): string | null;
 }
 
 /**
