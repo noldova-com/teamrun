@@ -3411,7 +3411,7 @@ This table shows a platform's own answer after the shared one, as `macOS: Can't`
 | A background sub-agent outlives its turn | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't | Can't |
 | Stop one sub-agent | Can't | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | Follow and stop background commands | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works, ACP |
-| Move a running command to the background | Can't | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Move a running command to the background | Can't | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | TeamRun's explorer sub-agent | Can't | Works, outside ACP | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not built yet |
 | Generated images in the reply | Works, outside ACP | Can't | Works, ACP addition | Can't | Not checked yet | Works, ACP addition | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
 | TeamRun's tools in a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
