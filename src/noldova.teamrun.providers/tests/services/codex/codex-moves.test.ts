@@ -283,6 +283,7 @@ export class CodexMovesTests {
 
   @TestMethod
   @TestData("ends")
+  @TestData("endsUncounted")
   @TestData("endsWithoutOutput")
   @TestData("endsWithNullOutput")
   @TestData("endsDuring")
@@ -291,6 +292,13 @@ export class CodexMovesTests {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: how });
     const listener = new RecordingTurnListener();
+    const texts = (): readonly string[] => listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text);
+    const record = listener.onTaskStartedAsync.bind(listener);
+    const saidBeforeStart: number[] = [];
+    listener.onTaskStartedAsync = start => {
+      saidBeforeStart.push(texts().length);
+      return record(start);
+    };
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
       await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
@@ -303,8 +311,9 @@ export class CodexMovesTests {
       Assert.areEqual("turn-2", result.nativeTurnId);
       Assert.areEqual(1, listener.starts.length);
       Assert.areEqual(CoreResources.formatInstruction(InstructionKey.CodexMove, new Map(), new Map([[CoreResources.commandVariable, "\"npm run dev\""]])),
-        listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join("|"));
+        texts().join("|"));
       Assert.areEqual(JSON.stringify(["server"]), JSON.stringify(listener.taskStarts.map(t => t.taskId)));
+      Assert.areEqual(JSON.stringify([0]), JSON.stringify(saidBeforeStart));
       Assert.areEqual(JSON.stringify(["server"]), JSON.stringify(listener.wakes.map(t => t.taskId)));
     }
     finally { await adapter.shutdown(); }

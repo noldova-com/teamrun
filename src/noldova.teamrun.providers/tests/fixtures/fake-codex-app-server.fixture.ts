@@ -942,7 +942,7 @@ export class FakeCodexAppServer {
       counted(60);
     }
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
-    if (mode === "ends" || mode === "endsWithoutOutput" || mode === "endsWithNullOutput")
+    if (mode === "ends" || mode === "endsUncounted" || mode === "endsWithoutOutput" || mode === "endsWithNullOutput")
       ended();
   }
 
@@ -958,7 +958,8 @@ export class FakeCodexAppServer {
     this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
     this.holding.set(threadId, turnId);
     this.beforeInterrupted = (): void => {
-      this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
+      if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] !== "endsUncounted")
+        this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
       if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] === "polledDuring")
         this.notify("item/commandExecution/terminalInteraction", { ...turn, itemId: "server", processId: "p-1", stdin: "" });
     };
