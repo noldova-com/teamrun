@@ -67,6 +67,10 @@ export class WaitingMessagesComponent {
       Resources.steerTurnAction);
   });
 
+  protected readonly steerer: Signal<string> = computed(() => {
+    const kind = this.store.runningReplyOf(this.chatId())?.provenance?.requested.kind;
+    return this.store.kinds().find(t => t.id === kind)?.displayName ?? Resources.steererName;
+  });
   protected readonly author: MessageAuthor = new MessageAuthor(Resources.personAuthorId, Resources.youLabel, MessageAuthorKind.Person);
   protected readonly layout: MessageLayout = MessageLayout.Column;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
@@ -109,6 +113,8 @@ export class WaitingMessagesComponent {
   }
 
   protected noteOf(waiting: WaitingMessage): string {
+    if (!Object.isNull(waiting.hold))
+      return Resources.formatSteerHeld(waiting.hold, this.steerer());
     const refusal = this.steerRefusal();
     return waiting.delivery === MessageDelivery.Steer && !Object.isNull(refusal)
       ? Resources.formatSteerWaits(refusal) : Resources.deliveryLabels[waiting.delivery];

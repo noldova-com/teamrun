@@ -1650,7 +1650,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const run = new ReplyRun(message, started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
       this.chats, this.log, this.tasks, this.planUsage, (source, wake, stoppedTaskIds) => this.wakeTurns.startWakeAsync(source, wake, stoppedTaskIds),
       this.checkpoints, folder,
-      this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
+      this.sharedFailures, this.titles, isHoldChanged => this.waitingSends.followSteeringAsync(item.message.chatId, isHoldChanged),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider, requested.model), item.chain, this.owedWakes,
       ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session),
       this.limitPoolOf(item.provider, requested.model));

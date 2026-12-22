@@ -103,7 +103,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, SampleData.timestamp).toJson());
 
     await Wait.until(() => expect(feed.all("nol-teamrun-line-work")).toHaveLength(0));
-    expect(shown).toEqual([Resources.formatTurnsWaiting(1), "Thinking…", "Thinking…", "Running a command…", "Thinking…"]);
+    expect(shown).toEqual(["1 waiting from Alice", "Thinking…", "Thinking…", "Running a command…", "Thinking…"]);
     expect([live, resting, outline()]).toEqual([[1, 1], [0, 0], [group]]);
   });
 

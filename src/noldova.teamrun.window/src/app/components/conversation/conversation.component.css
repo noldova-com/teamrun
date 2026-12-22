@@ -19,7 +19,10 @@
   min-height: 0;
 }
 
-.members,
-.composer {
+.members {
   flex: none;
+}
+
+.composer {
+  flex: 0 1 auto;
 }
