@@ -105,7 +105,7 @@ for (const load of LOADS)
           channel.port1.onmessage = () => resolve();
           channel.port2.postMessage(0);
         });
-        const look = (): number[] => {
+        const look = (): [number, number, number] => {
           const box = view.getBoundingClientRect();
           const rows = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
           const slots = Array.from(view.querySelectorAll<HTMLElement>(".nol-virtual-list-slot"))
@@ -165,7 +165,7 @@ for (const load of LOADS)
           steps++;
         }
         return { steps, empty, longest, stalls, row };
-      }, [step, MOST_STEPS]);
+      }, [step, MOST_STEPS] as const);
 
       const counts = `steps of ${String(step)} px: ${String(scroll.empty)} of ${String(scroll.steps)} met empty space, ${String(scroll.longest)} in a row, `
         + `${String(scroll.stalls)} didn't move up, and the pass ended at row ${String(scroll.row)}`;
