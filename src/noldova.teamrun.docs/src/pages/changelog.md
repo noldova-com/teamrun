@@ -5,6 +5,37 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.34
+
+*December 22, 2026*
+
+Every reply's answer stays in view, permission requests are quicker to answer, and a teammate keeps the model you picked.
+
+- **Every answer stays in view.**
+  **Show only a reply's last text** is now on by default, unless you turned it off, and every finished reply under one name keeps its last text.
+  Only its steps and earlier texts fold under the name row.
+  To see every text in its place, turn it off under Settings › TeamRun › Chat details.
+- **Clearer names and times.**
+  Replies that other chats woke stay under one name while their background tasks run, with one count of the running tasks.
+  A name row says "Working for" until all its work ends, and a line of another teammate's work says whose it is, such as **Lead worked for 40s**.
+- **Permission requests in a manager's chat.**
+  A teammate's waiting command shows on up to four lines, so you can allow most commands without opening the card.
+  Requests you answered fold into one quiet line.
+- **A picked model stays.**
+  A teammate set to Opus 5.5 stays on Opus 5.5 when an update brings a newer Opus; only Default model follows the newest.
+  **Edit teammate** names each chat that keeps its own model, effort, speed or permission mode.
+- **Steps per reply.**
+  Settings › TeamRun › Replies sets how many steps one Claude reply may take, or **Unlimited**.
+  It starts at 400, and a reply that reaches it says so.
+- **Open pull requests beside each teammate.**
+  A number shows how many pull requests a teammate has open and whether a check fails; point at it to see each one.
+- **Calmer animations.**
+  The pulsing dots and the spinner take less work from your computer while teammates work.
+- **Smaller fixes.**
+  An Enter pressed while TeamRun reads the models now sends the message.
+  Rewind and Copy of a message you steer into a running reply stand under its box, not over its text.
+  Attaching a folder no longer waits for another chat's reply there, and a command with many spaces no longer holds up every chat.
+
 ## 0.0.33
 
 *December 20, 2026*

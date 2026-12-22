@@ -39,6 +39,10 @@ export class ChatMemberSettings {
       reader.hasField(Resources.speedField) ? reader.readNullableString(Resources.speedField) : null);
   }
 
+  public filledFrom(own: ChatMemberSettings): ChatMemberSettings {
+    return new ChatMemberSettings(this.model ?? own.model, this.effort ?? own.effort, this.speed ?? own.speed);
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.modelField]: this.model,

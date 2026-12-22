@@ -32,7 +32,7 @@ class Teammates {
   }
 }
 
-test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, a custom context window and a chat's members bar", async ({ app }) => {
+test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, its Model list, a custom context window, a chat's own mode and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
@@ -54,12 +54,34 @@ test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer,
     await heading.scrollIntoViewIfNeeded();
   await expect(heading).toBeInViewport({ ratio: 1 });
   await DocsShot.takeAsync(page, "teammates-dialog", dialog);
+  await dialog.locator("nol-select.nol-teamrun-model").getByRole("button").click();
+  const models = page.getByRole("listbox", { name: "Model", exact: true });
+  await expect(models.getByRole("option", { name: "GPT-5.5-Codex", exact: true })).toBeVisible();
+  await DocsShot.takeAsync(page, "teammates-model", models);
+  await models.getByRole("option", { selected: true }).click();
+  await expect(models).toBeHidden();
   await dialog.locator("nol-select.nol-teamrun-context-window").getByRole("button").click();
   await page.getByRole("listbox", { name: "Context window" }).getByRole("option", { name: "Custom" }).click();
   const contextWindow = dialog.locator(".nol-teamrun-field").filter({ has: page.locator("nol-select.nol-teamrun-context-window") });
   await contextWindow.getByRole("textbox").fill("400K");
   await expect(contextWindow).toContainText("Type a size of 64K or more, with K or M after it.");
   await DocsShot.takeAsync(page, "messages-context-window", contextWindow);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await DocsTeam.openAsync(page, DocsTeam.CHAT);
+  const composer = team.panel.getByRole("combobox", { name: "Message", exact: true });
+  await composer.fill(`@${DocsTeam.REVIEWER} Look over the last change.`);
+  await team.panel.getByRole("button", { name: /^Permissions in this chat: / }).click();
+  await page.getByRole("menu", { name: "Permissions in this chat", exact: true }).getByText("Read Only", { exact: true }).click();
+  await expect(team.panel.getByRole("button", { name: /^Permissions in this chat: .*Read Only/u })).toBeVisible();
+  await composer.fill("");
+  await DocsTeam.runCommandAsync(page, "Manage teammates");
+  await teammates.getByRole("button", { name: `Edit ${DocsTeam.REVIEWER}`, exact: true }).click();
+  const mode = dialog.locator(".nol-teamrun-field").filter({ has: page.locator("nol-select.nol-teamrun-mode") });
+  await expect(mode).toContainText(`The chat “${DocsTeam.CHAT}” keeps its own choice: Read Only.`);
+  await mode.scrollIntoViewIfNeeded();
+  await DocsShot.takeAsync(page, "teammates-chat-choice", mode);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await Teammates.sizeAsync(app, Teammates.HEIGHT);

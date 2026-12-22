@@ -33,7 +33,9 @@ import type {
   MessageSearchResult,
   OrganizationChat,
   ChatPlace,
-  RunOutput
+  RunOutput,
+  TeammateChatSettings,
+  TeammateIdParams
 } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
@@ -41,6 +43,7 @@ import type { IGitHubAccountAnswers } from "./i-github-account-answers.js";
 
 export interface IChatsService extends IGitHubAccountAnswers {
   listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
+  listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
   addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
   removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void>;
   findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;

@@ -108,6 +108,7 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ProviderModelList,
   ServedCall,
   SharedMcpAccount,
   WindowIdParams
@@ -350,9 +351,11 @@ export interface IProviderKindRegistryFactory {
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null,
+    readStepLimit?: () => number | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -1600,6 +1603,10 @@ export declare class Resources {
    * The setting bounding how many turns a chain of teammates takes from the person's message.
    */
   public static readonly chainTurnLimitSetting: string;
+  /**
+   * The setting bounding how many steps one Claude reply takes.
+   */
+  public static readonly replyStepLimitSetting: string;
   /**
    * The setting naming the model that titles a new chat.
    */
@@ -3487,6 +3494,13 @@ export declare class TitleModelSetting {
    * @returns A function giving the value: empty for the chat's own model, or the provider's id and the model's.
    */
   public static readerOf(settings: IModuleSettings): () => string;
+
+  /**
+   * Makes a function that saves the exact model when the setting names one of a provider's models by a name that can move, such as `opus`.
+   * @param settings The module's settings.
+   * @returns A function taking the provider's id and its catalog.
+   */
+  public static keeperOf(settings: IModuleSettings): (providerId: string, list: ProviderModelList) => void;
 }
 
 /**
@@ -3512,6 +3526,18 @@ export declare class ClaudeMemorySetting {
    * @returns A function giving `false` only when the person chose the usual folder, and `true` otherwise.
    */
   public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
+ * Reads `teamrun.replyStepLimit`, how many steps one Claude reply may take.
+ */
+export declare class ReplyStepLimitSetting {
+  /**
+   * Makes a reader of the setting's current value, so a change applies from the next message on.
+   * @param settings The module's settings.
+   * @returns A function giving the number the person set, `null`, no limit, for Unlimited, and 400 for any other value.
+   */
+  public static readerOf(settings: IModuleSettings): () => number | null;
 }
 
 /**
@@ -3992,10 +4018,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.

@@ -190,5 +190,6 @@ export enum MethodName {
   WaitingMessageSendNow = "WaitingMessageSendNow",
   OutsideConnectionRead = "OutsideConnectionRead",
   OutsideTokenReset = "OutsideTokenReset",
-  TeammateWorkRead = "TeammateWorkRead"
+  TeammateWorkRead = "TeammateWorkRead",
+  TeammateChatSettingsList = "TeammateChatSettingsList"
 }

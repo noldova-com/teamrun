@@ -407,6 +407,20 @@ describe("ComposerComponent", () => {
     await close();
   });
 
+  it("moves a choice kept under a name that can move to the exact model it shows, with one row checked", async () => {
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("default", "Opus 5.5", "", null, true, "claude-opus-5-5", true),
+      new ProviderModel("claude-opus-5-5", "Opus 5.5", "", null, false, "claude-opus-5-5", true, null, {}, [], null, null, null, null, {}, ["opus"])]));
+    await prepare();
+    remember(new ComposerSettings("codex", "opus", null, "a1"));
+    await render();
+
+    await choose();
+
+    expect(items().slice(0, 2).map(t => t.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    expect(keptChoices().at(-1)).toContain("\"model\":\"claude-opus-5-5\"");
+    await close();
+  });
+
   it("names a teammate's model and effort for this chat, offers to make them its default, and edits it or answers without it from the footer", async () => {
     new TeammateFixture(context);
     await prepare();
@@ -1565,6 +1579,7 @@ describe("ComposerComponent", () => {
     expect([choice()?.model, context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort])
       .toEqual(["gpt-5", 0, "gpt-5", "high"]);
     await choose("gpt-5-mini");
+    await choose("Medium");
     expect(chatSettings()).toHaveLength(2);
     await choose();
     expect(item(Resources.formatMakeDefault("Alice")).getAttribute("aria-disabled")).not.toBe("true");
@@ -1621,13 +1636,31 @@ describe("ComposerComponent", () => {
     remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
-    expect(buttonLabel()).toBe(`@Alice · gpt-5-mini · ${Resources.formatEffort(null)}`);
+    expect(buttonLabel()).toBe("@Alice · gpt-5-mini · High");
 
     await choose("gpt-5");
 
     await Wait.until(() => expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: null }]));
     await Wait.until(() => expect(buttonLabel()).toBe("@Alice · gpt-5 · High"));
     expect(context.count(MethodName.TeammateUpdate)).toBe(0);
+  });
+
+  it("shows the teammate's own model and effort where the chat chose only another one, and keeps them when the chat's choice becomes its default", async () => {
+    const data = new TeammateFixture(context);
+    data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
+    const store = await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
+    await render();
+    await ready();
+    expect(buttonLabel()).toBe("@Alice · gpt-5 · High");
+
+    await store.setMemberSettings("c1", "alice", new ChatMemberSettings(null, "medium"));
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice · gpt-5 · Medium"));
+    await choose();
+    await click(item(Resources.formatMakeDefault("Alice")));
+
+    await Wait.until(() => expect(context.parametersOf(MethodName.TeammateUpdate)).toMatchObject({ teammateId: "alice", effort: "medium" }));
+    expect([store.teammate("alice")?.model, store.teammate("alice")?.effort]).toEqual(["gpt-5", "medium"]);
   });
 
   it("drops a teammate removed from the chat an opened project sets aside on screen as that chat's responder", async () => {

@@ -994,6 +994,11 @@ export class Resources {
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
+  public static readonly claudeModelSuffix: RegExp = /\[\w+\]$/u;
+  public static readonly claudeExactModel: RegExp = /\d/u;
+  public static readonly claudeModelDate: RegExp = /-\d{8}$/u;
+  public static readonly claudeLongContextSuffix: string = "[1m]";
+  public static readonly claudeLongContextNote: string = " (1M context)";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
   public static readonly claudeModelId: RegExp = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[\w+\])?$/u;
   public static readonly localImageInputType: string = "localImage";
@@ -1551,7 +1556,7 @@ export class Resources {
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES", "CLAUDE_CODE_GZIP_REQUEST_BODIES", "CLAUDE_CODE_HIDE_CWD", "CLAUDE_CODE_IDE_HOST_OVERRIDE",
     "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL", "CLAUDE_CODE_IDE_SKIP_VALID_CHECK", "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
     "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_MAX_RETRIES",
-    "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_TURNS", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION",
+    "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION",
     "CLAUDE_CODE_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
     "CLAUDE_CODE_NATIVE_CURSOR", "CLAUDE_CODE_NEW_INIT", "CLAUDE_CODE_NONBLOCKING_STDOUT", "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES",
     "CLAUDE_CODE_NO_FLICKER", "CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE", "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH", "CLAUDE_CODE_OTEL_DIAG_STDERR",
@@ -1612,7 +1617,8 @@ export class Resources {
   public static readonly maximumToolResultLength: number = 6000;
   public static readonly maximumInputKeys: number = 4;
   public static readonly maximumInputValueLength: number = 200;
-  public static readonly claudeMaximumTurns: number = 400;
+  public static readonly claudeStepLimit: number = 400;
+  public static readonly claudeStepLimitSubtype: string = "error_max_turns";
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
   public static readonly projectInstructionsFileName: string = "CLAUDE.md";
@@ -2519,6 +2525,8 @@ export class Resources {
     + "TeamRun's tools: it expired or the teammate was added again. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForToolsChange: string = "Claude's open chat ended, and its background tasks with it, because the tools TeamRun serves "
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
+  public static readonly claudeChatEndedForStepLimit: string = "Claude's open chat ended, and its background tasks with it, because Steps per reply changed "
+    + "in Settings. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
   public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
@@ -3953,6 +3961,11 @@ export class Resources {
 
   public static formatUsageLimitReached(kind: string): string {
     return `${kind} reached its usage limit.`;
+  }
+
+  public static formatStepLimitReached(kind: string, limit: number): string {
+    return `${kind} stopped after ${limit === 1 ? "1 step" : `${limit} steps`}, the most one reply may take. Send a message to continue, or raise Steps per reply in `
+      + "Settings › TeamRun › Replies.";
   }
 
   public static formatContextFull(kind: string): string {
