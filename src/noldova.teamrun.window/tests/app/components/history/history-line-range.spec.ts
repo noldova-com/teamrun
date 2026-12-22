@@ -35,7 +35,7 @@ describe("HistoryComponent with the time a line's work covers", () => {
     "npm run build", status, null, OtherChatsFeed.at(startMinute), Object.isNull(endMinute) ? null : OtherChatsFeed.at(endMinute), "");
 
   beforeEach(() => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "Build it.", 20);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]).from("Bob", "Build it.", 20);
   });
 
   afterEach(() => feed.release());

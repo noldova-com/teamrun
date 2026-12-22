@@ -273,12 +273,29 @@
   anchor-name: --nol-teamrun-name-time;
 }
 
+.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .name-fit):not(:has(~ .line-waiting)) {
+  margin-inline-end: var(--nol-teamrun-tools-room, 0);
+}
+
 .name-work.activity-line > .line-waiting {
   margin-inline: var(--nol-space-1) var(--nol-space-2);
 }
 
+.name-work.activity-line:has(> .cancel-on-line) > .line-waiting {
+  margin-inline-end: calc(var(--nol-space-2) + var(--nol-teamrun-tools-room, 0px));
+}
+
 .name-work.activity-line > .cancel-on-line {
   margin-inline-start: auto;
+}
+
+.name-work.activity-line.starts-row > :not(.cancel-on-line) {
+  position: relative;
+  inset-inline-start: var(--nol-teamrun-row-start-shift, 0);
+}
+
+.name-work.activity-line.starts-row > .name-dot {
+  visibility: hidden;
 }
 
 :host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header:has(> .name-work) > .nol-message-time {

@@ -8,7 +8,8 @@
 
 
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostReference, HostSignIn,
+  ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
@@ -81,6 +82,86 @@ describe("PullRequestWatch", () => {
     expect(context.requestCount(method)).toBe(4);
   });
 
+  it("reads a pull request the branch doesn't answer by its number, once for all who follow it, and keeps both when that read fails", async () => {
+    const referenceMethod = "git-github.readReference";
+    const asked: JsonValue[] = [];
+    let isFailing = false;
+    context.answerModule(referenceMethod, t => {
+      asked.push(t);
+      if (isFailing)
+        throw PullRequestSamples.failure("offline");
+      return PullRequestSamples.item("app", 5, ReferenceState.Open).toJson();
+    });
+    const read = watch.follow(feature, 7);
+    await Wait.until(() => expect(read()?.numbered(7)?.item.title).toBe("Change 7"));
+    expect([read()?.numbered(5), asked]).toEqual([null, []]);
+
+    watch.follow(feature, 5);
+    watch.follow(feature, 5);
+    await Wait.until(() => expect(read()?.numbered(5)?.item.title).toBe("Change 5"));
+    expect([read()?.pullRequest?.item.reference.number, read()?.numbered(5)?.reviewDecision]).toEqual([7, null]);
+    expect(asked).toEqual([new HostReference("git-github", "noldova-com", "app", 5).toJson()]);
+
+    isFailing = true;
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBe("Couldn't read noldova-com/app #5: offline"));
+    expect([read()?.failure, ...[7, 5].map(t => read()?.numbered(t)?.item.reference.number)]).toEqual([null, 7, 5]);
+
+    isFailing = false;
+    watch.unfollow(feature, 5);
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBeNull());
+    expect(asked).toHaveLength(3);
+    watch.unfollow(feature, 5);
+    watch.readAll();
+    await Wait.until(() => expect(read()?.numbered(5)).toBeNull());
+    expect(asked).toHaveLength(3);
+    watch.unfollow(feature, 5);
+    const asks = context.requestCount(method);
+    watch.readAll();
+    expect(context.requestCount(method)).toBe(asks);
+  });
+
+  it("keeps each number's own answer when another number's read fails or finds nothing, and holds the rest while the rate limit lasts", async () => {
+    const answers = new Map<number, () => JsonValue>([[5, () => PullRequestSamples.item("app", 5, ReferenceState.Open).toJson()],
+      [6, () => PullRequestSamples.item("app", 6, ReferenceState.Open).toJson()]]);
+    context.answerModule("git-github.readReference", t => (answers.get(HostReference.fromJson(t).number) as () => JsonValue)());
+    const read = watch.follow(feature, 5);
+    watch.follow(feature, 6);
+    await Wait.until(() => expect([5, 6].map(t => read()?.numbered(t)?.item.title)).toEqual(["Change 5", "Change 6"]));
+
+    answers.set(5, () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    answers.set(6, () => PullRequestSamples.item("app", 6, ReferenceState.Merged).toJson());
+    watch.readAll();
+    await Wait.until(() => expect(read()?.numbered(6)?.item.state).toBe(ReferenceState.Merged));
+    expect([read()?.numbered(5)?.item.title, read()?.unreadOf(5), read()?.unreadOf(6), read()?.failure])
+      .toEqual(["Change 5", "Couldn't read noldova-com/app #5: offline", null, null]);
+
+    answers.set(6, () => null);
+    answers.set(5, () => {
+      throw new RuntimeRequestException("Unavailable", "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: timer.time + 60_000 });
+    });
+    const asks = context.requests.length;
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBe("Couldn't read noldova-com/app #5: The rate limit is used up."));
+    expect([context.requests.length - asks, read()?.numbered(6)?.item.state]).toEqual([2, ReferenceState.Merged]);
+  });
+
+  it("keeps the title but not the checks and review of a branch's former pull request once a newer one takes the branch", async () => {
+    checks = [new HostCheck("build", CheckState.Failed, null)];
+    context.answerModule("git-github.readReference", () => null);
+    const read = watch.follow(feature, 7);
+    await Wait.until(() => expect(read()?.numbered(7)?.isFailing).toBe(true));
+
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 8, ReferenceState.Open), checks).toJson());
+    watch.readAll();
+    await Wait.until(() => expect(read()?.pullRequest?.item.reference.number).toBe(8));
+    const kept = read()?.numbered(7);
+    expect([kept?.item.title, kept?.checksState, kept?.reviewDecision, kept?.isFailing]).toEqual(["Change 7", null, null, false]);
+  });
+
   it("reads a branch with no pull request every five minutes", async () => {
     watch.follow(other);
 
@@ -128,6 +209,186 @@ describe("PullRequestWatch", () => {
     await Wait.until(() => expect(held()?.failure).toBeNull());
   });
 
+  it("shares about 600 requests an hour among all pull requests, so many are read less often and a few as often as usual", async () => {
+    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    for (const branch of branches)
+      watch.follow(branch);
+    await Wait.until(() => expect(timer.waits).toEqual(branches.map(() => 720_000)));
+
+    for (const branch of branches.slice(3))
+      watch.unfollow(branch);
+    await Wait.until(() => expect(timer.waits.slice(30)).toEqual([180_000, 180_000, 180_000]));
+    timer.time += 180_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(33)).toEqual([180_000, 180_000, 180_000]));
+    expect(context.requestCount(method)).toBe(33);
+  });
+
+  it("reads those left soon when fewer are followed and they are past their new due time, but not when the others are followed again meanwhile", async () => {
+    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    const [first] = branches;
+    if (Object.isUndefined(first))
+      throw new Error("No branch.");
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    for (const branch of branches)
+      watch.follow(branch);
+    await Wait.until(() => expect(timer.pending).toBe(30));
+
+    timer.time += 300_000;
+    for (const branch of branches)
+      watch.unfollow(branch);
+    watch.follow(first);
+    await Wait.until(() => expect(timer.waits.slice(30)).toEqual([420_000, 5_000]));
+    for (const branch of branches.slice(1))
+      watch.follow(branch);
+    timer.time += 5_000;
+    timer.fireFirst();
+    expect([timer.waits.at(-1), context.requestCount(method)]).toEqual([415_000, 30]);
+
+    for (const branch of branches.slice(1))
+      watch.unfollow(branch);
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(5_000));
+    timer.time += 5_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(180_000));
+    expect(context.requestCount(method)).toBe(31);
+  });
+
+  it("reads a branch followed again at once when its last read failed, and keeps showing the pull request it had", async () => {
+    watch.follow(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000]));
+    failure = PullRequestSamples.failure("offline");
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000]));
+    watch.unfollow(feature);
+    failure = null;
+
+    const read = watch.follow(feature);
+    expect([context.requestCount(method), read()?.pullRequest?.item.title]).toEqual([3, "Change 7"]);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000, 180_000]));
+    expect(read()?.failure).toBeNull();
+    watch.unfollow(feature);
+    watch.follow(feature);
+    expect(context.requestCount(method)).toBe(3);
+  });
+
+  it("counts running checks and pull requests read by their number in what they share", async () => {
+    checks = [new HostCheck("build", CheckState.Running, null)];
+    context.answerModule("git-github.readReference", t => PullRequestSamples.item("app", HostReference.fromJson(t).number, ReferenceState.Open).toJson());
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    watch.follow(feature, 5);
+    watch.follow(third, 5);
+
+    await Wait.until(() => expect(timer.waits).toEqual([60_000, 72_000]));
+  });
+
+  it("reads a branch someone looks at once its answer is over a minute old, and has the others wait for the requests that takes", async () => {
+    watch.readRecent(feature);
+    watch.follow(feature);
+    watch.follow(other);
+    watch.readRecent(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 300_000]));
+    timer.time += 60_000;
+    watch.readRecent(feature);
+    expect(context.requestCount(method)).toBe(2);
+
+    timer.time += 1_000;
+    watch.readRecent(feature);
+    watch.readRecent(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 300_000, 263_000, 180_000]));
+    expect(context.requests.slice(2).map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature"]);
+    watch.readRecent(feature);
+    expect(context.requestCount(method)).toBe(3);
+  });
+
+  it("reads at most 120 requests ahead for someone who looks, and none while GitHub's rate limit lasts", async () => {
+    const branches = Array.from({ length: 31 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    context.answerModule(method, () => {
+      if (!Object.isNull(failure))
+        throw failure;
+      return new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson();
+    });
+    for (const branch of branches)
+      watch.follow(branch);
+    await Wait.until(() => expect(timer.pending).toBe(31));
+    timer.time += 61_000;
+    for (const branch of branches)
+      watch.readRecent(branch);
+    await Wait.until(() => expect(timer.pending).toBe(31));
+    expect(context.requestCount(method)).toBe(61);
+
+    failure = new RuntimeRequestException("Unavailable", "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: timer.time + 3_600_000 });
+    timer.fireFirst();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(3_600_000));
+    timer.time += 1_800_000;
+    for (const branch of branches)
+      watch.readRecent(branch);
+    expect(context.requestCount(method)).toBe(62);
+  });
+
+  it("reads nothing while the window is hidden, and once it shows what became due, was asked for or was newly followed", async () => {
+    const read = watch.follow(feature);
+    watch.follow(other);
+    await Wait.until(() => expect(timer.pending).toBe(2));
+
+    timer.hidden = true;
+    timer.fireFirst();
+    const added = watch.follow(third);
+    expect([context.requestCount(method), timer.pending, read()?.pullRequest?.item.title, added()]).toEqual([2, 1, "Change 7", null]);
+
+    timer.show();
+    await Wait.until(() => expect(timer.pending).toBe(3));
+    expect(context.requests.slice(2).map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature", "next"]);
+    timer.show();
+    expect(context.requestCount(method)).toBe(4);
+
+    timer.hidden = true;
+    context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+    expect([context.requestCount(method), timer.pending]).toEqual([4, 0]);
+    timer.show();
+    await Wait.until(() => expect(timer.pending).toBe(3));
+    expect(context.requestCount(method)).toBe(7);
+  });
+
+  it("shows a branch followed again its last answer, reads it only once that is due, and forgets it once it is past due or someone signs in", async () => {
+    watch.follow(feature);
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    watch.unfollow(feature);
+    watch.unfollow(feature);
+    expect(timer.pending).toBe(0);
+
+    timer.time += 60_000;
+    expect(watch.follow(feature)()?.pullRequest?.item.title).toBe("Change 7");
+    expect([context.requestCount(method), timer.waits]).toEqual([1, [180_000, 120_000]]);
+    watch.unfollow(feature);
+
+    timer.time += 120_000;
+    expect(watch.follow(feature)()).toBeNull();
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    expect(context.requestCount(method)).toBe(2);
+    watch.unfollow(feature);
+
+    context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+    expect(watch.follow(feature)()).toBeNull();
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    expect(context.requestCount(method)).toBe(3);
+  });
+
+  it("drops the past answers of released branches when another is released", async () => {
+    watch.follow(feature);
+    watch.follow(other);
+    await Wait.until(() => expect(timer.pending).toBe(2));
+    watch.unfollow(feature);
+    timer.time += 180_000;
+    watch.unfollow(other);
+
+    timer.time -= 180_000;
+    expect(watch.follow(feature)()).toBeNull();
+    expect(watch.follow(other)()?.failure).toBeNull();
+    await Wait.until(() => expect(context.requestCount(method)).toBe(3));
+  });
+
   it("shows an answer it can't read as a failed read", async () => {
     context.answerModule(method, () => new UndecidedBranchPullRequest(7, ReferenceState.Open).toJson());
     const read = watch.follow(feature);
@@ -144,6 +405,20 @@ describe("PullRequestWatch", () => {
 
       await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
       expect([read(), timer.pending]).toEqual([null, 0]);
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("passes on a failure that isn't a read's when it reads a pull request by its number", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule("git-github.readReference", () => Promise.reject(new TypeError("readReference is not a function")));
+      watch.follow(feature, 5);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect(timer.pending).toBe(0);
     }
     finally {
       failures.stop();

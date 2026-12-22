@@ -64,7 +64,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   };
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
   });
 
   afterEach(() => {

@@ -20,6 +20,14 @@ export class PointerPlace {
     }, { capture: true, passive: true });
   };
 
+  private static readonly SHIELD: () => Promise<CSSStyleSheet> = async function shieldWebViews(): Promise<CSSStyleSheet> {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("webview { pointer-events: none !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    return sheet;
+  };
+
   public static async watchAsync(page: Page): Promise<void> {
     await page.addInitScript(PointerPlace.WATCH, PointerPlace.KEYS);
     await page.evaluate(PointerPlace.WATCH, PointerPlace.KEYS);
@@ -41,9 +49,20 @@ export class PointerPlace {
   public static async keepAsync<T>(page: Page, actAsync: () => Promise<T>): Promise<T> {
     const place = await PointerPlace.readAsync(page);
     const result = await actAsync();
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    await page.mouse.move(place.x, place.y);
+    const shield = await page.evaluateHandle(PointerPlace.SHIELD);
+    try {
+      await page.mouse.move(place.x, place.y);
+    }
+    finally {
+      try {
+        await shield.evaluate(t => {
+          document.adoptedStyleSheets = document.adoptedStyleSheets.filter(u => u !== t);
+        });
+      }
+      finally {
+        await shield.dispose();
+      }
+    }
     return result;
   }
-
 }
