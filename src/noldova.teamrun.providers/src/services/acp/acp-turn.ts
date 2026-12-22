@@ -632,8 +632,8 @@ export class AcpTurn implements IAcpClientListener {
       return reader.reply(params, null);
     const cancel = new AbortController();
     this.asking.set(id, cancel);
-    const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`, ApprovalKind.Tool, reader.nativeKind, shown.text,
-      params.toJson(), AcpTurn.planDecisions()), cancel.signal).catch((error: unknown) => {
+    const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`, ApprovalKind.Plan, reader.nativeKind, shown.text,
+      { [Resources.planField]: plan.text, ...plan.further }, PlanDetails.decisions(Resources.acpApprovePlanOption, Resources.acpKeepPlanningOption)), cancel.signal).catch((error: unknown) => {
       if (FailureDescriber.isClosedRun(error) || cancel.signal.aborted)
         return null;
       throw error;
@@ -694,11 +694,6 @@ export class AcpTurn implements IAcpClientListener {
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, unread(this.providerName, FailureDescriber.describe(error)), null, null));
       return null;
     }
-  }
-
-  private static planDecisions(): readonly ApprovalOption[] {
-    return [new ApprovalOption(Resources.acpApprovePlanOption, Resources.approvePlanLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(Resources.acpKeepPlanningOption, Resources.keepPlanningLabel, ApprovalOutcome.Denied, ApprovalScope.Once)];
   }
 
   private async ask(id: string, nativeKind: string, questions: readonly ApprovalQuestion[]): Promise<readonly QuestionAnswer[] | null | undefined> {

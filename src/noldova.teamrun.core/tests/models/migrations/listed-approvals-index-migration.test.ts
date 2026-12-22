@@ -54,7 +54,7 @@ export class ListedApprovalsIndexMigrationTests {
       await ListedApprovalsIndexMigrationTests.insertApprovalAsync(connection, "a3", "m2", "Pending", "Command");
       await ListedApprovalsIndexMigrationTests.insertApprovalAsync(connection, "a5", "m1", "Cancelled", "Question");
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
 
     Assert.isTrue((await ListedApprovalsIndexMigrationTests.listIndexesAsync(connection)).includes(ListedApprovalsIndexMigrationTests.index));
@@ -75,7 +75,7 @@ export class ListedApprovalsIndexMigrationTests {
       await ListedApprovalsIndexMigrationTests.insertApprovalAsync(connection, "a4", "gone", "Pending", "Command");
     }
 
-    const error = await Assert.throwsAsync(() => TestDatabase.openAsync(directory.path), DataException);
+    const error = await Assert.throwsAsync(() => TestDatabase.migrateAsync(directory.path), DataException);
 
     Assert.isTrue(error.message.includes(ListedApprovalsIndexMigrationTests.danglingApproval), error.message);
     await using legacy = await ListedApprovalsIndexMigrationTests.openBeforeAsync(directory.path);
@@ -85,7 +85,7 @@ export class ListedApprovalsIndexMigrationTests {
   @TestMethod
   public async fillingLeavesAnApprovalWhoseMessageIsGoneWithoutAChatSoNoChatListsIt(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     await ListedApprovalsIndexMigrationTests.insertChatsAsync(connection);
     await connection.executeAsync(new SqlQuery("PRAGMA foreign_keys = OFF"));
@@ -102,7 +102,7 @@ export class ListedApprovalsIndexMigrationTests {
   @TestMethod
   public async listsAChatsApprovalsByTheChatIndexWithoutAJoinOrASort(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     const plan = (await current.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectListedApprovalsByChat}`, ["c", ""])))
       .map(t => t.readString("detail"));

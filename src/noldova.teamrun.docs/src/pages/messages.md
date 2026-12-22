@@ -399,7 +399,11 @@ When a reply ends just as you choose Stop, the one that starts after it runs on.
 A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
-On a reply that waits for its turn, it takes that reply out of the queue, and it stops one that has started in the meantime.
+A reply of a teammate you asked that waits for its turn says **Waiting** after its name.
+**Remove from queue**, the bin at the end of that row, takes it out of the queue, and stops it when it has started in the meantime.
+
+![Lead's running reply with Stop at the end of its name row, and under it Bob's row, which says Waiting and ends with the bin, Remove from queue](/screenshots/messages-waiting-teammate.png)
+
 When a background task starts a reply that joins the one above it, the line right above the new reply says what it does, with the **Stop** that ends it.
 When that reply joins after you chose Stop, choose Stop again to stop it too.
 The name row above keeps how long the ended replies worked.

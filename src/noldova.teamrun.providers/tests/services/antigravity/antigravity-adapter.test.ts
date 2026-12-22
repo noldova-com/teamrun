@@ -975,7 +975,8 @@ export class AntigravityAdapterTests {
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform,
-      { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([levels, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) },
+      { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([levels, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities),
+        TEAMRUN_FAKE_ACP_COMMANDS: "compact", TEAMRUN_FAKE_ACP_COMPACT_REPORTS: "completed" },
       host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, null, host.tree);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => new TurnRequest(provider, host.directory.path, prompt,

@@ -1,0 +1,35 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  margin-top: var(--nol-space-6);
+}
+
+.nol-teamrun-scratch-rule {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--nol-space-3);
+}
+
+.nol-teamrun-scratch-rule-title {
+  color: var(--nol-setting-title);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.nol-teamrun-scratch-rule-control {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  margin-top: var(--nol-settings-item-control-gap);
+}
+
+input.nol-teamrun-scratch-rule-number {
+  flex: none;
+  width: 5rem;
+}

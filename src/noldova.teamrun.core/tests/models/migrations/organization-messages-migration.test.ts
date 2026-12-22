@@ -51,7 +51,7 @@ export class OrganizationMessagesMigrationTests {
         "INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES ('p', 'fixture', ?, 't', 't')", [oldJson]));
       await legacy.database.connection.executeAsync(new SqlQuery("INSERT INTO organizationMessages (id, json, createdAt) VALUES ('m', '{}', 't')"));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
 
     Assert.isTrue(before.some(t => t instanceof OrganizationMessagesMigration));
