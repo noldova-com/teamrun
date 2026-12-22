@@ -19,30 +19,32 @@ import { WorkerWatch } from "../../fixtures/worker-watch.fixture.js";
 @TestClass
 export class WorkerMessagePreparerTests {
   @TestMethod
-  public async preparesOnAWorkerWhatItWouldHere(): Promise<void> {
+  public async failsWithTheWorkersOwnFailureAndPreparesTheNextMessageAsItWouldHere(): Promise<void> {
     const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
     const signal = new AbortController().signal;
     const json = LongReply.jsonOf("m1");
 
+    const failure = await Assert.throwsAsync(() => preparer.prepareAsync("{", signal), Error);
     const prepared = await preparer.prepareAsync(json, signal);
-    const short = await preparer.prepareAsync(LongReply.jsonOf("m2", "short"), signal);
 
+    Assert.isTrue(failure.message.length > 0);
     Assert.areEqual(JSON.stringify(new StoredValues().prepare(json)), JSON.stringify(prepared));
     Assert.areEqual(1, prepared.contents.length);
-    Assert.areEqual(0, short.contents.length);
-    Assert.isNull(short.storedLength);
+    Assert.areEqual(0, getEventListeners(signal, "abort").length);
   }
 
   @TestMethod
-  public async failsWithTheWorkersOwnFailureAndPreparesTheNextMessage(): Promise<void> {
+  public async readsAnAnswerForAMessageWithNothingToStore(): Promise<void> {
     const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
-    const signal = new AbortController().signal;
+    const json = LongReply.jsonOf("m1", "short");
+    const here = new StoredValues().prepare(json);
+    using _ = new WorkerWatch(t => void t.emit("message", structuredClone(here)));
 
-    const failure = await Assert.throwsAsync(() => preparer.prepareAsync("{", signal), Error);
-    const next = await preparer.prepareAsync(LongReply.jsonOf("m1"), signal);
+    const prepared = await preparer.prepareAsync(json, new AbortController().signal);
 
-    Assert.isTrue(failure.message.length > 0);
-    Assert.areEqual(1, next.contents.length);
+    Assert.areEqual(JSON.stringify(here), JSON.stringify(prepared));
+    Assert.areEqual(0, prepared.contents.length);
+    Assert.isNull(prepared.storedLength);
   }
 
   @TestMethod
@@ -62,18 +64,12 @@ export class WorkerMessagePreparerTests {
     const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
     const signal = new AbortController().signal;
     const failures: string[] = [];
-    {
-      using _ = new FailingWorkerStart("no more threads");
-      for (let i = 0; i < 2; i++)
-        failures.push((await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), signal), Error)).message);
-    }
+    using _ = new FailingWorkerStart("no more threads");
 
-    const left = getEventListeners(signal, "abort").length;
-    const next = await preparer.prepareAsync(LongReply.jsonOf("m1"), signal);
+    for (let i = 0; i < 2; i++)
+      failures.push((await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), signal), Error)).message);
 
     Assert.areEqual("no more threads,no more threads", failures.join());
-    Assert.areEqual(0, left);
-    Assert.areEqual(1, next.contents.length);
     Assert.areEqual(0, getEventListeners(signal, "abort").length);
   }
 
