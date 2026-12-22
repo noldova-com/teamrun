@@ -16,6 +16,7 @@ import type { OpenStats } from "../models/open-stats";
 @Injectable()
 export class GroupActivityService {
   private readonly blanks: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly stepDots: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
   public readonly pointedId: WritableSignal<string | null> = signal(null);
   public readonly focusedId: WritableSignal<string | null> = signal(null);
@@ -42,5 +43,14 @@ export class GroupActivityService {
   public markBlank(id: string, isBlank: boolean): void {
     if (this.blanks().has(id) !== isBlank)
       this.blanks.update(t => new Set(isBlank ? [...t, id] : [...t].filter(u => u !== id)));
+  }
+
+  public hasStepDot(id: string): boolean {
+    return this.stepDots().has(id);
+  }
+
+  public markStepDot(id: string, hasDot: boolean): void {
+    if (this.stepDots().has(id) !== hasDot)
+      this.stepDots.update(t => new Set(hasDot ? [...t, id] : [...t].filter(u => u !== id)));
   }
 }

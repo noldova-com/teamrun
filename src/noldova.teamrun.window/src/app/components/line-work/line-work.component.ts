@@ -18,6 +18,7 @@ import { BackgroundTaskStoreService } from "../../services/background-task-store
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
+import { GroupActivityService } from "../../services/group-activity.service";
 import { RunningWorkComponent } from "../running-work/running-work.component";
 import { TextClickDirective } from "../text-click.directive";
 
@@ -32,6 +33,7 @@ export class LineWorkComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, inject(BackgroundTaskStoreService));
   private readonly state: LiveState = new LiveState(this.store, this.formatter);
+  private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
 
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
   public readonly counted: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
@@ -45,6 +47,7 @@ export class LineWorkComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly live: Signal<Message | null> = computed(() => this.state.liveIn(this.replies()));
   protected readonly isAsking: Signal<boolean> = computed(() => this.live()?.status === MessageStatus.AwaitingApproval);
+  protected readonly isOnStep: Signal<boolean> = computed(() => !this.isAsking() && this.replies().some(t => this.groupActivity?.hasStepDot(t.id) === true));
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.replies()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
