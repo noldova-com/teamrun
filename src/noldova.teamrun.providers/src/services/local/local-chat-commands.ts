@@ -58,10 +58,14 @@ export class LocalChatCommands {
     if (isStopped)
       this.refuse(this.ends);
     this.telling = [];
+    for (const command of this.commands.values())
+      command.takeBack();
     this.wake();
   }
 
   public noteSaved(): void {
+    for (const command of this.commands.values())
+      command.noteSaved();
     this.settle(this.telling);
     this.telling = [];
   }
@@ -198,12 +202,14 @@ export class LocalChatCommands {
     const id = String(this.started);
     this.commands.set(id, command);
     await command.followAsync();
-    void this.watchAsync(command).catch(LocalChatCommands.failed);
+    void this.watchAsync(id, command).catch(LocalChatCommands.failed);
     return id;
   }
 
-  private async watchAsync(command: LocalCommand): Promise<void> {
+  private async watchAsync(id: string, command: LocalCommand): Promise<void> {
     await command.ended;
+    this.commands.delete(id);
+    this.commands.set(id, command);
     if (!command.isStopped) {
       command.listener.onWakeOwed?.(command.taskId);
       this.ends = [...this.ends, command];
@@ -223,7 +229,7 @@ export class LocalChatCommands {
       .catch(LocalChatCommands.failed).then(hasRun => {
         this.isWaking = false;
         if (!hasRun) {
-          this.refuse([first]);
+          this.refuse(this.isBusy ? [first] : this.ends);
           return;
         }
         if (waiting.every(t => this.ends.includes(t)))

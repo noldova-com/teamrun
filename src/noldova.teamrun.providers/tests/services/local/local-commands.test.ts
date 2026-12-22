@@ -26,6 +26,7 @@ import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-serve
 export class LocalCommandsTests {
   private static readonly PATIENCE: number = 30_000;
   private static readonly LIMIT: number = 120_000;
+  private static readonly STOP_LIMIT: number = 5000;
 
   @TestMethod
   public async goesOnInTheBackgroundPastItsLimitAndTellsTheModelTheEndInANewReplyAsync(): Promise<void> {
@@ -78,20 +79,21 @@ export class LocalCommandsTests {
   public async readsABackgroundCommandsNewOutputAndWaitsForItsEndWithoutWakingAfterAsync(): Promise<void> {
     await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }),
       SharedChat.call("read_command", { command_id: "1" }), SharedChat.call("read_command", { command_id: "1", wait_seconds: 60 }),
-      SharedChat.call("read_command", { command_id: 1 }), { text: "Done." });
+      SharedChat.call("read_command", { command_id: 1 }), { text: "Done." }, SharedChat.call("read_command", { command_id: "1" }), { text: "Done again." });
     chat.server.countTokens = () => {
       if (chat.server.bodies.length === 3)
         LocalCommandsTests.release(chat);
       return 10;
     };
 
-    await chat.runAsync([], { mode: "allow-all" });
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
     Assert.isTrue(chat.toldAt(1).startsWith("Running in the background as command 1."), chat.toldAt(1));
     Assert.isTrue(/\[still running after \d+ s\]$/u.test(chat.toldAt(2)), chat.toldAt(2));
     Assert.isTrue(chat.toldAt(3).includes("finished"), chat.toldAt(3));
     Assert.isTrue(chat.toldAt(3).includes("[exit code 0]"), chat.toldAt(3));
-    Assert.areEqual("[exit code 0]", chat.toldAt(4));
+    Assert.areEqual(JSON.stringify(["[exit code 0]", "[exit code 0]"]), JSON.stringify([4, 6].map(t => chat.toldAt(t))));
     Assert.areEqual(0, chat.listener.wakes.length);
   }
 
@@ -272,6 +274,81 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsNoReplyForEitherEndWhenTheOneReplyForBothCantRunAsync(stopped: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }), LocalCommandsTests.run("two", "second", { background: true }),
+      { text: "Waiting." }, { text: "Done." });
+    const held = Promise.withResolvers<WakeTurn | null>();
+    chat.listener.heldWake = held.promise;
+    const wake = new WakeTurn({});
+    wake.cancel();
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
+    held.resolve(stopped ? wake : null);
+    await Wait.until(() => chat.listener.droppedTasks.length > 0, "No end was let go.", LocalCommandsTests.PATIENCE);
+    const dropped = [...chat.listener.droppedTasks];
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([...chat.listener.owedTasks].sort()), JSON.stringify(dropped.sort()));
+    Assert.areEqual(JSON.stringify([2, 2, 1]), JSON.stringify([dropped.length, chat.listener.droppedTasks.length, chat.listener.wakes.length]));
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(["first", "second"].map(t => chat.toldAt(3).includes(`${t}\n[exit code 0]`))));
+  }
+
+  @TestMethod
+  public async asksForAReplyForAnEndDuringATurnThoughTheOneAskedForBeforeCouldntRunAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }),
+      SharedChat.call("run_command", { command: `${LocalCommandsTests.waitFor("later")}; echo second`, background: true }), { text: "Waiting." }, { text: "Looking." });
+    const asked = Promise.withResolvers<WakeTurn | null>();
+    chat.listener.heldWake = asked.promise;
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    const held = Promise.withResolvers<void>();
+    chat.listener.heldDetail = held.promise;
+    chat.listener.heldDetailText = "Looking.";
+    const running = chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+    await chat.listener.textAsync("Looking.");
+    writeFileSync(chat.directory.resolve("later"), String.empty);
+    await Wait.until(() => chat.listener.taskEnds.length === 2, "The second command didn't end.", LocalCommandsTests.PATIENCE);
+    asked.resolve(null);
+    await Wait.until(() => chat.listener.droppedTasks.length > 0, "The first end wasn't let go.", LocalCommandsTests.PATIENCE);
+    held.resolve();
+    await running;
+
+    Assert.areEqual(JSON.stringify(chat.listener.taskStarts.map(t => t.taskId)), JSON.stringify(chat.listener.wakes.map(t => t.taskId)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async tellsTheOutputAgainThatTheModelReadInAStepThatFailedAsync(ended: boolean): Promise<void> {
+    const read = { name: "read_command", arguments: { command_id: "1", ...ended ? { wait_seconds: 60 } : {} } };
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+      { calls: [read, { name: "run_command", arguments: { command: "echo refused" } }] }, { text: "Done." });
+    chat.listener.refusedDetail = "run_command: echo refused";
+    chat.server.countTokens = () => {
+      if (ended && chat.server.bodies.length === 3)
+        LocalCommandsTests.release(chat);
+      return 10;
+    };
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    await Wait.until(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.", LocalCommandsTests.PATIENCE);
+    const again = { mode: "allow-all", resume: first.nativeSessionId };
+    const failed = await chat.runAsync([], again);
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    await chat.runAsync([], again);
+
+    Assert.areEqual(TurnOutcome.Failed, failed.outcome);
+    Assert.isTrue(/\nbegun\r?\nfinished\n\[exit code 0\]/u.test(chat.toldAt(3)), chat.toldAt(3));
+  }
+
+  @TestMethod
   @TestData("wait")
   @TestData("exit 0")
   public async endsWhatABackgroundCommandStartedWhenTheChatClosesAsync(last: string): Promise<void> {
@@ -301,11 +378,16 @@ export class LocalCommandsTests {
 
     const result = await chat.runAsync([], { mode: "allow-all" });
     const started = await LocalCommandsTests.childAsync(chat);
-    await chat.adapter.closeSessions([String(result.nativeSessionId)]);
+    const closing = chat.adapter.closeSessions([String(result.nativeSessionId)]);
+    await Wait.untilOrSettled(() => chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT) > 0, closing);
+    const waits = [chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT - 1), chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT)];
+    chat.timer.advance(LocalCommandsTests.STOP_LIMIT);
+    await closing;
     await LocalCommandsTests.endedAsync(chat);
     LocalCommandsTests.release(chat);
     await Wait.until(() => !StdioMcpServer.isRunning(started), "The program that held the output still runs.", LocalCommandsTests.PATIENCE);
 
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify(waits));
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
   }
 
@@ -692,6 +774,33 @@ export class LocalCommandsTests {
     Assert.isTrue(chat.toldAt(3).startsWith("There's no background command 1 in this chat."), chat.toldAt(3));
     Assert.isTrue(chat.toldAt(4).startsWith("[exit code 0]"), chat.toldAt(4));
     Assert.isTrue(chat.toldAt(5).startsWith(`Running in the background as command ${String(count + 1)}.`), chat.toldAt(5));
+  }
+
+  @TestMethod
+  public async keepsTheCommandThatEndedLastThoughItStartedFirstAsync(): Promise<void> {
+    const count = 21;
+    const start = { name: "run_command", arguments: { command: "echo done", background: true } };
+    await using chat = await SharedChat.startAsync({ calls: [start] }, { calls: Array.from({ length: count }, () => start) }, { text: "Waiting." }, { text: "Seen." },
+      SharedChat.call("read_command", { command_id: "2" }), SharedChat.call("read_command", { command_id: "1" }), { text: "Done." });
+    const held = Promise.withResolvers<void>();
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = held.promise;
+    chat.server.countTokens = () => {
+      if (chat.server.bodies.length === 2)
+        chat.starter.heldCommands = Promise.resolve();
+      return 10;
+    };
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    await chat.listener.untilAsync(() => chat.listener.taskEnds.length === count);
+    const again = { mode: "allow-all", resume: first.nativeSessionId };
+    await chat.runAsync([], again);
+    held.resolve();
+    await chat.listener.untilAsync(() => chat.listener.taskEnds.length === count + 1);
+    await chat.runAsync([], again);
+
+    Assert.isTrue(chat.toldAt(5).startsWith("There's no background command 2 in this chat."), chat.toldAt(5));
+    Assert.areEqual("[exit code 0]", chat.toldAt(6));
   }
 
   private static run(first: string, last: string, options: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {

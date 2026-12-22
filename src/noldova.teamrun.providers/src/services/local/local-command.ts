@@ -7,7 +7,6 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
@@ -17,6 +16,7 @@ import { LeftProcess } from "../../models/left-process.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { ProcessCommand } from "../../models/process-command.js";
 import { Resources } from "../../resources.js";
+import { Deadline } from "../deadline.js";
 import type { StartedProcess } from "../process/started-process.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSources } from "./local-sources.js";
@@ -33,6 +33,7 @@ export class LocalCommand {
   private readonly startedAt: number = performance.now();
   private output: string = String.empty;
   private unread: string = String.empty;
+  private given: string = String.empty;
   private spawnedBy: number | null = null;
   private exitedAt: number | null = null;
   private code: number | null = null;
@@ -111,8 +112,18 @@ export class LocalCommand {
 
   public takeUnread(): string {
     const text = `${this.unread.trimEnd()}\n${this.state}`.trimStart();
+    this.given = (this.given + this.unread).slice(-LocalResources.maxCommandOutput);
     this.unread = String.empty;
     return text;
+  }
+
+  public noteSaved(): void {
+    this.given = String.empty;
+  }
+
+  public takeBack(): void {
+    this.unread = (this.given + this.unread).slice(-LocalResources.maxCommandOutput);
+    this.given = String.empty;
   }
 
   public stopAsync(): Promise<void> {
@@ -130,9 +141,11 @@ export class LocalCommand {
       await this.sources.tree.endLeftovers(processId, this.launched, this.exitedAt ?? Date.now());
     }
     this.child.kill();
-    const waited = new AbortController();
-    await Promise.race([this.ended, delay(LocalResources.stopWait, undefined, { signal: waited.signal }).catch(() => undefined)]);
-    waited.abort();
+    const passed = Promise.withResolvers<void>();
+    const deadline = new Deadline(this.sources.timer, LocalResources.stopWait, passed.resolve);
+    deadline.start();
+    await Promise.race([this.ended, passed.promise]);
+    deadline.end();
     this.end(null, null);
   }
 
