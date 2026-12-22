@@ -8,12 +8,12 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { McpServerConfig, PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage, SDKPartialAssistantMessage, SDKResultMessage, SDKSystemMessage, SDKUserMessage,
-  SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage, PostToolUseHookInput, SDKPartialAssistantMessage,
+  SDKResultMessage, SDKSystemMessage, SDKUserMessage, SlashCommand, StopHookInput } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException,
-  TurnDetail, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, SemanticVersion, TimeoutException,
+  TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -36,6 +36,7 @@ import { ClaudeModes } from "./claude-modes.js";
 import { ClaudePendingRun } from "./claude-pending-run.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudePrompt } from "./claude-prompt.js";
+import { ClaudeReminders } from "./claude-reminders.js";
 import { ClaudeSteering } from "./claude-steering.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
@@ -112,6 +113,9 @@ export class ClaudeChat {
   private readonly unstarted: Deadline;
   private readonly timer: ITimer;
   private compaction: Deadline | null = null;
+  private reminding: Deadline | null = null;
+  private readonly reminders: ClaudeReminders = new ClaudeReminders();
+  public readonly openedAt: number;
   private compactsWhenIdle: boolean = false;
   private compactable: ITurnListener | null = null;
   private compactBy: number = 0;
@@ -143,7 +147,8 @@ export class ClaudeChat {
     this.plan = plan;
     this.subAgents = subAgents;
     this.silence = new Deadline(timer, silenceLimit, () => void this.stop());
-    this.idle = new Deadline(timer, idleLimit, () => this.close());
+    this.idle = new Deadline(timer, idleLimit, () => this.endIdle());
+    this.openedAt = timer.now();
     this.unstarted = new Deadline(timer, wakeGrace, () => this.endUnstartedWake(Resources.claudeWakeUnanswered));
     this.timer = timer;
     this.steering = new ClaudeSteering(t => this.send(t), timer, requestTimeout);
@@ -1360,6 +1365,53 @@ export class ClaudeChat {
     this.idle.stop();
     this.compaction?.stop();
     this.compaction = null;
+    this.reminding?.stop();
+    this.reminding = null;
+  }
+
+  private endIdle(): void {
+    const left = this.reminders.openFor(this.timer.now());
+    if (left <= 0) {
+      this.close();
+      return;
+    }
+    this.reminding = new Deadline(this.timer, left, () => this.endIdle());
+    this.reminding.start();
+  }
+
+  public waitForReminder(sessionId: string, reminder: TurnReminder, listener: ITurnListener): void {
+    const query = this.query;
+    if (Object.isNull(query))
+      return;
+    this.currentSessionId = sessionId;
+    this.reminders.expect(reminder);
+    this.listener = listener;
+    this.pumping = true;
+    this.pumped = this.pump(query);
+    this.closeWhenIdle();
+  }
+
+  public async noteReminderToolAsync(input: PostToolUseHookInput): Promise<void> {
+    await this.keepRemindersAsync(input.session_id, () => this.reminders.noteTool(input.tool_name, input.tool_input, input.tool_response, this.timer.now()));
+  }
+
+  public async noteRemindersAsync(input: StopHookInput): Promise<void> {
+    const crons = input.session_crons;
+    if (!Object.isUndefined(crons))
+      await this.keepRemindersAsync(input.session_id, () => {
+        this.reminders.read(crons, this.timer.now());
+        return true;
+      });
+  }
+
+  private async keepRemindersAsync(sessionId: string, note: () => boolean): Promise<void> {
+    try {
+      if (note())
+        await this.listener?.onRemindersAsync?.(new ReminderReport(sessionId, this.openedAt, this.timer.now(), this.reminders.waiting));
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatClaudeRemindersNotKept(this.currentSessionId, this.diagnostics.describe(error)));
+    }
   }
 
   private waitToCompact(): void {
@@ -1391,7 +1443,7 @@ export class ClaudeChat {
     const taken = this.closed || this.reserved || !Object.isNull(this.pending);
     if (Object.isNull(wake)) {
       if (!taken)
-        this.close();
+        this.endIdle();
       return;
     }
     if (taken) {

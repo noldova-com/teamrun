@@ -97,6 +97,14 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(named().join()).toContain("2 background commands · 1 sub-agent · 1 failed");
   });
 
+  it("counts the reminders that started replies apart from the commands", async () => {
+    asked();
+    checked(2, "The runs passed.", MessageStatus.Completed, "reminder");
+    await checked(3, "The tests pass.").openAsync();
+
+    expect(named().join()).toContain("1 background command · 1 reminder");
+  });
+
   it("starts a new name row at the person's next message, and keeps every reply's last text under both", async () => {
     asked();
     checked(2, "The links work.");

@@ -13,7 +13,7 @@ import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type {
   AccountInfo, EffortLevel, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions,
-  SDKMessage, SDKUserMessage, Settings
+  PostToolUseHookInput, SDKMessage, SDKUserMessage, SessionCronSummary, StopHookInput, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
@@ -24,6 +24,8 @@ import type {
   ForkRequest,
   IAcpAgentCatalog,
   ILog,
+  ReminderReport,
+  TurnReminder,
   IProviderAdapter,
   IProviderApiKeys,
   IProviderKindInstallation,
@@ -5440,6 +5442,8 @@ export declare class Resources {
   public static readonly allowBehavior: "allow";
   public static readonly denyBehavior: "deny";
   public static readonly preToolUseHookEvent: "PreToolUse";
+  public static readonly postToolUseHookEvent: "PostToolUse";
+  public static readonly stopHookEvent: "Stop";
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -6754,6 +6758,19 @@ export declare class Resources {
   public static readonly claudeToolTimeout: number;
   public static readonly claudeToolGateLimit: number;
   public static readonly claudeToolGateHookSeconds: number;
+  /** The tools Claude sets and cancels its reminders with, the end of a prompt Claude Code cut, and how long a session stays open for a reminder. */
+  public static readonly claudeCronCreateTool: string;
+  public static readonly claudeCronDeleteTool: string;
+  public static readonly claudeWakeupTool: string;
+  public static readonly claudeReminderTools: string;
+  public static readonly claudeCronIdKey: string;
+  public static readonly claudeCronPromptKey: string;
+  public static readonly claudeCronRecurringKey: string;
+  public static readonly claudeCronScheduleKey: string;
+  public static readonly claudeCutPrompt: RegExp;
+  public static readonly reminderOpenWindow: number;
+  public static readonly reminderOnceGrace: number;
+  public static readonly reminderRepeatGrace: number;
   /**
    * What the own-MCP-servers switch covers for Codex beyond the servers it lists: the apps connected to the account.
    */
@@ -8391,6 +8408,14 @@ export declare class Resources {
   public static formatClaudeWakeTokenRefused(sessionId: string | null): string;
 
   /**
+   * The log line for a session's waiting reminders that weren't stored.
+   * @param sessionId The chat's Claude session.
+   * @param reason The error.
+   * @returns The text.
+   */
+  public static formatClaudeRemindersNotKept(sessionId: string | null, reason: string): string;
+
+  /**
    * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
    * @param sessionId The chat's Claude session.
    * @returns The text.
@@ -9744,6 +9769,18 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
+   * Resumes a session without a message and keeps it open for its reminder, which Claude Code then starts the turn of.
+   * @param asked What a turn in the session would start with; its prompt isn't sent.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   * @param signal Gives up the opening.
+   */
+  public openSessionAsync(asked: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
+
+  /** @inheritdoc */
+  public sessionOpenedAt(nativeSessionId: string): number | null;
+
+  /**
    * Returns each open chat of these sessions that isn't in plan mode, or is still leaving it for an approved plan, to it now, so a turn one starts on its
    * own, when a background task ends, runs in plan mode from its start; a chat whose switch is refused or times out is logged and its session returned,
    * for the engine to stop its reply.
@@ -10126,6 +10163,8 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
   public onPlanReturned(): void;
+  /** Passes the reminders on, with the keys in their prompts hidden. */
+  public onRemindersAsync(report: ReminderReport): Promise<void>;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -10142,6 +10181,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
    * @param diagnostics Masks the result the wake ends with.
    */
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public override onRemindersAsync(report: ReminderReport): Promise<void>;
 }
 
 /**
@@ -10726,6 +10766,34 @@ export interface IClaudeSubAgent {
 }
 
 /**
+ * The reminders that wait in one Claude session, as Claude Code's hooks report them.
+ */
+export declare class ClaudeReminders {
+  public constructor();
+
+  public get waiting(): readonly TurnReminder[];
+
+  /** Sets the reminder that a resumed session is opened for. */
+  public expect(reminder: TurnReminder): void;
+
+  /**
+   * Follows a call of one of Claude's reminder tools.
+   * @param name The tool.
+   * @param input What Claude passed.
+   * @param response What the tool answered.
+   * @param now The time in milliseconds since 1970.
+   * @returns Whether the waiting reminders changed.
+   */
+  public noteTool(name: string, input: unknown, response: unknown, now: number): boolean;
+
+  /** Takes over the reminders that Claude Code lists at the end of a turn, with the whole prompt where it cut one. */
+  public read(crons: readonly SessionCronSummary[], now: number): void;
+
+  /** Tells for how many milliseconds an idle session stays open for its reminders, 0 when none is due within 70 minutes. */
+  public openFor(now: number): number;
+}
+
+/**
  * Maps Claude Code's sub-agents in one chat's query to `SubAgent` details: each starts with its tool call, takes its model from its own frames, its
  * usage from its task's progress, and its end from its tool's result or its task's notification, and reports each change to the listener of the turn
  * that started it, under the same item id. A sub-agent that has ended is forgotten, with its turn, except its description for its task's notification.
@@ -11251,6 +11319,23 @@ export declare class ClaudeChat {
    * Ends the input and closes the query, tolerating one that already ended.
    */
   public close(): void;
+
+  /** When the chat's process was started, in milliseconds since 1970. */
+  public readonly openedAt: number;
+
+  /**
+   * Follows a resumed session that got no message, and stays open until its reminder has started its turn.
+   * @param sessionId The session.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   */
+  public waitForReminder(sessionId: string, reminder: TurnReminder, listener: ITurnListener): void;
+
+  /** Keeps a reminder that Claude just set, or forgets one that it just cancelled, and reports what waits. */
+  public noteReminderToolAsync(input: PostToolUseHookInput): Promise<void>;
+
+  /** Reports the reminders that wait at the end of a turn. */
+  public noteRemindersAsync(input: StopHookInput): Promise<void>;
 }
 
 /**

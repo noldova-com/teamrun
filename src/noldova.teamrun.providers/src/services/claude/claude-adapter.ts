@@ -17,7 +17,7 @@ import type { EffortLevel, McpServerConfig, McpServerStatus, Options, Permission
 import "@noldova/context.core";
 import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderApiKeys, type IProviderKindInstallation, type ITimer,
   type ITurnListener, NodeTimer, PlanReading, ProfileSearch, SessionCarry, SharedMcpFailure, SharedMcpFailureKind, SharedMcpRefusal, SignInCheck,
-  TimeoutException, TurnDetail, type TurnRequest, TurnOutcome, TurnResult, type TurnTools } from "@noldova/teamrun.core";
+  TimeoutException, TurnDetail, type TurnReminder, type TurnRequest, TurnOutcome, TurnResult, type TurnTools } from "@noldova/teamrun.core";
 import { ApiKeyVendor, RoleApplication, AuthStatus, DetailKind, ForkedSession, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
   ProfileFolderPath, ProviderContextWindows, ProviderIdentity, ProviderModel, ProviderProfile, type ProviderMode, ProviderModelList, type ProviderSignInCommand,
   ProviderSpeed, RequestedSettings, Resources as ProtocolResources, type SharedMcpServerDefinition }
@@ -116,6 +116,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
   private readonly plans: Map<string, ClaudePlan> = new Map();
   private readonly sessionsWithoutChat: Set<string> = new Set();
+  private readonly opening: Map<string, Promise<void>> = new Map();
   private shutdowns: number = 0;
 
   public readonly installation?: IProviderKindInstallation;
@@ -417,6 +418,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       mkdirSync(profileDir, { recursive: true });
 
     const resume = request.resumeNativeSessionId;
+    if (!Object.isNull(resume))
+      await this.opening.get(resume);
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
@@ -485,6 +488,58 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private static startModeOf(request: TurnRequest): PermissionMode {
     return request.requested.planFirst ? Resources.planPermissionMode : ClaudeModes.of(request.requested.mode);
+  }
+
+  public sessionOpenedAt(nativeSessionId: string): number | null {
+    return [...this.chats].find(t => !t.isClosed && t.sessionId === nativeSessionId)?.openedAt ?? null;
+  }
+
+  public async openSessionAsync(asked: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void> {
+    const session = asked.resumeNativeSessionId;
+    if (Object.isNull(session) || !Object.isNull(this.sessionOpenedAt(session)))
+      return;
+    const opening = this.openForReminderAsync(asked, session, reminder, new ClaudeHiddenListener(listener, this.diagnostics), signal);
+    const settled = opening.catch(() => undefined);
+    this.opening.set(session, settled);
+    try {
+      await opening;
+    }
+    catch (error) {
+      throw this.diagnostics.hiddenFailure(error);
+    }
+    finally {
+      this.opening.delete(session);
+    }
+  }
+
+  private async openForReminderAsync(asked: TurnRequest, session: string, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void> {
+    const shutdowns = this.shutdowns;
+    const command = this.commands.current;
+    if (Object.isNull(command))
+      throw new ExecutableNotFoundException(Resources.claudeNotFound);
+    const listed = await this.withListedSpeed(asked, signal);
+    if (Object.isNull(listed))
+      return;
+    const served = await ModelServer.servedAsync(listed, ToolThinking.claude, signal);
+    const request = Object.isNull(served) ? listed : ModelServer.withServed(listed, served);
+    const profileDir = request.provider?.profileDir ?? null;
+    if (!Object.isNull(profileDir))
+      mkdirSync(profileDir, { recursive: true });
+    const stopWait = new ClaudeStopWait(this.timings.abortGrace);
+    try {
+      const opened = await this.openChat(command, request, served, session, request.requested.effort as EffortLevel | null, profileDir, listener, shutdowns,
+        await ServedToolNames.listAsync(request.tools, signal), signal, stopWait);
+      if (Object.isNull(opened))
+        return;
+      const [chat, settle] = opened;
+      void settle?.(AbortSignal.any([chat.abort.signal, signal]))
+        .catch(error => this.diagnostics.write(Resources.formatClaudeServerSettleFailed(this.diagnostics.describe(error))));
+      chat.allowIdleCompaction(request.compactsWhenIdle);
+      chat.waitForReminder(session, reminder, listener);
+    }
+    finally {
+      stopWait.stop();
+    }
   }
 
   public async plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]> {
@@ -1101,7 +1156,17 @@ export class ClaudeAdapter implements IProviderAdapter {
       hooks: { [Resources.preToolUseHookEvent]: [{ timeout: Resources.claudeToolGateHookSeconds,
         hooks: [async (input, _toolUseId, options) => await chat.admitsToolAsync(!Object.isUndefined(input.agent_id), options.signal) ? {}
           : { hookSpecificOutput: { hookEventName: Resources.preToolUseHookEvent, permissionDecision: Resources.denyBehavior,
-            permissionDecisionReason: Resources.claudeUnownedToolDenied } }] }] },
+            permissionDecisionReason: Resources.claudeUnownedToolDenied } }] }],
+        [Resources.postToolUseHookEvent]: [{ matcher: Resources.claudeReminderTools, hooks: [async input => {
+          if (input.hook_event_name === Resources.postToolUseHookEvent)
+            await chat.noteReminderToolAsync(input);
+          return {};
+        }] }],
+        [Resources.stopHookEvent]: [{ hooks: [async input => {
+          if (input.hook_event_name === Resources.stopHookEvent)
+            await chat.noteRemindersAsync(input);
+          return {};
+        }] }] },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
       perTaskStopAffordance: true,

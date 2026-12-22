@@ -126,6 +126,8 @@ export class WakeLineComponent {
       return Object.isNull(end) ? Resources.wakeRepliesLabel : Resources.wakeNoReplyLabel;
     if (end === ProtocolResources.wakeLostEnd)
       return Resources.wakeTaskLostLabel;
+    if (task.kind === ProtocolResources.wakeReminderTask)
+      return Resources.wakeReminderLabel;
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandOutputLabel : Resources.wakeSubAgentResultLabel;
   });
   protected readonly expandable: Signal<boolean> = computed(() => {

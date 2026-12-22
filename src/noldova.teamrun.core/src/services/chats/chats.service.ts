@@ -490,6 +490,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPosition, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteChatWakes, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessages, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteSessionReminders, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteSustainAttempts, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummaries, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [chat.id]));
@@ -603,6 +604,7 @@ export class ChatsService implements IChatsService {
         [params.chatId, params.teammateId, reply]);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.chatId, params.teammateId]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMemberReminders, [params.chatId, params.teammateId]));
     await this.context.recordDeletionAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.chatId, member.teammateId), transaction);
     await this.markEditedAsync(params.chatId, transaction);
   }

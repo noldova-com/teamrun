@@ -64,6 +64,7 @@ import { OpenReplyStepsMigration } from "../../models/migrations/open-reply-step
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PersonFlagsMigration } from "../../models/migrations/person-flags-migration.js";
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
+import { SessionRemindersMigration } from "../../models/migrations/session-reminders-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
 export class MigrationCatalog {
@@ -83,5 +84,6 @@ export class MigrationCatalog {
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
     new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration(),
-    new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration()];
+    new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
+    new SessionRemindersMigration()];
 }

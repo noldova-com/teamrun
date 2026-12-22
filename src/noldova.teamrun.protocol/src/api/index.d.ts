@@ -2333,6 +2333,8 @@ export declare class Resources {
   /**
    * Name of the field carrying, for a sub-agent's or background command's wake, what the person sees of it: its `kind`, `subAgent` or
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
+   * A reminder's wake has the `kind` `reminder`, the time it was due as its `name`, why it started no reply, or null, as its `ending`,
+   * and the reminder itself as its `text`.
    */
   public static readonly wakeTaskField: string;
   public static readonly wakeTasksField: string;
@@ -2349,6 +2351,10 @@ export declare class Resources {
    * The `kind` of a background command's wake in `wakeTask`: `command`.
    */
   public static readonly wakeCommandTask: string;
+  /**
+   * The `kind` of the wake of a reminder a teammate set for itself in `wakeTask`: `reminder`.
+   */
+  public static readonly wakeReminderTask: string;
   /**
    * Name of the field carrying how a sub-agent or background command ended, in words: `ending`.
    */
@@ -2377,6 +2383,10 @@ export declare class Resources {
    * The `wakeEnd` of a wake whose chat was deleted before the work sent there ended: `chatDeleted`.
    */
   public static readonly wakeChatDeletedEnd: string;
+  /**
+   * The `wakeEnd` of a reminder that is shown in its chat without starting a reply: `notStarted`.
+   */
+  public static readonly wakeNotStartedEnd: string;
   /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */

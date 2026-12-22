@@ -481,6 +481,9 @@ export class WorkLines {
   }
 
   private static taskEntry(message: Message, task: WakeTask, end: string | null, key: string): WorkEntry {
+    if (task.kind === ProtocolResources.wakeReminderTask)
+      return new WorkEntry(`${message.id}:${key}`, WorkEntryKind.Notice, message, message.createdAt,
+        Resources.formatTaskWakeLabel(task.kind, task.name, task.ending), String.empty, task.text);
     const isCommand = task.kind === ProtocolResources.wakeCommandTask;
     const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
     const id = `${message.id}:${key}`;

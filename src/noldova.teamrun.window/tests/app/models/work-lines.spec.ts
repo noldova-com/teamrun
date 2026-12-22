@@ -122,6 +122,14 @@ describe("WorkLines", () => {
     expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => t.lead)).toEqual([Resources.formatNoReplyChats(2)]);
   });
 
+  it("lists a reminder with its time, why it started no reply and its own words", () => {
+    const wake = HistorySamples.sentWake("m0", 0, "Woken.", { wakeEnd: ProtocolResources.wakeNotStartedEnd,
+      wakeTask: { kind: ProtocolResources.wakeReminderTask, name: "07:03", ending: "its provider is turned off", text: "Check the runs." } }, []);
+
+    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
+      .toEqual([[WorkEntryKind.Notice, "Reminder for 07:03 · Not started: its provider is turned off", "", "Check the runs."]]);
+  });
+
   it("names who a message from another chat went to in a chat with a team, and only who it is from in a chat without one", () => {
     const wake = HistorySamples.chatWake("m0", 0, null);
     const reply = answer([SampleData.detail(0, DetailKind.Text, "Both know.")]);
