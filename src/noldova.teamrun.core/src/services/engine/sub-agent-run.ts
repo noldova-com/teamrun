@@ -362,7 +362,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     this.owned.delete(end.taskId);
     if (this.owned.size === 0 && !this.row.isRunning)
       this.release();
-    await this.parent.onTaskEndedAsync(new TaskEnd(this.idOf(end.taskId), end.status, end.exitCode));
+    await this.parent.onTaskEndedAsync(new TaskEnd(this.idOf(end.taskId), end.status, end.exitCode, end.reason));
   }
 
   public onWakeAsync(): Promise<WakeTurn | null> {

@@ -275,6 +275,11 @@ Background tasks it still ran, such as a dev server, end with it, and the reply'
 
 ![A reply whose step says Claude Code couldn't switch to its Accept edits mode, so TeamRun ended it, and its background tasks with it, then restarted it](/screenshots/approving-mode-restart-tasks-ended.png)
 
+Some changes need a new Claude Code, such as another model, a changed shared MCP server or a new saved value for one.
+Your next message then starts Claude Code again and goes on with the same conversation, and the background tasks it still ran end with it.
+The reply that started such a task says that it ended and why, its row in **Background tasks** says why too, and so does the new reply.
+A task you stopped yourself shows no such reason.
+
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 
 ### Move a command to the background

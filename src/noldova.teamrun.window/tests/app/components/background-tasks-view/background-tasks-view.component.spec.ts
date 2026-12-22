@@ -168,6 +168,22 @@ describe("BackgroundTasksViewComponent", () => {
       .toEqual(new BackgroundTaskListParams(SampleData.conversation.id, null, Resources.backgroundTaskPageSize).toJson());
   });
 
+  it("says in an ended task's row why TeamRun ended it", async () => {
+    await create();
+    await Wait.until(() => expect(titles(running())).toHaveLength(2));
+    const reason = "TeamRun started Claude Code again because the model changed.";
+
+    context.emit(EventName.BackgroundTaskUpdated, task("t1", "npm run dev", BackgroundTaskStatus.Running, null, -65, null).withEnd(BackgroundTaskStatus.Ended, null, at(0),
+      reason).toJson());
+    await Wait.until(() => expect(titles(running())).toHaveLength(1));
+    const ended = row("npm run dev");
+    if (ended.querySelector(".nol-tool-call-error") === null)
+      one<HTMLButtonElement>(".nol-tool-call-toggle", ended).click();
+
+    await Wait.until(() => expect(one(".nol-tool-call-error > span:last-child", row("npm run dev")).textContent).toBe(reason));
+    expect(one(".nol-tool-call-status", row("npm run dev")).textContent?.trim()).toBe("Cancelled");
+  });
+
   it("starts each row with its state's glyph, the spinner while running, a check once done and a cross once failed, named by its state, and follows a task that ends", async () => {
     await create();
     const glyph = (command: string): HTMLElement => one(".nol-tool-call-state-glyph", row(command));

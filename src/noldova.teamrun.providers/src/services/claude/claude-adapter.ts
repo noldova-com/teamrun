@@ -33,6 +33,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ClaudeRun } from "../../models/claude-run.js";
 import { CommandSource } from "../../models/command-source.js";
+import { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
@@ -108,7 +109,6 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly signInReader: ClaudeSignInReader = new ClaudeSignInReader();
   private readonly runs: Set<ClaudeRun> = new Set();
   private readonly chats: Set<ClaudeChat> = new Set();
-  private readonly servedTools: WeakMap<ClaudeChat, readonly string[] | null> = new WeakMap();
   private readonly chatProviders: WeakMap<ClaudeChat, string | null> = new WeakMap();
   private readonly unplacedMemory: WeakSet<ClaudeChat> = new WeakSet();
   private readonly reportedEfforts: Map<string, string> = new Map();
@@ -716,8 +716,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
-    const key = ClaudeAdapter.keyOf(command, request, effort, profileDir, tools);
     const stepLimit = request.isolated ? null : this.readStepLimit();
+    const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
@@ -725,13 +725,14 @@ export class ClaudeAdapter implements IProviderAdapter {
       return null;
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
+    let refusedCause: string | null = null;
     try {
       if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
         await open.finishWakeAsync(signal);
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
       }
-      const isPrepared = !Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key && open.stepLimit === stepLimit
+      const isPrepared = !Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.launch.causesOf(launch).length === 0
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);
       if (signal.aborted)
@@ -752,21 +753,24 @@ export class ClaudeAdapter implements IProviderAdapter {
             const note = open.isRunningTasks ? Resources.formatClaudeChatAndTasksEndedForMode(ClaudeModes.nameOf(mode), refusal)
               : Resources.formatClaudeChatEndedForMode(ClaudeModes.nameOf(mode), refusal);
             await listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+            refusedCause = Resources.formatClaudeModeCause(ClaudeModes.nameOf(mode));
           }
         }
-        else if (open.isServed && !Object.isNull(endpoint))
+        else if (open.isServed && !Object.isNull(endpoint)) {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
+          refusedCause = Resources.claudeToolTokenCause;
+        }
       }
       if (!Object.isUndefined(open)) {
+        const causes = Object.isNull(refusedCause) ? this.endCausesOf(open, launch, request) : [refusedCause];
+        const changed = open.launch.causesOf(launch);
         if (open.isRetired && open.isRunningTasks)
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
-        else if (open.isRunningTasks && open.stepLimit !== stepLimit)
-          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForStepLimit, null, null));
-        else if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
-          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForToolsChange, null, null));
+        else if (open.isRunningTasks && changed.length > 0)
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForChange(changed), null, null));
         stopWait.stop();
         this.chats.delete(open);
-        await open.stop();
+        await open.stop(Resources.formatClaudeStartedAgain(causes));
       }
     }
     catch (error) {
@@ -782,7 +786,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     let passed: readonly string[] = [];
     const withheld = Object.isNull(served) && ClaudeAdapter.startsOwnServers(request);
     const fromProject = withheld ? await this.projectServerNamesOf(request) : [];
-    const chat = new ClaudeChat(key, this.timings.interruptTimeout, this.timings.streamInterval, this.timings.wakeGrace, t => {
+    const chat = new ClaudeChat(launch, this.timings.interruptTimeout, this.timings.streamInterval, this.timings.wakeGrace, t => {
       this.chats.delete(t);
       if (!Object.isNull(endpoint))
         t.revokeToken(endpoint);
@@ -822,7 +826,6 @@ export class ClaudeAdapter implements IProviderAdapter {
     chat.attach(query, ClaudeAdapter.startModeOf(request));
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
-    this.servedTools.set(chat, tools);
     try {
       const own = await this.ownServersOf(request, environment);
       const others = ClaudeAdapter.serversOf(request, served, environment);
@@ -1042,13 +1045,15 @@ export class ClaudeAdapter implements IProviderAdapter {
     return Object.fromEntries(Object.entries(request.environment).filter(([name]) => name === ProtocolResources.senderTokenVariable));
   }
 
-  private static keyOf(command: ProcessCommand, request: TurnRequest, effort: EffortLevel | null, profileDir: string | null, tools: readonly string[] | null): string {
-    const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
-    return JSON.stringify([command.executable, request.provider?.id ?? null, request.provider?.apiKeyId ?? null, profileDir, request.workingDirectory,
-      request.instructions, request.requested.model, effort, request.requested.speed, request.requested.mode, request.requested.planFirst,
-      request.requested.contextWindow, environment,
-      request.sharedServers.map(t => [t.toJson(), request.sharedValues.fingerprintOf(t.name)]), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
-      request.extraDirectories, request.memory?.followsTeammate ?? null, Object.isNull(request.provider) ? null : request.provider.serverAddress]);
+  private endCausesOf(open: ClaudeChat, launch: ClaudeLaunch, request: TurnRequest): readonly string[] {
+    if (open.isRetired)
+      return [Resources.claudeSignOutCause];
+    const changed = open.launch.causesOf(launch);
+    if (changed.length > 0)
+      return changed;
+    if (this.unplacedMemory.has(open))
+      return [Resources.claudeMemoryFolderCause];
+    return [request.requested.planFirst && !open.isPlanning ? Resources.claudePlanAgainCause : Resources.claudeConnectionCause];
   }
 
   private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
