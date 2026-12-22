@@ -17,6 +17,7 @@ import { type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -38,6 +39,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { OrganizationService } from "../organization/organization.service.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ChatTitles } from "./chat-titles.js";
@@ -275,8 +277,10 @@ export class SendPlanner {
           await this.wakes.addAsync(watch, transaction);
         if (!Object.isNull(opening))
           await this.chats.giveTitleAsync(chat.id, new ChatTitle(opening).text, transaction);
-        if (!Object.isNull(waitingId))
+        if (!Object.isNull(waitingId)) {
           await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessage, [waitingId]));
+          await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, [AttachmentNames.waitingFolder(chat.id, waitingId)], transaction);
+        }
         if (revoked?.aborted === true)
           throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
         return new StoredSend(message, pending, wake, opening, joined, joining, flags);

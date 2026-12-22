@@ -8,9 +8,8 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import type { SqlConnection } from "@noldova/context.data.sql";
 import { type IModuleLog, type IToolDescriptor, type IToolHandler, Registration, ToolCall } from "@noldova/desktop.runtime";
-import { type ChatsService, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type ChatsService, type DatabaseContext, Resources as CoreResources } from "@noldova/teamrun.core";
 
 import type { IPageToolRegistry } from "../../interfaces/pages/i-page-tool-registry.js";
 import { Resources } from "../../resources.js";
@@ -23,8 +22,8 @@ import { LargeDatabaseResources } from "./large-database-resources.js";
 export class LargeDatabasePages implements IPageToolRegistry {
   private readonly tools: Map<string, IToolHandler> = new Map<string, IToolHandler>();
 
-  public constructor(connection: SqlConnection, folder: string, chats: ChatsService, log: IModuleLog) {
-    new Pages(connection, folder, new TeamRunPagesHost(chats), log).register(LargeDatabaseResources.moduleId, this);
+  public constructor(context: DatabaseContext, folder: string, chats: ChatsService, log: IModuleLog) {
+    new Pages(context.database.connection, folder, new TeamRunPagesHost(chats, context.owedRemovals), log).register(LargeDatabaseResources.moduleId, this);
   }
 
   public register(descriptor: IToolDescriptor, handler: IToolHandler): Registration {
