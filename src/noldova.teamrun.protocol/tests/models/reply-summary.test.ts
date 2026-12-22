@@ -225,7 +225,7 @@ export class ReplySummaryTests {
 
     Assert.areEqual(JSON.stringify(past), JSON.stringify(read));
     Assert.isFalse("past" in plain.toJson());
-    Assert.areEqual("written|c:/r/a,c:/r/b||\u0000c:/r/a|false",
+    Assert.areEqual("Written|c:/r/a,c:/r/b||\u0000c:/r/a|false",
       [plain.past.birth, plain.past.origins, plain.past.replaced, plain.past.identity, plain.past.isTouched].join("|"));
     Assert.areEqual("r1\u0000c:/r/a|a", [plain.past.identityIn("r1"), FilePast.plainOf("a", "delete", []).identityIn("r1")].join("|"));
     Assert.areEqual(JSON.stringify(plain.past), JSON.stringify(FileChangeSummary.fromJson({ ...plain.toJson(), past: {} }).past));

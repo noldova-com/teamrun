@@ -61,15 +61,17 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
   private joinRows(rows: readonly T[], name: string): void {
     const first = this.count;
     this.count += rows.length;
-    const held = rows.map(row => new Map(row.past.origins.flatMap(key => {
-      const file = this.byPath.get(key);
-      return Object.isUndefined(file) ? [] : [[key, file] as const];
-    })));
-    for (const key of held.flatMap(t => [...t.keys()]))
+    const held = rows.map(row => {
+      const taken = new Map(row.past.origins.flatMap(key => {
+        const file = this.byPath.get(key);
+        return Object.isUndefined(file) ? [] : [[key, file] as const];
+      }));
+      return { row, taken };
+    });
+    for (const key of held.flatMap(t => [...t.taken.keys()]))
       this.byPath.delete(key);
 
-    const joined = rows.map((row, index) => {
-      const taken = held[index] ?? new Map<string, FollowedFile<T>>();
+    const joined = held.map(({ row, taken }, index) => {
       const file = this.joinedFileOf(row, taken, name);
       file.join(first + index, row);
       if (row.earlierPaths.length > 0)
