@@ -623,6 +623,28 @@ export declare class GuidFormatException extends CoreException {
 }
 
 /**
+ * The reason a reply's signal aborts with once the reply ended by itself, which tells that end from a stop.
+ */
+export declare class ReplyEndedException extends CoreException {
+  /**
+   * The exception's name, `"ReplyEndedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception.
+   */
+  public constructor();
+
+  /**
+   * Whether a reply was stopped, rather than ended by itself.
+   * @param signal The reply's signal.
+   * @returns True once the signal aborted for any reason but the reply's own end.
+   */
+  public static hasStopped(signal: AbortSignal): boolean;
+}
+
+/**
  * A wait ran out of time, such as a request an agent did not answer in time.
  */
 export declare class TimeoutException extends CoreException {
@@ -6739,6 +6761,10 @@ export declare class Resources {
    */
   public static readonly checkpointListDeadline: number;
   /**
+   * The message of the `ReplyEndedException` a reply's signal aborts with once the reply ended.
+   */
+  public static readonly replyEnded: string;
+  /**
    * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
    */
   public static readonly captureTimedOut: string;
@@ -9432,7 +9458,7 @@ export declare class ActiveRun {
   public cancelAfterTurn(): Promise<void>;
 
   /**
-   * Closes the turn: aborts the signal and, unless {@link keepOpen} came first, closes the decisions as {@link release} does.
+   * Closes the turn: aborts the signal, with a `ReplyEndedException` as its reason unless {@link cancel} came first, and, unless {@link keepOpen} came first, closes the decisions as {@link release} does.
    * Does not mark a completed run as user-cancelled; safe to call repeatedly.
    */
   public close(): void;
@@ -11199,10 +11225,10 @@ export declare class WakeTurn implements ITurnListener {
   public adoptSender(token: string): boolean;
 
   /**
-   * Sets how the provider interrupts the turn, for a Stop on its reply.
-   * @param interrupt Interrupts the provider's turn.
+   * Sets how the provider interrupts the turn, for a Stop on its reply, and for its reply's end.
+   * @param interrupt Interrupts the provider's turn, given the reason of the reply's signal, a `ReplyEndedException` when the reply ended by itself.
    */
-  public onInterrupt(interrupt: () => void): void;
+  public onInterrupt(interrupt: (reason?: unknown) => void): void;
 
   /**
    * Hears the tools TeamRun opens for the turn once its reply follows it, or at once when they are open, so the provider can adopt
@@ -11229,8 +11255,9 @@ export declare class WakeTurn implements ITurnListener {
 
   /**
    * Interrupts the provider's turn, as for a reply stopped before it started.
+   * @param reason The reason of the reply's signal; left out for a stop.
    */
-  public cancel(): void;
+  public cancel(reason?: unknown): void;
 
   /**
    * Ends the turn with the provider's result.

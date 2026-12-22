@@ -20823,6 +20823,11 @@ export declare class AcpTurn implements IAcpClientListener {
   public get isActive(): boolean;
 
   /**
+   * Whether the turn's reply was stopped, rather than ended by itself.
+   */
+  public get isStopped(): boolean;
+
+  /**
    * Decides whether an ACP terminal may start. It never may outside an active turn, after the turn's signal aborted, or in a read-only chat.
    * In the provider's allow-all mode outside planning it may. A permission ask for an `execute` call that the person approved in this turn
    * lets one terminal start whose command line and folder match the call's command and its `cwd`, or the chat's folder when it gives none,
