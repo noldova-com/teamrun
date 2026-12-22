@@ -7,8 +7,8 @@
  */
 
 
-import { ChangeDetectorRef, Component, DestroyRef, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, computed, effect, inject, input, output,
-  signal } from "@angular/core";
+import { ChangeDetectorRef, Component, DestroyRef, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, computed, effect, inject, input,
+  output, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
