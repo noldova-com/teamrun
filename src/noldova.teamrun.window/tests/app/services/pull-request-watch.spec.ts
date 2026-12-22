@@ -766,8 +766,9 @@ describe("PullRequestWatch", () => {
     PullRequestBatches.serve(context);
     context.answerModule(method, t => {
       const { branch } = BranchQuery.fromJson(t);
-      return new BranchPullRequest(items.get(branch) ?? (branch === "feature" ? PullRequestSamples.item("app", 7, state) : null),
-        [new HostCheck("build", branch === "b" ? CheckState.Running : CheckState.Succeeded, null)]).toJson();
+      const item = items.get(branch) ?? (branch === "feature" ? PullRequestSamples.item("app", 7, state) : null);
+      return new BranchPullRequest(item, Object.isNull(item) ? []
+        : [new HostCheck("build", branch === "b" ? CheckState.Running : CheckState.Succeeded, null)]).toJson();
     });
     watch.follow(feature);
     for (const branch of cloud)
