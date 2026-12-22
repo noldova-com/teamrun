@@ -6,19 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileEdit } from "@noldova/teamrun.protocol";
+import { type DiffLine, FileEdit } from "@noldova/teamrun.protocol";
 
 export class JoinedFileEdit extends FileEdit {
   public readonly laterStarts: ReadonlySet<number>;
 
-  public constructor(file: Pick<FileEdit, "path" | "kind" | "earlierPaths" | "past">, edits: readonly FileEdit[]) {
-    super(file.path, file.kind, edits.flatMap(t => t.lines), file.earlierPaths, file.past);
+  public constructor(file: Pick<FileEdit, "path" | "kind" | "earlierPaths" | "past">, replies: readonly (readonly DiffLine[])[]) {
+    super(file.path, file.kind, replies.flat(), file.earlierPaths, file.past);
     const starts = new Set<number>();
     let length = 0;
-    for (const edit of edits) {
-      if (length > 0 && edit.lines.length > 0)
+    for (const lines of replies) {
+      if (length > 0 && lines.length > 0)
         starts.add(length);
-      length += edit.lines.length;
+      length += lines.length;
     }
     this.laterStarts = starts;
   }

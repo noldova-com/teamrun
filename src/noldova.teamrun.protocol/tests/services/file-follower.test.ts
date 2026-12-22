@@ -24,6 +24,7 @@ export class FileFollowerTests {
   private readonly reader: FileChangeReader = new FileChangeReader();
   private readonly edits: Map<string, readonly FileEdit[]> = new Map();
   private readonly counts: Map<string, readonly FileChangeSummary[]> = new Map();
+  private readonly lines: Map<string, string> = new Map();
   private readonly differences: string[] = [];
 
   @TestMethod
@@ -49,6 +50,39 @@ export class FileFollowerTests {
     }
     Assert.isTrue(count > 1_000);
     Assert.areEqual(String.empty, this.differences.slice(0, FileFollowerTests.shownCount).join("\n"), `${this.differences.length} differences`);
+  }
+
+  @TestMethod
+  public showsAFilesLinesInTheOrderOfTheStepsHoweverTheyAreSplitIntoReplies(): void {
+    let mixed = 0;
+    for (const steps of FileFollowerTests.ordersOf([], new Map())) {
+      const expected = this.openedOf([steps]);
+      for (const lines of expected)
+        this.compare(FileFollowerTests.inStepOrder(lines), lines, `${steps.join(", ")}, one reply`);
+      const halves = steps.slice(1).map((_, index) => [steps.slice(0, index + 1), steps.slice(index + 1)]);
+      for (const parts of [steps.map(t => [t]), ...halves]) {
+        const name = parts.map(t => t.join(", ")).join(" | ");
+        this.compare(expected.join("; "), this.openedOf(parts).join("; "), name);
+        const trails = this.reader.trailsOf(parts.map(t => this.editsOf(t)));
+        mixed += trails.filter(t => t.counted.flatMap(u => u.lines.map(v => v.text)).join() !== this.openedLinesOf(t, parts)).length;
+      }
+    }
+    Assert.isTrue(mixed > 0);
+    Assert.areEqual(String.empty, this.differences.slice(0, FileFollowerTests.shownCount).join("\n"), `${this.differences.length} differences`);
+  }
+
+  private openedOf(parts: readonly (readonly string[])[]): readonly string[] {
+    return this.reader.trailsOf(parts.map(t => this.editsOf(t))).map(t => this.openedLinesOf(t, parts));
+  }
+
+  private openedLinesOf(trail: FileTrail<FileEdit>, parts: readonly (readonly string[])[]): string {
+    return parts.map(part => {
+      const paths = this.editsOf(part).filter(t => trail.changes.includes(t)).map(t => t.path);
+      const key = [...part, ...paths].join();
+      const lines = this.lines.get(key) ?? this.reader.linesOf(FileFollowerTests.message(part), paths).map(t => t.text).join();
+      this.lines.set(key, lines);
+      return lines;
+    }).filter(t => t.length > 0).join();
   }
 
   private compare(expected: string | undefined, actual: string | undefined, name: string): void {
@@ -107,6 +141,10 @@ export class FileFollowerTests {
 
   private static linesOf(trails: readonly FileTrail<FileEdit>[]): string {
     return trails.map(t => `${FileFollowerTests.nameOf(t)} ${t.counted.flatMap(u => u.lines.map(v => v.text)).toSorted().join(",")}`).join("; ");
+  }
+
+  private static inStepOrder(lines: string): string {
+    return lines.split(",").toSorted((a, b) => a.slice(1).localeCompare(b.slice(1))).join();
   }
 
   private static totalsOf(trails: readonly FileTrail<Row>[]): string {

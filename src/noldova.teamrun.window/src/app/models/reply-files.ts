@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { FileChangeReader, FileChangeSummary, FileEdit, type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type DiffLine, FileChangeReader, FileChangeSummary, FileEdit, type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 export class ReplyFiles {
   private static readonly reader: FileChangeReader = new FileChangeReader();
@@ -33,8 +33,8 @@ export class ReplyFiles {
     return this.files.map(t => t instanceof FileEdit ? FileChangeSummary.fromEdit(t) : t);
   }
 
-  public editsOf(path: string): readonly FileEdit[] {
-    return ReplyFiles.editsIn(this.reply).filter(t => ReplyFiles.reader.isSameFile(t.path, path));
+  public linesOf(paths: readonly string[]): readonly DiffLine[] {
+    return ReplyFiles.reader.linesOf(this.reply, paths);
   }
 
   private static editsIn(reply: Message): readonly FileEdit[] {

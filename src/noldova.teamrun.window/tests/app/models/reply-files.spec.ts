@@ -38,9 +38,20 @@ describe("ReplyFiles", () => {
     expect([ReplyFiles.of(reply).hasChanges, ReplyFiles.of(shortened).hasChanges, changesOf(back), changesOf()]).toEqual([true, true, false, false]);
   });
 
+  it("reads the lines of several files in the order the reply changed them, a drawn picture's too", () => {
+    const drawn = new MessageDetail(2, DetailKind.FileChange, "Changed files", { source: "workingTree", status: "completed",
+      changes: [{ path: "/repo/chart.svg", kind: "add", diff: "@@ -0,0 +1 @@\n+<svg/>\n", commandOutput: true }] }, SampleData.timestamp);
+    const files = ReplyFiles.of(JoinedFiles.replyOf(1, "Done.", JoinedFiles.edit("a.ts", "+one\n", "update", 1), drawn, JoinedFiles.edit("b.ts", "+two\n", "update", 3),
+      JoinedFiles.edit("a.ts", "+three\n", "update", 4)));
+    const linesOf = (...paths: readonly string[]): readonly string[] => files.linesOf(paths).map(t => t.text).filter(t => !t.startsWith("@@"));
+
+    expect([linesOf("a.ts", "b.ts"), linesOf("b.ts", "chart.svg", "a.ts", "/repo/chart.svg"), linesOf("a.ts")])
+      .toEqual([["one", "two", "three"], ["one", "<svg/>", "two", "three"], ["one", "three"]]);
+  });
+
   it("finds a file whichever way its Windows path is written, and no other", () => {
     for (const files of [ReplyFiles.of(reply), ReplyFiles.of(shortened)]) {
-      expect(["c:/Repo/a.ts", "/repo/build.log"].map(t => files.editsOf(t).map(u => u.path))).toEqual([["C:\\repo\\a.ts"], []]);
+      expect([["c:/Repo/a.ts"], ["/repo/other.ts"], []].map(t => files.linesOf(t).map(u => u.text))).toEqual([["@@ -1 +1,2 @@", "one", "two", "three"], [], []]);
     }
   });
 });

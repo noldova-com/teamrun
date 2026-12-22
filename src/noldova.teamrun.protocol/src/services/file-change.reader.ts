@@ -43,6 +43,19 @@ export class FileChangeReader {
     return FileChangeReader.outputsIn(message.details, this.editedFilesOf(message));
   }
 
+  public linesOf(message: Message, paths: readonly string[]): readonly DiffLine[] {
+    const keys = new Set(paths.map(t => FilePathKey.of(t)));
+    const found = [false, true].flatMap(withOutputs => {
+      const steps = new Map<FileEdit, MessageDetail>();
+      const trails = FileChangeReader.trailsIn(message.details, withOutputs, steps).filter(t => keys.has(FilePathKey.of(t.path)));
+      for (const trail of trails)
+        keys.delete(FilePathKey.of(trail.path));
+      const counted = new Set(trails.flatMap(t => t.counted));
+      return [...steps].filter(([edit]) => counted.has(edit));
+    });
+    return found.toSorted(([, a], [, b]) => a.sequence - b.sequence).flatMap(([edit]) => edit.lines);
+  }
+
   public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[] {
     const edited = FileChangeReader.read(details, false);
     return [...edited.map(t => FileChangeSummary.fromEdit(t)), ...FileChangeReader.outputsIn(details, edited).map(t => FileChangeSummary.fromEdit(t, true))];

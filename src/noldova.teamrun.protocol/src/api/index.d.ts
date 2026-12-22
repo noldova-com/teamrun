@@ -14327,6 +14327,13 @@ export declare class FileChangeReader {
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
   /**
+   * Reads the lines a reply's changes to some of its files brought, for a later reply that made them one file.
+   * @param message The recorded message.
+   * @param paths The files' last paths in this reply, as `followedFilesOf` and `commandOutputsOf` give them.
+   * @returns The lines of all these files together, in the order the reply changed them, not one file after another.
+   */
+  public linesOf(message: Message, paths: readonly string[]): readonly DiffLine[];
+  /**
    * Follows each file through the edits of several replies, or their counts, by the rule `editsOf` follows within one reply.
    * @param replies Each reply's edits, or their counts, in the order the replies came; the changes of one reply apply together.
    * @param names Each reply's name, such as its id, which tells the files different replies wrote at one path apart; its place in the list by default.

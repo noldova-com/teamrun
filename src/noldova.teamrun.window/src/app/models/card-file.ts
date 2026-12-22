@@ -18,7 +18,7 @@ export class CardFile {
 
   private constructor(trail: FileTrail<FileEdit | FileChangeSummary>) {
     const edits = trail.changes.filter(t => t instanceof FileEdit);
-    this.edit = edits.length < trail.changes.length ? CardFile.countsOf(trail) : new JoinedFileEdit(trail, edits);
+    this.edit = edits.length < trail.changes.length ? CardFile.countsOf(trail) : new JoinedFileEdit(trail, edits.map(t => t.lines));
     this.changes = trail.changes;
   }
 

@@ -414,7 +414,7 @@ export class HistoryMessageComponent implements OnInit {
     source: () => this.openFiles().flatMap(file => this.cardFiles().filter(t => file.pathsIn(t).length > 0).map(t => {
       const paths = file.pathsIn(t);
       const isWhole = !t.reply.hasEarlierDetails && paths.every(path => this.clipped.changesLeftOf(t.reply, path).length === 0);
-      return new OpenFilePart(file.edit.past.identity, t.reply.id, isWhole ? paths.flatMap(path => t.editsOf(path)) : [], isWhole);
+      return new OpenFilePart(file.edit.past.identity, t.reply.id, isWhole ? t.linesOf(paths) : [], isWhole);
     })),
     computation: (parts, previous) => {
       const shown = previous?.value ?? [];
@@ -423,8 +423,8 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly openEdits: Signal<readonly FileEdit[]> = computed(() =>
     this.openFiles().flatMap(({ edit }) => {
-      const edits = this.openParts().filter(t => t.file === edit.past.identity).flatMap(t => t.edits);
-      return edits.length === 0 ? [] : [new JoinedFileEdit(edit, edits)];
+      const parts = this.openParts().filter(t => t.file === edit.past.identity);
+      return parts.length === 0 ? [] : [new JoinedFileEdit(edit, parts.map(t => t.lines))];
     }));
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
     if (t.kind === DetailKind.Plan && t.clips.length > 0)
