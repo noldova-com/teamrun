@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Resources as CoreResources, type ILog, type TurnRequest, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type ILog, SharedMcpValues, type TurnRequest, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
 import type { SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 import { Resources } from "../resources.js";
 import { FailureDescriber } from "../services/failure-describer.js";
@@ -19,22 +19,24 @@ export class LaunchReach {
   public readonly serverAddress: string | null;
   public readonly ownServers: boolean;
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
+  public readonly sharedValues: SharedMcpValues;
 
   public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
-    sharedServers: readonly SharedMcpServerDefinition[]) {
+    sharedServers: readonly SharedMcpServerDefinition[], sharedValues: SharedMcpValues = SharedMcpValues.none) {
     this.providerId = providerId;
     this.apiKeyId = apiKeyId;
     this.profileDir = profileDir;
     this.serverAddress = serverAddress;
     this.ownServers = ownServers;
     this.sharedServers = [...sharedServers];
+    this.sharedValues = sharedValues;
   }
 
   public static of(request: TurnRequest, ownServers: boolean): LaunchReach {
     const provider = request.provider;
     const shared = request.sharedServers;
-    return Object.isNull(provider) ? new LaunchReach(null, null, null, null, ownServers, shared)
-      : new LaunchReach(provider.id, provider.apiKeyId, provider.profileDir, provider.serverAddress, ownServers, shared);
+    return Object.isNull(provider) ? new LaunchReach(null, null, null, null, ownServers, shared, request.sharedValues)
+      : new LaunchReach(provider.id, provider.apiKeyId, provider.profileDir, provider.serverAddress, ownServers, shared, request.sharedValues);
   }
 
   public static async stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn, log: ILog | null): Promise<string | null> {
@@ -56,7 +58,8 @@ export class LaunchReach {
     const provider = reach.provider;
     if (reach.readOnly && (this.sharedServers.length > 0 || this.ownServers))
       return true;
-    if (this.sharedServers.some(t => !reach.sharedServers.some(r => LaunchReach.isSame(r, t))))
+    if (this.sharedServers.some(t => !reach.sharedServers.some(r => LaunchReach.isSame(r, t))
+      || reach.sharedValues.fingerprintOf(t.name) !== this.sharedValues.fingerprintOf(t.name)))
       return true;
     if (Object.isNull(provider))
       return !Object.isNull(this.providerId);

@@ -60,9 +60,9 @@
     "@noldova/context.exceptions": "0.0.20",
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
-    "@noldova/desktop.cli": "0.0.65",
-    "@noldova/desktop.protocol": "0.0.65",
-    "@noldova/desktop.runtime": "0.0.65",
+    "@noldova/desktop.cli": "0.0.66",
+    "@noldova/desktop.protocol": "0.0.66",
+    "@noldova/desktop.runtime": "0.0.66",
     "@noldova/terminal.protocol": "0.0.25",
     "parse5": "8.1.1"
   },
@@ -72,7 +72,7 @@
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
     "@openai/codex": "0.177.4",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "typescript": "6.0.3"
   },
   "allowScripts": {
@@ -81,5 +81,10 @@
     "fsevents": false,
     "lmdb": false,
     "msgpackr-extract": false
+  },
+  "overrides": {
+    "@vitest/coverage-v8": {
+      "ast-v8-to-istanbul": "1.1.0"
+    }
   }
 }
