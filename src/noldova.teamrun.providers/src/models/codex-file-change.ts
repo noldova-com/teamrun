@@ -43,6 +43,11 @@ export class CodexFileChange {
     return { path: this.name, kind: this.kind, diff: this.diff };
   }
 
+  public toChangeJson(): JsonObject {
+    const kind = Object.isNull(this.movePath) ? this.kind : { [Resources.typeField]: Resources.updateChangeKind, [Resources.movePathField]: this.movePath };
+    return { path: this.path, kind, diff: this.diff };
+  }
+
   private static isJsonObject(value: JsonValue): value is JsonObject {
     return Object.isObject(value) && !Array.isArray(value);
   }

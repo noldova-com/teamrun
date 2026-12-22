@@ -371,7 +371,7 @@ export class MessagesService implements IMessagesService {
     for (const record of await this.table.queryAsync(query))
       for (const detail of this.table.reader.readDetails(record))
         for (const edit of MessagesService.fileChanges.editsIn([detail]))
-          for (const file of Object.isNull(edit.movePath) ? [edit.path] : [edit.path, edit.movePath]) {
+          for (const file of [...edit.earlierPaths, edit.path]) {
             const folder = path.dirname(path.resolve(this.folderOf(record), file));
             folders.delete(folder);
             folders.add(folder);
@@ -382,11 +382,10 @@ export class MessagesService implements IMessagesService {
 
   private static filesLeftBy(edits: readonly FileEdit[], folder: string): ReadonlyMap<string, boolean> {
     const files = new Map<string, boolean>();
-    for (const edit of edits) {
-      files.set(path.resolve(folder, edit.path), Object.isNull(edit.movePath) && edit.kind !== Resources.deletedFileKind);
-      if (!Object.isNull(edit.movePath))
-        files.set(path.resolve(folder, edit.movePath), true);
-    }
+    for (const edit of edits)
+      files.set(path.resolve(folder, edit.path), edit.kind !== Resources.deletedFileKind);
+    for (const left of edits.flatMap(t => t.earlierPaths).map(t => path.resolve(folder, t)))
+      files.set(left, files.get(left) ?? false);
     return files;
   }
 

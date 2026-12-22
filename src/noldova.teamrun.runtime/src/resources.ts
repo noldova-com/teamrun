@@ -372,14 +372,14 @@ export class Resources {
   public static readonly lengthDescription: string = "How many characters to read at most, up to 1,048,576; 100,000 when left out.";
   public static readonly openPanelDescription: string = "Opens the Teammates or Providers page, a chat, or a view, for the person, in the window that "
     + "shows your chat, or else the window they focused last, and the person's focus moves into it. "
-    + "A view shows where the person keeps it, and its dock shows too; Activity, Changes, Edited files, Plan, Sub-agents and Background tasks show the chat "
+    + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
     + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
   public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Changes, "
-    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Changes the Changes view of the chat's pull requests and "
-    + "uncommitted lines, and EditedFiles the Edited files view.";
+    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Changes the Work view of open pull requests and the "
+    + "chat's uncommitted lines, and EditedFiles the Edited files view.";
   public static readonly panelChatIdDescription: string = "The id of the chat, with the panels Chat and Page only.";
   public static readonly openProjectTool: string = "teamrun_open_project";
   public static readonly forgetProjectTool: string = "teamrun_forget_project";
@@ -478,7 +478,8 @@ export class Resources {
     + "Name chat_id, or teammate_id for a direct report's Organization chat.";
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
-  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it.";
+  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it. "
+    + "Answers with the id and the teammate of each reply it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
@@ -770,6 +771,11 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+  public static readonly stoppedField: string = "stopped";
+  public static readonly toolTextBytes: number = 256 * 1024;
+  public static readonly toolTextPartLength: number = 80_000;
+  public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
+  public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
 
   public static formatCreatedPullRequestUnread(reason: string): string {
     return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;

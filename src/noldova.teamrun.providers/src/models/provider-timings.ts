@@ -29,6 +29,7 @@ export class ProviderTimings {
   public readonly silenceLimit: number;
   public readonly idleLimit: number;
   public readonly stopReportWait: number;
+  public readonly commandMoveWait: number;
 
   public constructor(
     versionTimeout: number,
@@ -48,7 +49,8 @@ export class ProviderTimings {
     modelListTimeout: number = Resources.modelListTimeout,
     silenceLimit: number = Resources.silenceLimit,
     idleLimit: number = Resources.idleLimit,
-    stopReportWait: number = Resources.stopReportWait) {
+    stopReportWait: number = Resources.stopReportWait,
+    commandMoveWait: number = Resources.commandMoveWait) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(versionTimeout, Resources.versionTimeoutParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(signInCheckTimeout, Resources.signInCheckTimeoutParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(initializeTimeout, Resources.initializeTimeoutParameterName);
@@ -67,6 +69,7 @@ export class ProviderTimings {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(silenceLimit, Resources.silenceLimitParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(idleLimit, Resources.idleLimitParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(stopReportWait, Resources.stopReportWaitParameterName);
+    ArgumentOutOfRangeException.throwIfNotPositiveInteger(commandMoveWait, Resources.commandMoveWaitParameterName);
 
     this.versionTimeout = versionTimeout;
     this.signInCheckTimeout = signInCheckTimeout;
@@ -86,6 +89,7 @@ export class ProviderTimings {
     this.silenceLimit = silenceLimit;
     this.idleLimit = idleLimit;
     this.stopReportWait = stopReportWait;
+    this.commandMoveWait = commandMoveWait;
   }
 
   public static createDefault(): ProviderTimings {
