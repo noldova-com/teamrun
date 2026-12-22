@@ -15066,9 +15066,10 @@ export declare class MuseAdapter extends AcpAdapter {
    * @param log Takes the session lines, by default none.
    * @param platform The platform, by default this computer's.
    * @param launchDirectory The empty folder a run with no chat folder starts in; `teamrun-launch` in the temporary folder by default.
+   * @param processTree Ends what a stopped `muse` left running, as `AcpAdapter` takes it; a `ProcessTree` of this computer by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string, launchDirectory?: string);
+    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string, launchDirectory?: string, processTree?: IProcessTree);
 }
 
 export declare class OpencodeAdapter extends AcpAdapter {
@@ -19424,10 +19425,11 @@ export declare class AntigravityAdapter extends AcpAdapter {
    * @param locate Lists the CLIs a launch may run, as `ExecutableLocator.locateAntigravityServers` does; an `AntigravityServerChoice` picks among them
    * at each launch.
    * @param installation How TeamRun installs the CLI, usually an `AntigravityInstaller`.
+   * @param processTree Ends what a stopped CLI left running, as `AcpAdapter` takes it; a `ProcessTree` of this computer by default.
    */
   public constructor(locate: (chosen: string | null) => readonly AntigravityServer[], installation: IProviderKindInstallation, platform: string,
     environment: NodeJS.ProcessEnv, defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, log?: ILog | null);
+    timings: ProviderTimings, timer?: ITimer, log?: ILog | null, processTree?: IProcessTree);
 
   /**
    * Lists the models, whose session names the plan, then reads the limits with `agy usage --json`.
