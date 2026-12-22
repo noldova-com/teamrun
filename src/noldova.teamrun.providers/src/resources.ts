@@ -1749,8 +1749,6 @@ export class Resources {
   public static readonly powerShellNames: readonly string[] = ["pwsh", "powershell"];
   public static readonly powerShellFlags: readonly string[] = ["-nologo", "-noprofile"];
   public static readonly powerShellScriptFlags: readonly string[] = ["-command", "-c"];
-  public static readonly powerShellEncodingLinePattern: RegExp =
-    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[ \t]*[^;\n{}]+?[ \t]*;?[ \t]*(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/i;
   public static readonly cmdShellName: string = "cmd";
   public static readonly cmdFlags: readonly string[] = ["/d", "/s", "/q"];
   public static readonly cmdScriptFlags: readonly string[] = ["/c", "/k"];

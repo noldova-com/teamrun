@@ -48,10 +48,10 @@ While the reply works, the step running now shows under its newest text or step,
 
 A step you denied shows **Denied**, not Failed.
 
-By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
-To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
-With it on, everything else folds under **Working for** on the name row while the reply works, and under **Worked for** once it ends; click it to open the rest.
+By default, only a reply's last text shows, as **Show only a reply's last text** under Settings › TeamRun › Chat details is on.
+Everything else folds under **Working for** on the name row while the reply works, and under **Worked for** once it ends; click it to open the rest.
 Several replies under one name then read as one answer, as [Only the last text](messages.md#only-the-last-text) tells.
+Turn it off to keep every text in its place, in the order the teammate wrote it, with each run of steps between them folded on its own, as above.
 When the reply sent messages to other chats, the row counts them too, such as **Worked for 9s · 1 message to Bob**, where there's room.
 
 A command step shows the command as its input and the result as its output.
@@ -249,13 +249,13 @@ A reply's header counts its tasks still running, such as `2 tasks running`, and 
 TeamRun's own sub-agents still running after the reply count there too.
 The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.
 
-![A question, then a finished reply whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
+![A question, then a finished reply with only text whose name row says Working for and 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
 When the last one ended just before you chose the count, the panel opens it under **Finished**.
 
-![A question, then a finished reply whose name row shows its time, how long it worked, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
+![A question, then a finished reply whose name row shows its time, how long it has been working, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
 Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.

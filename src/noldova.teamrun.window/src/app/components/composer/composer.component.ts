@@ -37,6 +37,7 @@ import {
   type Message,
   type MessageAttachment,
   MessageDelivery,
+  MessageStatus,
   MentionResolver,
   type MentionSpan,
   NameOrder,
@@ -225,6 +226,7 @@ export class ComposerComponent {
   private shownConversationId: string = String.empty;
   private draft: IComposerDraft = new ClosedDraft();
   private sending: IComposerDraft | null = null;
+  private leaveWait: (() => void) | null = null;
   private isComposing: boolean = false;
   private isArriving: boolean = false;
 
@@ -324,6 +326,7 @@ export class ComposerComponent {
   protected readonly imagesLeftOut: Signal<readonly string[]>;
   protected readonly canCompose: Signal<boolean>;
   protected readonly sendHolds: Signal<readonly SendHold[]>;
+  private readonly readsModels: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
   protected readonly unlistedReason: Signal<string | null>;
@@ -494,7 +497,8 @@ export class ComposerComponent {
         .set(SendHold.Empty, String.isNullOrWhitespace(this.text()) && this.attachments().length === 0 && (editing?.message.attachments.length ?? 0) === 0);
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
-    this.canSend = computed(() => this.sendHolds().length === 0);
+    this.readsModels = computed(() => this.sendHolds().includes(SendHold.ReadsModels));
+    this.canSend = computed(() => this.sendHolds().every(t => t === SendHold.ReadsModels || (t === SendHold.Acting && this.readsModels())));
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -747,6 +751,7 @@ export class ComposerComponent {
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
     inject(DestroyRef).onDestroy(() => {
+      this.leaveWait?.();
       this.fitObserver.disconnect();
       this.catalogReads.release();
       this.chosenCatalogRead.release();
@@ -1618,8 +1623,6 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
     const text = this.text().trim();
     const drafted = this.attachments();
-    const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
-    const mentions = MentionResolver.resolve(text, this.teammateMentions());
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
@@ -1627,6 +1630,10 @@ export class ComposerComponent {
     let isSent = false;
     this.startSending(draft);
     try {
+      if (this.readsModels() && !await this.waitForModels())
+        return;
+      const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
+      const mentions = MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
         await draft.flush();
       const attachments: AttachmentInput[] = [];
@@ -1662,6 +1669,57 @@ export class ComposerComponent {
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
+  }
+
+  private async waitForModels(): Promise<boolean> {
+    const conversationId = this.conversationId();
+    const destination = this.destination();
+    let failed = this.failedLists();
+    const warned = this.warnedRecipients();
+    const isStopping = this.stopping();
+    const stopped = this.stoppedReplies();
+    const watches: (() => void)[] = [];
+    const isRead = await new Promise<boolean>(resolve => {
+      const watching = effect(() => {
+        const holds = this.sendHolds();
+        const failing = this.failedLists();
+        if (holds.includes(SendHold.ReadsModels))
+          failed = failed.filter(t => failing.includes(t));
+        if (this.destination() !== destination || (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t)))
+          resolve(false);
+        else if (!holds.includes(SendHold.ReadsModels) && !holds.includes(SendHold.Acting))
+          resolve(true);
+      }, { injector: this.injector });
+      watches.push(() => watching.destroy(), this.store.onReplyEnded(t => {
+        if (t.chatId === conversationId && t.status === MessageStatus.Cancelled && !stopped.includes(t.id))
+          resolve(false);
+      }));
+      this.leaveWait = (): void => resolve(false);
+    });
+    this.leaveWait = null;
+    for (const unwatch of watches)
+      unwatch();
+    return isRead && this.destination() === destination && this.sendHolds().every(t => t === SendHold.Preparing)
+      && this.failedLists().every(t => failed.includes(t)) && this.warnedRecipients().every(t => warned.includes(t));
+  }
+
+  private destination(): string {
+    return JSON.stringify([this.conversationId(), this.kind(), this.ownProvider(), this.activeResponderId(), this.chosenProvider(),
+      this.addressed().map(t => [t.id, t.providerId]), this.model(), this.effort(), this.speed(), this.mode()]);
+  }
+
+  private stoppedReplies(): readonly string[] {
+    return this.store.runningRepliesOf(this.conversationId()).map(t => t.id).filter(t => this.store.isCancelling(t));
+  }
+
+  private failedLists(): readonly (string | null)[] {
+    const isReading = this.modelsLoading();
+    const failed = this.addressed().filter(t => this.catalogOf(t)?.failed === true && !(isReading && t.providerId === this.chosenProvider())).map(t => t.id);
+    return this.catalog().failed && !isReading ? [null, ...failed] : failed;
+  }
+
+  private warnedRecipients(): readonly string[] {
+    return this.several() ? [...this.recipientModes()].filter(([, mode]) => mode.unrestricted).map(([id]) => id) : this.warns() ? [this.who()] : [];
   }
 
   private deliver(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[], sources: readonly string[],

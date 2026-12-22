@@ -26,7 +26,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
   const stepped = (minute: number): readonly MessageDetail[] => [...LineSteps.timed(LineSteps.ran, minute), SampleData.detail(9, DetailKind.Text, ".")];
 
   beforeEach(() => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]);
   });
 
   afterEach(() => feed.release());

@@ -26,7 +26,8 @@ It has two lists, with the chosen server's details beside them:
    - **From this machine's environment**, the default;
    - **Saved secret:** type the value once, and your system's secret store keeps it.
      TeamRun shows **Saved** and when it was updated, never the value again.
-     When a server sends a saved value back to a local model, TeamRun puts `[saved value of` *variable*`]` in its place, also when it's a plain setting such as an address, and leaves out a picture that holds one.
+     When the text a server sends to a local model holds a saved value, TeamRun puts `[saved value of` *variable*`]` in its place, also when it's a plain setting such as an address, and leaves out a picture, an example or a default that holds one.
+     It doesn't hide a value that is a tool's own name, an argument's name or an allowed choice, since a call doesn't work without them, one the model writes itself, or one shorter than 8 characters inside a picture; the chat's history can hold those.
 5. Save.
 
 A secret never goes in the command, the arguments or the address: TeamRun refuses an address that holds a user name, password, key or token.

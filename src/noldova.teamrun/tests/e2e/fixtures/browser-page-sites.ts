@@ -35,7 +35,7 @@ export class BrowserPageSites {
         response.end(request.method === "POST" ? BrowserPageSites.SENT_PAGE : BrowserPageSites.FORM_PAGE);
       });
     });
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    await BrowserPageSites.listenAsync(server);
     return server;
   }
 
@@ -50,7 +50,7 @@ export class BrowserPageSites {
         response.end(request.url === "/sent" ? BrowserPageSites.signedInPageOf(away) : BrowserPageSites.SIGN_IN_PAGE);
       });
     });
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    await BrowserPageSites.listenAsync(server);
     return server;
   }
 
@@ -60,8 +60,12 @@ export class BrowserPageSites {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       response.end("<!doctype html><title>Away</title>");
     });
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    await BrowserPageSites.listenAsync(server);
     return server;
+  }
+
+  public static async listenAsync(server: Server): Promise<void> {
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   }
 
   public static portOf(server: Server): number {
