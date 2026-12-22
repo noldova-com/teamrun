@@ -182,6 +182,14 @@ export class PageToolTests {
   }
 
   @TestMethod
+  public asksForAColorSchemeAndABackgroundOfThePagesOwnSoAPageForDarkModeNeverStandsOnWhite(): void {
+    const artboard = Pages.tools.find(t => t.name === "teamrun_canvas_add_artboard")?.description ?? "";
+
+    Assert.isTrue((Pages.tools[0]?.description ?? "").includes("Set color-scheme and the page's own background, since a page without them stands on white, also in dark mode. "));
+    Assert.isTrue(artboard.includes("light and dark mode with color-scheme and a background of its own"));
+  }
+
+  @TestMethod
   public buildsItsTablesWithoutAnyOfTeamRuns(): void {
     using database = new MemoryModuleDatabase(Pages.migrations);
 
