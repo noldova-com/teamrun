@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 
 import { Resources } from "../resources.js";
+import type { DiskRoom } from "./disk-room.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import type { StoredValues } from "./messages/stored-values.js";
 import type { StepPace } from "./step-pace.js";
@@ -17,15 +18,22 @@ import { SteppedWork } from "./stepped-work.js";
 
 export class MessageCompaction extends SteppedWork {
   private readonly stored: StoredValues;
+  private readonly room: DiskRoom;
   private readonly unreadable: Set<string> = new Set();
 
-  public constructor(connection: SqlConnection, stored: StoredValues, pace?: StepPace) {
+  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, pace?: StepPace) {
     super(connection, pace);
     this.stored = stored;
+    this.room = room;
   }
 
   public get unreadableCount(): number {
     return this.unreadable.size;
+  }
+
+  protected override async takeStepAsync(budget: number): Promise<boolean> {
+    this.room.require();
+    return super.takeStepAsync(budget);
   }
 
   protected override async stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean> {

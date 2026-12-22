@@ -5862,6 +5862,8 @@ export declare class Resources {
   public static readonly vacuumSpaceMargin: number;
   /** The most bytes in use a reclaim rewrites with one `VACUUM`, 0.7 seconds on a macOS arm64 test machine; a larger file is given back in steps. */
   public static readonly vacuumLiveBytesLimit: number;
+  /** The bytes that stay free on the data directory's disk while older messages are stored compactly, so the next start can still open the database. */
+  public static readonly compactionReserveBytes: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
    * `CoalescedChangesMigration`, where it took 4.1 s, in one hold of the runtime, for the 1 GB left of a 9.2 GB file that the timed steps took 315 s to shrink.
@@ -8274,10 +8276,30 @@ export declare class Resources {
   public static formatMessageChangesNotCut(reason: string): string;
 
   /**
-   * The log's line for the copies of messages the change feed keeps, with how many messages are gone or couldn't be read.
+   * The log's line for a compaction of the older messages that stopped before its end.
+   * @param reason Why it stopped.
+   * @returns The line.
    */
   public static formatMessagesNotCompacted(reason: string): string;
+
+  /**
+   * Composes why a step wasn't taken on a disk that is nearly full.
+   * @param needed The bytes that stay free.
+   * @param free The bytes the disk has free.
+   * @returns The reason, for the middle of a sentence.
+   */
+  public static formatDiskRoomShort(needed: number, free: number): string;
+
+  /**
+   * The log's line for the older messages a compaction kept whole because they couldn't be read.
+   * @param count How many there are.
+   * @returns The line.
+   */
   public static formatMessagesKeptWhole(count: number): string;
+
+  /**
+   * The log's line for the copies of messages the change feed keeps, with how many messages are gone or couldn't be read.
+   */
   public static formatMessageChangesKept(count: number): string;
 
   /**
@@ -10302,6 +10324,28 @@ export declare class SearchIndexRebuild extends SteppedWork {
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
 
+/** The free space of the disk a folder is on, and the reserve background work leaves there. */
+export declare class DiskRoom {
+  /**
+   * @param folder A folder on the disk.
+   * @param reserve The bytes to leave free; `Resources.compactionReserveBytes` by default.
+   */
+  public constructor(folder: string, reserve?: number);
+
+  /**
+   * Refuses to go on when the disk has less free space than the reserve.
+   * @throws {DataException} The disk has less.
+   */
+  public require(): void;
+
+  /**
+   * Reads the free space of the disk a folder is on.
+   * @param folder The folder.
+   * @returns The bytes free for this account.
+   */
+  public static measureFreeBytes(folder: string): number;
+}
+
 /**
  * Stores the long values of older messages once and compressed, in timed steps from the first rowid. Each step reads the settled messages it
  * reaches that keep no stored values and no waiting steps, stores their values with `StoredValues.compactAsync`, owes `Resources.vacuumWork`
@@ -10315,9 +10359,16 @@ export declare class MessageCompaction extends SteppedWork {
   /**
    * @param connection The connection the steps run on.
    * @param stored What stores the values.
+   * @param room The disk the steps write to.
    * @param pace What rests between steps; by default real time.
    */
-  public constructor(connection: SqlConnection, stored: StoredValues, pace?: StepPace);
+  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, pace?: StepPace);
+
+  /**
+   * Takes the next step while the disk keeps its reserve.
+   * @throws {DataException} The disk has less free space than the reserve; the work stays owed.
+   */
+  protected override takeStepAsync(budget: number): Promise<boolean>;
 
   /** Takes the next step, or forgets `Resources.compactWork` when no message is left. */
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;

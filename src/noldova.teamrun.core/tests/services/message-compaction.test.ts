@@ -9,7 +9,7 @@
 import { DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
+import { DiskRoom, MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
@@ -33,7 +33,7 @@ export class MessageCompactionTests {
     await host.connection.executeAsync(new SqlQuery("UPDATE messages SET status = ? WHERE id = 'running'", [MessageStatus.Running]));
     await host.saveAsync("malformed", 4, "{\"id\":");
     await MessageCompactionTests.oweAsync(host);
-    const compaction = new MessageCompaction(host.connection, new StoredValues());
+    const compaction = MessageCompactionTests.compactionOf(host);
 
     Assert.isTrue(await compaction.runAsync(new AbortController().signal));
 
@@ -75,7 +75,7 @@ export class MessageCompactionTests {
     await host.saveAsync("m2", 2, MessageCompactionTests.jsonOf("m2"));
     await MessageCompactionTests.oweAsync(host);
 
-    await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal);
+    await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal);
 
     const [kept, other] = await host.readMessagesAsync();
     Assert.areEqual(json, kept);
@@ -91,7 +91,7 @@ export class MessageCompactionTests {
     await host.saveAsync("long", 1, long);
     await host.connection.executeAsync(new SqlQuery("DELETE FROM owedReclaims"));
 
-    Assert.isTrue(await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal));
+    Assert.isTrue(await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal));
 
     Assert.areEqual(long, (await host.readMessagesAsync()).join("\n"));
   }
@@ -109,12 +109,12 @@ export class MessageCompactionTests {
         stop.abort();
         return t;
       });
-      isDone = await new MessageCompaction(host.connection, new StoredValues()).runAsync(stop.signal);
+      isDone = await MessageCompactionTests.compactionOf(host).runAsync(stop.signal);
     }
     const position = await MessageCompactionTests.readPositionAsync(host);
     const between = (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length;
 
-    Assert.isTrue(await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal));
+    Assert.isTrue(await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal));
 
     Assert.isFalse(isDone);
     Assert.isTrue(position > 0 && position < ids.length, String(position));
@@ -123,6 +123,26 @@ export class MessageCompactionTests {
     Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
     Assert.areEqual(ids.length, await MessageCompactionTests.countAsync(host, "messageContents"));
     Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  public async leavesTheMessagesWholeOnANearlyFullDiskAndTheNextRunCarriesOn(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const whole = await MessageCompactionTests.saveAllAsync(host, MessageCompactionTests.idsOf(3));
+    await MessageCompactionTests.oweAsync(host);
+    const signal = new AbortController().signal;
+
+    const exception = await Assert.throwsAsync(() => MessageCompactionTests.compactionOf(host, Number.MAX_SAFE_INTEGER).runAsync(signal), DataException);
+    const between = (await host.readMessagesAsync()).join("\n");
+    const owed = await host.readOwedAsync();
+    const isDone = await MessageCompactionTests.compactionOf(host, 0).runAsync(signal);
+
+    Assert.isTrue(/^the disk has \d+ MB free, and storing them needs \d+ MB left free$/.test(exception.message), exception.message);
+    Assert.areEqual(whole.join("\n"), between);
+    Assert.areEqual(Resources.compactWork, owed);
+    Assert.isTrue(isDone);
+    Assert.areEqual(3, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
   }
 
   @TestMethod
@@ -188,6 +208,10 @@ export class MessageCompactionTests {
     Assert.areEqual(ids.length, (await next.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
     Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(next)).join("\n"));
     Assert.areEqual(String.empty, await next.readOwedAsync());
+  }
+
+  private static compactionOf(host: MessageChangeHost, reserve?: number): MessageCompaction {
+    return new MessageCompaction(host.connection, new StoredValues(), new DiskRoom(host.context.dataDirectory, reserve));
   }
 
   private static jsonOf(id: string): string {

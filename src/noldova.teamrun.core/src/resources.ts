@@ -1579,6 +1579,7 @@ export class Resources {
   public static readonly firstVacuumStepPages: number = 16;
   public static readonly vacuumSpaceMargin: number = 1.1;
   public static readonly vacuumLiveBytesLimit: number = 250_000_000;
+  public static readonly compactionReserveBytes: number = 100_000_000;
   public static readonly vacuumStatement: string = "VACUUM";
   public static readonly selectVacuumInputs: string = "SELECT page_count AS pages, freelist_count AS free, page_size AS pageSize, "
     + `(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps, EXISTS (SELECT 1 FROM messages WHERE ${Resources.isOpenReply}) AS openReplies `
@@ -2580,6 +2581,10 @@ export class Resources {
 
   public static formatMessagesNotCompacted(reason: string): string {
     return `Older messages couldn't all be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatDiskRoomShort(needed: number, free: number): string {
+    return `the disk has ${Resources.formatMegabytes(free)} free, and storing them needs ${Resources.formatMegabytes(needed)} left free`;
   }
 
   public static formatMessagesKeptWhole(count: number): string {

@@ -183,6 +183,7 @@ export { SteppedWork } from "../services/stepped-work.js";
 export { UnflushedTransaction } from "../services/unflushed-transaction.js";
 export { SearchIndexRebuild } from "../services/search-index-rebuild.js";
 export { MessageChangeCut } from "../services/message-change-cut.js";
+export { DiskRoom } from "../services/disk-room.js";
 export { MessageCompaction } from "../services/message-compaction.js";
 export { ExpandedRecord } from "../models/expanded-record.js";
 export { LongValue } from "../models/long-value.js";

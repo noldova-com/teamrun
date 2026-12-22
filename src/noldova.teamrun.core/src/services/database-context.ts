@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, rmSync, statfsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -23,6 +23,7 @@ import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
 import { ChatFolders } from "./chats/chat-folders.js";
 import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
+import { DiskRoom } from "./disk-room.js";
 import { InstructionEditStore } from "./instructions/instruction-edit-store.js";
 import { MessageTable } from "./messages/message-table.js";
 import { PersonFlagStore } from "./person-flags/person-flag-store.js";
@@ -208,7 +209,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   private async compactMessagesAsync(signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
-    const compaction = new MessageCompaction(this.database.connection, this.messageTable.stored, this.pace);
+    const compaction = new MessageCompaction(this.database.connection, this.messageTable.stored, new DiskRoom(this.dataDirectory), this.pace);
     try {
       await compaction.runAsync(signal);
     }
@@ -365,16 +366,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private static refusalOf(room: VacuumRoom, dataDirectory: string): string | null {
     try {
-      return room.refusalOf(DatabaseContext.measureFreeBytes(dataDirectory), DatabaseContext.measureFreeBytes(tmpdir()));
+      return room.refusalOf(DiskRoom.measureFreeBytes(dataDirectory), DiskRoom.measureFreeBytes(tmpdir()));
     }
     catch (error) {
       return Resources.formatVacuumSpaceUnread(Resources.formatDatabaseFailure(error));
     }
-  }
-
-  private static measureFreeBytes(folder: string): number {
-    const space = statfsSync(folder);
-    return space.bavail * space.bsize;
   }
 
   private static assertCompatible(applied: readonly string[]): void {

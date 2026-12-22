@@ -1403,6 +1403,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A step whose value is missing or damaged shows as one that can't be read, beside the message's other steps, and never as its head.
   The `20261221220000_MessageContents` migration only makes the tables and the column and owes `compact` in `owedReclaims`, so it rewrites no message while the database opens.
   The reclaim then rewrites the older messages with `MessageCompaction`, after `changes` and before `vacuum`, in steps like the search index's, each in its own transaction with its rests, and records how far it got, so a quit, a crash or a full disk leaves every message readable, whole or short, and the next start carries on from there; it owes `vacuum`, which runs once all are done.
+  Before each step `DiskRoom` reads the disk's free space, and with less than 100 MB, `Resources.compactionReserveBytes`, the work stops and stays owed, since a disk filled to its end keeps the next start from opening the database.
   The reclaim writes only the JSON, never through `saveFactsAsync`, so a message's row of `messageFacts` and its entry in `messageText` stay as they are, and the index grows by nothing.
   A message whose JSON can't be read stays as it is, and the log says how many did.
   An earlier TeamRun refuses a database with these tables too, whether the reclaim is done or not, since it would show only the heads.
