@@ -2476,7 +2476,7 @@ describe("ChatStoreService", () => {
     const added = new Message("s1", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp);
     context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1", [added, Listed.at(numbered, 3).withSequence(4)]).toJson());
 
-    expect(store.history()?.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:m2", "3:s1", "4:m3"]);
+    expect(store.history()?.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["2:m2", "3:s1", "4:m3"]);
     expect(store.pendingPosition()).toBeNull();
     expect(store.takeArrived("s1")).toBe(false);
   });
