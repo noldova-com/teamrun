@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { constants } from "node:fs";
+import { type Dirent, constants } from "node:fs";
 import { open, readdir, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
@@ -56,10 +56,7 @@ export class PushLogReader {
 
   public async placesUnderAsync(folder: string): Promise<readonly GitPlace[]> {
     const places = new Map((this.under.get(folder) ?? []).map(t => [t.folder, t]));
-    const changedAt = await PushLogReader.changedAtAsync(folder);
-    const known = this.childNames.get(folder);
-    const names = !Object.isUndefined(known) && this.underChangedAt.get(folder) === changedAt ? known : await PushLogReader.foldersInAsync(folder);
-    this.childNames.set(folder, names);
+    const names = await PushLogReader.orMissingAsync(this.childNamesOfAsync(folder)) ?? this.childNames.get(folder) ?? [];
     for (const path of new Set([...places.keys(), ...names.map(t => join(folder, t))])) {
       const place = await PushLogReader.placeAtAsync(path);
       if (!Object.isNull(place))
@@ -67,8 +64,6 @@ export class PushLogReader {
     }
     const inside = [...places.values()];
     this.under.set(folder, inside);
-    if (!Object.isNull(changedAt))
-      this.underChangedAt.set(folder, changedAt);
     const own = await this.placeOfAsync(folder);
     return Object.isNull(own) ? inside : [own, ...inside];
   }
@@ -87,6 +82,17 @@ export class PushLogReader {
       }
     }
     return new PushLog(entries, unread);
+  }
+
+  private async childNamesOfAsync(folder: string): Promise<readonly string[]> {
+    const changedAt = (await stat(folder)).mtimeMs;
+    const known = this.childNames.get(folder);
+    if (!Object.isUndefined(known) && this.underChangedAt.get(folder) === changedAt)
+      return known;
+    const names = PushLogReader.foldersAmong(await readdir(folder, { withFileTypes: true }));
+    this.childNames.set(folder, names);
+    this.underChangedAt.set(folder, changedAt);
+    return names;
   }
 
   private async entriesOfAsync(place: GitPlace, since: number, listedAgain: boolean = false): Promise<readonly PushLogEntry[]> {
@@ -128,10 +134,6 @@ export class PushLogReader {
     this.clones.set(gitFolder, String(clone));
     this.fileCount += files.length - (known ?? []).length;
     return files;
-  }
-
-  private static async changedAtAsync(folder: string): Promise<number | null> {
-    return (await PushLogReader.orMissingAsync(stat(folder)))?.mtimeMs ?? null;
   }
 
   private static async cloneOfAsync(gitFolder: string): Promise<string | null> {
@@ -199,7 +201,11 @@ export class PushLogReader {
   }
 
   private static async foldersInAsync(folder: string): Promise<readonly string[]> {
-    return (await PushLogReader.orMissingAsync(readdir(folder, { withFileTypes: true })) ?? []).filter(t => t.isDirectory()).map(t => t.name);
+    return PushLogReader.foldersAmong(await PushLogReader.orMissingAsync(readdir(folder, { withFileTypes: true })) ?? []);
+  }
+
+  private static foldersAmong(entries: readonly Dirent[]): readonly string[] {
+    return entries.filter(t => t.isDirectory()).map(t => t.name);
   }
 
   private static async metadataAtAsync(path: string): Promise<string> {

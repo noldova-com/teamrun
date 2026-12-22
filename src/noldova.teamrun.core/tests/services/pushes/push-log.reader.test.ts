@@ -155,6 +155,35 @@ export class PushLogReaderTests {
   }
 
   @TestMethod
+  @TestData("own")
+  @TestData("linked")
+  public async findsACheckoutMadeInAChildWhileItsParentWasAwayOnceTheParentIsBackUnchanged(kind: string): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const [project, parked] = [join(folder.path, "project"), join(folder.path, "parked")];
+    const main = new PushedClone(join(folder.path, "main")).path;
+    const own = join(main, ".git", "worktrees", "app");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(join(own, "commondir"), "../..\n");
+    mkdirSync(join(project, "app"), { recursive: true });
+    utimesSync(project, 1_765_785_600, 1_765_785_600);
+    const reader = new PushLogReader();
+
+    const plain = await reader.placesUnderAsync(project);
+    renameSync(project, parked);
+    const away = await reader.placesUnderAsync(project);
+    if (kind === "own")
+      new PushedClone(join(parked, "app"));
+    else
+      writeFileSync(join(parked, "app", ".git"), `gitdir: ${own}\n`);
+    utimesSync(parked, 1_765_785_600, 1_765_785_600);
+    renameSync(parked, project);
+    const back = await reader.placesUnderAsync(project);
+
+    Assert.areEqual("0 0", [plain, away].map(t => t.length).join(" "));
+    Assert.areEqual(kind === "own" ? join(project, "app", ".git") : join(main, ".git"), back.map(t => t.gitFolder).join());
+  }
+
+  @TestMethod
   @TestData("linked", "linked")
   @TestData("linked", "own")
   @TestData("own", "linked")
