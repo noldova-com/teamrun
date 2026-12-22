@@ -47,6 +47,7 @@ declare global {
 }
 
 export class TeamRunApp {
+  public static readonly RUNTIME_TIMEOUT: number = 30_000;
   private static readonly POLL_INTERVALS: readonly number[] = [50, 100, 250];
   private static readonly POLL_TIMEOUT: number = 5_000;
   private static readonly SETTINGS_PAGES: string = "Settings pages";
@@ -73,7 +74,6 @@ export class TeamRunApp {
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly OUTPUT_TIMEOUT: number = 1_000;
-  public static readonly RUNTIME_TIMEOUT: number = 30_000;
   private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
