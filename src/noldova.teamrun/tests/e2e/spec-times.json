@@ -61,6 +61,6 @@
   "stop-keeps-waiting.spec.ts": { "darwin": 9, "linux": 6, "win32": 14 },
   "teammate-pages.spec.ts": { "darwin": 38, "linux": 26, "win32": 47 },
   "teammate-sub-agent.spec.ts": { "darwin": 16, "linux": 10, "win32": 20 },
-  "window-memory.spec.ts": { "darwin": 57, "linux": 51, "win32": 69 },
+  "window-memory.spec.ts": { "darwin": 32, "linux": 35, "win32": 59 },
   "windows-process-scripts.spec.ts": { "darwin": 1, "linux": 1, "win32": 12 }
 }

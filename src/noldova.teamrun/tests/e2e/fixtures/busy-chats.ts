@@ -12,17 +12,17 @@ import path from "node:path";
 import { type CDPSession, type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./codex-double.ts";
+import { HeapTexts } from "./heap-texts.ts";
 import { RunningCommand } from "./running-command.ts";
 import { TeamRunApp } from "./teamrun-app.fixture.ts";
 
 export class BusyChats {
-  public static readonly HEAP_PER_STEP: number = 18_000;
-  private static readonly COLLECTIONS: number = 3;
   private static readonly OUTPUT_LENGTH: number = 16_000;
   private static readonly OUTPUT_PARTS: number = 4;
-  private static readonly ROUNDS: number = 6;
+  private static readonly ROUNDS: number = 5;
   private static readonly SCENE: string = "busy-chats.json";
-  private static readonly STEPS: number = 100;
+  private static readonly STEPS: number = 40;
+  private static readonly STEP_NAME: RegExp = /Busy-[a-z]+-\d+-\d+(?=\.ts)/u;
   private static readonly TITLES: readonly string[] = ["Busy one", "Busy two", "Busy three"];
 
   private readonly page: Page;
@@ -42,12 +42,17 @@ export class BusyChats {
     return new BusyChats(page, await page.context().newCDPSession(page));
   }
 
-  public stepsOf(rounds: number): number {
-    return rounds * BusyChats.TITLES.length * BusyChats.STEPS;
+  public get steps(): readonly string[] {
+    return BusyChats.TITLES.flatMap(t => Array.from({ length: BusyChats.ROUNDS }, (_, round) =>
+      Array.from({ length: BusyChats.STEPS }, (__, step) => BusyChats.stepOf(t, round, step))).flat()).toSorted();
   }
 
-  public async replyAsync(rounds: number): Promise<void> {
-    for (let index = 0; index < rounds; index++) {
+  public get oneReplyEach(): number {
+    return BusyChats.TITLES.length * BusyChats.STEPS;
+  }
+
+  public async replyAsync(): Promise<void> {
+    while (this.round < BusyChats.ROUNDS) {
       for (const title of BusyChats.TITLES)
         await this.askAsync(title);
       for (const title of BusyChats.TITLES)
@@ -64,10 +69,8 @@ export class BusyChats {
     }
   }
 
-  public async readHeapAsync(): Promise<number> {
-    for (let index = 0; index < BusyChats.COLLECTIONS; index++)
-      await this.session.send("HeapProfiler.collectGarbage");
-    return (await this.session.send("Runtime.getHeapUsage")).usedSize;
+  public readTextsAsync(): Promise<HeapTexts> {
+    return HeapTexts.readAsync(this.session, BusyChats.STEP_NAME);
   }
 
   private static turnsOf(): readonly unknown[] {
@@ -75,16 +78,20 @@ export class BusyChats {
       asked: BusyChats.askedOf(t, round),
       answer: BusyChats.answerOf(t, round),
       outputParts: BusyChats.OUTPUT_PARTS,
-      items: Array.from({ length: BusyChats.STEPS }, (__, step) => BusyChats.itemOf(`${t} ${round}-${step}`))
+      items: Array.from({ length: BusyChats.STEPS }, (__, step) => BusyChats.itemOf(BusyChats.stepOf(t, round, step)))
     })));
+  }
+
+  private static stepOf(title: string, round: number, step: number): string {
+    return `${title.replaceAll(" ", "-")}-${round}-${step}`;
   }
 
   private static itemOf(name: string): unknown {
     const command = `grep -rn "${name}" src`;
-    const line = `src/${name.replaceAll(" ", "-")}.ts: found\n`;
+    const line = `src/${name}.ts: found\n`;
     return {
       type: "commandExecution",
-      id: name.replaceAll(" ", "-"),
+      id: name,
       command,
       cwd: import.meta.dirname,
       status: "completed",

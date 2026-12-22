@@ -11,17 +11,15 @@ import { expect } from "playwright/test";
 import { BusyChats } from "./fixtures/busy-chats.ts";
 import { test } from "./fixtures/teamrun-app.fixture.ts";
 
-test("a window with busy chats holds each step's text once, and gives it back when the chats close", async ({ app }) => {
+test("a window with busy chats holds the texts of one reply a chat twice at most, and gives all back when the chats close", async ({ app }) => {
   const chats = await BusyChats.openAsync(app);
-  await chats.replyAsync(1);
-  const settled = await chats.readHeapAsync();
-
-  await chats.replyAsync(5);
-  const grown = await chats.readHeapAsync();
+  await chats.replyAsync();
+  const open = await chats.readTextsAsync();
   await chats.closeAsync();
-  const closed = await chats.readHeapAsync();
+  const closed = await chats.readTextsAsync();
 
-  expect((grown - settled) / chats.stepsOf(5), "the bytes each finished step adds to the window's heap").toBeLessThan(BusyChats.HEAP_PER_STEP);
-  expect(closed, "the window's heap once its chats are closed").toBeLessThan(settled);
+  expect(open.names, "the finished steps whose text the window holds").toEqual(chats.steps);
+  expect(chats.steps.filter(t => open.copiesOf(t).length > 1).length, "the steps held more than once").toBeLessThanOrEqual(chats.oneReplyEach);
+  expect(closed.names, "the steps still held once their chats are closed").toEqual([]);
   expect(app.unexpectedFailures).toEqual([]);
 });

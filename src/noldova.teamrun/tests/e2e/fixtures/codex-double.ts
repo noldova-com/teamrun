@@ -671,6 +671,8 @@ export class CodexDouble {
   }
 
   private streamOutput(turn: { threadId: string; turnId: string }, item: JsonReader, parts: number): void {
+    if (parts < 1)
+      throw new Error(`The scene's outputParts must be at least 1, not ${parts}.`);
     const output = item.readString("aggregatedOutput");
     const size = Math.ceil(output.length / parts);
     this.notify("item/started", { ...turn, item: { ...item.toJson(), status: "inProgress", aggregatedOutput: null, exitCode: null } });
