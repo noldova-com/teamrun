@@ -92,6 +92,11 @@ export class ApprovalPermission {
     return Object.isString(folder) && folder !== chatFolder ? UnseenCharacters.escapeName(folder) : null;
   }
 
+  public static commandLineOf(approval: Approval): string {
+    const command = ApprovalPermission.commandOf(approval.payload);
+    return Object.isNull(command) || String.isNullOrWhitespace(command) ? approval.summary : command;
+  }
+
   public static isCut(approval: Approval): boolean {
     return JsonDepth.isCut(approval.payload);
   }
