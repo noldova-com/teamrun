@@ -20,7 +20,7 @@ import { ProcessResult } from "../../processes/process-result.ts";
 import { ProcessRunner } from "../../processes/process-runner.ts";
 import { FailureScreenshotCheck } from "../failure-screenshot-check.ts";
 
-const longName = `${"fails-with-a-title-past-what-a-file-name-may-hold-".repeat(6)}and-keeps-its-screenshot-1.png`;
+const longName = `chromium-${"fails-with-a-title-past-what-a-file-name-may-hold-".repeat(6)}and-keeps-its-screenshot.png`;
 const shortName = path.basename(ShortScreenshotNames.shorten(longName));
 const folder = path.join(path.sep, "work", "failure-screenshots", "long-title.fixture.ts");
 const logLine = `Screenshot of "${longName}": ${path.join(folder, shortName)}`;
