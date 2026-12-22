@@ -8,18 +8,22 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { mock } from "node:test";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { TurnDetail } from "@noldova/teamrun.core";
-import { type Chat, ChatFolderAttachParams, DetailKind, type Message, MessageSendParams, MessageStatus, type Project, RequestedSettings, Resources as ProtocolResources,
-  WrittenImageReader } from "@noldova/teamrun.protocol";
+import { ProjectImageReader, Resources, TaskStart, TurnDetail } from "@noldova/teamrun.core";
+import {
+  type Chat, ChatFolderAttachParams, ChatPlanFirstParams, DetailKind, type Message, MessageIdParams, MessageSendParams, MessageStatus, PictureSize,
+  type Project, ReplyPlan, RequestedSettings, Resources as ProtocolResources, ShownSize, WrittenImageReader
+} from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class ReplyPicturesTests {
   private static readonly png: Buffer = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(8)]);
+  private static readonly sizes: readonly PictureSize[] = [new PictureSize("/work/sun.png", new ShownSize(120, 60))];
 
   @TestMethod
   public async addsTheSizesOfThePicturesAReplyDrawsWroteAndSavedAfterItEnded(): Promise<void> {
@@ -81,13 +85,84 @@ export class ReplyPicturesTests {
     Assert.areEqual(1, host.log.lines.filter(t => t.includes(`The sizes of a reply's pictures in the chat ${chat.id} weren't saved`)).length);
   }
 
+  @TestMethod
+  public async logsAFaultThatIsNeitherARefusalNorAFileErrorAndKeepsTheReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    ReplyPicturesTests.write(join(project.rootPath, "drawn.png"), ReplyPicturesTests.png);
+    host.adapter.steps = [new TurnDetail(DetailKind.Text, "![a](drawn.png)", null, null)];
+    const read = mock.method(ProjectImageReader, "readHeader", () => {
+      throw new RangeError("broken");
+    });
+
+    const reply = await ReplyPicturesTests.sendAsync(host, chat);
+    read.mock.restore();
+
+    Assert.areEqual(1, read.mock.callCount());
+    Assert.areEqual(0, reply.pictureSizes.length);
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatPictureSizesNotKept(chat.id, "RangeError")).length);
+  }
+
+  @TestMethod
+  public async keepsTheSizesSavedWhileAnApprovedPlansMessageIsRefused(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ReplyPicturesTests.plan(host);
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
+    const reply = await ReplyPicturesTests.sendAsync(host, chat, "ask");
+    const send = mock.method(host.engine, "sendAsync", async () => {
+      Assert.isTrue(await host.messages.addPictureSizesAsync(reply.id, ReplyPicturesTests.sizes));
+      throw new RangeError("refused");
+    });
+
+    await Assert.throwsAsync(() => host.engine.approvePlanAsync(new MessageIdParams(reply.id)), RangeError);
+    send.mock.restore();
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify(reply.withPictureSizes(ReplyPicturesTests.sizes).toJson()), JSON.stringify(stored?.toJson()));
+  }
+
+  @TestMethod
+  public async keepsTheSizesSavedBeforeAStoppedRunsNote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ReplyPicturesTests.plan(host);
+    const chat = await host.createChatAsync();
+    host.adapter.afterDetails = () => host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("server", "npm start", () => Promise.resolve()));
+    const reply = await ReplyPicturesTests.sendAsync(host, chat, "ask");
+    host.adapter.refusedPlans = ["session-1"];
+    const cancel = host.engine.cancelAsync.bind(host.engine);
+    const stop = mock.method(host.engine, "cancelAsync", async (params: MessageIdParams) => {
+      const stopped = await cancel(params);
+      Assert.isTrue(await host.messages.addPictureSizesAsync(reply.id, ReplyPicturesTests.sizes));
+      return stopped;
+    });
+
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    stop.mock.restore();
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(1, stop.mock.callCount());
+    Assert.areEqual(Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName), String(stored?.details.at(-1)?.text));
+    Assert.areEqual(JSON.stringify(ReplyPicturesTests.sizes), JSON.stringify(stored?.pictureSizes));
+  }
+
+  private static plan(host: CoreHost): void {
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+  }
+
   private static write(path: string, data: Buffer): void {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
   }
 
-  private static async sendAsync(host: CoreHost, chat: Chat): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Draw", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+  private static async sendAsync(host: CoreHost, chat: Chat, mode: string | null = null): Promise<Message> {
+    const provider = await host.providerOfAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Draw", new RequestedSettings("fake", null, null, null, mode), provider.id));
     await host.engine.waitForIdle();
     const [reply] = sent.replies;
     const read = Object.isUndefined(reply) ? null : await host.messages.findAsync(reply.id);

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { type Message, PictureSize, Resources as ProtocolResources, ShownSize, WrittenImageReader } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -15,6 +16,7 @@ import type { WrittenImageFolder } from "../../models/written-image-folder.js";
 import type { WrittenImagePlaces } from "../../models/written-image-places.js";
 import { Resources } from "../../resources.js";
 import { StepPace } from "../step-pace.js";
+import { FileSystemErrors } from "./file-system-errors.js";
 import { ProjectImageReader } from "./project-image.reader.js";
 
 export class ReplyPictures {
@@ -65,8 +67,10 @@ export class ReplyPictures {
       const folder = this.folderOf(message, path, places);
       return ShownSize.ofHeader(ProjectImageReader.readHeader(folder.path, folder.target));
     }
-    catch {
-      return null;
+    catch (error) {
+      if (error instanceof ServiceException || FileSystemErrors.isFileSystemError(error))
+        return null;
+      throw error;
     }
   }
 }
