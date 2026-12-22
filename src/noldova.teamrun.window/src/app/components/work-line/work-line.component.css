@@ -255,6 +255,32 @@
   grid-column: 1 / -1;
 }
 
+:host([data-work-below]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:host([data-work-below]) > .work-head + .work-live {
+  grid-area: 2 / 1;
+  min-width: 0;
+  margin-block-start: var(--nol-space-2);
+}
+
+:host([data-work-below]) > .work-head + .work-live ::ng-deep > span:first-child:empty {
+  margin-inline-start: 0;
+}
+
+:host([data-work-below].opened)::before {
+  grid-row-end: 3;
+}
+
+:host([data-work-below].opened) > .work-head + .work-live {
+  top: calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-2));
+}
+
+:host([data-work-below].opened) .work-row {
+  scroll-margin-block-start: calc(var(--nol-pointer-target) + var(--nol-line-label) + var(--nol-space-2) * 2);
+}
+
 @container (width < 49em) {
   :host(.crowded) {
     grid-template-columns: minmax(0, 1fr);
@@ -264,6 +290,10 @@
     grid-area: 2 / 1;
     min-width: 0;
     margin-block-start: var(--nol-space-2);
+  }
+
+  :host(.crowded) > .work-head + .work-live ::ng-deep > span:first-child:empty {
+    margin-inline-start: 0;
   }
 
   :host(.crowded.opened)::before {
@@ -288,6 +318,10 @@
     grid-area: 2 / 1;
     min-width: 0;
     margin-block-start: var(--nol-space-2);
+  }
+
+  :host(.has-work) > .work-head + .work-live ::ng-deep > span:first-child:empty {
+    margin-inline-start: 0;
   }
 
   :host(.has-work.opened)::before {
