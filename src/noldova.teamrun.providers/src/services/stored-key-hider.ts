@@ -8,155 +8,143 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { IStoredKeyHider } from "@noldova/teamrun.core";
-import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type IStoredKeyHider, StoredKeyFinding } from "@noldova/teamrun.core";
+import { ApprovalKind, PermissionDetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { MaskedKeys } from "../models/masked-keys.js";
 import { Resources } from "../resources.js";
-import { AcpTypedCall } from "./acp/acp-typed-call.js";
+import { LocalResources } from "./local/local-resources.js";
+import { StoredKeySearch } from "./stored-key-search.js";
 import { TypedCallReader } from "./typed-call.reader.js";
 
 export class StoredKeyHider implements IStoredKeyHider {
-  public hideStep(step: JsonObject): JsonObject | null {
+  public hideStep(step: JsonObject, providerKind: string | null): StoredKeyFinding {
     const payload = step[ProtocolResources.payloadField] ?? null;
     if (!TypedCallReader.isJsonObject(payload))
-      return null;
-    const keys = new Set<string>();
-    const hidden = StoredKeyHider.hideCall(payload, step[Resources.textField] ?? null, keys);
-    return StoredKeyHider.withoutRepeats(StoredKeyHider.hideCommand({ ...step, [ProtocolResources.payloadField]: hidden }, hidden, keys), keys);
+      return StoredKeyHider.findingOf(step, null);
+    const isOwnStep = Object.isNull(step[ProtocolResources.parentSequenceField] ?? null);
+    const masked = StoredKeyHider.maskAcpStep(payload) ?? StoredKeyHider.maskPiStep(payload)
+      ?? (isOwnStep && providerKind === LocalResources.kindId ? StoredKeyHider.maskLocalStep(payload) : null);
+    return StoredKeyHider.findingOf(step, masked?.in(step, ProtocolResources.payloadField) ?? null);
   }
 
-  public hideRequest(request: JsonObject): JsonObject | null {
+  public hideRequest(request: JsonObject): StoredKeyFinding {
     const payload = request[ProtocolResources.payloadField] ?? null;
     if (!TypedCallReader.isJsonObject(payload))
+      return StoredKeyHider.findingOf(request, null);
+    const nativeKind = request[ProtocolResources.nativeKindField];
+    const masked = request[ProtocolResources.kindField] === ApprovalKind.Permission && nativeKind === Resources.terminalWriteAction
+      ? StoredKeyHider.maskTerminalRequest(payload)
+      : nativeKind === Resources.ownTerminalWriteTool ? StoredKeyHider.maskToolRequest(payload)
+      : nativeKind === Resources.codexElicitationKind ? StoredKeyHider.maskCodexRequest(payload)
+      : StoredKeyHider.maskAcpRequest(payload);
+    return StoredKeyHider.findingOf(request, masked?.in(request, ProtocolResources.payloadField) ?? null);
+  }
+
+  private static findingOf(record: JsonObject, masked: MaskedKeys | null): StoredKeyFinding {
+    const shown = masked?.record ?? record;
+    const texts = masked?.texts ?? [];
+    return new StoredKeyFinding(texts.length === 0 ? null : shown, StoredKeySearch.holdsKeys(shown) || StoredKeySearch.repeats(shown, texts));
+  }
+
+  private static maskAcpStep(payload: JsonObject): MaskedKeys | null {
+    const input = payload[ProtocolResources.inputField];
+    if (payload[ProtocolResources.toolField] !== Resources.ownTerminalWriteTool || payload[ProtocolResources.servedToolField] !== Resources.terminalWriteTool
+      || !StoredKeyHider.isSame(input, payload[ProtocolResources.servedInputField]))
       return null;
-    const keys = new Set<string>();
-    const call = payload[Resources.acpToolCallField] ?? null;
-    const hidden = Object.isString(payload[ProtocolResources.moduleField]) ? StoredKeyHider.hideModuleRequest(payload, keys)
-      : TypedCallReader.isJsonObject(call) ? { ...payload, [Resources.acpToolCallField]: StoredKeyHider.hideCall({ ...call }, null, keys) }
-      : StoredKeyHider.hideCall(payload, null, keys);
-    return StoredKeyHider.withoutRepeats({ ...request, [ProtocolResources.payloadField]: hidden }, keys);
+    const masked = MaskedKeys.ofInput(input);
+    const call = StoredKeyHider.maskAcpCall(payload, input);
+    return Object.isNull(masked) || Object.isNull(call) ? null : new MaskedKeys({
+      ...call.record, [ProtocolResources.inputField]: masked.record, [ProtocolResources.servedInputField]: masked.record
+    }, call.texts);
   }
 
-  private static hideCommand(step: JsonObject, payload: JsonObject, keys: Set<string>): JsonObject {
-    const command = payload[Resources.terminalCommandKey];
-    if (payload[ProtocolResources.toolField] !== Resources.terminalWriteTool || !Object.isString(command) || command === Resources.terminalWriteTool
-      || !Object.hasOwn(payload, Resources.acpTerminalIdField))
-      return step;
-    const typed = TypedCallReader.parsed(`"${command}"`);
-    const hidden = StoredKeyHider.hideText(Object.isString(typed) && typed !== `"${command}"` ? typed : command, keys);
-    if (hidden !== ProtocolResources.maskedText || command === hidden)
-      return step;
-    const text = step[Resources.textField];
-    const shown = `${Resources.commandPrompt}${command}`;
-    const isShown = Object.isString(text) && (text === shown || text.startsWith(`${shown}${Resources.lineSeparator}`));
-    return {
-      ...step, ...isShown ? { [Resources.textField]: `${Resources.commandPrompt}${hidden}${text.slice(shown.length)}` } : {},
-      [ProtocolResources.payloadField]: { ...payload, [Resources.terminalCommandKey]: hidden }
-    };
+  private static maskPiStep(payload: JsonObject): MaskedKeys | null {
+    return payload[ProtocolResources.toolField] === Resources.ownTerminalWriteTool && Object.isString(payload[ProtocolResources.toolUseIdField])
+      && !Object.hasOwn(payload, ProtocolResources.servedToolField) && !Object.hasOwn(payload, Resources.acpRawInputField)
+      ? StoredKeyHider.maskIn(payload, ProtocolResources.inputField) : null;
   }
 
-  private static hideModuleRequest(payload: JsonObject, keys: Set<string>): JsonObject {
-    const module = payload[ProtocolResources.moduleField];
-    if (module !== Resources.storedKeysModule)
-      return payload;
-    const tool = payload[ProtocolResources.servedToolField];
-    const input = payload[ProtocolResources.servedInputField];
-    const labels = ProtocolResources.typedDetailLabels.get(module) ?? [];
+  private static maskLocalStep(payload: JsonObject): MaskedKeys | null {
+    return payload[ProtocolResources.toolField] === Resources.terminalWriteTool && Object.isString(payload[ProtocolResources.toolUseIdField])
+      && Object.isString(payload[Resources.titleField]) && !Object.hasOwn(payload, ProtocolResources.servedToolField)
+      ? StoredKeyHider.maskIn(payload, ProtocolResources.inputField) : null;
+  }
+
+  private static maskTerminalRequest(payload: JsonObject): MaskedKeys | null {
     const details = payload[ProtocolResources.detailsField];
-    return {
-      ...payload,
-      ...Array.isArray(details) ? { [ProtocolResources.detailsField]: details.map(t => StoredKeyHider.hideDetail(t, labels, keys)) } : {},
-      ...tool === Resources.terminalWriteTool && !Object.isUndefined(input) ? { [ProtocolResources.servedInputField]: StoredKeyHider.hideKeys(input, keys) } : {}
-    };
-  }
-
-  private static hideDetail(detail: JsonValue, labels: readonly string[], keys: Set<string>): JsonValue {
-    if (!TypedCallReader.isJsonObject(detail))
-      return detail;
-    const label = detail[Resources.labelField];
-    const value = detail[ProtocolResources.valueField];
-    return Object.isString(label) && labels.includes(label) && Object.isString(value)
-      ? { ...detail, [ProtocolResources.valueField]: StoredKeyHider.hideText(value, keys) } : detail;
-  }
-
-  private static hideCall(payload: JsonObject, title: JsonValue, keys: Set<string>): JsonObject {
-    const field = StoredKeyHider.keyFieldOf(payload, title);
-    const input = Object.isNull(field) ? undefined : payload[field];
-    return Object.isNull(field) || Object.isUndefined(input) ? payload : { ...payload, [field]: StoredKeyHider.hideKeys(input, keys) };
-  }
-
-  private static keyFieldOf(payload: JsonObject, title: JsonValue): string | null {
-    if (Object.hasOwn(payload, Resources.acpRawInputField)) {
-      const call = AcpTypedCall.read({ ...Object.isString(title) ? { [Resources.titleField]: title } : {}, ...payload }, null, undefined);
-      const name = call.tool[Resources.titleField];
-      return call.isTyped && Object.isString(name) && StoredKeyHider.isKeyTool(TypedCallReader.nameIn(name)) ? Resources.acpRawInputField : null;
-    }
-    const isServed = payload[ProtocolResources.serverField] === ProtocolResources.mcpServerName;
-    const message = payload[ProtocolResources.messageField];
-    const tool = payload[ProtocolResources.toolField];
-    const name = Object.isString(tool) ? tool : isServed && Object.isString(message) ? TypedCallReader.quotedNameIn(message) : null;
-    const field = [ProtocolResources.inputField, ProtocolResources.servedInputField, ...isServed ? [ProtocolResources.argumentsField] : []]
-      .find(t => Object.hasOwn(payload, t));
-    if (Object.isNull(name) || Object.isUndefined(field))
+    if (payload[ProtocolResources.moduleField] !== Resources.terminalModule || !Array.isArray(details))
       return null;
-    return StoredKeyHider.isKeyTool(TypedCallReader.read(payload[field] ?? null, name).name) ? field : null;
-  }
-
-  private static isKeyTool(name: string | null): boolean {
-    return !Object.isNull(name) && name.endsWith(Resources.terminalWriteTool);
-  }
-
-  private static hideKeys(input: JsonValue, keys: Set<string>): JsonValue {
-    if (Object.isString(input))
-      return StoredKeyHider.hideWritten(input, keys);
-    if (Array.isArray(input))
-      return input.map(t => StoredKeyHider.hideKeys(t, keys));
-    if (!TypedCallReader.isJsonObject(input))
-      return input;
-    return Object.fromEntries(Object.entries(input).map(([name, value]) => [name, name === Resources.terminalKeysKey && Object.isString(value)
-      ? StoredKeyHider.hideText(value, keys) : StoredKeyHider.hideKeys(value, keys)]));
-  }
-
-  private static hideWritten(text: string, keys: Set<string>): string {
-    if (!Object.isObject(TypedCallReader.parsed(text)))
-      return text;
-    return text.replace(Resources.writtenTextPattern, (written: string, name: string | undefined, literal: string) => {
-      const value = TypedCallReader.parsed(literal);
-      if (!Object.isString(value))
-        return written;
-      const hidden = Object.isUndefined(name) ? StoredKeyHider.hideWritten(value, keys) : StoredKeyHider.hideText(value, keys);
-      return hidden === value ? written : `${name ?? String.empty}${JSON.stringify(hidden)}`;
-    });
-  }
-
-  private static hideText(text: string, keys: Set<string>): string {
-    if (String.isNullOrWhitespace(text.replaceAll(ProtocolResources.maskedText, String.empty)))
-      return text;
-    keys.add(text);
-    return ProtocolResources.maskedText;
-  }
-
-  private static withoutRepeats(record: JsonObject, keys: ReadonlySet<string>): JsonObject | null {
-    if (keys.size === 0)
+    const masked = details.map(t => StoredKeyHider.maskDetail(t));
+    const found = masked.filter(t => !Object.isNull(t));
+    const shown = { ...payload, [ProtocolResources.detailsField]: details.map((t, index) => masked[index]?.record ?? t) };
+    if (found.length !== 1)
       return null;
-    const forms = [...keys].map(t => t.replace(ProtocolResources.typedTextEnds, String.empty)).filter(t => t.length >= Resources.repeatedKeyLength)
-      .flatMap(t => [t, StoredKeyHider.escaped(t), StoredKeyHider.escaped(StoredKeyHider.escaped(t))]);
-    const ordered = [...new Set(forms)].toSorted((a, b) => b.length - a.length);
-    return Object.fromEntries(Object.entries(record).map(([name, value]) => [name, StoredKeyHider.withoutRepeatsIn(name, value, ordered)]));
+    const texts = found.flatMap(t => t.texts);
+    if (!Object.hasOwn(payload, ProtocolResources.servedToolField))
+      return new MaskedKeys(shown, texts);
+    const served = payload[ProtocolResources.servedToolField] === Resources.terminalWriteTool
+      ? StoredKeyHider.maskIn(shown, ProtocolResources.servedInputField) : null;
+    return Object.isNull(served) ? null : new MaskedKeys(served.record, [...texts, ...served.texts]);
   }
 
-  private static withoutRepeatsIn(name: string, value: JsonValue, forms: readonly string[]): JsonValue {
-    if (Resources.storedNameFields.includes(name))
-      return value;
-    if (Object.isString(value))
-      return TypedCallReader.nameIn(value) === value ? value : forms.reduce((text, t) => text.replaceAll(t, ProtocolResources.maskedText), value);
-    if (Array.isArray(value))
-      return value.map(t => StoredKeyHider.withoutRepeatsIn(String.empty, t, forms));
-    return TypedCallReader.isJsonObject(value)
-      ? Object.fromEntries(Object.entries(value).map(([field, t]) => [field, StoredKeyHider.withoutRepeatsIn(field, t, forms)])) : value;
+  private static maskDetail(detail: JsonValue): MaskedKeys | null {
+    if (!TypedCallReader.isJsonObject(detail) || detail[Resources.labelField] !== Resources.terminalKeysLabel)
+      return null;
+    return detail[ProtocolResources.kindField] === PermissionDetailKind.Secret && Object.isNull(detail[ProtocolResources.valueField] ?? null)
+      ? new MaskedKeys(detail, [])
+      : detail[ProtocolResources.kindField] === PermissionDetailKind.Code ? MaskedKeys.ofField(detail, ProtocolResources.valueField) : null;
   }
 
-  private static escaped(text: string): string {
-    return JSON.stringify(text).slice(1, -1);
+  private static maskToolRequest(payload: JsonObject): MaskedKeys | null {
+    return payload[ProtocolResources.toolField] === Resources.ownTerminalWriteTool ? StoredKeyHider.maskIn(payload, ProtocolResources.inputField) : null;
+  }
+
+  private static maskCodexRequest(payload: JsonObject): MaskedKeys | null {
+    return payload[ProtocolResources.serverField] === ProtocolResources.mcpServerName && payload[ProtocolResources.messageField] === Resources.codexTerminalWriteQuestion
+      ? StoredKeyHider.maskIn(payload, ProtocolResources.argumentsField) : null;
+  }
+
+  private static maskAcpRequest(payload: JsonObject): MaskedKeys | null {
+    const call = payload[Resources.acpToolCallField] ?? null;
+    if (!TypedCallReader.isJsonObject(call) || !Object.isString(payload[Resources.sessionIdField]) || !Array.isArray(payload[ProtocolResources.optionsField]))
+      return null;
+    const raw = call[Resources.acpRawInputField] ?? null;
+    if (!TypedCallReader.isJsonObject(raw))
+      return null;
+    const isNamed = !Object.isNull(StoredKeyHider.argumentsFieldOf(call, raw)) || StoredKeyHider.isOwnTool(call[Resources.titleField])
+      && ![Resources.nameField, Resources.acpMetaField].some(t => Object.hasOwn(call, t)) && !Object.hasOwn(raw, Resources.useToolNameField);
+    return isNamed ? StoredKeyHider.maskAcpCall(call)?.in(payload, Resources.acpToolCallField) ?? null : null;
+  }
+
+  private static maskAcpCall(call: JsonObject, input?: JsonValue): MaskedKeys | null {
+    const raw = call[Resources.acpRawInputField] ?? null;
+    if (!Object.isString(call[Resources.acpToolCallIdField]) || !TypedCallReader.isJsonObject(raw))
+      return null;
+    const field = StoredKeyHider.argumentsFieldOf(call, raw);
+    const sent = Object.isNull(field) ? raw : raw[field];
+    if (!Object.isUndefined(input) && !StoredKeyHider.isSame(input, sent))
+      return null;
+    const masked = Object.isNull(field) ? MaskedKeys.ofInput(raw) : StoredKeyHider.maskIn(raw, field);
+    return masked?.in(call, Resources.acpRawInputField) ?? null;
+  }
+
+  private static argumentsFieldOf(call: JsonObject, raw: JsonObject): string | null {
+    if (call[Resources.nameField] === Resources.antigravityMcpToolName)
+      return raw[Resources.antigravityMcpServerField] === ProtocolResources.mcpServerName && raw[Resources.antigravityMcpToolField] === Resources.terminalWriteTool
+        ? Resources.antigravityMcpArgumentsField : null;
+    return StoredKeyHider.isOwnTool(raw[Resources.useToolNameField]) && !Object.hasOwn(raw, Resources.useToolFileField) ? Resources.useToolInputField : null;
+  }
+
+  private static isOwnTool(name: JsonValue | undefined): boolean {
+    return Object.isString(name) && Resources.acpTeamRunToolPattern.exec(name)?.[1] === Resources.terminalWriteTool;
+  }
+
+  private static maskIn(record: JsonObject, field: string): MaskedKeys | null {
+    return MaskedKeys.ofInput(record[field])?.in(record, field) ?? null;
+  }
+
+  private static isSame(one: JsonValue | undefined, other: JsonValue | undefined): boolean {
+    return JSON.stringify(one) === JSON.stringify(other);
   }
 }

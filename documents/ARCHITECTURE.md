@@ -1436,20 +1436,25 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The reclaim writes only the JSON, never through `saveFactsAsync`, so a message's row of `messageFacts` and its entry in `messageText` stay as they are, and the index grows by nothing.
   A message whose JSON can't be read stays as it is, and the log says how many did.
   An earlier TeamRun refuses a database with these tables too, whether the reclaim is done or not, since it would show only the heads.
+  A new statement on `messages` that needs a detail's value goes through `MessageTable`; one that looks for a text in the row adds that text to `Resources.searchedTexts`, and one that reads a field of a long list reads only what the head keeps.
+  A migration that changes the JSON in `messages` joins the open replies' rows first, and leaves `storedValues`, `storedMarks` and `storedLength` as they are, or puts the values back before it changes them.
 - Terminal keys that an earlier TeamRun stored readable are hidden once, by `StoredKeyCleanup`, since a new step stores them as `••••••••` (see the steps of Terminal's tools).
   The `20261222100000_StoredKeys` migration only owes the work in `owedReclaims`, one row for each place in `Resources.storedKeyPlaces`, worked off in this order: `stepKeys` for the steps of open replies, first since closing a reply moves them into its message, `messageKeys` for `messages`, `requestKeys` for the approvals that aren't pending, and `changeKeys` for the copies in `__changes`.
   The reclaim does it after `compact` and before `vacuum`, in the same small steps with rests, recorded places and `DiskRoom`'s check.
   The database opens with `secure_delete` on, which overwrites the replaced text with zeros, so it doesn't stay in the file's unused bytes or free pages and the file needs no rewrite for it; `teamrun.sqlite-wal` can hold it until the log restarts or the last connection closes.
-  Core can't tell which tool a step called, so Providers' `StoredKeyHider` tells it through `IStoredKeyHider`, with the readers that take new calls apart; a Core opened without one leaves the work owed.
-  It hides only the keys of `terminal_write`, in every provider's shape of the call and in a request's details, and the command of a Claude Code or Codex step from before typed keys were hidden, which held the keys with control characters escaped; page text and text typed on the computer stay.
-  Where the same step or request repeats the keys, as an output does, a repeat of at least 4 characters, `Resources.repeatedKeyLength`, is hidden too, as it is or escaped as JSON; a shorter one stays, since it would match ordinary words, and names, ids and states always stay.
+  Core can't tell which tool a step called, so Providers' `StoredKeyHider` tells it through `IStoredKeyHider`; a Core opened without one leaves the work owed.
+  A key is hidden only where the code knows the exact format an earlier version stored, and in doubt the record stays as it is, since a key that stays readable can still be hidden later while a text written over is gone.
+  In a step those are the input of a call that TeamRun itself marked as its `terminal_write` from an ACP agent (`rawInput` direct, routed by Grok or wrapped by Antigravity, and its copies `input` and `servedInput`, all the same), Pi's `mcp__teamrun__terminal_write`, and a local model's `terminal_write`, told from a tool that an extension adds to Pi by the provider kind of the reply.
+  In an ended request those are Terminal's own `Keys` and the call beside it, and the input in a request of Claude Code, Codex, Pi or an ACP agent that names TeamRun's `terminal_write`.
+  Only the text of `keys` changes; an output, an explanation, a title or metadata that repeats it stays.
+  `StoredKeySearch` then looks for what may still hold keys: readable `keys` beside a `terminal_id`, a call that names any server's `terminal_write` with an input it can't place, and a repeat of at least 4 characters, `Resources.repeatedKeyLength`.
+  The log says how many steps and requests those are, with the ones that can't be read, and never shows their text.
   Before it writes a record it compares it with the stored one, `HiddenText.isOnlyHidden`: everything but the hidden text must be the same, or nothing is written and the log counts the record.
-  A step that can't be read is carried over with its JSON, its stored values and their uses as they are, while the message's other steps are hidden; a record whose JSON can't be read stays whole, and both are counted.
+  A step or an approval that can't be read is carried over with its JSON, its stored values and their uses as they are, while the message's other steps are hidden.
+  The edits of a step of the work and the place it reached are saved in one transaction, so a stop, a crash or a full disk never leaves one without the other.
   A changed step is shortened again with a new `storedHash`, and a stored value that another message still uses stays for that one.
   `updatedAt` stays, no event is sent, and `MessagesService` forgets the messages it holds after each step that changed any.
   The keys can't be put back, and a backup or a copy of the database from before still holds them.
-  A new statement on `messages` that needs a detail's value goes through `MessageTable`; one that looks for a text in the row adds that text to `Resources.searchedTexts`, and one that reads a field of a long list reads only what the head keeps.
-  A migration that changes the JSON in `messages` joins the open replies' rows first, and leaves `storedValues`, `storedMarks` and `storedLength` as they are, or puts the values back before it changes them.
 - No step a provider sends makes its chat unreadable.
   TeamRun reads JSON up to 64 levels deep, `JsonReader.maximumDepth`, and a message adds levels around its steps, so a `MessageDetail` and an `Approval` keep their payload to 48 levels, `Resources.payloadMaximumDepth`; `JsonDepth` replaces what nests deeper with a short text that says so, and the rest of the step stays.
   The window then says that a part was left out, under the step's Input or Output, wherever that part was, and an approval's card says above the request's text, where no fold hides it, that the tool gets all of it once the person allows it.
@@ -2135,7 +2140,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The change feed only ever gets the hidden version (`Approval.withoutTypedText`), so a window, a second one and a reload read a waiting request from the `approvals` table, never from the feed.
   What the database's files hold after that: `secure_delete` overwrites the replaced text, but SQLite writes a change to the write-ahead log first, so `teamrun.sqlite` can keep the text until the next checkpoint, and `teamrun.sqlite-wal` until a later write restarts the log or the last connection closes.
   TeamRun forces neither when a request ends, and a copy of the files made while the request waited, such as a backup, keeps the text.
-  Requests an earlier version stored, and their rows in the change feed, stay as they are (#1524).
+  In requests an earlier version stored, and their rows in the change feed, `StoredKeyCleanup` later hides a terminal's keys, and other typed text stays as it is (#1524).
   A `browser_type` whose input isn't the tool's keeps no result or error either, from any provider: it says `The call failed.`, also when it was denied, or `Done.` when it ended well, and names no `servedTool`, so it can't take another call's record.
   A failed `browser_type` with the tool's input from Pi, a local model or an ACP agent keeps only `The call failed.`, since an error may repeat the text in another form.
   Such keys stay hidden after the result too, since these steps carry no report that says whether the terminal waited for a secret.

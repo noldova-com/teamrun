@@ -922,11 +922,14 @@ export class Resources {
   public static readonly requestKeysWork: string = "requestKeys";
   public static readonly changeKeysWork: string = "changeKeys";
   public static readonly mayHoldKeys: string = "instr(json, 'terminal') > 0";
+  public static readonly replyProviderKind: string = "(SELECT CASE WHEN json_valid(m.json) THEN CAST(json_extract(m.json, '$.provenance.requested.kind') AS TEXT) END "
+    + "FROM messages m WHERE m.id = messageId)";
+  public static readonly providerColumn: string = "provider";
   public static readonly storedKeyWorks: readonly string[] = [Resources.openStepKeysWork, Resources.messageKeysWork, Resources.requestKeysWork, Resources.changeKeysWork];
   public static readonly storedKeyPlaces: readonly StoredKeyPlace[] = [
     new StoredKeyPlace(Resources.openStepKeysWork,
       "SELECT rowid AS id, octet_length(json) AS bytes FROM openReplySteps WHERE rowid > ? ORDER BY rowid LIMIT ?",
-      `SELECT rowid AS position, json, '' AS entity FROM openReplySteps WHERE rowid > ? AND rowid <= ? AND ${Resources.mayHoldKeys} ORDER BY rowid`,
+      `SELECT rowid AS position, json, '' AS entity, ${Resources.replyProviderKind} AS provider FROM openReplySteps WHERE rowid > ? AND rowid <= ? AND ${Resources.mayHoldKeys} ORDER BY rowid`,
       "UPDATE openReplySteps SET json = ? WHERE rowid = ?"),
     new StoredKeyPlace(Resources.messageKeysWork,
       `SELECT rowid AS id, ${Resources.storedSizeOf} AS bytes FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?`,
@@ -2666,7 +2669,7 @@ export class Resources {
   }
 
   public static formatStoredKeysKept(count: number): string {
-    return `${count} records were left as they are while hiding stored terminal keys, since they can't be read or wouldn't stay the same.`;
+    return `${count} stored steps and requests may still hold typed terminal keys. TeamRun left what it can't read, or can't tell for certain, as it was.`;
   }
 
   public static formatMessagesKeptWhole(count: number): string {

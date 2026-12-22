@@ -2615,12 +2615,16 @@ export class Resources {
   public static readonly typedToolNamePattern: RegExp = new RegExp("^(?:(?:[A-Za-z]+: )?(?:\\S*[^A-Za-z0-9\\s])?teamrun[^A-Za-z0-9]{1,3}"
     + "|(?!\\S+ \\((?!teamrun )[^)]* MCP Server\\)))"
     + `(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})(?=$|[\\s:([{])`, "u");
-  public static readonly storedKeysModule: string = "terminal";
+  public static readonly terminalModule: string = "terminal";
+  public static readonly terminalKeysLabel: string = "Keys";
+  public static readonly terminalWriteAction: string = "write";
+  public static readonly ownTerminalWriteTool: string = Resources.formatTeamRunToolName(Resources.terminalWriteTool);
+  public static readonly codexTerminalWriteQuestion: string = "Allow the teamrun MCP server to run tool \"terminal_write\"?";
   public static readonly repeatedKeyLength: number = 4;
-  public static readonly writtenTextPattern: RegExp = /("keys"\s*:\s*)?("(?:[^"\\]|\\.)*")/g;
-  public static readonly storedNameFields: readonly string[] = ["id", "messageId", "toolUseId", "toolCallId", "sessionId", "terminalId", "terminal_id",
-    "sequence", "kind", "nativeKind", "status", "decision", "createdAt", "decidedAt", "tool", "tool_name", "server", "module", "servedTool", "risk",
-    "label", "type", "options"];
+  public static readonly storedInputFields: readonly string[] = ["input", "servedInput", "rawInput", "arguments", "args", "tool_input", "Arguments"];
+  public static readonly storedCallFields: readonly string[] = [Resources.terminalIdKey, "explanation"];
+  public static readonly storedTypingPattern: RegExp = /^(?:Used |Allow the \S+ MCP server to run tool ")?\S*terminal_write(?![A-Za-z0-9_])/iu;
+  public static readonly storedJsonPattern: RegExp = /^\s*[[{"]/u;
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;

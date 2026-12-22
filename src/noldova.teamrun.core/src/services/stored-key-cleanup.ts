@@ -11,10 +11,11 @@ import type { DataRecord } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { JsonDepth, MessageDetail, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { Approval, JsonDepth, MessageDetail, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../enums/change-entity.js";
 import type { IStoredKeyHider } from "../interfaces/i-stored-key-hider.js";
+import type { StoredKeyFinding } from "../models/stored-key-finding.js";
 import { Resources } from "../resources.js";
 import type { DiskRoom } from "./disk-room.js";
 import { HiddenText } from "./hidden-text.js";
@@ -28,6 +29,7 @@ export class StoredKeyCleanup extends SteppedWork {
   private readonly room: DiskRoom;
   private readonly kept: Set<string> = new Set();
   private changed: number = 0;
+  private hidden: number = 0;
 
   public constructor(connection: SqlConnection, table: MessageTable, hider: IStoredKeyHider, room: DiskRoom, pace?: StepPace) {
     super(connection, pace);
@@ -46,10 +48,11 @@ export class StoredKeyCleanup extends SteppedWork {
 
   protected override async takeStepAsync(budget: number): Promise<boolean> {
     this.room.require();
-    const changed = this.changed;
+    this.hidden = 0;
     const isWorking = await super.takeStepAsync(budget);
-    if (this.changed > changed)
+    if (this.hidden > 0)
       this.table.markRewritten();
+    this.changed += this.hidden;
     return isWorking;
   }
 
@@ -73,33 +76,35 @@ export class StoredKeyCleanup extends SteppedWork {
     if (changed > 0)
       await transaction.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.vacuumWork]));
     await transaction.executeAsync(new SqlQuery(Resources.advanceReclaim, [end, place.work]));
-    this.changed += changed;
+    this.hidden = changed;
     return true;
   }
 
   private async cleanAsync(work: string, update: string, record: DataRecord, transaction: SqlTransaction): Promise<boolean> {
     const position = record.readInteger(Resources.positionColumn);
+    const row = `${work} ${position}`;
     const json = record.readString(Resources.jsonColumn);
     const value = StoredKeyCleanup.parsed(json);
     if (Object.isUndefined(value) || !StoredKeyCleanup.isJsonObject(value))
-      return this.keep(work, position);
+      return this.keep(row);
     if (work === Resources.messageKeysWork)
-      return this.cleanMessageAsync(position, value, json, record, transaction);
-    const isMessage = record.readString(Resources.entityColumn) === ChangeEntity.Message;
-    const hidden = work === Resources.openStepKeysWork ? this.hiddenStepOf(value)
-      : isMessage ? this.hiddenMessageOf(value) : this.hider.hideRequest(value);
+      return this.cleanMessageAsync(row, value, json, record, transaction);
+    const hidden = work === Resources.openStepKeysWork ? this.hiddenStepOf(value, record.readNullableString(Resources.providerColumn), row)
+      : record.readString(Resources.entityColumn) === ChangeEntity.Message ? this.hiddenMessageOf(value, row) : this.hiddenRequestOf(value, row);
     if (Object.isNull(hidden))
       return false;
     if (JSON.stringify(value) !== json || !HiddenText.isOnlyHidden(value, hidden))
-      return this.keep(work, position);
+      return this.keep(row);
     await transaction.executeAsync(new SqlQuery(update, [JSON.stringify(hidden), position]));
     return true;
   }
 
-  private async cleanMessageAsync(position: number, message: JsonObject, json: string, record: DataRecord, transaction: SqlTransaction): Promise<boolean> {
+  private async cleanMessageAsync(row: string, message: JsonObject, json: string, record: DataRecord, transaction: SqlTransaction): Promise<boolean> {
+    if (!Array.isArray(message[ProtocolResources.detailsField]))
+      return this.keep(row);
     const id = record.readString(Resources.idColumn);
     const steps = await this.table.stored.expandStepsAsync(message, transaction);
-    const hidden = this.hiddenStepsOf(steps);
+    const hidden = this.hiddenStepsOf(steps, StoredKeyCleanup.providerOf(message), row);
     if (hidden.size === 0)
       return false;
     const isSafe = JSON.stringify(message) === json
@@ -107,41 +112,65 @@ export class StoredKeyCleanup extends SteppedWork {
     const compact = isSafe
       ? await this.table.stored.replaceStepsAsync(id, message, record.readNullableInteger(Resources.storedLengthColumn), hidden, transaction) : null;
     if (Object.isNull(compact))
-      return this.keep(Resources.messageKeysWork, position);
+      return this.keep(row);
     await transaction.executeAsync(new SqlQuery(Resources.compactMessage, [compact.json, compact.storedLength, id]));
     return true;
   }
 
-  private hiddenStepsOf(steps: readonly JsonValue[]): ReadonlyMap<number, JsonObject> {
+  private hiddenStepsOf(steps: readonly JsonValue[], provider: string | null, row: string): ReadonlyMap<number, JsonObject> {
     const hidden = new Map<number, JsonObject>();
     steps.forEach((step, index) => {
-      const changed = StoredKeyCleanup.isJsonObject(step) ? this.hiddenStepOf(step) : null;
+      const changed = this.hiddenStepOf(step, provider, `${row} ${index}`);
       if (!Object.isNull(changed))
         hidden.set(index, changed);
     });
     return hidden;
   }
 
-  private hiddenMessageOf(message: JsonObject): JsonObject | null {
+  private hiddenMessageOf(message: JsonObject, row: string): JsonObject | null {
     const steps = message[ProtocolResources.detailsField];
-    const details = Array.isArray(steps) ? steps : [];
-    const hidden = this.hiddenStepsOf(details);
-    return hidden.size === 0 ? null : { ...message, [ProtocolResources.detailsField]: details.map((t, index) => hidden.get(index) ?? t) };
+    if (!Array.isArray(steps))
+      return this.skip(row);
+    const hidden = this.hiddenStepsOf(steps, StoredKeyCleanup.providerOf(message), row);
+    return hidden.size === 0 ? null : { ...message, [ProtocolResources.detailsField]: steps.map((t, index) => hidden.get(index) ?? t) };
   }
 
-  private hiddenStepOf(step: JsonObject): JsonObject | null {
-    return StoredKeyCleanup.isReadable(step) ? this.hider.hideStep(step) : null;
+  private hiddenStepOf(step: JsonValue, provider: string | null, place: string): JsonObject | null {
+    return StoredKeyCleanup.isJsonObject(step) && StoredKeyCleanup.isReadable(() => MessageDetail.fromJson(step))
+      ? this.take(this.hider.hideStep(step, provider), place) : this.skip(place);
   }
 
-  private keep(work: string, position: number): boolean {
-    this.kept.add(`${work} ${position}`);
+  private hiddenRequestOf(request: JsonObject, place: string): JsonObject | null {
+    return StoredKeyCleanup.isReadable(() => Approval.fromJson(request)) ? this.take(this.hider.hideRequest(request), place) : this.skip(place);
+  }
+
+  private take(finding: StoredKeyFinding, place: string): JsonObject | null {
+    if (finding.isLeft)
+      this.kept.add(place);
+    return finding.hidden;
+  }
+
+  private skip(place: string): null {
+    this.kept.add(place);
+    return null;
+  }
+
+  private keep(row: string): boolean {
+    this.kept.add(row);
     return false;
   }
 
-  private static isReadable(step: JsonObject): boolean {
+  private static providerOf(message: JsonObject): string | null {
+    const provenance = message[ProtocolResources.provenanceField] ?? null;
+    const requested = StoredKeyCleanup.isJsonObject(provenance) ? provenance[ProtocolResources.requestedField] ?? null : null;
+    const kind = StoredKeyCleanup.isJsonObject(requested) ? requested[ProtocolResources.kindField] : null;
+    return Object.isString(kind) ? kind : null;
+  }
+
+  private static isReadable(read: () => Approval | MessageDetail): boolean {
     try {
-      MessageDetail.fromJson(step);
-      return true;
+      const record = read();
+      return !(record instanceof MessageDetail && record.isUnreadable);
     }
     catch (error) {
       if (error instanceof JsonException || error instanceof ArgumentException)

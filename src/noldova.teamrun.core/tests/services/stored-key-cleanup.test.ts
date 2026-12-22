@@ -11,7 +11,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, DiskRoom, DiskRoomException, MessagesService, Resources, StoredKeyCleanup, StoredValues } from "@noldova/teamrun.core";
-import { ApprovalStatus, MessageContentReadParams, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, MessageContentReadParams, MessageStatus,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { FakeKeyHider } from "../fixtures/fake-key-hider.fixture.js";
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
@@ -112,7 +113,7 @@ export class StoredKeyCleanupTests {
     const [whole] = await StoredKeyCleanupTests.readWholeAsync(host);
     Assert.isTrue(whole?.includes(`kept ${StoredKeyCleanupTests.LONG}`.slice(0, 20)) === true);
     Assert.areEqual(1, cleanup.changedCount);
-    Assert.areEqual(0, cleanup.keptCount);
+    Assert.areEqual(1, cleanup.keptCount);
   }
 
   @TestMethod
@@ -159,10 +160,12 @@ export class StoredKeyCleanupTests {
     const json = StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.keyStepOf(isStored ? StoredKeyCleanupTests.LONG : "ok"), broken]);
     await (isStored ? StoredKeyCleanupTests.storeAsync(host, "m1", 1, json) : host.saveAsync("m1", 1, json));
     await StoredKeyCleanupTests.oweAsync(host);
+    const cleanup = StoredKeyCleanupTests.cleanupOf(host);
 
-    await StoredKeyCleanupTests.cleanupOf(host).runAsync(new AbortController().signal);
+    await cleanup.runAsync(new AbortController().signal);
 
     const steps = await StoredKeyCleanupTests.readStepsAsync(host);
+    Assert.areEqual(1, cleanup.keptCount);
     Assert.areEqual(JSON.stringify(broken), steps[1]);
     Assert.isFalse((steps[0] ?? StoredKeyCleanupTests.KEYS).includes(StoredKeyCleanupTests.KEYS));
   }
@@ -188,16 +191,86 @@ export class StoredKeyCleanupTests {
   }
 
   @TestMethod
+  public async leavesUnreadableStepsAndRequestsInEveryPlaceAndLogsTheirCountWithoutTheirText(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync(log, undefined, new FakeKeyHider());
+    const broken = { sequence: 1, text: "terminal", payload: { keys: StoredKeyCleanupTests.KEYS } };
+    const only = StoredKeyCleanupTests.messageOf("only", [broken]);
+    const beside = StoredKeyCleanupTests.messageOf("beside", [StoredKeyCleanupTests.keyStepOf("ok"), broken]);
+    await host.saveAsync("only", 1, only);
+    await host.saveAsync("beside", 2, beside);
+    await host.saveAsync("list", 3, JSON.stringify({ ...StoredKeyCleanupTests.jsonOf("list"), details: `terminal ${StoredKeyCleanupTests.KEYS}` }));
+    await host.saveAsync("open", 4, MessageChangeHost.jsonOf("open"));
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET status = ? WHERE id = 'open'", [MessageStatus.Running]));
+    await host.waitAsync("open", 1, JSON.stringify(broken));
+    const request = StoredKeyCleanupTests.requestOf("ended").replace("\"createdAt\"", "\"created\"");
+    await StoredKeyCleanupTests.askAsync(host, "ended", ApprovalStatus.Approved, request);
+    await host.copyAsync("beside", undefined, beside);
+    await host.context.database.changeFeed.appendAsync(ChangeEntity.Approval, "ended", ChangeOperation.Insert, request);
+    const before = await StoredKeyCleanupTests.dumpAsync(host);
+    await StoredKeyCleanupTests.oweAsync(host);
+
+    host.context.reclaimOwedSpace();
+    await host.context.whenReclaimedAsync();
+
+    Assert.areEqual(before.map(t => t.replace(JSON.stringify(StoredKeyCleanupTests.keyStepOf("ok")), StoredKeyCleanupTests.hidden(JSON.stringify(StoredKeyCleanupTests.keyStepOf("ok")))))
+      .join("\n"), (await StoredKeyCleanupTests.dumpAsync(host)).join("\n"));
+    Assert.isTrue(log.lines.includes(Resources.formatStoredKeysHidden(2)), log.lines.join("|"));
+    Assert.isTrue(log.lines.includes(Resources.formatStoredKeysKept(7)), log.lines.join("|"));
+    Assert.isFalse(log.lines.some(t => t.includes(StoredKeyCleanupTests.KEYS)));
+    Assert.areEqual(String.empty, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  public async countsWhatTheHiderLeaves(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const left = StoredKeyCleanupTests.messageOf("left", [StoredKeyCleanupTests.stepOf({ isLeft: true }), StoredKeyCleanupTests.stepOf({ keys: StoredKeyCleanupTests.KEYS, isLeft: true })]);
+    await host.saveAsync("left", 1, left);
+    await StoredKeyCleanupTests.oweAsync(host);
+    const cleanup = StoredKeyCleanupTests.cleanupOf(host);
+
+    await cleanup.runAsync(new AbortController().signal);
+
+    Assert.areEqual(StoredKeyCleanupTests.hidden(left), (await host.readMessagesAsync()).join("\n"));
+    Assert.areEqual(1, cleanup.changedCount);
+    Assert.areEqual(2, cleanup.keptCount);
+  }
+
+  @TestMethod
+  public async tellsTheHiderWhichProviderEachReplyAskedFor(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const provenance = { requested: { kind: "local" } };
+    const step = StoredKeyCleanupTests.keyStepOf("ok");
+    const reply = JSON.stringify({ ...StoredKeyCleanupTests.valueOf(StoredKeyCleanupTests.messageOf("reply", [step])), provenance });
+    await host.saveAsync("reply", 1, reply);
+    await host.saveAsync("open", 2, JSON.stringify({ ...StoredKeyCleanupTests.jsonOf("open"), provenance }));
+    await host.saveAsync("plain", 3, StoredKeyCleanupTests.messageOf("plain", [step]));
+    await host.saveAsync("odd", 4, JSON.stringify({ ...StoredKeyCleanupTests.valueOf(StoredKeyCleanupTests.messageOf("odd", [step])), provenance: { requested: { kind: 1 } } }));
+    await host.saveAsync("bare", 5, MessageChangeHost.jsonOf("bare"));
+    await host.saveAsync("broken", 6, "{");
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET status = ? WHERE id IN ('open', 'bare', 'broken')", [MessageStatus.Running]));
+    for (const id of ["open", "bare", "broken"])
+      await host.waitAsync(id, 1, JSON.stringify(step));
+    await host.copyAsync("reply", undefined, reply);
+    await StoredKeyCleanupTests.oweAsync(host);
+    const hider = new FakeKeyHider();
+
+    await StoredKeyCleanupTests.cleanupOf(host, hider).runAsync(new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify(["local", null, null, "local", null, null, "local"]), JSON.stringify(hider.providerKinds));
+  }
+
+  @TestMethod
   public async leavesARequestThatStillWaitsAndItsCopies(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     await host.saveAsync("m1", 1);
     await StoredKeyCleanupTests.askAsync(host, "waiting", ApprovalStatus.Pending);
-    await host.context.database.changeFeed.appendAsync(ChangeEntity.Approval, "waiting", ChangeOperation.Insert, StoredKeyCleanupTests.requestOf("waiting"));
+    await host.context.database.changeFeed.appendAsync(ChangeEntity.Approval, "waiting", ChangeOperation.Insert, StoredKeyCleanupTests.requestOf("waiting", ApprovalStatus.Pending));
     await StoredKeyCleanupTests.oweAsync(host);
 
     await StoredKeyCleanupTests.cleanupOf(host).runAsync(new AbortController().signal);
 
-    Assert.areEqual([0, 0].map(() => StoredKeyCleanupTests.requestOf("waiting")).join("\n"),
+    Assert.areEqual([0, 0].map(() => StoredKeyCleanupTests.requestOf("waiting", ApprovalStatus.Pending)).join("\n"),
       (await StoredKeyCleanupTests.readAsync(host, "SELECT json FROM approvals UNION ALL SELECT payload AS json FROM __changes")).join("\n"));
   }
 
@@ -249,6 +322,82 @@ export class StoredKeyCleanupTests {
   }
 
   @TestMethod
+  public async endsWithTheSameDatabaseWhereverAStopComes(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync(null, undefined, new FakeKeyHider());
+    await StoredKeyCleanupTests.fillAsync(host);
+    await using whole = await host.openCopyAsync();
+    await StoredKeyCleanupTests.cleanupOf(whole).runAsync(new AbortController().signal);
+    const expected = (await StoredKeyCleanupTests.dumpAsync(whole)).join("\n");
+    let isDone = false;
+    let steps = 0;
+
+    while (!isDone) {
+      steps++;
+      await using stopped = await host.openCopyAsync();
+      const stop = new AbortController();
+      const last = steps;
+      let taken = 0;
+      {
+        using _ = new StatementTrap(stopped.connection, t => {
+          if (t.text === Resources.selectOwedReclaimPositions && ++taken === last)
+            stop.abort();
+          return t;
+        });
+        isDone = await StoredKeyCleanupTests.cleanupOf(stopped).runAsync(stop.signal);
+      }
+      await using next = await stopped.openCopyAsync();
+      Assert.isTrue(await StoredKeyCleanupTests.cleanupOf(next).runAsync(new AbortController().signal));
+      Assert.areEqual(expected, (await StoredKeyCleanupTests.dumpAsync(next)).join("\n"), `after ${steps} steps`);
+    }
+
+    Assert.isTrue(steps > Resources.storedKeyPlaces.length * 2, String(steps));
+    Assert.isFalse(expected.includes(StoredKeyCleanupTests.KEYS));
+  }
+
+  @TestMethod
+  public async undoesTheEditsOfAStepWhosePlaceIsntSaved(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await StoredKeyCleanupTests.fillAsync(host);
+    const before = (await StoredKeyCleanupTests.dumpAsync(host)).join("\n");
+    const owed = await host.readOwedAsync();
+    const cleanup = StoredKeyCleanupTests.cleanupOf(host);
+    {
+      using _ = new StatementTrap(host.connection, t => t.text === Resources.advanceReclaim ? new SqlQuery("INSERT INTO nowhere VALUES (1)") : t);
+      await Assert.throwsAsync(() => cleanup.runAsync(new AbortController().signal), Error);
+    }
+
+    Assert.areEqual(before, (await StoredKeyCleanupTests.dumpAsync(host)).join("\n"));
+    Assert.areEqual(owed, await host.readOwedAsync());
+    Assert.areEqual(0, cleanup.changedCount);
+    Assert.isTrue(await cleanup.runAsync(new AbortController().signal));
+    Assert.isFalse((await StoredKeyCleanupTests.dumpAsync(host)).some(t => t.includes(StoredKeyCleanupTests.KEYS)));
+  }
+
+  @TestMethod
+  public async keepsEveryRecordWholeWhenTheDiskIsFullAndCarriesOnOnceItHasRoom(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const noise = Array.from({ length: 40_000 }, (_, i) => (i * 104_729 % 1_000_003).toString(36)).join(" ");
+    const json = StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.keyStepOf(`${StoredKeyCleanupTests.KEYS} ${noise}`)]);
+    await StoredKeyCleanupTests.storeAsync(host, "m1", 1, json);
+    await StoredKeyCleanupTests.oweAsync(host);
+    await host.connection.executeAsync(new SqlQuery("VACUUM"));
+    const pages = (await host.connection.queryAsync(new SqlQuery("PRAGMA page_count")))[0]?.readInteger("page_count") ?? 0;
+    await host.connection.queryAsync(new SqlQuery(`PRAGMA max_page_count = ${pages}`));
+    const before = (await StoredKeyCleanupTests.dumpAsync(host)).join("\n");
+    const cleanup = StoredKeyCleanupTests.cleanupOf(host);
+
+    const failure = await Assert.throwsAsync(() => cleanup.runAsync(new AbortController().signal), Error);
+
+    Assert.isTrue(Resources.formatDatabaseFailure(failure).includes("database or disk is full"), Resources.formatDatabaseFailure(failure));
+    Assert.areEqual(before, (await StoredKeyCleanupTests.dumpAsync(host)).join("\n"));
+    Assert.areEqual(json, (await StoredKeyCleanupTests.readWholeAsync(host)).join("\n"));
+    Assert.areEqual(0, cleanup.changedCount);
+    await host.connection.queryAsync(new SqlQuery(`PRAGMA max_page_count = ${pages * 10}`));
+    Assert.isTrue(await cleanup.runAsync(new AbortController().signal));
+    Assert.areEqual(StoredKeyCleanupTests.hidden(json), (await StoredKeyCleanupTests.readWholeAsync(host)).join("\n"));
+  }
+
+  @TestMethod
   public async staysOwedWhileTheDiskIsNearlyFull(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const json = StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.keyStepOf("ok")]);
@@ -297,14 +446,48 @@ export class StoredKeyCleanupTests {
     return JSON.stringify({ ...message, [ProtocolResources.detailsField]: steps.map((t, sequence) => ({ ...t, sequence })) });
   }
 
-  private static requestOf(id: string): string {
-    return JSON.stringify({ id, summary: `terminal ${StoredKeyCleanupTests.KEYS}`, payload: { keys: StoredKeyCleanupTests.KEYS } });
+  private static valueOf(json: string): JsonObject {
+    const value: JsonObject = JSON.parse(json);
+    return value;
   }
 
-  private static async askAsync(host: MessageChangeHost, id: string, status: ApprovalStatus): Promise<void> {
+  private static jsonOf(id: string): JsonObject {
+    return StoredKeyCleanupTests.valueOf(MessageChangeHost.jsonOf(id));
+  }
+
+  private static requestOf(id: string, status: ApprovalStatus = ApprovalStatus.Approved): string {
+    const isPending = status === ApprovalStatus.Pending;
+    return JSON.stringify(new Approval(id, "m1", ApprovalKind.Tool, "tool", `terminal ${StoredKeyCleanupTests.KEYS}`, { keys: StoredKeyCleanupTests.KEYS },
+      [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], status, isPending ? null : "allow", StoredKeyCleanupTests.TIME,
+      isPending ? null : StoredKeyCleanupTests.TIME).toJson());
+  }
+
+  private static async fillAsync(host: MessageChangeHost): Promise<void> {
+    const plain = StoredKeyCleanupTests.messageOf("plain", [StoredKeyCleanupTests.keyStepOf("ok")]);
+    await StoredKeyCleanupTests.storeAsync(host, "long", 1, StoredKeyCleanupTests.messageOf("long", [StoredKeyCleanupTests.keyStepOf(`${StoredKeyCleanupTests.LONG}${StoredKeyCleanupTests.KEYS}`)]));
+    for (let i = 0; i < Resources.indexStepRows + 1; i++)
+      await host.saveAsync(`m${i}`, i + 2, StoredKeyCleanupTests.messageOf(`m${i}`, [StoredKeyCleanupTests.keyStepOf(String(i))]));
+    await host.saveAsync("open", 1_000, MessageChangeHost.jsonOf("open"));
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET status = ? WHERE id = 'open'", [MessageStatus.Running]));
+    await host.waitAsync("open", 1, JSON.stringify(StoredKeyCleanupTests.keyStepOf("ok")));
+    await StoredKeyCleanupTests.askAsync(host, "ended", ApprovalStatus.Approved);
+    await host.copyAsync("plain", undefined, plain);
+    await host.context.database.changeFeed.appendAsync(ChangeEntity.Approval, "ended", ChangeOperation.Insert, StoredKeyCleanupTests.requestOf("ended"));
+    await StoredKeyCleanupTests.oweAsync(host);
+  }
+
+  private static async dumpAsync(host: MessageChangeHost): Promise<readonly string[]> {
+    const rows = await StoredKeyCleanupTests.readAsync(host, "SELECT json || ' ' || coalesce(storedLength, '') || ' ' || updatedAt AS json FROM messages ORDER BY rowid");
+    const others = await StoredKeyCleanupTests.readAsync(host, "SELECT json FROM openReplySteps UNION ALL SELECT json FROM approvals UNION ALL SELECT payload FROM __changes");
+    const values = await StoredKeyCleanupTests.readAsync(host, "SELECT hash || ' ' || hex(data) AS json FROM messageContents ORDER BY hash");
+    const uses = await StoredKeyCleanupTests.readAsync(host, "SELECT messageId || ' ' || hash AS json FROM messageContentUses JOIN messageContents ON id = contentId ORDER BY messageId, hash");
+    return [...rows, ...others, ...values, ...uses];
+  }
+
+  private static async askAsync(host: MessageChangeHost, id: string, status: ApprovalStatus, json: string = StoredKeyCleanupTests.requestOf(id, status)): Promise<void> {
     await host.connection.executeAsync(new SqlQuery(
       "INSERT INTO approvals (id, messageId, chatId, status, json, createdAt, updatedAt) SELECT ?, id, 'c1', ?, ?, ?, ? FROM messages ORDER BY sequence LIMIT 1",
-      [id, status, StoredKeyCleanupTests.requestOf(id), StoredKeyCleanupTests.TIME, StoredKeyCleanupTests.TIME]));
+      [id, status, json, StoredKeyCleanupTests.TIME, StoredKeyCleanupTests.TIME]));
   }
 
   private static async storeAsync(host: MessageChangeHost, id: string, sequence: number, json: string): Promise<void> {

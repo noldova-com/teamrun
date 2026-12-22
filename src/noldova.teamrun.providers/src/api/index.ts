@@ -348,6 +348,8 @@ export { TypedDispatcher } from "../models/typed-dispatcher.js";
 export { TypedTool } from "../models/typed-tool.js";
 export { TypedToolWords } from "../models/typed-tool-words.js";
 export { SendResultText } from "../services/send-result-text.js";
+export { MaskedKeys } from "../models/masked-keys.js";
+export { StoredKeySearch } from "../services/stored-key-search.js";
 export { StoredKeyHider } from "../services/stored-key-hider.js";
 export { TypedCallReader } from "../services/typed-call.reader.js";
 export { AcpTypedCall } from "../services/acp/acp-typed-call.js";

@@ -7,31 +7,34 @@
  */
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { IStoredKeyHider } from "@noldova/teamrun.core";
+import { type IStoredKeyHider, StoredKeyFinding } from "@noldova/teamrun.core";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 export class FakeKeyHider implements IStoredKeyHider {
   public static readonly KEYS: string = "hunter2";
+  public readonly providerKinds: (string | null)[] = [];
   private readonly spoils: boolean;
 
   public constructor(spoils: boolean = false) {
     this.spoils = spoils;
   }
 
-  public hideStep(step: JsonObject): JsonObject | null {
+  public hideStep(step: JsonObject, providerKind: string | null): StoredKeyFinding {
+    this.providerKinds.push(providerKind);
     return this.hide(step);
   }
 
-  public hideRequest(request: JsonObject): JsonObject | null {
+  public hideRequest(request: JsonObject): StoredKeyFinding {
     return this.hide(request);
   }
 
-  private hide(record: JsonObject): JsonObject | null {
+  private hide(record: JsonObject): StoredKeyFinding {
     const payload = record[ProtocolResources.payloadField] ?? null;
+    const isLeft = FakeKeyHider.isJsonObject(payload) && payload["isLeft"] === true;
     if (!FakeKeyHider.isJsonObject(payload) || payload["keys"] !== FakeKeyHider.KEYS)
-      return null;
+      return new StoredKeyFinding(null, isLeft);
     const hidden: JsonObject = JSON.parse(JSON.stringify(record).replaceAll(FakeKeyHider.KEYS, ProtocolResources.maskedText));
-    return this.spoils ? { ...hidden, [ProtocolResources.textField]: "Another text" } : hidden;
+    return new StoredKeyFinding(this.spoils ? { ...hidden, [ProtocolResources.textField]: "Another text" } : hidden, isLeft);
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {

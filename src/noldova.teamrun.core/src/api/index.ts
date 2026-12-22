@@ -189,6 +189,7 @@ export { UnflushedTransaction } from "../services/unflushed-transaction.js";
 export { SearchIndexRebuild } from "../services/search-index-rebuild.js";
 export { MessageChangeCut } from "../services/message-change-cut.js";
 export { DiskRoom } from "../services/disk-room.js";
+export { StoredKeyFinding } from "../models/stored-key-finding.js";
 export { StoredKeyPlace } from "../models/stored-key-place.js";
 export { HiddenText } from "../services/hidden-text.js";
 export { StoredKeyCleanup } from "../services/stored-key-cleanup.js";

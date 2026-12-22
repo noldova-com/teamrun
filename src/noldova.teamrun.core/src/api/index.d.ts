@@ -4904,6 +4904,9 @@ export declare class Resources {
   public static readonly mayHoldKeys: string;
   /** The names in `owedReclaims` of the work that hides stored terminal keys, in the order it is done, one for each of `storedKeyPlaces`. */
   public static readonly storedKeyWorks: readonly string[];
+  /** Reads the provider kind that the reply of a waiting step asked for, or null when its message is gone, can't be read or names none. */
+  public static readonly replyProviderKind: string;
+  public static readonly providerColumn: string;
   /**
    * The places `StoredKeyCleanup` goes through, in this order: a waiting step moves into its message when the reply is written whole, so the
    * waiting steps come before the messages.
@@ -10649,6 +10652,15 @@ export declare class StoredKeyPlace {
   public constructor(work: string, selectRows: string, selectCandidates: string, update: string);
 }
 
+/** What `IStoredKeyHider` found in one step or one request. */
+export declare class StoredKeyFinding {
+  /** The record with its keys hidden and all else the same, or null when nothing in it was hidden. */
+  public readonly hidden: JsonObject | null;
+  /** Whether the record may still hold typed keys, which stay as they are because the hider can't tell for certain where they are. */
+  public readonly isLeft: boolean;
+  public constructor(hidden: JsonObject | null, isLeft: boolean);
+}
+
 /** Compares a record with the same one after its keys were hidden. */
 export declare class HiddenText {
   /** Whether two JSON values are the same but for parts of their strings that the second one shows as `maskedText`. */
@@ -10657,13 +10669,13 @@ export declare class HiddenText {
 
 /**
  * Hides the terminal keys that earlier versions stored, once, in each of `Resources.storedKeyPlaces`. It changes a record only when all but
- * the hidden keys stays the same, and otherwise leaves and counts it. A step that can't be read stays exactly as it is stored, beside its
- * message's other steps. A message's time of change stays, and `MessageTable.markRewritten` tells the readers that keep its text.
+ * the hidden keys stays the same, and otherwise leaves and counts it. A step or a request that can't be read stays exactly as it is stored,
+ * a step beside its message's other steps, and is counted too. A message's time of change stays, and `MessageTable.markRewritten` tells the readers that keep its text.
  */
 export declare class StoredKeyCleanup extends SteppedWork {
   /** How many records this run changed. */
   public get changedCount(): number;
-  /** How many records this run left as they are because they can't be read or wouldn't stay the same. */
+  /** How many steps and requests of this run may still hold typed keys: left whole, or with text besides the hidden keys that stayed. */
   public get keptCount(): number;
 
   /**
@@ -17187,12 +17199,16 @@ export declare class ComputerUseGrantTimings {
   public static createDefault(): ComputerUseGrantTimings;
 }
 
-/** Hides the terminal keys that an earlier version stored, by the providers' rule for new ones. */
+/** Hides the terminal keys that an earlier version stored, only where it knows the exact format of the step or the request. */
 export interface IStoredKeyHider {
-  /** Hides the keys of a step, a detail's JSON; null when it holds none to hide. */
-  hideStep(step: JsonObject): JsonObject | null;
-  /** Hides the keys of a request that has ended, an approval's JSON; null when it holds none to hide. */
-  hideRequest(request: JsonObject): JsonObject | null;
+  /**
+   * Hides the keys of a step.
+   * @param step A detail's JSON.
+   * @param providerKind The provider kind its reply asked for, or null when it isn't known.
+   */
+  hideStep(step: JsonObject, providerKind: string | null): StoredKeyFinding;
+  /** Hides the keys of a request that has ended, an approval's JSON. */
+  hideRequest(request: JsonObject): StoredKeyFinding;
 }
 
 /**

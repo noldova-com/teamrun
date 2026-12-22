@@ -46,6 +46,7 @@ import type {
   SharedMcpRefusal,
   SignInCheck,
   SteerOutcome,
+  StoredKeyFinding,
   TaskEnd,
   TaskStart,
   TurnDetail,
@@ -6650,14 +6651,26 @@ export declare class Resources {
   public static readonly unreadTypedInput: string;
   /** The summary an ended request keeps when its typing call names no tool. */
   public static readonly unnamedTypedCall: string;
-  /** The module whose stored requests hold keys, `terminal`. */
-  public static readonly storedKeysModule: string;
-  /** The fewest characters a key text needs for `StoredKeyHider` to hide its repeats; a shorter one is also part of ordinary text. */
+  /** The module of Terminal's own requests, `terminal`. */
+  public static readonly terminalModule: string;
+  /** The label of the keys in a request of Terminal's `terminal_write`, `Keys`. */
+  public static readonly terminalKeysLabel: string;
+  /** The action of a request of Terminal's `terminal_write`, `write`. */
+  public static readonly terminalWriteAction: string;
+  /** The name a provider gives `terminal_write` of TeamRun's server, `mcp__teamrun__terminal_write`. */
+  public static readonly ownTerminalWriteTool: string;
+  /** What Codex asks before it calls `terminal_write` of TeamRun's server. */
+  public static readonly codexTerminalWriteQuestion: string;
+  /** The fewest characters a key text needs for `StoredKeySearch` to look for its repeats; a shorter one is also part of ordinary text. */
   public static readonly repeatedKeyLength: number;
-  /** Finds each string of a JSON text, with the name `keys` before it when it is that field's value. */
-  public static readonly writtenTextPattern: RegExp;
-  /** The fields of stored steps and requests that hold names, ids, states and times, in which `StoredKeyHider` hides no repeats. */
-  public static readonly storedNameFields: readonly string[];
+  /** The fields in which stored steps and requests keep a call's input. */
+  public static readonly storedInputFields: readonly string[];
+  /** The fields of a `terminal_write` input that hold no keys. */
+  public static readonly storedCallFields: readonly string[];
+  /** Finds `terminal_write` in the name, title or question of a stored call, of any server. */
+  public static readonly storedTypingPattern: RegExp;
+  /** Finds a text that may be JSON's. */
+  public static readonly storedJsonPattern: RegExp;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
@@ -13588,17 +13601,48 @@ export declare class TypedCallReader {
   public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
+/** A stored record with its typed keys hidden and all else the same. */
+export declare class MaskedKeys {
+  public readonly record: JsonObject;
+  /** The keys that were readable, without those already hidden. */
+  public readonly texts: readonly string[];
+  public constructor(record: JsonObject, texts: readonly string[]);
+
+  /** Hides the keys of a `terminal_write` input; null when it isn't an object whose `terminal_id` and `keys` are texts. */
+  public static ofInput(input: JsonValue | undefined): MaskedKeys | null;
+
+  /** Hides the text of one field; null when that field isn't a text. */
+  public static ofField(record: JsonObject, field: string): MaskedKeys | null;
+
+  /** Whether a text shows no keys: it is hidden already, or only blank, as Enter is. */
+  public static isHidden(text: string): boolean;
+
+  /** Puts the record in a field of another one. */
+  public in(record: JsonObject, field: string): MaskedKeys;
+}
+
+/** Tells whether a stored step or request may still hold typed terminal keys. It changes nothing, and in doubt says yes. */
+export declare class StoredKeySearch {
+  /**
+   * Whether a record has readable `keys` beside a `terminal_id`, or, when it names `terminal_write` of any server, readable `keys` or an input
+   * without the field anywhere, also in a text that is JSON.
+   */
+  public static holdsKeys(record: JsonObject): boolean;
+
+  /** Whether a record repeats one of the keys, of `Resources.repeatedKeyLength` characters or more, as it is or escaped as JSON. */
+  public static repeats(record: JsonObject, keys: readonly string[]): boolean;
+}
+
 /**
- * Hides the terminal keys that an earlier version stored, in one step or one request. It finds a call as `TypedCallReader` and `AcpTypedCall`
- * do for a new one, writes `maskedText` for the keys, and also wherever the same step or request repeats a key text of
- * `Resources.repeatedKeyLength` characters or more. All other text, such as what was typed on a page, stays as it is.
+ * Hides the terminal keys that an earlier version stored, in one step or one request. It changes only the field of the keys, and only in a
+ * record of exactly the format that a provider's steps or requests had. It leaves everything else as it is, and says whether that may hold keys.
  */
 export declare class StoredKeyHider implements IStoredKeyHider {
-  /** Hides the keys of a step, a detail's JSON; null when it holds none to hide. */
-  public hideStep(step: JsonObject): JsonObject | null;
+  /** Hides the keys of a step of TeamRun's `terminal_write` from an ACP agent, Pi or, by the provider's kind, a local model. */
+  public hideStep(step: JsonObject, providerKind: string | null): StoredKeyFinding;
 
-  /** Hides the keys of a request that has ended, an approval's JSON; null when it holds none to hide. */
-  public hideRequest(request: JsonObject): JsonObject | null;
+  /** Hides the keys of an ended request for TeamRun's `terminal_write` from Terminal, Claude Code, Codex, Pi or an ACP agent. */
+  public hideRequest(request: JsonObject): StoredKeyFinding;
 }
 
 /**
