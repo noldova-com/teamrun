@@ -8600,11 +8600,11 @@ export declare class Resources {
   public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
 
   /**
-   * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
+   * Formats the note for a reply, a wake's or a person's, stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
    */
-  public static formatClaudeWakePlanModeRefused(error: string): string;
+  public static formatClaudePlanModeRefused(error: string): string;
 
   /**
    * Explains that Claude Code didn't answer the request to leave its plan mode within the request time, in seconds.
@@ -11043,6 +11043,14 @@ export declare class ClaudeChat {
   public returnToPlan(): Promise<void>;
 
   /**
+   * Returns the query to its plan mode after Claude Code left it by itself for a plan whose approval no longer counts, as `returnToPlan` does. When
+   * Claude Code refuses it or doesn't answer within the request timeout, the turn is stopped with a note that says why, and the query ends.
+   * @param turn The turn whose plan was approved.
+   * @returns When the query plans again or its turn was stopped.
+   */
+  public planAgainAsync(turn: ClaudeTurn): Promise<void>;
+
+  /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
    * @param mode The mode.
    * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
@@ -11199,11 +11207,14 @@ export declare class ClaudeTurn {
    * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
    * @param stepLimit The most steps the reply may take. A reply that reaches it fails with `Resources.formatStepLimitReached`, offering
    * `ReplyAction.RaiseStepLimit`; `null`, the default, for a turn the person's limit doesn't bound.
+   * @param planAgainAsync Returns Claude Code to its plan mode, which it leaves by itself once its `ExitPlanMode` call is allowed, when the
+   * listener's `onPlanLeavingAsync` then keeps the turn planning, unless the turn was stopped; the turn takes Claude Code's next message only once
+   * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null);
 
   /**
    * Where the turn reports.

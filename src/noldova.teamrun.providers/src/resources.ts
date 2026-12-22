@@ -3756,7 +3756,7 @@ export class Resources {
       + `resumed the conversation for this reply: ${error}`;
   }
 
-  public static formatClaudeWakePlanModeRefused(error: string): string {
+  public static formatClaudePlanModeRefused(error: string): string {
     return `TeamRun stopped this reply because Claude Code couldn't return to its plan mode while the chat plans first: ${error}`;
   }
 

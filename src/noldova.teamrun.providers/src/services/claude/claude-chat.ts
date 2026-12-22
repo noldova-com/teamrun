@@ -265,6 +265,16 @@ export class ClaudeChat {
       listener.onPlanReturned();
   }
 
+  public async planAgainAsync(turn: ClaudeTurn): Promise<void> {
+    this.mode = null;
+    try {
+      await this.returnToPlan();
+    }
+    catch (error) {
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
+    }
+  }
+
   public async ensureMode(mode: PermissionMode, listener: ITurnListener, signal: AbortSignal | null = null): Promise<string | null> {
     const narrower = this.mayBeIn.every(t => t === mode || t === Resources.planPermissionMode);
     this.leaveTo = mode;
@@ -996,7 +1006,7 @@ export class ClaudeChat {
     if (!Object.isNull(this.token))
       await this.renewForWakeAsync(wake);
     await turn.deliverNotesAsync();
-    const kept = wake.planFirst ? planning || await this.planWake(turn, wake) : await this.switchWake(turn, wake, asked);
+    const kept = wake.planFirst ? planning || await this.planWake(turn) : await this.switchWake(turn, wake, asked);
     if (!kept)
       return false;
     await this.applySender(query, wake.environment, wake);
@@ -1069,25 +1079,25 @@ export class ClaudeChat {
     const refusal = await this.ensureMode(mode, wake);
     if (Object.isNull(refusal))
       return true;
-    await this.abandonWakeAsync(turn, wake, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(mode), refusal));
+    await this.abandonTurnAsync(turn, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(mode), refusal));
     return false;
   }
 
-  private async planWake(turn: ClaudeTurn, wake: WakeTurn): Promise<boolean> {
+  private async planWake(turn: ClaudeTurn): Promise<boolean> {
     try {
       await this.returnToPlan();
       return true;
     }
     catch (error) {
-      await this.abandonWakeAsync(turn, wake, Resources.formatClaudeWakePlanModeRefused(this.diagnostics.describe(error)));
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
       return false;
     }
   }
 
-  private async abandonWakeAsync(turn: ClaudeTurn, wake: WakeTurn, note: string): Promise<void> {
+  private async abandonTurnAsync(turn: ClaudeTurn, note: string): Promise<void> {
     turn.markInterrupted();
     this.abandon();
-    await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+    await turn.turnListener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
   }
 
   private async abortAsync(): Promise<void> {
@@ -1480,7 +1490,7 @@ export class ClaudeChat {
   private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
-      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit);
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit, t => this.planAgainAsync(t));
     turn.markSent();
     this.waker = new ClaudeWakeRun(turn, wake);
     this.admitted = false;
