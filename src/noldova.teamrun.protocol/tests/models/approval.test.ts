@@ -49,10 +49,10 @@ export class ApprovalTests {
   public keepsAutomaticRefusalsSeparateFromPersonalAndLegacyAnswers(): void {
     const pending = ApprovalTests.createApproval(ApprovalStatus.Pending, null, null);
     const denied = pending.withRefusal("decline", "t2", ApprovalRefusal.ModeChanged);
-    const withdrawn = pending.withRefusal(null, "t2", ApprovalRefusal.Withdrawn);
 
     Assert.areEqual(ApprovalRefusal.ModeChanged, Approval.fromJson(denied.toJson()).refusal);
-    Assert.areEqual(ApprovalRefusal.Withdrawn, Approval.fromJson(withdrawn.toJson()).refusal);
+    for (const reason of Object.values(ApprovalRefusal))
+      Assert.areEqual(reason, Approval.fromJson(pending.withRefusal(null, "t2", reason).toJson()).refusal);
     Assert.isFalse(Object.hasOwn(pending.withDecision("decline", "t2").toJson(), "refusal"));
     Assert.areEqual(null, Approval.fromJson(ApprovalTests.json).refusal);
     Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, refusal: ApprovalRefusal.ModeChanged }), ArgumentException);

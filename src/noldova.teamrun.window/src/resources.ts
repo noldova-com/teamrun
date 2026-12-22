@@ -10,7 +10,7 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -766,8 +766,14 @@ export class Resources {
   public static readonly providerMenuIcon: IconName = "more_horiz";
   public static readonly enableProviderIcon: IconName = "check_circle";
   public static readonly approvalRequesterKind: string = "Teammate";
-  public static readonly approvalModeChanged: string = "TeamRun denied this request because the permission mode changed.";
-  public static readonly approvalWithdrawn: string = "The teammate withdrew this request.";
+  public static readonly approvalRefusals: Readonly<Record<ApprovalRefusal, string>> = {
+    [ApprovalRefusal.Expired]: "Nobody answered this request in time.",
+    [ApprovalRefusal.Stopped]: "The reply was stopped before this request was answered.",
+    [ApprovalRefusal.ModeChanged]: "TeamRun denied this request because the permission mode changed.",
+    [ApprovalRefusal.Restricted]: "TeamRun denied this request because the permission mode doesn't allow it.",
+    [ApprovalRefusal.Withdrawn]: "The teammate withdrew this request."
+  };
+  public static readonly approvalExpired: string = "Expired";
   public static readonly approvalDeniedByTeamRun: string = "Denied by TeamRun";
   public static readonly approvalTeamRun: string = "TeamRun";
   public static readonly approvalDecidedBy: string = "You";

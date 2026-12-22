@@ -26,10 +26,11 @@ export class AnsweredRequest {
     const chosen = approval.options.find(t => t.id === approval.decision);
     this.words = hiddenKeys ?? AnsweredRequest.wordsOf(approval, words);
     this.folder = Object.isNull(folder) ? null : AnsweredRequest.within(folder, chatFolder);
-    if (approval.status === ApprovalStatus.Denied && !Object.isNull(approval.refusal)) {
-      const withdrawn = approval.refusal === ApprovalRefusal.Withdrawn;
-      this.answer = withdrawn ? Resources.answerLineQuestionOutcomes[ApprovalStatus.Cancelled] : Resources.approvalDeniedByTeamRun;
-      this.outcome = (withdrawn ? this.answer : Resources.answeredDenied).toLowerCase();
+    if (!Object.isNull(approval.refusal)) {
+      const denied = ApprovalPermission.deniedByTeamRun(approval);
+      this.answer = denied ? Resources.approvalDeniedByTeamRun : approval.refusal === ApprovalRefusal.Expired ? Resources.approvalExpired
+        : Resources.answerLineQuestionOutcomes[ApprovalStatus.Cancelled];
+      this.outcome = (denied ? Resources.answeredDenied : this.answer).toLowerCase();
       this.isByYou = false;
       return;
     }

@@ -19,6 +19,7 @@ import {
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalQuestion,
+  ApprovalRefusal,
   ApprovalStatus,
   AttachmentInput,
   AuthStatus,
@@ -811,6 +812,8 @@ export class PermissionAsksTests {
 
     Assert.areEqual(JSON.stringify(Array(3).fill([ErrorCode.Unauthorized, Resources.sendNotAllowed])),
       JSON.stringify([denied, withdrawn, ended].map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(ApprovalRefusal.Withdrawn, (await host.approvals.findAsync(withdrawnCard.id))?.refusal);
+    Assert.areEqual(ApprovalRefusal.Stopped, (await host.approvals.findAsync(endedCard.id))?.refusal);
     const statuses = await Promise.all([withdrawnCard, endedCard].map(async t => (await host.approvals.findAsync(t.id))?.status === ApprovalStatus.Pending));
     Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(statuses));
     Assert.areEqual(0, (await PermissionAsksTests.chatAsync(host, second.id)).length);

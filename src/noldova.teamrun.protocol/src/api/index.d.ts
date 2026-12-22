@@ -261,9 +261,21 @@ export declare enum ApprovalScope {
  */
 export declare enum ApprovalRefusal {
   /**
-   * The permission mode prevented the grant.
+   * The permission mode changed while the request was waiting.
    */
   ModeChanged = "ModeChanged",
+  /**
+   * The permission mode already prevented the grant.
+   */
+  Restricted = "Restricted",
+  /**
+   * Nobody answered before the deadline.
+   */
+  Expired = "Expired",
+  /**
+   * The reply stopped while the request was waiting.
+   */
+  Stopped = "Stopped",
   /**
    * The teammate withdrew the request.
    */

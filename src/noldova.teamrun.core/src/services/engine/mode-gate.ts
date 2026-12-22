@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { ApprovalRefusal } from "@noldova/teamrun.protocol";
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
@@ -67,7 +68,7 @@ export class ModeGate {
       const generation = this.generationOf(item);
       const verdict = await this.checkAsync(item);
       if (this.generationOf(item) === generation)
-        return new ModeGateVerdict(verdict.refusal, verdict.stops, generation);
+        return new ModeGateVerdict(verdict.refusal, verdict.stops, generation, verdict.refusalReason);
     }
   }
 
@@ -83,8 +84,8 @@ export class ModeGate {
     if (!ModeGate.grants.includes(item.path))
       return new ModeGateVerdict(null, false);
     if (item.planning)
-      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false);
-    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false);
+      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false, "", ApprovalRefusal.Restricted);
+    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false, "", ApprovalRefusal.Restricted);
   }
 
   private readsOnly(ceiling: ModeGateCeiling): boolean {

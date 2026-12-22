@@ -129,7 +129,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
-    Assert.areEqual("Restricted", decided.refusal);
+    Assert.areEqual(ApprovalRefusal.Restricted, decided.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
@@ -375,7 +375,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
-    Assert.areEqual("Restricted", decided.refusal);
+    Assert.areEqual(ApprovalRefusal.Restricted, decided.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);

@@ -227,7 +227,7 @@ export class ReplyRunTests {
     updating.mock.restore();
     const saved = await host.approvals.findAsync(approval.id);
 
-    Assert.isNull(saved?.refusal);
+    Assert.areEqual(ApprovalRefusal.Stopped, saved?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
     Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
   }
@@ -2526,11 +2526,13 @@ export class ReplyRunTests {
     const { reply, active, listener, executed } = await ReplyRunTests.hold(host);
     await listener.onDetailAsync(new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", null, "Explore", null, SubAgentStatus.Running, true).toJson(), "a1"));
     const asked = listener.onApprovalRequested(ReplyRunTests.ask("asked"));
+    const pending = await ReplyRunTests.pendingAsync(host, reply.id, "asked");
 
     active.cancel();
     await executed;
 
     await Assert.throwsAsync(() => asked, ServiceException);
+    Assert.areEqual(ApprovalRefusal.Stopped, (await host.approvals.findAsync(pending.id))?.refusal);
     Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
     Assert.isFalse(active.isOpen);
     await Assert.throwsAsync(() => listener.onApprovalRequested(ReplyRunTests.ask("late")), ServiceException);
@@ -3135,6 +3137,37 @@ export class ReplyRunTests {
         JSON.stringify(ReplyRunTests.notesOf(reply)).toLowerCase());
       Assert.areEqual(JSON.stringify([`${reply.id}-0.png`]), JSON.stringify(readdirSync(join(host.directory.path, "images"))));
       Assert.areEqual(ReplyRunTests.png, readFileSync(stored).toString("base64"));
+    });
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public namesAnExpiryOnlyForTheMatchingCancelledPermission(matches: boolean): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      let id = "";
+      host.adapter.steps = [
+        async () => {
+          const created = host.listener.next(EventName.ApprovalCreated);
+          const controller = new AbortController();
+          const asking = host.engine.askPermissionAsync("session-1", "browser",
+            new PermissionAsk("browser.click", "Click Search", { module: "browser", subject: null, risk: "Low", details: [] }, false, null, null, "request-1"),
+            controller.signal);
+          await created;
+          const pending = (await host.approvals.listAsync(new ChatIdParams(tools.openings[0]?.chatId ?? ""))).find(t => t.status === ApprovalStatus.Pending);
+          Assert.isDefined(pending);
+          id = pending.id;
+          controller.abort();
+          tools.records[0]?.(new ToolCallRecord("browser_click", { element: "Search" }, {}, null,
+            new ToolCallPermission(matches ? "request-1" : "request-2", "Low", "Expired", false)));
+          await asking;
+        }
+      ];
+
+      await ReplyRunTests.replyAsync(host, alice);
+      const saved = await host.approvals.findAsync(id);
+      Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+      Assert.areEqual(matches ? ApprovalRefusal.Expired : null, saved?.refusal);
     });
   }
 

@@ -8,5 +8,8 @@
 
 export enum ApprovalRefusal {
   ModeChanged = "ModeChanged",
+  Restricted = "Restricted",
+  Expired = "Expired",
+  Stopped = "Stopped",
   Withdrawn = "Withdrawn"
 }

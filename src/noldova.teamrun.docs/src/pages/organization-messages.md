@@ -87,8 +87,10 @@ Under the line, each request of that reply has a row of its own, oldest first, a
 Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
 A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
 After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
-Once you've answered, the row becomes one quiet line with the request and your answer, such as **Allowed once by you** or **Denied by you**, or **Withdrawn** when the reply ended first.
-It names the folder when that isn't the chat's own.
+Once a request ends, the row becomes one quiet line. It names the folder when that isn't the chat's own.
+**Allowed once by you** or **Denied by you** shows your answer.
+**Denied by TeamRun** means the permission mode prevented the action. Open the card to see whether the mode changed while the request waited or already ruled it out.
+**Expired** means nobody answered in time. **Withdrawn** can mean the reply stopped or the teammate took the request back. The card explains when TeamRun knows which happened.
 Several answered permissions in a row fold into one line, such as **3 commands allowed once**, which opens to list them.
 Choose an answered request to open its card, with the whole request and when you answered.
 A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.

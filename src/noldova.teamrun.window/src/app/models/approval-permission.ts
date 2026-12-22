@@ -51,11 +51,17 @@ export class ApprovalPermission {
     [RequestRisk.High]: PermissionRisk.High
   };
 
+  public static deniedByTeamRun(approval: Approval): boolean {
+    return approval.refusal === ApprovalRefusal.ModeChanged || approval.refusal === ApprovalRefusal.Restricted;
+  }
+
   public static toRequest(approval: Approval, requesterName: string, answer: ApprovalAnswer | null, providerName: string | null = null,
     chatTitle: string | null = null, hiddenKeys: string | null = null): PermissionRequest {
     const requester = new PermissionRequester(requesterName, Resources.approvalRequesterKind);
-    const options = approval.options.map(t => new PermissionOption(t.id, UnseenCharacters.escape(t.label),
-      t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
+    const options = ApprovalPermission.deniedByTeamRun(approval) && Object.isNull(approval.decision)
+      ? [new PermissionOption(approval.id, Resources.answeredDenied, PermissionEffect.Deny, PermissionScope.Once)]
+      : approval.options.map(t => new PermissionOption(t.id, UnseenCharacters.escape(t.label),
+        t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
     if (approval.kind === ApprovalKind.Permission)
       return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle, hiddenKeys);
     const subAgent = ApprovalPermission.subAgentOf(approval);
@@ -234,16 +240,19 @@ export class ApprovalPermission {
   private static refusalNotes(approval: Approval): string[] {
     if (Object.isNull(approval.refusal))
       return [];
-    return [approval.refusal === ApprovalRefusal.Withdrawn ? Resources.approvalWithdrawn : Resources.approvalModeChanged];
+    return [Resources.approvalRefusals[approval.refusal]];
   }
 
   private static state(approval: Approval, answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
-    if (approval.refusal === ApprovalRefusal.Withdrawn)
+    if (approval.refusal === ApprovalRefusal.Expired)
+      return { status: PermissionStatus.Expired };
+    if (approval.refusal === ApprovalRefusal.Withdrawn || approval.refusal === ApprovalRefusal.Stopped)
       return { status: PermissionStatus.Withdrawn };
+    if (ApprovalPermission.deniedByTeamRun(approval) && !Object.isNull(approval.decidedAt))
+      return { status: PermissionStatus.Decided, decision: new PermissionDecision(approval.decision ?? approval.id, Resources.approvalTeamRun, new Date(approval.decidedAt)) };
     if (Object.isNull(answer))
       return {};
-    const by = approval.refusal === ApprovalRefusal.ModeChanged ? Resources.approvalTeamRun : Resources.approvalDecidedBy;
     return String.isNullOrEmpty(answer.optionId) ? { status: answer.status }
-      : { status: answer.status, decision: new PermissionDecision(answer.optionId, by, answer.answeredAt) };
+      : { status: answer.status, decision: new PermissionDecision(answer.optionId, Resources.approvalDecidedBy, answer.answeredAt) };
   }
 }

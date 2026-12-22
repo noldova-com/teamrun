@@ -33,6 +33,17 @@ describe("ApprovalPermission", () => {
   const served = (module: string, tool: string): Approval =>
     asking("Commit 2 files to dev8/1719-gemini-folder-trust", new PermissionPayload(module, "teamrun", RequestRisk.Medium, [], { tool, input: { message: "Fix" } }));
 
+  it("shows a final refusal without adding a choice to the saved request", () => {
+    const pending = permission(RequestRisk.High, []);
+    const denied = pending.withRefusal(null, SampleData.timestamp, ApprovalRefusal.ModeChanged);
+    const before = denied.toJson();
+    const card = ApprovalPermission.toRequest(denied, "Bob", null);
+
+    expect(card.status).toBe(PermissionStatus.Decided);
+    expect(card.decision?.decidedBy).toBe("TeamRun");
+    expect(denied.toJson()).toEqual(before);
+  });
+
   it("keeps a mode refusal distinct from a withdrawal on a permission card", () => {
     const pending = permission(RequestRisk.High, []);
     const answer = new ApprovalAnswer("deny", PermissionStatus.Decided, new Date(SampleData.timestamp));
