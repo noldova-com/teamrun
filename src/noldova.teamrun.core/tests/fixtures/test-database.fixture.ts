@@ -13,9 +13,9 @@ import { DataSource, DbContextOptionsBuilder, type DbContextOptions } from "@nol
 import type { SqlConnection, SqlMigration } from "@noldova/context.data.sql";
 import { DatabaseContext, type ILog, type ITimer, Resources } from "@noldova/teamrun.core";
 
-import { NormalSQLiteProvider } from "./normal-sqlite-provider.fixture.js";
 import { RecordedRests } from "./recorded-rests.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
+import { UnflushedSQLiteProvider } from "./unflushed-sqlite-provider.fixture.js";
 
 export class TestDatabase {
   public static readonly FILE_NAME: string = Resources.databaseFileName;
@@ -24,7 +24,7 @@ export class TestDatabase {
   private static empty: Promise<Buffer> | null = null;
 
   public static options(location: string): DbContextOptions<SqlConnection, SqlMigration> {
-    return new DbContextOptionsBuilder().use(new NormalSQLiteProvider(), new DataSource("teamrun", location));
+    return new DbContextOptionsBuilder().use(new UnflushedSQLiteProvider(), new DataSource("teamrun", location));
   }
 
   public static async openAsync(directory: string, log: ILog | null = null,

@@ -10,6 +10,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SearchIndexRebuild, StepPace } from "@noldova/teamrun.core";
 
+import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { SearchIndexHost } from "../fixtures/search-index-host.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { WorkingRests } from "../fixtures/working-rests.fixture.js";
