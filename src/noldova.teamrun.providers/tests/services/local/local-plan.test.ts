@@ -50,6 +50,7 @@ export class LocalPlanTests {
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
       SharedChat.call("stop_command", { command_id: "1" }), SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("mcp__web__count"),
       SharedChat.call("run_command", command), { text: "Done." });
+    chat.starter.endsCommands = true;
     const decision = Promise.withResolvers<string>();
     chat.listener.heldDecisions.push(decision.promise);
 
