@@ -37,7 +37,7 @@ import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-pr
 import { ClaudeModelListRecording } from "../../fixtures/claude-model-list.recording.js";
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
-import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
+import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
@@ -5286,6 +5286,103 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async returnsAQueryToPlanBeforeItsTurnGoesOnWhenPlanFirstWasTurnedOnBetweenAPlansApprovalAndItsEndAndRunsTheNextPlanFirstTurnInIt(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const edit = new ToolAskStep("Edit", { file_path: "a.txt" }, "tu-2");
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-between", "none", null, []), ...ClaudeAdapterTests.approvedPlan(), edit,
+      new StampedStep(SdkMessages.success("s-between", "Planned")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-between", "Again")),
+      new WaitForCloseStep()]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.leavesPlan = false;
+    listener.decisions.push("allow", "deny");
+    const modes: string[] = [];
+    const decide = listener.onApprovalRequested.bind(listener);
+    listener.onApprovalRequested = (ask, signal) => {
+      modes.push(query.permissionModes.join(","));
+      return decide(ask, signal);
+    };
+
+    const first = await adapter.runTurn(ClaudeAdapterTests.planRequest(host, null), listener, new AbortController().signal);
+    const next = await adapter.runTurn(ClaudeAdapterTests.planRequest(host, "s-between"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify(["", "plan"]), JSON.stringify(modes));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, 1, "plan", 1, ""]),
+      JSON.stringify([first.outcome, next.outcome, host.factory.queries.length, query.permissionModes.join(","), listener.planReturns, listener.leftPlans.join(",")]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async stopsATurnWhoseQueryCantReturnToPlanAfterAnApprovalThatNoLongerCounts(unanswered: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    const query = new FakeClaudeQuery([SdkMessages.init("s-stuck", "none", null, []), ...ClaudeAdapterTests.approvedPlan(), new WaitForCloseStep()]);
+    if (unanswered)
+      query.permissionModeHangs.add("plan");
+    else
+      query.permissionModeFailures.set("plan", new Error("Mode refused"));
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.leavesPlan = false;
+    listener.decisions.push("allow");
+
+    const result = await adapter.runTurn(ClaudeAdapterTests.planRequest(host, null), listener, new AbortController().signal);
+    await Wait.until(() => query.closeCount === 1, "The query that couldn't return to plan was not closed.");
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual(Resources.formatClaudeWakePlanModeRefused(unanswered ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused"),
+      listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async leavesTheModeOfATurnStoppedAsItsApprovedPlanEndsAlone(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([SdkMessages.init("s-stopped", "none", null, []), ...ClaudeAdapterTests.approvedPlan(), new WaitForInterruptStep(),
+      SdkMessages.failure("s-stopped", "error_during_execution", ["interrupted"])]);
+    host.factory.next = query;
+    const stop = new AbortController();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    listener.onPlanLeavingAsync = () => {
+      stop.abort();
+      return Promise.resolve(false);
+    };
+
+    const result = await adapter.runTurn(ClaudeAdapterTests.planRequest(host, null), listener, stop.signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 0]), JSON.stringify([result.outcome, query.permissionModes.length]));
+  }
+
+  @TestMethod
+  public async returnsAWakesQueryToPlanWhenPlanFirstWasTurnedOnBetweenItsPlansApprovalAndItsEnd(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-woke", "none", null, []),
+      SdkMessages.taskStarted("s-woke", "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success("s-woke", "Started")),
+      SdkMessages.taskNotification("s-woke", "server", "completed", host.directory.resolve("missing.output")), ...ClaudeAdapterTests.approvedPlan(),
+      SdkMessages.success("s-woke", "Planned"), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, true);
+    const follower = new RecordingTurnListener();
+    follower.leavesPlan = false;
+    follower.decisions.push("allow");
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    await adapter.runTurn(ClaudeAdapterTests.planRequest(host, null), listener, new AbortController().signal);
+    const reply = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "plan"]), JSON.stringify([reply.outcome, query.permissionModes.join(",")]));
+  }
+
+  @TestMethod
   public async returnsAQueryThatLeftPlanToPlanBeforeAWakeWhoseMemberPlansFirstAgainRunsAndLeavesItOnceThatPlanIsApproved(): Promise<void> {
     const run = async (planFirst: boolean): Promise<string> => {
       using host = new ClaudeTestHost();
@@ -6857,6 +6954,18 @@ export class ClaudeAdapterTests {
     const request = host.createRequest(prompt, null, resume);
     return new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, resume, [], null, null, {}, false,
       ClaudeAdapterTests.toolsOf(endpoint));
+  }
+
+  private static approvedPlan(): readonly FakeQueryStep[] {
+    const plan = { plan: "# Move the cache" };
+    return [SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")])];
+  }
+
+  private static planRequest(host: ClaudeTestHost, resume: string | null): TurnRequest {
+    return new TurnRequest(null, host.directory.path, "Plan", new RequestedSettings("claude", null, null, null, Resources.acceptEditsPermissionMode, true), resume, [],
+      null, null);
   }
 
   private static toolsOf(endpoint: RecordingMcpEndpoint | null): TurnTools {

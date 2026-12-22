@@ -626,7 +626,8 @@ export class ClaudeAdapter implements IProviderAdapter {
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
         ProviderModel.findIn(this.listed.get(request.provider?.id ?? null) ?? [], request.requested.model)?.displayName ?? request.requested.model
-          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit);
+          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit,
+        t => chat.planAgainAsync(t));
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
