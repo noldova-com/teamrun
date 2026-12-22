@@ -55,14 +55,31 @@ export class StepsPointer {
   }
 
   public async closeAsync(selector: string): Promise<void> {
-    for (const type of ["keyDown", "keyUp"] as const)
-      void this.follow(cdp().send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }));
+    const reached = new DeferredResponse();
+    const note = (event: KeyboardEvent): void => {
+      if (StepsPointer.isPressedEscape(event))
+        reached.resolve(null);
+    };
+    document.addEventListener("keydown", note, true);
+    try {
+      for (const type of ["keyDown", "keyUp"] as const)
+        void this.follow(cdp().send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }));
+      await Wait.settled(reached.promise, "Escape reaching the page");
+    }
+    finally {
+      document.removeEventListener("keydown", note, true);
+    }
     await Wait.until(() => expect(document.querySelectorAll(selector)).toHaveLength(0));
   }
 
   public async confirmAsync(): Promise<void> {
     await Promise.all(this.confirmations.splice(0));
     expect(this.refusals.splice(0)).toEqual([]);
+  }
+
+  private static isPressedEscape(event: KeyboardEvent): boolean {
+    const isPlain = !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    return event.isTrusted && isPlain && event.key === "Escape" && event.code === "Escape";
   }
 
   private follow(command: Promise<unknown>): Promise<unknown> {
