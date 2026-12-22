@@ -28,6 +28,7 @@ import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { CrashDump } from "./crash-dump.ts";
+import type { HolderListing } from "./holder-listing.ts";
 import { LaunchedApps } from "./launched-apps.ts";
 import { PointerPlace } from "./pointer-place.ts";
 import { PollTiming } from "./poll-timing.ts";
@@ -133,6 +134,7 @@ export class TeamRunApp {
   private recorded: readonly string[] = [];
   private isRecordingPageViews: boolean = false;
   private left: readonly string[] = [];
+  private ended: HolderListing | null = null;
 
   public constructor(isTraced: boolean = false, runtimeLimit: number = TeamRunApp.RUNTIME_TIMEOUT) {
     this.isTraced = isTraced;
@@ -914,7 +916,7 @@ export class TeamRunApp {
       TeamRunApp.removeWork(this.work);
       return;
     }
-    const ended = WindowsProcesses.holdersOf(this.work, true);
+    const ended = this.ended ?? WindowsProcesses.holdersOf(this.work, true);
     if (ended.lines.length > 0)
       process.stdout.write(`What still named the work folder ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, and what it started: ${ended.lines.join(", ")}\n`);
     if (!Object.isNull(ended.failure))
@@ -930,6 +932,11 @@ export class TeamRunApp {
   }
 
   private async endRuntimeAsync(): Promise<void> {
+    if (process.platform === "win32") {
+      this.ended = WindowsProcesses.endWithoutRuntime(this.work);
+      if (!Object.isNull(this.ended))
+        return;
+    }
     if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false))
       return;
     const running = this.runtimeProcesses();

@@ -57,6 +57,24 @@ test.describe("Windows process scripts", () => {
     }
   });
 
+  test("ends nothing and says so while the app's runtime still runs", async () => {
+    const work = mkdtempSync(join(tmpdir(), "tre-holders-"));
+    const runtime = spawn(process.execPath, ["-e", KEEP_SCRIPT, "--", WindowsProcesses.RUNTIME_ENTRY, work], { stdio: "ignore", windowsHide: true });
+    const environment = { ...process.env, [WindowsProcesses.WORK_VARIABLE]: work };
+    try {
+      const spared = WindowsScriptChecks.answerOf(WindowsProcesses.endScript(), environment);
+      const isRunning = WindowsScriptChecks.runs(Number(runtime.pid));
+      runtime.kill();
+      await expect.poll(() => WindowsScriptChecks.answerOf(WindowsProcesses.endScript(), environment).lines).toEqual([WindowsScriptChecks.NO_MODULES]);
+
+      expect([spared.status, spared.lines, isRunning]).toEqual([0, [WindowsProcesses.RUNTIME, WindowsScriptChecks.NO_MODULES], true]);
+    }
+    finally {
+      runtime.kill();
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   test("ends the app's crash handler without waiting for it or naming it", async () => {
     const work = mkdtempSync(join(tmpdir(), "tre-holders-"));
     const handler = spawn(process.execPath, ["-e", KEEP_SCRIPT, "--", WindowsProcesses.CRASH_HANDLER, work], { stdio: "ignore", windowsHide: true });

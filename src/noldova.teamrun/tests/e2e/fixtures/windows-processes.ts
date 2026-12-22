@@ -27,6 +27,8 @@ export class WindowsProcesses {
   public static readonly PROCESSES_SCRIPT: string = `${WindowsProcesses.LISTING}; Get-Listed '' | ForEach-Object { '{0} {1} {2} {3} {4}' -f $_.ProcessId, `
     + "$_.ParentProcessId, $(if ($_.CreationDate) { [string]$_.CreationDate.ToUniversalTime().Ticks } else { '' }), "
     + "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Name)), [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.CommandLine)) }";
+  public static readonly RUNTIME: string = "runtime";
+  public static readonly RUNTIME_ENTRY: string = "runtime-entry.js";
   public static readonly CRASH_HANDLER: string = "--type=crashpad-handler";
   private static readonly HOLDERS_QUERY: string = `$ErrorActionPreference = "Stop"; ${WindowsProcesses.LISTING}; $held = @(Get-Listed '' | Where-Object { `
     + `$_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($env:${WindowsProcesses.WORK_VARIABLE}, [StringComparison]::OrdinalIgnoreCase) -ge 0 })`;
@@ -72,8 +74,22 @@ export class WindowsProcesses {
     return [WindowsProcesses.HOLDERS_QUERY, end ? WindowsProcesses.HOLDERS_END : WindowsProcesses.HOLDERS_LIST].join("; ");
   }
 
+  public static endScript(): string {
+    return `${WindowsProcesses.HOLDERS_QUERY}; if (@($held | Where-Object { $_.CommandLine.Contains('${WindowsProcesses.RUNTIME_ENTRY}') }).Count -gt 0) `
+      + `{ '${WindowsProcesses.RUNTIME}' } else { ${WindowsProcesses.HOLDERS_END} }`;
+  }
+
+  public static endWithoutRuntime(work: string): HolderListing | null {
+    const ended = WindowsProcesses.run(WindowsProcesses.endScript(), work);
+    return ended.lines.includes(WindowsProcesses.RUNTIME) ? null : ended;
+  }
+
   public static holdersOf(work: string, end: boolean): HolderListing {
-    const result = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", WindowsProcesses.holdersScript(end)],
+    return WindowsProcesses.run(WindowsProcesses.holdersScript(end), work);
+  }
+
+  private static run(script: string, work: string): HolderListing {
+    const result = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script],
       { encoding: "utf8", env: { ...process.env, [WindowsProcesses.WORK_VARIABLE]: work }, timeout: WindowsProcesses.TIMEOUT, killSignal: "SIGKILL" });
     const lines = (result.stdout ?? "").split(/\r?\n/).map(t => t.trim()).filter(t => t !== "");
     if (!Object.isUndefined(result.error))
