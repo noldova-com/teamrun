@@ -85,7 +85,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.BackgroundSubAgents]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.StopSubAgent]: AbilityCell.cannot(Resources.codexStopSubAgentAbility),
     [ProviderAbility.BackgroundCommands]: AbilityCell.works(AbilitySource.Outside),
-    [ProviderAbility.MoveCommand]: AbilityCell.cannot(Resources.codexMoveCommandAbility),
+    [ProviderAbility.MoveCommand]: AbilityCell.works(AbilitySource.Outside, Resources.codexMoveCommandAbility),
     [ProviderAbility.Explorer]: AbilityCell.cannot(Resources.codexExplorerAbility),
     [ProviderAbility.GeneratedImages]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.TeamRunTools]: AbilityCell.works(AbilitySource.Outside),

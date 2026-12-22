@@ -9,8 +9,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
+import { TurnOutcome, TurnRequest, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, RequestedSettings } from "@noldova/teamrun.protocol";
+import { Resources } from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
@@ -453,6 +454,58 @@ export class CodexTasksTests {
     finally { await adapter.shutdown(); }
 
     Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status])));
+  }
+
+  @TestMethod
+  public async wakesTheTeammateWithTheResultOfACommandThatEndsAfterItsReply(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WAKE: "prompt", TEAMRUN_FAKE_CODEX_TERMINAL_EXIT: "2" });
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn();
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+    try {
+      await adapter.runTurn(host.createRequest("backgroundEnds"), listener, new AbortController().signal);
+      const reply = await Wait.within(woken, 10_000, () => "The command's end started no turn.");
+
+      Assert.areEqual(TurnOutcome.Completed, reply.outcome);
+      Assert.areEqual(JSON.stringify([["server", "npm run dev", ["server"]]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.endedTaskIds])));
+      Assert.areEqual(JSON.stringify(["server"]), JSON.stringify(listener.owedTasks));
+      Assert.isTrue(follower.texts.some(t => t.endsWith(Resources.formatCodexCommandResult("npm run dev", 2, "starting\ndone\n"))), follower.texts.join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("commandEnds", 1, 0)
+  @TestData("commandEndsRead", 0, 1)
+  public async wakesForACommandThatEndedDuringTheTurnOnlyWhenTheModelWasntAskedAgainAfterIt(prompt: string, wakes: number, dropped: number): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest(prompt), listener, new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify([wakes, dropped]), JSON.stringify([listener.wakes.length, listener.droppedTasks.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async wakesNoOneForACommandThePersonStops(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    try {
+      await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
+      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await listener.taskStarts[0]?.stop();
+
+      Assert.areEqual(1, listener.taskEnds.length);
+      Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([listener.wakes.length, listener.owedTasks.length]));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

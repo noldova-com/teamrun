@@ -3032,7 +3032,7 @@ export declare class Resources {
   public static readonly codexToolsAwaitTasks: string;
   /** The note on a Codex turn or wake whose thread's sender token another reply still takes, so the shell's `teamrun` command doesn't act as it. */
   public static readonly codexSenderRefused: string;
-  /** The note on a Codex wake whose sub-agent's result a turn that started on the thread after the sub-agent ended took. */
+  /** The note on a Codex wake whose result, a sub-agent's or a command's, a turn that started on the thread after it ended took. */
   public static readonly codexWakeTaken: string;
   public static readonly grokAgentVersionField: string;
   public static readonly acpAuthMethodsField: string;
@@ -5636,6 +5636,11 @@ export declare class Resources {
    * Milliseconds a kept process with no session left stays open: 30 minutes.
    */
   public static readonly idleLimit: number;
+  /**
+   * How long a Codex turn with a command in the background reports nothing before TeamRun takes it to wait on that command, in milliseconds: Codex says
+   * nothing when its model starts to poll one.
+   */
+  public static readonly codexPollQuiet: number;
   /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
@@ -8402,6 +8407,23 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexSubAgentResult(description: string, status: import("@noldova/teamrun.protocol").SubAgentStatus, result: string | null): string;
+
+  /**
+   * Formats a command for a text Codex reads: on one line in quotation marks, cut to `maximumInputValueLength`.
+   * @param command The command.
+   * @returns The text.
+   */
+  public static formatCodexCommandName(command: string): string;
+
+  /**
+   * Formats an ended Codex background command's result for a wake's prompt: the command, its exit code and its output, each line quoted with `> `. Only
+   * the last `maximumCodexResultLength` characters of a longer output are quoted, and the text says so.
+   * @param command The command.
+   * @param exitCode Its exit code, or `null` when Codex reported none.
+   * @param output Its output.
+   * @returns The text.
+   */
+  public static formatCodexCommandResult(command: string, exitCode: number | null, output: string): string;
 
   /**
    * Formats the log line for a Codex turn that waits for the turn running on its thread to end, since Codex runs one turn on a thread at a time.
@@ -12240,8 +12262,10 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
    * @param threadId The thread.
    * @param listener Receives the tasks' starts, output and ends.
    * @param requestTimeout How long a list or stop request may take, in milliseconds.
+   * @param woken Called with each command that ended without being stopped, and its result for the model, after the listener took its end.
    */
-  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number);
+  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
+    woken: (wake: TurnWake, result: string) => Promise<void>);
 
   /**
    * Whether the turn ended and no task is running or waiting to be listed, or the app-server exited.
@@ -12284,6 +12308,36 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
    * Stops tracking new commands at the end of the turn, and lists the background terminals once more if a command is still running.
    */
   public finishTurn(): void;
+}
+
+/**
+ * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
+ * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
+ * nothing while the turn waits for the person.
+ */
+export declare class CodexMoves implements INotificationHandler {
+  /**
+   * @param turn The turn, whose asks it watches.
+   * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
+   * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
+   * @param goOn Interrupts the turn, which leaves the command running, and goes on in the same reply; used when nothing else of the turn runs.
+   * @param tell Tells the model through a steer to go on once its other running calls return; used while another item runs, which an interruption would end.
+   */
+  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline, goOn: (command: string) => Promise<void>,
+    tell: (command: string) => Promise<void>);
+
+  /**
+   * Follows the thread's items, polls and token counts.
+   * @param method The notification method.
+   * @param params The notification parameters.
+   * @returns A resolved promise.
+   */
+  public handleNotificationAsync(method: string, params: JsonReader): Promise<void>;
+
+  /**
+   * Withdraws every offer for good, as when the turn ended; a move that still waits counts, since the command runs on.
+   */
+  public close(): void;
 }
 
 /**
@@ -12347,6 +12401,18 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public get followUpItems(): number;
 
   /**
+   * How many of the model's answers Codex has counted in the turn, by the token totals it reported; a total reported again counts once. An answer is counted
+   * once every tool call it made has returned, so of the answers counted after a command ended, the second was asked for after that end, and Codex
+   * tells the model with each request which of its commands have ended.
+   */
+  public get answeredSamples(): number;
+
+  /**
+   * Whether the turn waits for the person's answer to an approval or a question of its own.
+   */
+  public get isAsking(): boolean;
+
+  /**
    * Records the turn id so that `turn/completed` of other turns is ignored.
    * @param turnId The turn id.
    * @throws ArgumentException when the turn id is blank.
@@ -12360,6 +12426,30 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @returns The turn id once the turn has it, the first time; null after.
    */
   public requestInterrupt(): Promise<string> | null;
+
+  /**
+   * Waits until the turn has an id.
+   * @returns The id of the turn that runs, the newest one once the reply went on in another turn.
+   */
+  public waitForId(): Promise<string>;
+
+  /**
+   * Sets who hears of each change of {@link isAsking}.
+   * @param changed Called after an ask starts and after it ends.
+   */
+  public watchAsks(changed: () => void): void;
+
+  /**
+   * Keeps the turn unsettled when Codex next reports it interrupted, so that the reply can go on in another turn, whose id {@link begin} records.
+   * @returns Resolves true once Codex reported the interruption, and false when the turn ended in another way or was let go.
+   */
+  public hold(): Promise<boolean>;
+
+  /**
+   * Ends a {@link hold}, so an interruption settles the turn again; nothing when the turn isn't held.
+   * @param isInterrupted What the hold resolves with; false by default.
+   */
+  public letGo(isInterrupted?: boolean): void;
 
   /**
    * Waits until the turn ends.

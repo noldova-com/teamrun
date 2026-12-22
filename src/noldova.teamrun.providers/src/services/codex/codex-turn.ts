@@ -50,6 +50,11 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private stopping: boolean = false;
   private interrupting: boolean = false;
   private followUps: number = 0;
+  private samples: number = 0;
+  private lastTotal: string | null = null;
+  private asks: number = 0;
+  private asksChanged: (() => void) | null = null;
+  private held: PromiseWithResolvers<boolean> | null = null;
 
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
     keyLabel: string | null = null) {
@@ -87,6 +92,14 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return this.followUps;
   }
 
+  public get answeredSamples(): number {
+    return this.samples;
+  }
+
+  public get isAsking(): boolean {
+    return this.asks > 0;
+  }
+
   public get stopsCodex(): boolean {
     return this.stopping;
   }
@@ -102,7 +115,25 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     if (this.interrupting)
       return null;
     this.interrupting = true;
-    return this.start.promise;
+    return this.waitForId();
+  }
+
+  public waitForId(): Promise<string> {
+    return Object.isNull(this.currentTurnId) ? this.start.promise : Promise.resolve(this.currentTurnId);
+  }
+
+  public watchAsks(changed: () => void): void {
+    this.asksChanged = changed;
+  }
+
+  public hold(): Promise<boolean> {
+    this.held = Promise.withResolvers<boolean>();
+    return this.held.promise;
+  }
+
+  public letGo(isInterrupted: boolean = false): void {
+    this.held?.resolve(isInterrupted);
+    this.held = null;
   }
 
   public waitForCompletion(): Promise<void> {
@@ -152,6 +183,9 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         await this.flushAsync();
         await this.handlePlanAsync(params);
         break;
+      case Resources.tokenUsageUpdatedNotification:
+        this.noteSample(params);
+        break;
       case Resources.turnStartedNotification:
         this.begin(params.readObject(Resources.turnField).readNonBlankString(Resources.idField));
         break;
@@ -164,8 +198,14 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     }
   }
 
-  public handleServerRequest(method: string, params: JsonReader, signal: AbortSignal): Promise<JsonValue> {
-    return this.ask(method, params, signal, null);
+  public async handleServerRequest(method: string, params: JsonReader, signal: AbortSignal): Promise<JsonValue> {
+    this.countAsks(1);
+    try {
+      return await this.ask(method, params, signal, null);
+    }
+    finally {
+      this.countAsks(-1);
+    }
   }
 
   public async ask(method: string, params: JsonReader, signal: AbortSignal, subAgent: string | null): Promise<JsonValue> {
@@ -203,6 +243,19 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     catch (error) {
       this.streamFailure ??= FailureDescriber.describe(error);
     }
+  }
+
+  private countAsks(change: number): void {
+    this.asks += change;
+    this.asksChanged?.();
+  }
+
+  private noteSample(params: JsonReader): void {
+    const total = JSON.stringify(UsageValues.fieldOf(params.toJson(), Resources.tokenUsageField, Resources.totalField) ?? null);
+    if (total === this.lastTotal)
+      return;
+    this.lastTotal = total;
+    this.samples += 1;
   }
 
   private belongsToThread(params: JsonReader): boolean {
@@ -298,7 +351,10 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       return;
     }
     if (status === Resources.interruptedTurnStatus) {
-      this.settle(TurnOutcome.Interrupted, null);
+      if (Object.isNull(this.held))
+        this.settle(TurnOutcome.Interrupted, null);
+      else
+        this.letGo(true);
       return;
     }
 
@@ -358,6 +414,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.currentOutcome = outcome;
     this.currentError = error;
     this.completion.resolve();
+    this.letGo();
   }
 
   private async askUser(params: JsonReader, signal: AbortSignal, subAgent: string | null): Promise<JsonValue> {

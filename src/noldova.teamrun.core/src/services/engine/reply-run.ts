@@ -730,7 +730,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async moveCommandAsync(sequence: number, by: string | null): Promise<Message> {
     const detail = this.message.details.find(t => t.sequence === sequence && t.kind === DetailKind.Command);
-    const callId = Object.isUndefined(detail) ? undefined : ReplyRun.callIdOf(detail.payload);
+    const callId = Object.isUndefined(detail) ? undefined : [...this.movableCommands.keys()].find(t => this.isStepOf(detail, t));
     const command = Object.isUndefined(callId) ? undefined : this.claim(callId);
     if (Object.isUndefined(command))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandNotMovable(this.message.id, sequence), [this.message.id]);
@@ -1202,7 +1202,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     ];
   }
 
-  private static callIdOf(payload: JsonValue): string | undefined {
+  private isStepOf(step: MessageDetail, callId: string): boolean {
+    const named = ReplyRun.namedCallOf(step.payload);
+    return Object.isUndefined(named) ? this.detailsByItem.get(callId)?.sequence === step.sequence : named === callId;
+  }
+
+  private static namedCallOf(payload: JsonValue): string | undefined {
     if (!ReplyRun.isJsonObject(payload))
       return undefined;
     const callId = payload[ProtocolResources.toolUseIdField] ?? payload[ProtocolResources.acpToolCallIdField];
@@ -1764,7 +1769,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private commandStepOf(toolUseId: string): MessageDetail | undefined {
-    return this.message.details.find(t => t.kind === DetailKind.Command && ReplyRun.callIdOf(t.payload) === toolUseId);
+    return this.message.details.find(t => t.kind === DetailKind.Command && this.isStepOf(t, toolUseId));
   }
 
   private describedStartOf(start: TaskStart): TaskStart {
@@ -1792,7 +1797,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     for (const step of this.message.details) {
       const payload = step.payload;
-      if (step.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || ReplyRun.callIdOf(payload) !== toolUseId)
+      if (step.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || !this.isStepOf(step, toolUseId))
         continue;
       const unmarked = Object.fromEntries(Object.entries(payload).filter(t => t[0] !== ProtocolResources.movableField));
       await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, null)));
@@ -1803,8 +1808,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const payload = detail.payload;
     if (detail.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload))
       return detail;
-    const callId = ReplyRun.callIdOf(payload);
-    if (Object.isUndefined(callId) || !this.movableCommands.has(callId))
+    const callId = ReplyRun.namedCallOf(payload) ?? detail.providerItemId;
+    if (Object.isNull(callId) || !this.movableCommands.has(callId))
       return detail;
     return new TurnDetail(detail.kind, detail.text, { ...payload, [ProtocolResources.movableField]: true }, detail.providerItemId, detail.parentItemId);
   }

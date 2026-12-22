@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { type ITurnListener, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -24,8 +24,9 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private readonly threadId: string;
   private readonly listener: ITurnListener;
   private readonly requestTimeout: number;
+  private readonly woken: (wake: TurnWake, result: string) => Promise<void>;
   private readonly pending: Map<string, { command: string; processId: JsonValue; output: string }> = new Map();
-  private readonly running: Map<string, () => Promise<void>> = new Map();
+  private readonly running: Map<string, TaskStart> = new Map();
   private readonly stopping: Set<string> = new Set();
   private readonly endedWhileListing: Map<string, JsonReader> = new Map();
   private readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -36,11 +37,13 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private listed: Promise<void> = Promise.resolve();
   private listAgain: boolean = false;
 
-  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number) {
+  public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
+    woken: (wake: TurnWake, result: string) => Promise<void>) {
     this.client = client;
     this.threadId = threadId;
     this.listener = listener;
     this.requestTimeout = requestTimeout;
+    this.woken = woken;
   }
 
   public get isIdle(): boolean {
@@ -90,7 +93,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   public async stopAll(): Promise<void> {
     while (this.listing)
       await this.listed;
-    await Promise.all([...this.running.values()].map(stop => stop().catch(() => undefined)));
+    await Promise.all([...this.running.values()].map(t => t.stop().catch(() => undefined)));
   }
 
   public interrupt(): void {
@@ -135,14 +138,15 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       return;
     }
     this.pending.delete(id);
-    if (!this.running.has(id)) {
+    const task = this.running.get(id);
+    if (Object.isUndefined(task)) {
       this.settleIfIdle();
       return;
     }
     const exitCode = item.readNullableInteger(Resources.exitCodeField);
     const succeeded = item.readString(Resources.statusField) === Resources.completedItemStatus && (Object.isNull(exitCode) || exitCode === 0);
     const status = this.stopping.has(id) ? BackgroundTaskStatus.Stopped : succeeded ? BackgroundTaskStatus.Completed : BackgroundTaskStatus.Failed;
-    await this.endAsync(id, status, exitCode);
+    await this.endAsync(task, status, exitCode, item.hasField(Resources.aggregatedOutputField) ? item.readNullableString(Resources.aggregatedOutputField) : null);
   }
 
   private list(): void {
@@ -194,9 +198,9 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     if (this.closed || Object.isUndefined(waiting))
       return;
     this.pending.delete(itemId);
-    const stop = (): Promise<void> => this.terminate(itemId, processId);
-    this.running.set(itemId, stop);
-    await this.listener.onTaskStartedAsync(new TaskStart(itemId, waiting.command, stop));
+    const start = new TaskStart(itemId, waiting.command, () => this.terminate(itemId, processId));
+    this.running.set(itemId, start);
+    await this.listener.onTaskStartedAsync(start);
     if (waiting.output.length > 0)
       this.listener.onTaskOutput(itemId, waiting.output);
     const ended = this.endedWhileListing.get(itemId);
@@ -216,13 +220,22 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       this.stopping.delete(itemId);
       throw error;
     }
-    await this.client.runInOrderAsync(() => this.running.has(itemId) ? this.endAsync(itemId, BackgroundTaskStatus.Stopped, null) : Promise.resolve());
+    await this.client.runInOrderAsync(() => {
+      const task = this.running.get(itemId);
+      return Object.isUndefined(task) ? Promise.resolve() : this.endAsync(task, BackgroundTaskStatus.Stopped, null, null);
+    });
   }
 
-  private async endAsync(itemId: string, status: BackgroundTaskStatus, exitCode: number | null): Promise<void> {
-    this.running.delete(itemId);
-    this.stopping.delete(itemId);
-    await this.listener.onTaskEndedAsync(new TaskEnd(itemId, status, exitCode));
+  private async endAsync(task: TaskStart, status: BackgroundTaskStatus, exitCode: number | null, output: string | null): Promise<void> {
+    const wakes = status !== BackgroundTaskStatus.Stopped;
+    this.running.delete(task.taskId);
+    this.stopping.delete(task.taskId);
+    if (wakes)
+      this.listener.onWakeOwed?.(task.taskId);
+    await this.listener.onTaskEndedAsync(new TaskEnd(task.taskId, status, exitCode));
+    if (wakes)
+      await this.woken(new TurnWake(task.taskId, task.command, false, null, false, true),
+        Resources.formatCodexCommandResult(task.command, exitCode, CommandOutputDecoder.decode(output ?? String.empty)));
     this.settleIfIdle();
   }
 
