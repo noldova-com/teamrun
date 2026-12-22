@@ -188,11 +188,14 @@ describe("WaitingLineComponent", () => {
     expect([waiting, isSaid()]).toEqual([true, true]);
   });
 
-  it("opens a plan from its title to the whole formatted plan, whose links and files open, and approves it there", async () => {
-    const plan = ask("a7", ApprovalKind.Plan, "Move the cache", { plan: "# Move the cache\n\n1. Read [the cache](src/cache.ts).\n2. See [the notes](https://notes.example.com/)." },
+  it("opens a plan from its title to the whole formatted plan, a cut one read whole, whose links and files open, and approves it there", async () => {
+    const whole = "# Move the cache\n\n1. Read [the cache](src/cache.ts).\n2. See [the notes](https://notes.example.com/).";
+    const plan = new Approval("a7", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…" },
       [new ApprovalOption("allow", "Approve plan", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)], at, "ExitPlanMode", false);
+      new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"plan\"", 9_000)]);
     part = await WaitingLinePart.createAsync(new WaitingNote("c1", "m2", "Bob", at), [plan]);
+    part.context.answer(MethodName.ApprovalContentRead, () => [new ContentRange(whole, 9_000, true).toJson()]);
     await part.showAsync(1);
     const line = [wordsOf(0), part.buttonsOf(0)];
     part.button(0, Resources.answerLineReview).click();
