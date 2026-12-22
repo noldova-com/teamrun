@@ -36,6 +36,7 @@ export class AcpAgentsService implements IAcpAgentsService {
   private readonly events: IEventSink;
   private readonly log: ILog | null;
   private readonly adding: Set<string> = new Set();
+  private readonly removing: Set<string> = new Set();
   private readonly unopened: Set<string> = new Set();
 
   public constructor(context: DatabaseContext, registry: ProviderKindRegistry, kinds: IProviderKindsService, providers: IProvidersService, catalog: IAcpAgentCatalog,
@@ -73,6 +74,7 @@ export class AcpAgentsService implements IAcpAgentsService {
   }
 
   public async addAsync(params: AcpAgentIdParams): Promise<ProviderKind> {
+    this.requireNotRemoving(params.id);
     if (this.isTaken(params.id))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatAcpAgentAlreadyAdded(params.id), [params.id]);
     this.adding.add(params.id);
@@ -101,13 +103,29 @@ export class AcpAgentsService implements IAcpAgentsService {
   }
 
   public async removeAsync(params: AcpAgentIdParams): Promise<void> {
-    const stored = (await this.readAllAsync()).find(t => t.kind === params.id);
+    this.requireNotRemoving(params.id);
+    this.removing.add(params.id);
+    try {
+      await this.removeStoredAsync(await this.readRemovableAsync(params.id));
+    }
+    finally {
+      this.removing.delete(params.id);
+    }
+    this.publishChanged();
+  }
+
+  private async readRemovableAsync(kind: string): Promise<AcpStoredAgent> {
+    const stored = (await this.readAllAsync()).find(t => t.kind === kind);
     if (Object.isUndefined(stored))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatAcpAgentNotListed(params.id), [params.id]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatAcpAgentNotListed(kind), [kind]);
     if ((await this.providers.listAsync()).some(t => t.kind === stored.kind))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatAcpAgentInUse(stored.name), [stored.kind]);
     if (this.kinds.isInstalling(stored.kind))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatAcpAgentInstalling(stored.name), [stored.kind]);
+    return stored;
+  }
+
+  private async removeStoredAsync(stored: AcpStoredAgent): Promise<void> {
     const adapter = this.registry.unregister(stored.kind);
     await adapter?.shutdown();
     const references = this.catalog.referencesOf(stored);
@@ -119,11 +137,15 @@ export class AcpAgentsService implements IAcpAgentsService {
     for (const reference of references)
       void this.secrets.removeAsync(reference).catch((error: unknown) => this.log?.write(Resources.formatAcpAgentSecretKept(stored.kind, AcpAgentsService.describe(error))));
     await this.catalog.removeFilesAsync(stored);
-    this.publishChanged();
+  }
+
+  private requireNotRemoving(kind: string): void {
+    if (this.removing.has(kind))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatAcpAgentRemoving(kind), [kind]);
   }
 
   private isTaken(kind: string): boolean {
-    return this.registry.has(kind) || this.adding.has(kind) || this.unopened.has(kind);
+    return this.registry.has(kind) || this.adding.has(kind) || this.removing.has(kind) || this.unopened.has(kind);
   }
 
   private async addStoredAsync(stored: AcpStoredAgent): Promise<ProviderKind> {

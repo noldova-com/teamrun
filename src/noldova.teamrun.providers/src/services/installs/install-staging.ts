@@ -30,12 +30,7 @@ export class InstallStaging {
   }
 
   public static tidy(directory: string): void {
-    try {
-      InstallStaging.sweep(directory);
-    }
-    catch {
-      return;
-    }
+    InstallStaging.sweep(directory);
   }
 
   public static create(directory: string): string {
@@ -56,7 +51,12 @@ export class InstallStaging {
   }
 
   public static close(staging: string): void {
-    rmSync(staging, { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    try {
+      rmSync(staging, { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    }
+    catch {
+      return;
+    }
   }
 
   public static async discardAsync(directory: string, name: string, move: (from: string, to: string) => Promise<void>): Promise<void> {
@@ -76,8 +76,14 @@ export class InstallStaging {
   }
 
   private static remove(directory: string, removes: (name: string) => boolean): void {
-    if (existsSync(directory))
-      for (const name of readdirSync(directory).filter(t => t.startsWith(Resources.stagingPrefix) && removes(t)))
-        rmSync(join(directory, name), { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    let names: readonly string[];
+    try {
+      names = readdirSync(directory);
+    }
+    catch {
+      return;
+    }
+    for (const name of names.filter(t => t.startsWith(Resources.stagingPrefix) && removes(t)))
+      InstallStaging.close(join(directory, name));
   }
 }

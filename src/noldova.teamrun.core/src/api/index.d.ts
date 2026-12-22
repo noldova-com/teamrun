@@ -4969,6 +4969,7 @@ export declare class Resources {
   public static formatAcpAgentAlreadyAdded(id: string): string;
   public static formatAcpAgentNotListed(id: string): string;
   public static formatAcpAgentInUse(name: string): string;
+  public static formatAcpAgentRemoving(id: string): string;
   public static formatAcpAgentInstalling(name: string): string;
   public static formatAcpAgentSecretKept(kind: string, reason: string): string;
   public static readonly chatWakesTable: string;

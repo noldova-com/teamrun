@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InstallStaging } from "@noldova/teamrun.providers";
 
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -80,10 +81,31 @@ export class InstallStagingTests {
     InstallStaging.tidy(directory.path);
     const tidied = readdirSync(directory.path).sort().join(",");
     InstallStaging.tidy(directory.resolve("file"));
-    const failure = Assert.throws(() => InstallStaging.sweep(directory.resolve("file")), Error);
 
     Assert.areEqual("1.3.0,file", tidied);
-    Assert.areEqual("ENOTDIR", (failure as NodeJS.ErrnoException).code);
+    Assert.areEqual("not a folder", readFileSync(directory.resolve("file"), "utf8"));
+  }
+
+  @TestMethod
+  public async removesTheOtherStagingFoldersBesideOneItCantRemoveInEveryWay(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return;
+    using directory = new TemporaryDirectory();
+    const ways = new Map<string, (path: string) => void>([
+      ["open", t => InstallStaging.close(InstallStaging.open(t))],
+      ["sweep", t => InstallStaging.sweep(t)],
+      ["sweepKeeping", t => InstallStaging.sweepKeeping(t, "previous")],
+      ["tidy", t => InstallStaging.tidy(t)],
+      ["close", t => readdirSync(t).forEach(name => InstallStaging.close(join(t, name)))]
+    ]);
+
+    for (const [name, remove] of ways) {
+      await using left = await LeftStagingFolders.leaveAsync(directory.resolve(name));
+
+      remove(directory.resolve(name));
+
+      Assert.areEqual(LeftStagingFolders.held, left.names, name);
+    }
   }
 
   @TestMethod

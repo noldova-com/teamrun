@@ -18997,6 +18997,7 @@ export declare class InstallRename {
 
 /**
  * The staging folder an install downloads and unpacks in, next to where the tool goes, so a finished install moves into place in one rename.
+ * A staging folder that can't be removed never stops an install: every method that removes them leaves it for a later one, goes on to the next and never throws.
  */
 export declare class InstallStaging {
   /**
@@ -19018,8 +19019,7 @@ export declare class InstallStaging {
   public static sweepKeeping(directory: string, kept: string): void;
 
   /**
-   * Removes the staging folders, as `sweep` does, once an install has succeeded, such as one that holds a copy set aside earlier, and stops quietly at
-   * the first it can't remove, as one whose copy still runs: the install it follows has succeeded already. Never throws.
+   * Removes the staging folders, as `sweep` does, once an install has succeeded, such as one that holds a copy set aside earlier.
    */
   public static tidy(directory: string): void;
 
