@@ -2524,7 +2524,7 @@ export declare class Resources {
    */
   public static readonly isAutomaticField: string;
   /**
-   * Name of the field listing chats' ids: `chatIds`.
+   * Name of the field listing the chats to clean: `chats`.
    */
   public static readonly chatsField: string;
   /**
