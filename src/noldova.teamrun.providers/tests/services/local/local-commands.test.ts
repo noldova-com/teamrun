@@ -77,12 +77,12 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async readsABackgroundCommandsNewOutputAndWaitsForItsEndWithoutWakingAfterAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }),
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }),
       SharedChat.call("read_command", { command_id: "1" }), SharedChat.call("read_command", { command_id: "1", wait_seconds: 60 }),
       SharedChat.call("read_command", { command_id: 1 }), { text: "Done." }, SharedChat.call("read_command", { command_id: "1" }), { text: "Done again." });
     chat.server.countTokens = () => {
       if (chat.server.bodies.length === 3)
-        LocalCommandsTests.release(chat);
+        chat.starter.signal("go");
       return 10;
     };
 
@@ -114,14 +114,14 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async movesARunningCommandToTheBackgroundWhenThePersonAsksAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(SharedChat.call("run_command",
-      { command: `${LocalCommandsTests.waitFor("say")}; echo begun; ${LocalCommandsTests.waitFor("go")}` }), { text: "Moved." });
+    await using chat = await LocalCommandsTests.playedAsync(SharedChat.call("run_command",
+      { command: "wait say; echo begun; wait go" }), { text: "Moved." });
 
     const running = chat.runAsync([], { mode: "allow-all" });
     await Wait.until(() => chat.listener.movables.length === 1, "The command didn't start.", LocalCommandsTests.PATIENCE);
     const output = chat.starter.processes[0]?.stdout;
     const written = Object.isUndefined(output) ? Promise.resolve([]) : once(output, "data");
-    writeFileSync(chat.directory.resolve("say"), String.empty);
+    chat.starter.signal("say");
     await written;
     const moved = await chat.listener.movables[0]?.move();
     await running;
@@ -135,7 +135,7 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async tellsTheModelWithItsNextStepOfACommandThatEndedDuringTheReplyAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Looking.", ...SharedChat.call("list_files", { path: "." }) },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Looking.", ...SharedChat.call("list_files", { path: "." }) },
       { text: "Done." });
     const held = Promise.withResolvers<void>();
     chat.listener.heldDetail = held.promise;
@@ -143,7 +143,7 @@ export class LocalCommandsTests {
 
     const running = chat.runAsync([], { mode: "allow-all" });
     await chat.listener.textAsync("Looking.");
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
     held.resolve();
     await running;
@@ -156,12 +156,12 @@ export class LocalCommandsTests {
   @TestData(false)
   @TestData(true)
   public async tellsTheModelWithTheNextMessageWhenNoReplyCouldStartAsync(fails: boolean): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
     if (fails)
       chat.listener.wakeFailures.push(new Error("The chat is gone."));
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
     await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
@@ -172,7 +172,7 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async startsNoReplyForACommandThatEndedDuringAStoppedReplyAndTellsItWithTheNextMessageAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Looking." }, { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Looking." }, { text: "Done." });
     const held = Promise.withResolvers<void>();
     chat.listener.heldDetail = held.promise;
     chat.listener.heldDetailText = "Looking.";
@@ -180,7 +180,7 @@ export class LocalCommandsTests {
 
     const running = chat.runAsync([], { mode: "allow-all", signal: stop.signal });
     await chat.listener.textAsync("Looking.");
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
     stop.abort();
     held.resolve();
@@ -197,14 +197,14 @@ export class LocalCommandsTests {
   @TestData(false)
   @TestData(true)
   public async tellsAnEndAgainWithTheNextMessageWhenTheTurnToldItFailedBeforeItsFirstAnswerAsync(woken: boolean): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { error: "The model stopped." },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." }, { error: "The model stopped." },
       { text: "Done." }, { text: "Done again." });
     const wake = new WakeTurn({});
     if (woken)
       chat.listener.wakeTurns.push(wake);
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
     const again = { mode: "allow-all", resume: first.nativeSessionId };
     const failed = woken ? await LocalCommandsTests.followAsync(wake) : await chat.runAsync([], again);
@@ -218,13 +218,13 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async asksForEachEndedCommandOnlyOnceWhileNoReplyCanStartAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }),
-      SharedChat.call("run_command", { command: `${LocalCommandsTests.waitFor("later")}; echo second`, background: true }), { text: "Waiting." }, { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }),
+      SharedChat.call("run_command", { command: "wait later; echo second", background: true }), { text: "Waiting." }, { text: "Done." });
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
-    writeFileSync(chat.directory.resolve("later"), String.empty);
+    chat.starter.signal("later");
     await Wait.until(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.", LocalCommandsTests.PATIENCE);
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
@@ -234,12 +234,12 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async runsNoReplyForAnEndTheMessageBeforeItTookOrOneStoppedBeforeItStartedAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Taken." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Taken." });
     const taken = new WakeTurn({});
     chat.listener.wakeTurns.push(taken);
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
     await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
@@ -254,14 +254,14 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async startsOneReplyForBothEndsOnceTheAppLetsItAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }), LocalCommandsTests.run("two", "second", { background: true }),
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }), LocalCommandsTests.play("two", "second", { background: true }),
       { text: "Waiting." }, { text: "Both ended." });
     const held = Promise.withResolvers<WakeTurn | null>();
     const wake = new WakeTurn({});
     chat.listener.heldWake = held.promise;
 
     await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
     const asked = chat.server.bodies.length;
     held.resolve(wake);
@@ -277,7 +277,7 @@ export class LocalCommandsTests {
   @TestData(false)
   @TestData(true)
   public async startsNoReplyForEitherEndWhenTheOneReplyForBothCantRunAsync(stopped: boolean): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }), LocalCommandsTests.run("two", "second", { background: true }),
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }), LocalCommandsTests.play("two", "second", { background: true }),
       { text: "Waiting." }, { text: "Done." });
     const held = Promise.withResolvers<WakeTurn | null>();
     chat.listener.heldWake = held.promise;
@@ -285,7 +285,7 @@ export class LocalCommandsTests {
     wake.cancel();
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
     held.resolve(stopped ? wake : null);
     await Wait.until(() => chat.listener.droppedTasks.length > 0, "No end was let go.", LocalCommandsTests.PATIENCE);
@@ -299,20 +299,20 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async asksForAReplyForAnEndDuringATurnThoughTheOneAskedForBeforeCouldntRunAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }),
-      SharedChat.call("run_command", { command: `${LocalCommandsTests.waitFor("later")}; echo second`, background: true }), { text: "Waiting." }, { text: "Looking." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }),
+      SharedChat.call("run_command", { command: "wait later; echo second", background: true }), { text: "Waiting." }, { text: "Looking." });
     const asked = Promise.withResolvers<WakeTurn | null>();
     chat.listener.heldWake = asked.promise;
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
     const held = Promise.withResolvers<void>();
     chat.listener.heldDetail = held.promise;
     chat.listener.heldDetailText = "Looking.";
     const running = chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
     await chat.listener.textAsync("Looking.");
-    writeFileSync(chat.directory.resolve("later"), String.empty);
+    chat.starter.signal("later");
     await Wait.until(() => chat.listener.taskEnds.length === 2, "The second command didn't end.", LocalCommandsTests.PATIENCE);
     asked.resolve(null);
     await Wait.until(() => chat.listener.droppedTasks.length > 0, "The first end wasn't let go.", LocalCommandsTests.PATIENCE);
@@ -324,19 +324,19 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async letsAnEndGoOnlyOnceWhenATurnTookItBeforeItsOwnReplyWasRefusedAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }), { text: "Waiting." },
-      SharedChat.call("run_command", { command: LocalCommandsTests.waitFor("later") }), { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }), { text: "Waiting." },
+      SharedChat.call("run_command", { command: "wait later" }), { text: "Done." });
     const asked = Promise.withResolvers<WakeTurn | null>();
     chat.listener.heldWake = asked.promise;
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
     const running = chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
     await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
     const taken = chat.listener.droppedTasks.length;
     asked.resolve(null);
-    writeFileSync(chat.directory.resolve("later"), String.empty);
+    chat.starter.signal("later");
     await running;
 
     Assert.areEqual(JSON.stringify([1, 1, 1]), JSON.stringify([taken, chat.listener.droppedTasks.length, chat.listener.wakes.length]));
@@ -347,12 +347,12 @@ export class LocalCommandsTests {
   @TestData(true)
   public async tellsTheOutputAgainThatTheModelReadInAStepThatFailedAsync(ended: boolean): Promise<void> {
     const read = { name: "read_command", arguments: { command_id: "1", ...ended ? { wait_seconds: 60 } : {} } };
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
       { calls: [read, { name: "run_command", arguments: { command: "echo refused" } }] }, { text: "Done." });
     chat.listener.refusedDetail = "run_command: echo refused";
     chat.server.countTokens = () => {
       if (ended && chat.server.bodies.length === 3)
-        LocalCommandsTests.release(chat);
+        chat.starter.signal("go");
       return 10;
     };
 
@@ -360,7 +360,7 @@ export class LocalCommandsTests {
     await Wait.until(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.", LocalCommandsTests.PATIENCE);
     const again = { mode: "allow-all", resume: first.nativeSessionId };
     const failed = await chat.runAsync([], again);
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
     await chat.runAsync([], again);
 
@@ -417,12 +417,12 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async endsAReplyStoppedBeforeItStartsAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." });
     const wake = new WakeTurn({});
     chat.listener.wakeTurns.push(wake);
 
     await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
     wake.cancel();
     const woken = await LocalCommandsTests.followAsync(wake);
@@ -433,7 +433,7 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async stopsAReplyForAnEndedCommandWhileItRunsAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
       SharedChat.call("read_command", { command_id: "2", wait_seconds: 600 }), { text: "Unasked." });
     const wake = new WakeTurn({});
     chat.listener.wakeTurns.push(wake);
@@ -446,7 +446,7 @@ export class LocalCommandsTests {
     };
 
     await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     const stop = new AbortController();
     const following = wake.follow(listener, stop.signal);
     await held.promise;
@@ -459,12 +459,12 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async failsAReplyWhoseReachCantBeReadAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." });
     const wake = new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("database is locked")));
     chat.listener.wakeTurns.push(wake);
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     const woken = await LocalCommandsTests.followAsync(wake);
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
@@ -477,14 +477,14 @@ export class LocalCommandsTests {
   public async givesAReplyOnlyTheServersTheTeammateStillReachesAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     await using wiki = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
     const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [web.definitionOf("web")])));
     wake.selectServersWith(() => Promise.resolve(new SharedMcpSelection([web.definitionOf("web")], [])));
     chat.listener.wakeTurns.push(wake);
 
     await chat.runAsync([web.definitionOf("web"), wiki.definitionOf("wiki")], { mode: "allow-all" });
     await wake.useToolsAsync(new TurnTools({ listToolsAsync: () => Promise.resolve([{ name: "teamrun_read" }]), callToolAsync: () => Promise.resolve({}) }, []));
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.followAsync(wake);
 
     Assert.areEqual(JSON.stringify(["web"]),
@@ -501,7 +501,7 @@ export class LocalCommandsTests {
     await using first = await HttpMcpServer.startAsync();
     await using second = await HttpMcpServer.startAsync();
     const now = replaced ? second : first;
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
       ...between ? [{ text: "Nothing shared." }] : [], SharedChat.call("mcp__web__count"), { text: "Done." });
     const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [now.definitionOf("web")])));
     wake.selectServersWith(() => Promise.resolve(new SharedMcpSelection([now.definitionOf("web")], [],
@@ -512,7 +512,7 @@ export class LocalCommandsTests {
     if (between)
       await chat.runAsync([], { mode: "allow-all", resume: started.nativeSessionId, token: "dummy-between" });
     const before = first.callers.length;
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     const woken = await LocalCommandsTests.followAsync(wake);
 
     Assert.areEqual(TurnOutcome.Completed, woken.outcome);
@@ -525,12 +525,12 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async onlyReadsInAReplyForAChatSwitchedToReadOnlyAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
     const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(true, null, [])));
     chat.listener.wakeTurns.push(wake);
 
     await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.followAsync(wake);
 
     Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan"]), JSON.stringify(chat.server.toolNames(2)));
@@ -538,7 +538,7 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async plansFirstInAReplyForAChatSwitchedToPlanFirstAndThenWorksInItsModeAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
       SharedChat.call("submit_plan", { plan: "# Tidy up" }), { text: "Done." });
     const wake = new WakeTurn({}, true, undefined, "allow-all", () => Promise.resolve(new WakeReach(true, null, [])));
     chat.listener.wakeTurns.push(wake);
@@ -546,7 +546,7 @@ export class LocalCommandsTests {
     listener.decisions.push("approve-plan");
 
     await chat.runAsync([], { mode: "allow-all" });
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await wake.follow(listener, new AbortController().signal);
 
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([2, 3].map(t => chat.server.toolNames(t).includes("run_command"))));
@@ -556,7 +556,7 @@ export class LocalCommandsTests {
   @TestMethod
   public async servesAReplyThatPlannedFirstTheServersPickedForItsAccountOnceItsPlanIsApprovedAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
       SharedChat.call("submit_plan", { plan: "# Tidy up" }), { text: "Done." });
     const accounts: (Provider | null)[] = [];
     const wake = new WakeTurn({}, true, undefined, "allow-all");
@@ -571,7 +571,7 @@ export class LocalCommandsTests {
 
     await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
     chat.timer.advance(Resources.idleLimit);
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     const running = wake.follow(listener, new AbortController().signal);
     await Wait.untilOrSettled(() => listener.asks.length === 1, running);
     const connections = [web.countOf("initialize")];
@@ -589,9 +589,9 @@ export class LocalCommandsTests {
   @TestData(false)
   public async servesAReplyTheServersPickedForItWhetherTheOneBeforeItLeftItsPlanOrStillPlannedAsync(approved: boolean): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
-    const start = LocalCommandsTests.run("begun", "finished", { background: true });
+    const start = LocalCommandsTests.play("begun", "finished", { background: true });
     const plan = SharedChat.call("submit_plan", { plan: "# Tidy up" });
-    await using chat = await SharedChat.startAsync(...approved ? [plan, start, { text: "Waiting." }] : [start, { text: "Waiting." }, { text: "Planning." }],
+    await using chat = await LocalCommandsTests.playedAsync(...approved ? [plan, start, { text: "Waiting." }] : [start, { text: "Waiting." }, { text: "Planning." }],
       { text: "Done." });
     chat.listener.decisions.push("approve-plan");
     const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [web.definitionOf("web")])));
@@ -605,7 +605,7 @@ export class LocalCommandsTests {
       const first = await chat.runAsync(shared, { mode: "allow-all" });
       await chat.runAsync([], { mode: "allow-all", planFirst: true, resume: first.nativeSessionId });
     }
-    LocalCommandsTests.release(chat);
+    chat.starter.signal("go");
     await LocalCommandsTests.followAsync(wake);
 
     Assert.isTrue(chat.server.toolNames(3).includes("mcp__web__count"), chat.server.toolNames(3).join());
@@ -674,7 +674,7 @@ export class LocalCommandsTests {
   @TestData(false)
   @TestData(true)
   public async stopsACommandWhoseStartInTheBackgroundCouldntBeToldAsync(background: boolean): Promise<void> {
-    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background }), { text: "Done." });
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background }), { text: "Done." });
     chat.listener.taskStartFailure = new Error("The chat is gone.");
 
     const running = chat.runAsync([], { mode: "allow-all" });
@@ -829,6 +829,16 @@ export class LocalCommandsTests {
 
   private static run(first: string, last: string, options: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {
     return SharedChat.call("run_command", { command: `echo ${first}; ${LocalCommandsTests.waitFor("go")}; echo ${last}`, ...options });
+  }
+
+  private static async playedAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
+    const chat = await SharedChat.startAsync(...answers);
+    chat.starter.playsCommands = true;
+    return chat;
+  }
+
+  private static play(first: string, last: string, options: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {
+    return SharedChat.call("run_command", { command: `echo ${first}; wait go; echo ${last}`, ...options });
   }
 
   private static waitFor(file: string): string {

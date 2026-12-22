@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
 
 import { OpenPrograms } from "./open-programs.fixture.js";
+import { PlayedCommand } from "./played-command.fixture.js";
 
 export class TrackedProcessStarter implements IProcessStarter {
   public readonly started: ProcessCommand[] = [];
@@ -16,22 +17,29 @@ export class TrackedProcessStarter implements IProcessStarter {
   public readonly directories: (string | null)[] = [];
   public onServerStart: (() => void) | null = null;
   public endsCommands: boolean = false;
+  public playsCommands: boolean = false;
   public commandOutput: string = String.empty;
   public heldCommands: Promise<void> = Promise.resolve();
+  private readonly signals: Map<string, PromiseWithResolvers<void>> = new Map<string, PromiseWithResolvers<void>>();
   private readonly open: OpenPrograms = new OpenPrograms();
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
-    const started = this.endsCommands && command.executable !== process.execPath
-      ? this.ended()
-      : this.inner.start(command, environment, directory);
+    const isServer = command.executable === process.execPath;
+    const started = this.endsCommands && !isServer ? this.ended()
+      : this.playsCommands && !isServer ? new PlayedCommand(String(command.arguments.at(-1)), t => this.signalOf(t).promise)
+        : this.inner.start(command, environment, directory);
     this.open.add(started);
     this.started.push(command);
     this.processes.push(started);
     this.directories.push(directory);
-    if (command.executable === process.execPath)
+    if (isServer)
       this.onServerStart?.();
     return started;
+  }
+
+  public signal(name: string): void {
+    this.signalOf(name).resolve();
   }
 
   public closedAsync(): Promise<void> {
@@ -40,6 +48,12 @@ export class TrackedProcessStarter implements IProcessStarter {
 
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
     return this.inner.readEnvironmentAsync(own);
+  }
+
+  private signalOf(name: string): PromiseWithResolvers<void> {
+    const signal = this.signals.get(name) ?? Promise.withResolvers<void>();
+    this.signals.set(name, signal);
+    return signal;
   }
 
   private ended(): StartedProcess {
