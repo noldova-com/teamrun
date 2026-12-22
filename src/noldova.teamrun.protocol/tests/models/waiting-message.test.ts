@@ -13,6 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   MessageDelivery,
   MessageSendParams,
+  SteerHold,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -47,6 +48,18 @@ export class WaitingMessageTests {
 
     Assert.areEqual("StopAndSend|No provider.|waiting-1", [now.delivery, now.failure, now.id].join("|"));
     Assert.areEqual("Queue|null|Then the docs|2026-11-02T20:00:00.000Z", [edited.delivery, String(edited.failure), edited.message.text, edited.createdAt].join("|"));
+  }
+
+  @TestMethod
+  public tellsWhyItStillWaitsThroughJsonAndKeepsNoReasonOnceItChanges(): void {
+    const plain = WaitingMessage.fromJson(WaitingMessageTests.json);
+    const held = plain.withHold(SteerHold.Question);
+
+    Assert.areEqual(JSON.stringify({ ...WaitingMessageTests.json, hold: "Question" }), JSON.stringify(held.toJson()));
+    Assert.areEqual("Tool", WaitingMessage.fromJson({ ...WaitingMessageTests.json, hold: "Tool" }).hold);
+    Assert.areEqual(JSON.stringify(WaitingMessageTests.json), JSON.stringify(held.withHold(null).toJson()));
+    Assert.areEqual("null,null,null", [plain, held.withDelivery(MessageDelivery.Queue), held.withFailure("No provider.")].map(t => String(t.hold)).join());
+    Assert.throws(() => WaitingMessage.fromJson({ ...WaitingMessageTests.json, hold: "Later" }), JsonException);
   }
 
   @TestMethod

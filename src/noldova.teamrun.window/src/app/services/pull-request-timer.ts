@@ -23,16 +23,39 @@ export class PullRequestTimer implements IPullRequestTimer {
   }
 
   public onShown(listener: () => void): () => void {
-    const onChange = (): void => {
-      if (!this.isHidden())
+    return this.onVisibility(false, listener);
+  }
+
+  public onHidden(listener: () => void): () => void {
+    return this.onVisibility(true, listener);
+  }
+
+  public onBack(listener: () => void): () => void {
+    let checkedAt = this.now();
+    const check = setInterval(() => {
+      const isWoken = this.now() - checkedAt >= Resources.pullRequestWakeGap;
+      checkedAt = this.now();
+      if (isWoken)
         listener();
+    }, Resources.pullRequestWakeCheckInterval);
+    globalThis.addEventListener(Resources.onlineEvent, listener);
+    return () => {
+      clearInterval(check);
+      globalThis.removeEventListener(Resources.onlineEvent, listener);
     };
-    globalThis.document.addEventListener(Resources.visibilityChangeEvent, onChange);
-    return () => globalThis.document.removeEventListener(Resources.visibilityChangeEvent, onChange);
   }
 
   public after(milliseconds: number, tick: () => void): () => void {
     const timer = setTimeout(tick, milliseconds);
     return () => clearTimeout(timer);
+  }
+
+  private onVisibility(isHidden: boolean, listener: () => void): () => void {
+    const onChange = (): void => {
+      if (this.isHidden() === isHidden)
+        listener();
+    };
+    globalThis.document.addEventListener(Resources.visibilityChangeEvent, onChange);
+    return () => globalThis.document.removeEventListener(Resources.visibilityChangeEvent, onChange);
   }
 }

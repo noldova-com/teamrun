@@ -11,8 +11,10 @@ import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatRewoundPayload, EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList } from "@noldova/teamrun.protocol";
 
 import { PersonFlagStoreService } from "../../../src/app/services/person-flag-store.service";
+import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { NotedTab } from "../../fixtures/noted-tab.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { ResyncCase } from "../../fixtures/resync-case.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -214,6 +216,32 @@ describe("PersonFlagStoreService", () => {
       .toEqual([["f1", "f3"], ["f2"], [], ["f1", "f2"], ["f3"], []]);
   });
 
+  it("gives the flags a chat's teammates have in other chats, not those of teammates outside it, of the default teammate or without a chat", async () => {
+    const nobodys = SampleFlags.of("f5", "The default teammate asks.", null, "c2");
+    const store = await listen(branch, price, other, nobodys, SampleFlags.of("f6", "Bob asks.", "bob", "c3"));
+
+    expect([store.elsewhereOf("c1", ["alice", "bob"]), store.elsewhereOf("c1", ["alice"]), store.elsewhereOf("c2", ["alice"]),
+      store.elsewhereOf("c1", []), store.elsewhereOf(null, ["alice", "bob"])].map(ids)).toEqual([["f3", "f6"], ["f3"], ["f1"], [], []]);
+  });
+
+  it("drops a flag from the other chats' as soon as it ends there", async () => {
+    const store = await listen(branch, other);
+    const open = ids(store.elsewhereOf("c1", ["alice"]));
+
+    SampleFlags.emitIn(context, "c2");
+
+    expect([open, ids(store.elsewhereOf("c1", ["alice"]))]).toEqual([["f3"], []]);
+  });
+
+  it("keeps the newest flag last over all chats, whichever chat changed last", async () => {
+    const first = SampleFlags.at("2026-09-10T08:00:00.000Z", "f7");
+    const store = await listen(first, SampleFlags.at("2026-09-10T09:00:00.000Z", "f8"), SampleFlags.at("2026-09-10T10:00:00.000Z", "f9", "alice", "c2"));
+
+    SampleFlags.emitIn(context, "c1", first);
+
+    expect([ids(store.flags()), ids(store.ofTeammate("alice"))]).toEqual([["f7", "f9"], ["f7", "f9"]]);
+  });
+
   it("takes a chat's flags as each event lists them, and leaves the other chats' alone", async () => {
     const store = await listen(branch, other);
 
@@ -221,7 +249,51 @@ describe("PersonFlagStoreService", () => {
     const added = ids(store.flags());
     SampleFlags.emitIn(context, "c1");
 
-    expect([added, ids(store.flags())]).toEqual([["f3", "f1", "f2"], ["f3"]]);
+    expect([added, ids(store.flags())]).toEqual([["f1", "f3", "f2"], ["f3"]]);
+  });
+
+  it("keeps flags raised at the same moment in the order they came when one of them ends, whichever chat it was in", async () => {
+    const [first, second, ended] = [SampleFlags.of("f7", "First"), SampleFlags.of("f8", "Second", "alice", "c2"), SampleFlags.of("f9", "Third")];
+    const store = await listen(first, second, ended);
+
+    SampleFlags.emitIn(context, "c1", first);
+    const left = ids(store.flags());
+    SampleFlags.emitIn(context, "c1", first, SampleFlags.of("f10", "Fourth"));
+
+    expect([left, ids(store.elsewhereOf("c3", ["alice"])), ids(store.ofTeammate("alice"))])
+      .toEqual([["f7", "f8"], ["f7", "f8", "f10"], ["f7", "f8", "f10"]]);
+  });
+
+  it("notes the tab of each chat with an open flag once, from the first read until its last flag goes or the store is released", async () => {
+    const noted = (): readonly (string | undefined)[] => context.notedTabs.map(t => t.instance);
+    const store = await listen(branch, price, other);
+    const read = [...context.notedTabs];
+
+    await store.endAsync(branch);
+    const oneLeft = [...context.notedTabs];
+    await store.endAsync(price);
+    const settled = noted();
+    SampleFlags.emitIn(context, "c1", branch);
+    const again = noted();
+    SampleFlags.emitIn(context, "c2");
+    const removed = noted();
+    PersonFlagStoreService.release(context);
+
+    expect(read).toEqual(["c1", "c2"].map(t => new NotedTab(Resources.conversationDocumentName, "For you, no rush", t)));
+    expect([oneLeft.length, oneLeft[0] === read[0], settled, again, removed, noted()]).toEqual([2, true, ["c2"], ["c2", "c1"], ["c1"], []]);
+  });
+
+  it("notes no tab once released, also when the person's done with a flag only answers afterwards", async () => {
+    const answer = new DeferredResponse();
+    const store = await listen(branch, other);
+    context.answer(MethodName.PersonFlagDone, () => answer.promise);
+
+    const ended = store.endAsync(other);
+    PersonFlagStoreService.release(context);
+    answer.resolve(null);
+    await ended;
+
+    expect([ids(store.flags()), context.notedTabs]).toEqual([["f1", "f3"], []]);
   });
 
   it("ends a flag at once when the person is done with it, and keeps it when that fails", async () => {

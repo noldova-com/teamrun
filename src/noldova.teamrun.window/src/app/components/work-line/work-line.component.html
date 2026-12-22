@@ -22,8 +22,7 @@ LICENSE file in the root directory of this source tree.
           <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
         }
         <span class="work-last">
-          @let work = namesWork() ? worked() + sent() : sent() + worked();
-          <span class="work-cut" [attr.data-least]="resources.leastCutOf(work + failures())"><span class="work-room"><span class="work-fixed">{{ work }}{{ failures() }}</span></span></span>
+          <span class="work-cut" [attr.data-least]="resources.leastCutOf(joint() + work())"><span class="work-room"><span class="work-fixed">@if (joint().length > 0) {<span class="work-joint">{{ joint() }}</span>}{{ work() }}</span></span></span>
         </span>
       </span>
       <span class="work-time">{{ time() }}</span>
@@ -54,7 +53,7 @@ LICENSE file in the root directory of this source tree.
   </div>
 }
 @if (showsWork()) {
-  <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting().length" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
+  <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
     [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())" />
 }
 @if (shown().length > 0) {
@@ -67,7 +66,7 @@ LICENSE file in the root directory of this source tree.
         <ng-template #words>
           <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
           <span class="work-mark" [class.running]="isRunning(entry)" aria-hidden="true">@if (isRunning(entry)) {<span class="running-dot"></span>}</span>
-          <span class="work-said"><span class="work-text" [attr.data-entry]="entry.key"><span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
+          <span class="work-said"><span class="work-text" [class.waits]="waits(entry)" [attr.data-entry]="entry.key" [attr.data-words]="waits(entry) ? wordsOf(entry) : null">@if (waits(entry)) {<span class="work-sender">@let from = fromWordOf(entry);<span class="work-from-word" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ from }}</span><span class="work-named"><span class="work-name" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead.slice(from.length) }}</span><span class="work-waits">{{ resources.workWaits }}</span></span></span>} @else {<span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>}@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
           @if (opens) {<span class="work-arrow material-symbols-rounded" aria-hidden="true">{{ opened ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>
         </ng-template>
         @if (opens) {

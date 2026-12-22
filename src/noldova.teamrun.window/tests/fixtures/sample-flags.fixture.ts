@@ -21,6 +21,10 @@ export class SampleFlags {
     return SampleFlags.of(id, line, teammateId, "c1", 2, suggestedAnswer);
   }
 
+  public static at(createdAt: string, id: string, teammateId: string | null = "alice", chatId: string = "c1"): PersonFlag {
+    return new PersonFlag(id, chatId, teammateId, `m-${id}`, 2, `Flag ${id}`, createdAt);
+  }
+
   public static listIn(context: FakeWindowPartContext, ...flags: readonly PersonFlag[]): void {
     context.answer(MethodName.PersonFlagList, () => new PersonFlagList(flags).toJson()).answer(MethodName.PersonFlagDone, () => null);
   }

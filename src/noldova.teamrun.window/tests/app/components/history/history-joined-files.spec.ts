@@ -7,7 +7,8 @@
  */
 
 import {
-  AttachmentContent, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
+  AttachmentContent, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, FileChangeSummary, Message, MessageContentReadParams, MessageDetail,
+  MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -167,6 +168,120 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await joined.openFileAsync("a.ts");
 
     expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]);
+  });
+
+  it("keeps a file that replies moved and edited in one row at its last path, and a new file at its old path in a row of its own", async () => {
+    const moved = (to: string): string => JSON.stringify({ type: "update", move_path: to });
+    joined.reply("I fixed the link.", 1, first).reply("I moved it.", 2, JoinedFiles.edit("a.ts", String.empty, moved("b.ts")))
+      .reply("I fixed it again.", 3, JoinedFiles.edit("b.ts", secondDiff), JoinedFiles.edit("b.ts", String.empty, moved("c.ts"), 1))
+      .reply("I added a new one.", 4, JoinedFiles.edit("a.ts", "new\n", "add"));
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("c.ts");
+    const open = [joined.summaries, joined.files, joined.lines];
+    await joined.openFileAsync("c.ts");
+
+    await joined.openFileAsync("a.ts");
+
+    expect(open).toEqual([["Added 1 file, moved 1 file +4 -2"], ["c.ts Moved +3 -2", "a.ts Added +1 -0"], [...firstLines, ...secondLines]]);
+    expect(joined.lines).toEqual(["+new"]);
+  });
+
+  it("keeps an open and wrapped diff with its file while replies move files, swap them and reuse their paths", async () => {
+    const moved = (from: string, to: string): MessageDetail => JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to }));
+    const grown = (sequence: number, ...steps: readonly MessageDetail[]): readonly (readonly [number, readonly MessageDetail[]])[] => steps.map((_, last) =>
+      [sequence, steps.slice(0, last + 1).map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt))]);
+    const updates = [
+      ...grown(2, moved("a.ts", "b.ts"), JoinedFiles.edit("a.ts", "new\n", "add"), moved("a.ts", "t.ts"), moved("b.ts", "a.ts"), moved("t.ts", "b.ts")),
+      ...grown(3, JoinedFiles.edit("b.ts", String.empty, "delete"), JoinedFiles.edit("b.ts", "again\n", "add"), moved("a.ts", "c.ts"))
+    ];
+    const seen: (readonly string[])[] = [];
+    joined.reply("I fixed the link.", 1, first);
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await feed.clickAsync("nol-teamrun-edited-files button.wrap");
+
+    for (const [sequence, details] of updates) {
+      await feed.playAsync(JoinedFiles.momentOf("moves", sequence, details, MessageStatus.Running));
+      seen.push([...joined.openFiles, ...joined.lines]);
+    }
+
+    const at = (path: string): readonly string[] => [`${path} wrapped`, ...firstLines];
+    expect(seen).toEqual(["b.ts", "b.ts", "b.ts", "a.ts", "a.ts", "a.ts", "a.ts", "c.ts"].map(at));
+    await joined.openFileAsync("c.ts");
+    expect([joined.openFiles, joined.lines]).toEqual([[], []]);
+  });
+
+  it("lists nothing for a file that only moved away and back, but counts the file it replaced there as part of it", async () => {
+    const moves = [["a.ts", "b.ts"], ["b.ts", "a.ts"]].map(([from = String.empty, to]) =>
+      JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to })));
+    joined.reply("I tried another name.", 1, ...moves);
+    feed.own("Go on.", 2);
+    joined.reply("I fixed it.", 3, JoinedFiles.edit("b.ts", firstDiff)).reply("I tried another name.", 4, ...moves);
+    feed.own("Go on.", 5);
+    joined.reply("I fixed it.", 6, JoinedFiles.edit("b.ts", firstDiff))
+      .shortened("I tried another name.", 7, new FileChangeReader().summariesIn(moves), ...moves);
+    await feed.openAsync();
+
+    expect([joined.owners, joined.summaries]).toEqual([["m4", "m7"], ["Edited 1 file +2 -1", "Edited 1 file +2 -1"]]);
+  });
+
+  it.each<[string, readonly number[]]>([["one reply", [6]], ["a reply that moved the file onto the other", [3, 2, 1]], ["replies that moved it there over another place", [3, 1, 2]],
+    ["a reply for each step", [1, 1, 1, 1, 1, 1]]])(
+    "shows the lines of two files that became one in the order of the steps, with a line only between replies, in %s", async (_, counts) => {
+    const moved = (from: string, to: string, sequence: number): MessageDetail => JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to }), sequence);
+    const steps = [JoinedFiles.edit("a.ts", "+one\n", "update", 1), JoinedFiles.edit("b.ts", "+two\n", "update", 2), JoinedFiles.edit("a.ts", "+three\n", "update", 3),
+      moved("a.ts", "t.ts", 4), moved("t.ts", "b.ts", 5), JoinedFiles.edit("b.ts", "+four\n", "update", 6)];
+    const texts = ["+one", "+two", "+three", "+four"];
+    const places = [0, 1, 2, 5];
+    const starts = counts.map((_count, index) => counts.slice(0, index).reduce((sum, t) => sum + t, 0));
+    for (const [index, start] of starts.entries())
+      joined.reply(`Step ${index + 1}.`, index + 1, ...steps.slice(start, start + (counts[index] ?? 0)));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+
+    const replyOf = (place: number): number => starts.findLastIndex(t => t <= place);
+    expect(joined.files).toHaveLength(1);
+    expect(joined.lines).toEqual(texts.map((text, index) =>
+      index > 0 && replyOf(places[index] ?? 0) !== replyOf(places[index - 1] ?? 0) ? `next reply: ${text}` : text));
+  });
+
+  it("shows them in that order also once the diffs of a shortened reply are read", async () => {
+    const diffs = new Map([[1, "+one\n"], [2, "+two\n"], [3, "+three\n"]]);
+    feed.context.answer(MethodName.MessageContentRead, payload => {
+      const diff = diffs.get(MessageContentReadParams.fromJson(payload).sequence) ?? String.empty;
+      return new ContentRange(diff, diff.length, true).toJson();
+    });
+    joined.shortened("I fixed both.", 1, [new FileChangeSummary("a.ts", "update", 2, 0, true), new FileChangeSummary("b.ts", "update", 1, 0, true)],
+      JoinedFiles.cut("a.ts", "+one\n", 1), JoinedFiles.cut("b.ts", "+two\n", 2), JoinedFiles.cut("a.ts", "+three\n", 3))
+      .reply("I made them one.", 2, JoinedFiles.edit("a.ts", String.empty, JSON.stringify({ type: "update", move_path: "b.ts" })));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+
+    await Wait.until(() => expect(joined.lines).toEqual(["+one", "+two", "+three"]));
+  });
+
+  it("reads only the diffs of a moved file's own changes, under the path each reply had it at", async () => {
+    const diff = "@@ -1 +1 @@\n-a\n+b\n";
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(diff, diff.length, true).toJson());
+    const moved = new FileChangeSummary("b.ts", "move", 1, 1, true, false, ["a.ts"]);
+    joined.shortened("I moved it.", 1, [moved, new FileChangeSummary("d.ts", "update", 1, 1, true)],
+      JoinedFiles.cutMove("a.ts", "b.ts", diff), JoinedFiles.cut("d.ts", diff, 1))
+      .shortened("I fixed it.", 2, [new FileChangeSummary("b.ts", "update", 1, 1, true)], JoinedFiles.cut("b.ts", diff));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1 @@", "-a", "+b", "next reply: @@ -1 +1 @@", "-a", "+b"]));
+    const reads = feed.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters)).map(t => `${t.messageId} ${t.sequence}`);
+
+    expect([joined.files, reads]).toEqual([["b.ts Moved +2 -2", "d.ts Edited +1 -1"], ["m1 0", "m2 0"]]);
   });
 
   it("shows no line between the replies' changes when the later one deleted the file and brings none of its lines", async () => {

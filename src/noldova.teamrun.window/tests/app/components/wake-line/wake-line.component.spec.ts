@@ -13,10 +13,12 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { AskedMessage } from "../../../../src/app/models/asked-message";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeChat } from "../../../../src/app/models/wake-chat";
+import { WakeEnding } from "../../../../src/app/models/wake-ending";
 import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
@@ -478,6 +480,14 @@ describe("WakeLineComponent", () => {
 
     expect([part.texts(".wake-reply-heading"), part.texts(".wake-reply-text")])
       .toEqual([[Resources.formatWakeReplyHeading("Bob", MessageStatus.Failed, null)], []]);
+  });
+
+  it("says in the heading why a reply didn't finish", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Cancelled, null, new WakeEnding(null, "s1", null, [new AskedMessage("Fix it", true)]))], null, null));
+    await part.toggleAsync();
+
+    await Wait.until(() => expect(part.texts(".wake-reply-text li")).toEqual(["Fix it (not read)"]), MarkdownWait.coldImport);
+    expect(part.texts(".wake-reply-heading")).toEqual(["Bob · Stopped by you"]);
   });
 
   it("shows no notes under a teammate's message, only under a person's", async () => {

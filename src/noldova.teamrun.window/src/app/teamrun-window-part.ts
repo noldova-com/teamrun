@@ -76,6 +76,7 @@ export class TeamRunWindowPart implements IWindowPart {
     this.activeContext = context;
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     const store = ChatStoreService.watch(context);
+    PersonFlagStoreService.of(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
     AbilitySettingsRows.register(context, store);
@@ -97,7 +98,7 @@ export class TeamRunWindowPart implements IWindowPart {
     context.registerView(new ViewContribution(Resources.pagesViewName, Resources.pagesTitle, Resources.pagesViewIcon, DockSide.Right, true,
       () => Promise.resolve(PagesViewComponent), ContentPadding.None, new ViewPlace(0, 15)));
     context.registerView(new ViewContribution(Resources.chatChangesViewName, Resources.chatChangesTitle, Resources.chatChangesViewIcon, DockSide.Right, true,
-      () => import("./components/chat-changes-view/chat-changes-view.component").then(t => t.ChatChangesViewComponent), ContentPadding.None,
+      () => import("./components/work-view/work-view.component").then(t => t.WorkViewComponent), ContentPadding.None,
       new ViewPlace(0, 20)));
     context.registerView(new ViewContribution(Resources.planViewName, Resources.plansTitle, Resources.planViewIcon, DockSide.Right, true,
       () => import("./components/plan-view/plan-view.component").then(t => t.PlanViewComponent), ContentPadding.None, new ViewPlace(1, 10)));
@@ -164,6 +165,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/api-keys-page/api-keys-page.component").then(t => t.ApiKeysPageComponent)));
     context.registerSettingsPage(new SettingsPageContribution(Resources.instructionsPageName,
       () => import("./components/instructions-page/instructions-page.component").then(t => t.InstructionsPageComponent)));
+    context.registerSettingsPage(new SettingsPageContribution(Resources.scratchFoldersPageName,
+      () => import("./components/scratch-folders-page/scratch-folders-page.component").then(t => t.ScratchFoldersPageComponent)));
     return Promise.resolve();
   }
 

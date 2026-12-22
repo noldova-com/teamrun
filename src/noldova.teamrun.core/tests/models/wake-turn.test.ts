@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome,
   TurnResult, TurnRetry, TurnStart, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, PlanWindow, PlanWindowName, ReplyUsage }
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, PlanWindow, PlanWindowName, ReplyUsage, SteerHold }
   from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, QuestionAnswer, QuestionOption } from "@noldova/teamrun.protocol";
 
@@ -38,6 +38,7 @@ export class WakeTurnTests {
       onRetrying: t => { calls.push(`retrying ${t?.attempt ?? "ended"}`); },
       onCommandMovable: t => { calls.push(`movable ${t.toolUseId}`); },
       onCommandSettled: t => { calls.push(`settled ${t}`); },
+      onSteerable: (t, hold) => { calls.push(`steer ${Object.isNull(t) ? hold : "offered"}`); },
       onApprovalRequested: t => { calls.push(`ask ${t.summary}`); return Promise.resolve("allow"); },
       onQuestionsAsked: t => { calls.push(`questions ${Listed.at(t.questions, 0).text}`); return Promise.resolve(WakeTurnTests.answers); },
       onQuestionsPostedAsync: t => { calls.push(`posted ${t.providerRequestId}`); return Promise.resolve(); },
@@ -62,6 +63,7 @@ export class WakeTurnTests {
     wake.onRetrying(null);
     wake.onCommandMovable(new MovableCommand("tool-1", () => Promise.resolve(true)));
     wake.onCommandSettled("tool-1");
+    wake.onSteerable(null, SteerHold.Tool);
     const answer = wake.onApprovalRequested(WakeTurnTests.ask);
     const answered = wake.onQuestionsAsked(WakeTurnTests.questions);
     await wake.onQuestionsPostedAsync(WakeTurnTests.questions);
@@ -83,11 +85,13 @@ export class WakeTurnTests {
     Assert.areEqual("allow", await answer);
     Assert.areEqual(WakeTurnTests.answers, await answered);
     Assert.areEqual(["started native-1", "detail Restarted", "thinking", "compacting true", "retrying 2", "retrying ended", "movable tool-1", "settled tool-1",
+      "steer Tool",
       "ask Run npm test", "questions Which platform?", "posted req-2", "observed fake", "usage 20", "plan FiveHour 2026-10-23T12:00:00.000Z",
       "left acceptEdits", "task npm start", "output t1 ready", "ended t1 Completed", "failed docs Connection"].join("|"),
       calls.join("|"));
 
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Done", null, null));
+    wake.onSteerable(() => Promise.resolve(true));
     wake.onWakeOwed("t1");
     wake.onWakeDropped("t1");
     Assert.areEqual("allow", await wake.onApprovalRequested(WakeTurnTests.ask));
@@ -96,7 +100,7 @@ export class WakeTurnTests {
     wake.end(WakeTurnTests.result);
 
     Assert.isTrue(await followed === WakeTurnTests.result);
-    Assert.areEqual(["detail Done", "owed t1", "dropped t1", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(19).join("|"));
+    Assert.areEqual(["detail Done", "steer offered", "owed t1", "dropped t1", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(20).join("|"));
   }
 
   @TestMethod
@@ -128,8 +132,18 @@ export class WakeTurnTests {
     Assert.areEqual(3, interrupts);
 
     new WakeTurn({}).cancel();
-    void new WakeTurn({}).follow(listener, stopped.signal);
+    const ahead = new WakeTurn({});
+    void ahead.follow(listener, stopped.signal);
     Assert.areEqual(3, interrupts);
+    ahead.onInterrupt(() => { interrupts += 1; });
+    Assert.areEqual(4, interrupts);
+
+    const stopping = new AbortController();
+    const followed = new WakeTurn({});
+    void followed.follow(listener, stopping.signal);
+    stopping.abort();
+    followed.onInterrupt(() => { interrupts += 1; });
+    Assert.areEqual(5, interrupts);
   }
 
   @TestMethod
@@ -184,6 +198,7 @@ export class WakeTurnTests {
     const during = wake.onDetailAsync(new TurnDetail(DetailKind.Text, "During", null, null));
     wake.onCommandMovable(new MovableCommand("tool-2", () => Promise.resolve(true)));
     wake.onCommandSettled("tool-2");
+    wake.onSteerable(null);
     Assert.areEqual("started", calls.join("|"));
     gate.resolve();
     await during;

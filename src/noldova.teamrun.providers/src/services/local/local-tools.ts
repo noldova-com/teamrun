@@ -16,6 +16,7 @@ import { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { ProcessCommand } from "../../models/process-command.js";
 import { Resources } from "../../resources.js";
+import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSources } from "./local-sources.js";
@@ -147,8 +148,6 @@ export class LocalTools {
   private static commandAsync(command: string, folder: string, signal: AbortSignal, sources: LocalSources,
     environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
     signal.throwIfAborted();
-    const limit = AbortSignal.timeout(sources.commandTimeout);
-    const ending = AbortSignal.any([signal, limit]);
     return new Promise(done => {
       const shell = sources.platform === LocalResources.windowsPlatform
         ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", command])
@@ -158,9 +157,16 @@ export class LocalTools {
       const stop = (): void => {
         child.kill();
       };
-      ending.addEventListener(Resources.abortEvent, stop, { once: true });
+      let hasRunOut = false;
+      const limit = new Deadline(sources.timer, sources.commandTimeout, () => {
+        hasRunOut = true;
+        stop();
+      });
+      signal.addEventListener(Resources.abortEvent, stop, { once: true });
+      limit.start();
       const finish = (result: LocalToolResult): void => {
-        ending.removeEventListener(Resources.abortEvent, stop);
+        limit.end();
+        signal.removeEventListener(Resources.abortEvent, stop);
         done(result);
       };
       let output = String.empty;
@@ -174,7 +180,7 @@ export class LocalTools {
         finish(LocalToolResult.failed(error.message));
       });
       child.once(Resources.closeEvent, (code: number | null) => {
-        const stopped = limit.aborted ? `\n${LocalResources.formatCommandStopped(sources.commandTimeout)}` : String.empty;
+        const stopped = hasRunOut ? `\n${LocalResources.formatCommandStopped(sources.commandTimeout)}` : String.empty;
         finish(new LocalToolResult(`${output.trimEnd()}${stopped}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
       });
     });

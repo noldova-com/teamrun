@@ -102,10 +102,13 @@ import { ComposerSettings } from "../../models/composer-settings";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
+import type { MembersReads } from "../../models/members-reads";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
+import { RecipientChoice } from "../../models/recipient-choice";
 import { RecipientMode } from "../../models/recipient-mode";
+import { UnaskedLevel } from "../../models/unasked-level";
 import { RefusedMode } from "../../models/refused-mode";
 import type { RewoundDraft } from "../../models/rewound-draft";
 import { SavedAttachment } from "../../models/saved-attachment";
@@ -294,6 +297,7 @@ export class ComposerComponent {
   protected readonly chosenModel: Signal<string | null>;
   protected readonly chosenEffort: Signal<string | null>;
   protected readonly selectedModel: Signal<ProviderModel | undefined>;
+  protected readonly providerDefaultChoice: Signal<string | null | undefined>;
   protected readonly effortLevels: Signal<readonly string[]>;
   protected readonly recommendedEffort: Signal<string | null>;
   protected readonly selectedEffort: Signal<string | null>;
@@ -327,7 +331,7 @@ export class ComposerComponent {
   protected readonly imagesLeftOut: Signal<readonly string[]>;
   protected readonly canCompose: Signal<boolean>;
   protected readonly sendHolds: Signal<readonly SendHold[]>;
-  private readonly readsModels: Signal<boolean>;
+  private readonly isReading: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
   protected readonly unlistedReason: Signal<string | null>;
@@ -423,6 +427,13 @@ export class ComposerComponent {
       this.chosenEffort()));
     this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true ? store.folderOf(this.conversationId()) : null);
     this.selectedModel = computed(() => ProviderModel.findIn(this.catalog().models, this.chosenModel()));
+    this.providerDefaultChoice = computed(() => {
+      const own = this.responder()?.model ?? null;
+      const catalog = this.catalog();
+      if (Object.isNull(own) || catalog.isAlias(ProviderModel.findIn(catalog.models, own)))
+        return own;
+      return catalog.isAlias(this.selectedModel()) ? this.chosenModel() : undefined;
+    });
     this.effortLevels = computed(() => this.catalog().effortLevelsOf(this.chosenModel()));
     this.recommendedEffort = computed(() => this.catalog().defaultEffortOf(this.chosenModel()));
     this.selectedEffort = computed(() => this.chosenEffort() ?? this.thread()?.effort ?? this.catalog().selectedEffortOf(this.chosenModel()));
@@ -491,6 +502,7 @@ export class ComposerComponent {
       const holds = new Map<SendHold, boolean>()
         .set(SendHold.Preparing, this.preparing())
         .set(SendHold.ReadsDraft, this.restoring())
+        .set(SendHold.ReadsChat, store.isLoadingChat(this.conversationId()))
         .set(SendHold.Acting, store.isActing())
         .set(SendHold.NoKind, Object.isNull(this.kind()))
         .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
@@ -499,14 +511,14 @@ export class ComposerComponent {
         .set(SendHold.Empty, String.isNullOrWhitespace(this.text()) && this.attachments().length === 0 && (editing?.message.attachments.length ?? 0) === 0);
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
-    this.readsModels = computed(() => this.sendHolds().includes(SendHold.ReadsModels));
-    this.canSend = computed(() => this.sendHolds().every(t => t === SendHold.ReadsModels || (t === SendHold.Acting && this.readsModels())));
+    this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
+    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
         return null;
       if (this.needsProvider())
-        return Resources.formatProviderNeeded(name);
+        return store.loaded() ? Resources.formatProviderNeeded(name) : null;
       const catalog = this.catalog();
       if (store.providers().find(t => t.id === this.chosenProvider())?.authStatus === AuthStatus.LoggedOut || catalog.signedIn === false)
         return Resources.formatProviderNotSignedIn(name);
@@ -1168,7 +1180,7 @@ export class ComposerComponent {
     const teammate = this.responder();
     if (!Object.isNull(teammate)) {
       const own = model === teammate.model;
-      if (model !== this.chosenModel())
+      if (model !== this.chosenModel() || (own && !Object.isNull(this.memberSettings())))
         void this.chooseForChat(teammate, model, own ? teammate.effort : null, own ? teammate.speed : null);
       return;
     }
@@ -1637,8 +1649,11 @@ export class ComposerComponent {
     let isSent = false;
     this.startSending(draft);
     try {
-      if (this.readsModels() && !await this.waitForModels())
+      const heldBack = this.isReading() ? await this.waitForReads() : null;
+      if (!Object.isNull(heldBack)) {
+        this.store.reportHeldBack(conversationId, heldBack);
         return;
+      }
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
       const mentions = MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
@@ -1663,6 +1678,7 @@ export class ComposerComponent {
         }
         else if (conversationId === this.conversationId() && !Object.isNull(current) && !settings.equals(current))
           this.choices.remember(conversationId, current);
+        this.store.dismissHeldBack(conversationId);
         isSent = true;
       }
     }
@@ -1678,41 +1694,117 @@ export class ComposerComponent {
     }
   }
 
-  private async waitForModels(): Promise<boolean> {
+  private static isRead(hold: SendHold): boolean {
+    return hold === SendHold.ReadsModels || hold === SendHold.ReadsChat;
+  }
+
+  private async waitForReads(): Promise<string | null> {
     const conversationId = this.conversationId();
     const destination = this.destination();
+    const shown = this.recipientChoices();
+    let isLoaded = this.store.areMembersLoaded(conversationId);
+    const isHeld = this.store.holdsMembers(conversationId);
+    let choices = JSON.stringify(shown);
     let failed = this.failedLists();
     const warned = this.warnedRecipients();
     const isStopping = this.stopping();
     const stopped = this.stoppedReplies();
-    const watches: (() => void)[] = [];
+    const watches: (() => void)[] = isHeld ? [this.store.keepMembers(conversationId)] : [];
+    const first = this.store.membersReadsOf(conversationId);
+    let earlier: MembersReads | null = null;
+    let isUnread = false;
+    let isInterrupted = false;
+    let isLeft = false;
     const isRead = await new Promise<boolean>(resolve => {
       const watching = effect(() => {
         const holds = this.sendHolds();
         const failing = this.failedLists();
         if (holds.includes(SendHold.ReadsModels))
           failed = failed.filter(t => failing.includes(t));
-        if (this.destination() !== destination || (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t)))
+        if (!isLoaded && this.store.areMembersLoaded(conversationId)) {
+          isLoaded = true;
+          choices = JSON.stringify(this.recipientChoices());
+        }
+        isInterrupted ||= (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t));
+        if (isInterrupted || this.destination() !== destination || JSON.stringify(this.recipientChoices()) !== choices)
           resolve(false);
-        else if (!holds.includes(SendHold.ReadsModels) && !holds.includes(SendHold.Acting))
-          resolve(true);
+        else if (!this.isReading() && !holds.includes(SendHold.Acting)) {
+          const reads = this.store.membersReadsOf(conversationId);
+          earlier ??= reads;
+          const isKnown = !isHeld || shown.length === 0 || this.store.areMembersKnown(conversationId) || reads.hasSucceededSince(earlier);
+          if (isKnown || reads.isOverSince(earlier)) {
+            isUnread = !isKnown;
+            resolve(true);
+          }
+        }
       }, { injector: this.injector });
       watches.push(() => watching.destroy(), this.store.onReplyEnded(t => {
-        if (t.chatId === conversationId && t.status === MessageStatus.Cancelled && !stopped.includes(t.id))
+        if (t.chatId === conversationId && t.status === MessageStatus.Cancelled && !stopped.includes(t.id)) {
+          isInterrupted = true;
           resolve(false);
+        }
       }));
-      this.leaveWait = (): void => resolve(false);
+      this.leaveWait = (): void => {
+        isLeft = true;
+        resolve(false);
+      };
     });
     this.leaveWait = null;
     for (const unwatch of watches)
       unwatch();
-    return isRead && this.destination() === destination && this.sendHolds().every(t => t === SendHold.Preparing)
-      && this.failedLists().every(t => failed.includes(t)) && this.warnedRecipients().every(t => warned.includes(t));
+    if (isLeft || this.conversationId() !== conversationId)
+      return Resources.heldMessageLeft;
+    if (isInterrupted)
+      return Resources.heldMessageStopped;
+    if (isUnread)
+      return this.store.holdsMembers(conversationId) || this.store.membersReadsOf(conversationId).hasFailedSince(first)
+        ? Resources.heldMessageTeammatesUnread : Resources.heldMessageLeft;
+    if (this.failedLists().some(t => !failed.includes(t)))
+      return Resources.heldMessageModelsUnread;
+    if (this.sendHolds().includes(SendHold.ImagesUnsupported))
+      return Resources.modelImagesUnsupported;
+    if (isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices && !shown.some(t => this.allowsMoreThan(t))
+      && this.sendHolds().every(t => t === SendHold.Preparing) && this.warnedRecipients().every(t => warned.includes(t)))
+      return null;
+    return Resources.heldMessageChanged;
   }
 
   private destination(): string {
+    const chat = this.store.conversation(this.conversationId());
     return JSON.stringify([this.conversationId(), this.kind(), this.ownProvider(), this.activeResponderId(), this.chosenProvider(),
-      this.addressed().map(t => [t.id, t.providerId]), this.model(), this.effort(), this.speed(), this.mode()]);
+      this.recipients().map(t => [t.id, t.providerId, t.settingsWith(null).toJson(), t.mode, chat?.plansFirst(t.id) === true]),
+      this.model(), this.effort(), this.speed(), this.mode()]);
+  }
+
+  private recipients(): readonly Teammate[] {
+    const addressed = this.addressed();
+    const responder = this.responder();
+    return addressed.length > 0 || Object.isNull(responder) ? addressed : [responder];
+  }
+
+  private recipientChoices(): readonly RecipientChoice[] {
+    const members = this.store.membersOf(this.conversationId());
+    return this.recipients().map(t => {
+      const member = members.find(u => u.teammateId === t.id);
+      return new RecipientChoice(t.id, member?.settings ?? null, member?.mode ?? null);
+    });
+  }
+
+  private allowsMoreThan(shown: RecipientChoice): boolean {
+    const teammate = this.store.teammate(shown.teammateId);
+    const mode = this.recipientChoices().find(t => t.teammateId === shown.teammateId)?.mode ?? null;
+    if (Object.isNull(teammate) || mode === shown.mode)
+      return false;
+    const catalog = this.catalogOf(teammate);
+    return Object.isUndefined(catalog) || this.widens(catalog, teammate, shown.mode, mode);
+  }
+
+  private widens(catalog: ModelCatalog, teammate: Teammate, from: string | null, to: string | null): boolean {
+    const before = catalog.modeOf(catalog.resolveMode(from) ?? teammate.mode);
+    const after = catalog.modeOf(catalog.resolveMode(to) ?? teammate.mode);
+    if (!Object.isNull(catalog.planMode) && after?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
+      return false;
+    return after?.id !== before?.id && UnaskedLevel.of(after, UnaskedLevel.UNRESTRICTED) > UnaskedLevel.of(before, UnaskedLevel.READS);
   }
 
   private stoppedReplies(): readonly string[] {

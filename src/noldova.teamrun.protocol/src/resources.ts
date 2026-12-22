@@ -228,6 +228,10 @@ export class Resources {
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly endingField: string = "ending";
+  public static readonly stopField: string = "stop";
+  public static readonly stoppedByField: string = "stoppedBy";
+  public static readonly askedField: string = "asked";
+  public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
   public static readonly wakeLostOpening: string = "TeamRun restarted before the work you sent to chat ";
@@ -249,11 +253,20 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
+  public static readonly detachedField: string = "detached";
+  public static readonly holdField: string = "hold";
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly moveKind: string = "move";
   public static readonly jsonObjectStart: string = "{";
   public static readonly typeField: string = "type";
   public static readonly movePathField: string = "move_path";
+  public static readonly earlierPathsField: string = "earlierPaths";
+  public static readonly pastField: string = "past";
+  public static readonly birthField: string = "birth";
+  public static readonly originsField: string = "origins";
+  public static readonly replacedField: string = "replaced";
+  public static readonly touchedField: string = "touched";
+  public static readonly newFileMark: string = "\u0000";
   public static readonly diffContextPrefix: string = " ";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";
@@ -389,6 +402,7 @@ export class Resources {
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
   public static readonly updatedAtField: string = "updatedAt";
+  public static readonly usedAtField: string = "usedAt";
   public static readonly parentField: string = "parent";
   public static readonly placementsField: string = "placements";
   public static readonly leaderIdField: string = "leaderId";
@@ -673,6 +687,10 @@ export class Resources {
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
   public static readonly movedField: string = "moved";
+  public static readonly refusedField: string = "refused";
+  public static readonly namesField: string = "names";
+  public static readonly itemsField: string = "items";
+  public static readonly existsField: string = "exists";
   public static readonly failedField: string = "failed";
   public static readonly skippedField: string = "skipped";
   public static readonly unrecordedField: string = "unrecorded";
@@ -693,6 +711,7 @@ export class Resources {
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly commandCutField: string = "commandCut";
+  public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 

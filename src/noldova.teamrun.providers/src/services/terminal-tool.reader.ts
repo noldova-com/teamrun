@@ -50,7 +50,8 @@ export class TerminalToolReader {
       : Object.isNull(report) ? result?.text ?? String.empty : TerminalToolReader.stringOf(report[Resources.terminalOutputKey]) ?? String.empty;
     const shown = output.length > Resources.maximumCommandOutputLength ? `${Resources.ellipsis}${output.slice(-Resources.maximumCommandOutputLength)}` : output;
     const code = Number.isInteger(exitCode) ? exitCode as number : null;
-    const status = Object.isNull(result) ? Resources.inProgressItemStatus
+    const hasMoved = Object.isBoolean(payload[ProtocolResources.detachedField]);
+    const status = Object.isNull(result) ? hasMoved ? Resources.completedItemStatus : Resources.inProgressItemStatus
       : result.isError || reported === Resources.killedTerminalStatus ? Resources.failedItemStatus : Resources.completedItemStatus;
     const isRunning = !Object.isNull(reported) && Resources.runningTerminalStatuses.includes(reported);
     return new TurnDetail(DetailKind.Command, Resources.formatTerminalStep(command, shown, code, isRunning), {

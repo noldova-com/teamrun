@@ -82,8 +82,23 @@ test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer,
   await expect(mode).toContainText(`The chat “${DocsTeam.CHAT}” keeps its own choice: Read Only.`);
   await mode.scrollIntoViewIfNeeded();
   await DocsShot.takeAsync(page, "teammates-chat-choice", mode);
-  await page.keyboard.press("Escape");
+  await dialog.locator("nol-select.nol-teamrun-model").getByRole("button").click();
+  await models.getByRole("option", { name: "GPT-5.5-Mini", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
   await Teammates.sizeAsync(app, Teammates.HEIGHT);
+
+  await DocsTeam.openAsync(page, DocsTeam.CHAT);
+  await composer.fill(`@${DocsTeam.REVIEWER} Look over the last change.`);
+  const picker = team.panel.locator(".nol-teamrun-composer-picker").filter({ visible: true });
+  await expect(picker).toContainText("GPT-5.5-Mini");
+  await picker.click();
+  const menu = page.getByRole("menu").filter({ hasText: "GPT-5.5-Mini" });
+  const rows = menu.locator(".nol-teamrun-composer-models button[nol-menu-item]");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last()).toHaveAttribute("aria-checked", "true");
+  await DocsShot.takeAsync(page, "messages-teammate-model", menu);
+  await page.keyboard.press("Escape");
+  await composer.fill("");
   expect(app.unexpectedFailures).toEqual([]);
 });

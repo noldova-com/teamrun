@@ -92,7 +92,7 @@ From top to bottom:
 - **The message box,** with the picker and the permission button.
   See [Write to your teammates](messages.md) and [Permissions and plans](permissions.md).
 
-The docks around the chat show its **Background tasks**, **Pages**, **Git**, **Plans**, **Sub-agents**, **Changes**, **Activity** and **Edited files**; see [Find your way around](window.md).
+The docks around the chat show its **Background tasks**, **Pages**, **Git**, **Plans**, **Sub-agents**, **Work**, **Activity** and **Edited files**; see [Find your way around](window.md).
 
 ## Follow a reply
 

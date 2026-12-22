@@ -29,6 +29,8 @@ export class AcpChannel implements IAcpClientListener {
   private readonly providerName: string;
   private readonly endTree: (processId: number, startedBy: number) => Promise<void>;
   private readonly cancelSubAgent: (subAgentId: string) => Promise<boolean>;
+  private readonly moveCommand: (sessionId: string, toolCallId: string) => Promise<void>;
+  private readonly moveWait: number;
   private readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly expected: Map<string, { wake: TurnWake; waited: AbortController }> = new Map();
   private tasks: AcpTasks | null = null;
@@ -44,7 +46,7 @@ export class AcpChannel implements IAcpClientListener {
   public constructor(turn: AcpTurn, listener: ITurnListener | null, timer: ITimer, wakeGrace: number, createTurn: (wake: WakeTurn, signal: AbortSignal) => Promise<AcpTurn>,
     cancel: (sessionId: string) => void, resultOf: (stopReason: string, sessionId: string, observed: ObservedSettings) => TurnResult,
     providerName: string, endTree: (processId: number, startedBy: number) => Promise<void>, cancelSubAgent: (subAgentId: string) => Promise<boolean>,
-    commands: AcpCommands, terminals: AcpTerminals | null = null) {
+    moveCommand: (sessionId: string, toolCallId: string) => Promise<void>, moveWait: number, commands: AcpCommands, terminals: AcpTerminals | null = null) {
     this.turn = turn;
     this.listener = listener;
     this.timer = timer;
@@ -55,6 +57,8 @@ export class AcpChannel implements IAcpClientListener {
     this.providerName = providerName;
     this.endTree = endTree;
     this.cancelSubAgent = cancelSubAgent;
+    this.moveCommand = moveCommand;
+    this.moveWait = moveWait;
     this.commands = commands;
     this.terminals = terminals;
   }
@@ -78,9 +82,11 @@ export class AcpChannel implements IAcpClientListener {
     this.sessionId = sessionId;
     this.observed = observed;
     this.terminals?.begin(sessionId, () => this.settle(), this.idle.reject, (launch, id) => this.answeringTurn.authorizeTerminalAsync(id, launch));
-    if (Object.isNull(this.listener))
+    const listener = this.listener;
+    if (Object.isNull(listener))
       return;
-    this.tasks = new AcpTasks(this.listener, sessionId, this.providerName, this.timer, this.endTree, t => this.expect(`${Resources.xaiWakePromptPrefix}${t.taskId}`, t));
+    this.tasks = new AcpTasks(listener, sessionId, this.providerName, this.timer, this.endTree, t => this.expect(`${Resources.xaiWakePromptPrefix}${t.taskId}`, t),
+      () => this.turn.isActive || Object.isNull(this.waking) ? listener : this.waking.target, t => this.moveCommand(sessionId, t), this.moveWait);
     this.keep(this.turn);
   }
 

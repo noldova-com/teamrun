@@ -41,7 +41,9 @@ import type { OwedWakes } from "./owed-wakes.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
 import { PlanFirstGate } from "./plan-first-gate.js";
+import { ReplyOrder } from "./reply-order.js";
 import type { TurnState } from "./turn-state.js";
+import { WaitingMessages } from "./waiting-messages.js";
 
 export class WakeTurns {
   private readonly context: DatabaseContext;
@@ -59,6 +61,7 @@ export class WakeTurns {
   private readonly childRuns: ChildRuns;
   private readonly readIdleCompaction: () => boolean;
   private readonly wakes: ChatWakes;
+  private readonly waiting: WaitingMessages;
   private readonly readTurnLimit: () => number;
   private readonly ownCompactions: OwnCompactions;
   private readonly owedWakes: OwedWakes;
@@ -100,6 +103,7 @@ export class WakeTurns {
     this.childRuns = childRuns;
     this.readIdleCompaction = readIdleCompaction;
     this.wakes = wakes;
+    this.waiting = new WaitingMessages(services.context, services.log);
     this.readTurnLimit = readTurnLimit;
     this.ownCompactions = ownCompactions;
     this.owedWakes = owedWakes;
@@ -125,6 +129,20 @@ export class WakeTurns {
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
+    const leaveScratch = await this.context.scratchActivity.enterAsync(source.chatId);
+    const item = await this.openWakeAsync(source, wake, stoppedTaskIds).catch((error: unknown) => {
+      leaveScratch();
+      throw error;
+    });
+    if (Object.isNull(item)) {
+      leaveScratch();
+      return null;
+    }
+    void item.ended.then(leaveScratch);
+    return item.wake;
+  }
+
+  private async openWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<ReplyWork | null> {
     const agentStops = this.state.agentStops;
     if (agentStops.isStopped) {
       await this.keepForResumeAsync(source, wake, stoppedTaskIds);
@@ -176,11 +194,12 @@ export class WakeTurns {
       finally {
         release();
       }
-      return this.startWakeAsync(source, wake, stoppedTaskIds);
+      return this.openWakeAsync(source, wake, stoppedTaskIds);
     }
     const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
-      if (Object.isNull(current) || current.projectId !== chat.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction)))
+      if (Object.isNull(current) || current.projectId !== chat.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction))
+        || (wake.followsStop && (wake.precedesReply || await this.isMessageNextAsync(current, source, transaction))))
         return null;
       const created = new Message(Guid.createVersion7().toString(), source.chatId, await this.messages.nextSequenceAsync(source.chatId, transaction),
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
@@ -228,11 +247,21 @@ export class WakeTurns {
         steps.set(reply.id, step);
         this.followAhead(item, turn, folder);
       }
-      return turn;
+      return item;
     }
 
     this.runGroup(reply.id, item, folder, lease);
-    return turn;
+    return item;
+  }
+
+  private async isMessageNextAsync(chat: Chat, source: Message, transaction: SqlTransaction): Promise<boolean> {
+    const later = await this.messages.listOutlinesAsync(chat.id, source.sequence, transaction);
+    if (later.some(t => t.author === MessageAuthor.Provider && t.teammateId === source.teammateId
+      && (t.status === MessageStatus.Pending || t.status === MessageStatus.Running)))
+      return true;
+    const waiting = await this.waiting.listAsync(chat.id, transaction);
+    const answered = await this.context.personFlags.answeredAsync(chat.id, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
+    return waiting.some(t => ReplyOrder.addresses(t, source.teammateId, chat, answered));
   }
 
   private async compactsWhenIdleAsync(chat: Chat): Promise<boolean> {
@@ -302,7 +331,7 @@ export class WakeTurns {
       watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.chatId));
     const newest: Map<string, ChatWake> = new Map();
     for (const wake of watching.toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
-      newest.set(wake.chatId, wake);
+      newest.set(`${wake.chatId}:${wake.isQuiet}`, wake);
     for (const wake of newest.values()) {
       if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
         continue;
@@ -313,8 +342,9 @@ export class WakeTurns {
       await (wake.state === ChatWakeState.Waiting
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
-          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.turnsSoFar + 1, [new WakeLink(source.id, reply.id)]), transaction));
-      isAwaited ||= wake.chatId !== reply.chatId;
+          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.isQuiet ? wake.turnsSoFar : wake.turnsSoFar + 1,
+          [new WakeLink(source.id, reply.id)], null, null, wake.isQuiet, wake.recipientId), transaction));
+      isAwaited ||= !wake.isQuiet && wake.chatId !== reply.chatId;
     }
     return isAwaited;
   }

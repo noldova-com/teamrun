@@ -10,7 +10,7 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -24,6 +24,7 @@ import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
 import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
+import type { AskedMessage } from "./app/models/asked-message";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -32,11 +33,14 @@ import { PanStep } from "./app/models/pan-step";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
 import { ToolStepWords } from "./app/models/tool-step-words";
+import type { WakeEnding } from "./app/models/wake-ending";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
+  public static readonly workWaits: string = " · waiting";
+  public static readonly waitingNamesShown: number = 2;
   public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
@@ -79,6 +83,7 @@ export class Resources {
   public static readonly textControlSelector: string = "a, button, input, pre, summary, [role=button], .nol-markdown-mention, nol-code-block";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
+  public static readonly cutNamesSlack: number = 0.02;
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
@@ -279,6 +284,9 @@ export class Resources {
   public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
+  public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
+  public static readonly defaultOtherChatFlags: number = 3;
+  public static readonly otherChatFlagsLabel: string = "For you in other chats";
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
@@ -316,6 +324,10 @@ export class Resources {
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
   public static readonly gitHubReferenceHost: string = "github.com";
+  public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
+  public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
+  public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
+  public static readonly gitHubRepositoryUnseen: string = "GitHub finds no such repository for your sign-in.";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly terminalOwnerField: string = "owner";
@@ -325,6 +337,9 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
+  public static readonly focusedLineSelector: string = "nol-teamrun-work-line .work-open:focus";
+  public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
@@ -509,9 +524,15 @@ export class Resources {
   public static readonly teammatePullRequestFolderLimit: number = 10;
   public static readonly pullRequestCheckingReadInterval: number = 60_000;
   public static readonly pullRequestOpenReadInterval: number = 180_000;
+  public static readonly pullRequestLiveCheckingReadInterval: number = 300_000;
+  public static readonly pullRequestLiveReadInterval: number = 1_800_000;
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestWakeCheckInterval: number = 30_000;
+  public static readonly pullRequestWakeGap: number = 120_000;
+  public static readonly onlineEvent: string = "online";
+  public static readonly pullRequestFollower: string = "teamrun";
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
@@ -550,15 +571,29 @@ export class Resources {
     [ReferenceState.ClosedNotPlanned]: "Closed"
   };
   public static readonly chatChangesViewName: string = "teamrun.chatChanges";
-  public static readonly chatChangesTitle: string = "Changes";
+  public static readonly chatChangesTitle: string = "Work";
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
-  public static readonly chatUncommittedHeading: string = "Uncommitted";
-  public static readonly chatNoPullRequestsText: string = "This chat hasn't opened or touched a pull request.";
-  public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
-  public static readonly chatNoUncommittedText: string = "No uncommitted changes";
-  public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
-  public static readonly chatPullRequestFailureSeparator: string = "\n";
+  public static readonly chatUncommittedHeading: string = "Uncommitted changes";
+  public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
+  public static readonly workScopeLabel: string = "Chats";
+  public static readonly workThisChatLabel: string = "This chat";
+  public static readonly workAllChatsLabel: string = "All chats";
+  public static readonly workNothingOpenText: string = "No open pull requests.";
+  public static readonly workSignedOutText: string = "You're signed out of GitHub.";
+  public static readonly workSignInLabel: string = "Sign in";
+  public static readonly chatLinesUnreadText: string = "Couldn't read changes.";
+  public static readonly everyChatKey: string = "*";
+  public static readonly accessFailureKey: string = "access";
+  public static readonly createdFailureKey: string = "created";
+  public static readonly teammateFailureSource: string = "teammate";
+  public static readonly repositoryFailureSource: string = "repository";
+  public static readonly branchFailureSource: string = "branch";
+  public static readonly numberFailureSource: string = "number";
+  public static readonly pushLogFailureSource: string = "pushLog";
+  public static readonly writtenFailureSource: string = "written";
+  public static readonly folderFailureSource: string = "folder";
+  public static readonly headFailureSource: string = "head";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -640,6 +675,8 @@ export class Resources {
     [MessageDelivery.Queue]: "library_add",
     [MessageDelivery.StopAndSend]: "arrow_upward"
   };
+  public static readonly stepDetachedNote: string = "Moved to the background";
+  public static readonly steererName: string = "the teammate";
   public static readonly steerTurnAction: string = "read a message during its reply";
   public static readonly deliveryLabels: Readonly<Record<MessageDelivery, string>> = {
     [MessageDelivery.Steer]: "Steer",
@@ -709,6 +746,7 @@ export class Resources {
   public static readonly followIgnoreFilesHint: string = "Leaves out build output and other ignored files, so the folder fits";
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
+  public static readonly gitAccountsSettingsPage: string = "git.accounts";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";
@@ -940,6 +978,7 @@ export class Resources {
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly wakeOutcomeSeparator: string = " · ";
   public static readonly lastNameSeparator: string = " and ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
@@ -1488,6 +1527,36 @@ export class Resources {
   public static readonly abilitiesPageName: string = "teamrun.abilities";
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly instructionsPageName: string = "teamrun.instructions";
+  public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
+  public static readonly scratchFoldersTitle: string = "Scratch folders";
+  public static readonly scratchFoldersExplanation: string = "Each chat has a folder where its teammates keep the files they make for themselves. "
+    + "Cleaning one moves its files to the Trash; the chat stays.";
+  public static readonly scratchFoldersEmpty: string = "No chat's scratch folder holds anything.";
+  public static readonly scratchChatColumn: string = "Chat";
+  public static readonly scratchSizeColumn: string = "Size";
+  public static readonly scratchUsedColumn: string = "Last used";
+  public static readonly scratchChangedColumn: string = "Last change";
+  public static readonly scratchReplyRunning: string = "Reply running";
+  public static readonly scratchTodayLabel: string = "Today";
+  public static readonly scratchShowContentsLabel: string = "Show contents…";
+  public static readonly scratchChatLimit: number = 10;
+  public static readonly scratchRowLimit: number = 200;
+  public static readonly scratchFolderTitle: string = "Scratch folder";
+  public static readonly scratchExplanation: string = "Teammates keep the scripts, notes and other files they make for themselves in this chat here. "
+    + "TeamRun removes the folder with the chat.";
+  public static readonly scratchEmpty: string = "This folder is empty.";
+  public static readonly scratchEmptyShort: string = "Empty";
+  public static readonly scratchChooseAllLabel: string = "Choose all";
+  public static readonly scratchCountingLabel: string = "Counting…";
+  public static readonly scratchUnknownSize: string = "Unknown";
+  public static readonly scratchLinkLabel: string = "Link";
+  public static readonly scratchLinkNote: string = "Only the link moves, not its target";
+  public static readonly scratchItemRefused: string = "The Trash didn't take it.";
+  public static readonly scratchDefaultTeammate: string = "The default teammate";
+  public static readonly scratchMoveAllLabel: string = "Move all to Trash…";
+  public static readonly scratchMoveAllTitle: string = "Move everything to the Trash?";
+  public static readonly scratchMoveConfirmLabel: string = "Move to Trash";
+  public static readonly scratchNamedLimit: number = 3;
   public static readonly instructionsTitle: string = "Instructions";
   public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
     + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
@@ -1772,6 +1841,14 @@ export class Resources {
   public static readonly loadFailedNotice: string = "teamrun.loadFailed";
   public static readonly noticeKeySeparator: string = "/";
   public static readonly messageNotSentTitle: string = "Message not sent";
+  public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
+  public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
+  public static readonly heldMessageTeammatesUnread: string =
+    "TeamRun couldn't read the chat's teammates, so the message is back in the message box. Send it again to try once more.";
+  public static readonly heldMessageModelsUnread: string =
+    "TeamRun couldn't read the models, so the message is back in the message box. Send it again to try once more.";
+  public static readonly heldMessageChanged: string =
+    "The teammate, model or permissions changed before the message went out, so it's back in the message box. Check them, then send it again.";
   public static readonly kindsLoad: string = "kinds";
   public static readonly catalogLoad: string = "catalog";
   public static readonly chatLoad: string = "chat";
@@ -2547,6 +2624,10 @@ export class Resources {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
   }
 
+  public static formatPullRequestsUnfollowed(reason: string): string {
+    return `Couldn't follow the open pull requests live, so they are read on a timer: ${reason}`;
+  }
+
   public static formatPushedRepositoriesUnread(reason: string): string {
     return `Couldn't read the repositories teammates pushed to: ${reason}`;
   }
@@ -2557,6 +2638,10 @@ export class Resources {
 
   public static formatRepositorySignedOut(path: string): string {
     return `Sign in to GitHub to see the pull requests of ${path}`;
+  }
+
+  public static formatRepositoryUnseen(path: string): string {
+    return `GitHub doesn't show ${path} to the sign-in it's read with`;
   }
 
   public static formatTeammatePullRequestsUnread(reason: string): string {
@@ -2575,6 +2660,14 @@ export class Resources {
     return count === 1 ? "Show 1 more pull request" : `Show ${count} more pull requests`;
   }
 
+  public static formatFailedCount(count: number): string {
+    return `${count} failed`;
+  }
+
+  public static formatWorkGroupKey(scope: string, id: string): string {
+    return `${scope}:${id}`;
+  }
+
   public static formatCheckFailed(name: string): string {
     return `${name} failed`;
   }
@@ -2582,7 +2675,19 @@ export class Resources {
   public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
       ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
-    return `${name}: ${counts.join(", ")}`;
+    return counts.length === 0 ? name : `${name}: ${counts.join(", ")}`;
+  }
+
+  public static formatFailureKey(source: string, id: string): string {
+    return `${source}:${id}`;
+  }
+
+  public static formatNamedFailure(name: string, failure: string): string {
+    return `${name}: ${failure}`;
+  }
+
+  public static formatTryAgain(source: string): string {
+    return `${Resources.tryAgainLabel}: ${source}`;
   }
 
   public static formatNumberedPullRequest(repository: string, number: number): string {
@@ -2649,6 +2754,10 @@ export class Resources {
 
   public static formatLightDark(light: string, dark: string): string {
     return `light-dark(${light}, ${dark})`;
+  }
+
+  public static formatGitHubSignInKey(host: string | null, login: string): string {
+    return `${host ?? Resources.gitHubReferenceHost}/${login.toLowerCase()}`;
   }
 
   public static formatPullRequestRepositoryKey(host: string, path: string): string {
@@ -2718,6 +2827,10 @@ export class Resources {
     const gap = draft.length === 0 || draft.endsWith(Resources.paragraphSeparator) ? String.empty
       : draft.endsWith(Resources.lineSeparator) ? Resources.lineSeparator : Resources.paragraphSeparator;
     return `${gap}${Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], name, String.empty)}`;
+  }
+
+  public static formatOtherChatFlag(title: string, line: string): string {
+    return `${title}: ${line}`;
   }
 
   public static formatMoreFlags(count: number): string {
@@ -3045,13 +3158,23 @@ export class Resources {
     return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
-  public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null): string {
-    if (status === MessageStatus.Cancelled)
-      return `${name}'s reply was cancelled.`;
-    if (status === MessageStatus.Failed)
-      return `${name}'s reply failed.`;
-    if (status === MessageStatus.Interrupted)
-      return `${name}'s reply was interrupted.`;
+  public static formatWakeReplyOutcome(status: MessageStatus, ending: WakeEnding | null): string {
+    if (ending?.isStop === true) {
+      const by = `by ${ending.stoppedBy ?? "you"}`;
+      return ending.count === 1 ? `Stopped ${by}` : `${ending.count} replies stopped ${by}`;
+    }
+    const words = status === MessageStatus.Completed ? "Didn't start" : status;
+    return Object.isNullOrUndefined(ending?.reason) ? words : `${words}: ${ending.reason}`;
+  }
+
+  public static formatAskedMessages(asked: readonly AskedMessage[]): string {
+    const lines = asked.map(t => `- ${t.text.replace(Resources.markdownPunctuationPattern, Resources.markdownPunctuationEscape)}${t.isUnread ? " (not read)" : String.empty}`);
+    return `${asked.length === 1 ? "For the message:" : "For the messages:"}${Resources.paragraphSeparator}${lines.join(Resources.lineSeparator)}`;
+  }
+
+  public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null, ending: WakeEnding | null = null): string {
+    if (status !== MessageStatus.Completed || !Object.isNull(ending))
+      return `${name}${Resources.wakeOutcomeSeparator}${Resources.formatWakeReplyOutcome(status, ending)}`;
     return Object.isNull(text) ? `${name} replied without text.` : `${name} replied:`;
   }
 
@@ -3392,10 +3515,76 @@ export class Resources {
     return `${name}, saved as ${path}`;
   }
 
+  public static formatScratchItems(count: number): string {
+    return count === 1 ? "1 item" : `${count} items`;
+  }
+
+  public static formatScratchSize(bytes: number, isCounting: boolean): string {
+    return isCounting ? `${Resources.formatFileSize(bytes)} so far` : Resources.formatFileSize(bytes);
+  }
+
+  public static formatScratchSummary(count: number, size: string): string {
+    return `${Resources.formatScratchItems(count)}, ${size}`;
+  }
+
+  public static formatScratchChoice(chosen: number, count: number, size: string, total: string): string {
+    return `${chosen} of ${Resources.formatScratchItems(count)}, ${size} of ${total}`;
+  }
+
+  public static formatScratchFolderLine(count: number, bytes: number | null): string {
+    if (count === 0)
+      return Resources.scratchEmptyShort;
+    return Object.isNull(bytes) ? `Counting ${Resources.formatScratchItems(count)}…` : `${Resources.formatFileSize(bytes)} in ${Resources.formatScratchItems(count)}`;
+  }
+
+  public static formatScratchTotal(size: string, chats: number): string {
+    return `${size} in ${chats === 1 ? "1 chat" : `${chats} chats`}`;
+  }
+
+  public static formatScratchToday(time: string): string {
+    return `${Resources.scratchTodayLabel}, ${time}`;
+  }
+
+  public static formatScratchRunning(teammate: string): string {
+    return `${teammate} is replying in this chat and may be using these files. You can clean the folder once the reply ends.`;
+  }
+
+  public static formatScratchMove(count: number): string {
+    return count === 0 ? "Move to Trash…" : `Move ${Resources.formatScratchItems(count)} to Trash…`;
+  }
+
+  public static formatScratchMoveTitle(count: number): string {
+    return `Move ${Resources.formatScratchItems(count)} to the Trash?`;
+  }
+
+  public static formatScratchMoveText(names: readonly string[], size: string | null): string {
+    const what = names.length > Resources.scratchNamedLimit ? Resources.formatScratchItems(names.length) : new Intl.ListFormat("en-US").format(names);
+    const isOne = names.length === 1;
+    return `${what}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put ${isOne ? "it" : "them"} back. `
+      + `${isOne ? "Its" : "Their"} space comes free once you empty the Trash.`;
+  }
+
+  public static formatScratchMoveAllText(count: number, size: string | null): string {
+    const isOne = count === 1;
+    return `${isOne ? "The only item" : `All ${count} items`}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put `
+      + `${isOne ? "it" : "them"} back. ${isOne ? "Its" : "Their"} space comes free once you empty the Trash. `
+      + "The chat and its messages stay, but pictures its replies show from this folder no longer appear.";
+  }
+
+  public static formatScratchRefused(refused: number, count: number): string {
+    return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the Trash and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
+  }
+
+  public static formatScratchMoved(count: number): string {
+    return `Moved ${Resources.formatScratchItems(count)} to the Trash.`;
+  }
+
   public static formatFileSize(bytes: number): string {
     const kilobyte = 1024;
     if (bytes < kilobyte)
       return `${bytes} B`;
+    if (bytes >= kilobyte ** 3)
+      return `${Math.round(bytes / kilobyte ** 3 * 10) / 10} GB`;
     const isKilobytes = bytes < kilobyte * kilobyte;
     const value = bytes / (isKilobytes ? kilobyte : kilobyte * kilobyte);
     return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${isKilobytes ? "KB" : "MB"}`;
@@ -3974,6 +4163,10 @@ export class Resources {
     return `li[data-step="${step}"]`;
   }
 
+  public static formatGroupButtonSelector(sequence: number): string {
+    return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
+  }
+
   public static formatRunNoteSelector(step: number): string {
     return `.run-note[data-step="${step}"]`;
   }
@@ -4182,6 +4375,17 @@ export class Resources {
 
   public static formatSteerWaits(refusal: string): string {
     return `Waits for the reply to end. ${refusal}`;
+  }
+
+  public static formatSteerHeld(hold: SteerHold, provider: string): string {
+    switch (hold) {
+      case SteerHold.Tool:
+        return `Waits until ${provider} uses a tool or the reply ends.`;
+      case SteerHold.Question:
+        return "Waits until the question is answered.";
+      case SteerHold.ReplyEnd:
+        return Resources.formatSteerWaits(`This version of ${provider} can't read a message during its reply.`);
+    }
   }
 
   public static formatProviderMenu(label: string): string {

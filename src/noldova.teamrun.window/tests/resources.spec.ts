@@ -12,6 +12,7 @@ import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, Provider
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
 import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
+import { WakeEnding } from "../src/app/models/wake-ending";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
@@ -111,10 +112,11 @@ describe("Resources", () => {
   });
 
   it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
+    const gitSettingsPageNeverShown = "git.accounts";
     const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 
     expect(all.length).toBeGreaterThan(400);
-    expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon)).toEqual([]);
+    expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon && t !== gitSettingsPageNeverShown)).toEqual([]);
   });
 
   it("names a provider choice once when its label repeats the kind's name", () => {
@@ -249,9 +251,12 @@ describe("Resources", () => {
 
   it("heads each reply a chat's wake names by how it ended, and one that ended without text", () => {
     expect([MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReplyHeading("Bob", t, "Done.")))
-      .toEqual(["Bob's reply was cancelled.", "Bob's reply failed.", "Bob's reply was interrupted."]);
+      .toEqual(["Bob · Cancelled", "Bob · Failed", "Bob · Interrupted"]);
     expect([null, "Done."].map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, t)))
       .toEqual(["Bob replied without text.", "Bob replied:"]);
+    expect([new WakeEnding("It broke"), new WakeEnding(null, "s1"), new WakeEnding(null, "s1", "Ann", [], 3)]
+      .map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Failed, null, t))).toEqual(["Bob · Failed: It broke", "Bob · Stopped by you", "Bob · 3 replies stopped by Ann"]);
+    expect(Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, null, new WakeEnding("No usage is left"))).toBe("Bob · Didn't start: No usage is left");
   });
 
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
@@ -391,9 +396,21 @@ describe("Resources", () => {
     expect(Resources.profileHintFor("")).toBe("Choose a provider first; the hint then says where its profile folder usually is.");
   });
 
-  it("writes an attached file's size in bytes, kilobytes or megabytes, with one decimal under ten", () => {
-    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024].map(t => Resources.formatFileSize(t)))
-      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB"]);
+  it("writes a file's size in bytes, kilobytes or megabytes, with one decimal under ten, or in gigabytes with one decimal", () => {
+    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024, 1024 ** 3, 22.44 * 1024 ** 3].map(t => Resources.formatFileSize(t)))
+      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB", "1 GB", "22.4 GB"]);
+  });
+
+  it("asks about scratch files by name up to three of them, by count above, in the singular for one, and without a size it doesn't know", () => {
+    expect([Resources.formatScratchMoveText(["a.txt"], "1 KB"), Resources.formatScratchMoveText(["a", "b", "c"], null),
+      Resources.formatScratchMoveText(["a", "b", "c", "d"], "2 KB")].map(t => t.split(" to the Trash")[0]))
+      .toEqual(["a.txt, 1 KB, goes", "a, b, and c go", "4 items, 2 KB, go"]);
+    expect(Resources.formatScratchMoveText(["a.txt"], null)).toContain("where you can put it back. Its space");
+    expect(Resources.formatScratchMoveAllText(1, "1 KB")).toContain("The only item, 1 KB, goes to the Trash, where you can put it back. Its space");
+    expect(Resources.formatScratchMoveAllText(7, "22.4 GB")).toBe("All 7 items, 22.4 GB, go to the Trash, where you can put them back. Their space comes free once "
+      + "you empty the Trash. The chat and its messages stay, but pictures its replies show from this folder no longer appear.");
+    expect([Resources.formatScratchTotal("1 KB", 1), Resources.formatScratchSummary(1, "1 KB"), Resources.formatScratchRefused(2, 3)])
+      .toEqual(["1 KB in 1 chat", "1 item, 1 KB", "2 of 3 items couldn't be moved to the Trash and are still here. Nothing was deleted."]);
   });
 
   it("splits a file's name before its last dot into its stem and extension, and names it with its saved path in a tip", () => {

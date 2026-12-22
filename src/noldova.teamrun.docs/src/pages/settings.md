@@ -74,6 +74,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
+- **Questions from other chats**, 3 by default, from 1 to 100, sets how many [flags](messages.md#flags-for-you) that a chat's teammates raised in other chats show above its message box before **Show more**.
 - **Show a message's footer**, **On hover** by default or **Always**, shows what stands beside or under each message only while you point at or focus it, or always: **Copy** and the stats button on a reply's name row or on the line it stands right under, and the time, **Copy** and **Rewind to here** under your own message.
   A reply's time, how long it worked when it ran steps, and a working reply's **Stop** show either way.
 
@@ -210,6 +211,15 @@ When a new version of TeamRun changes the default of a text you edited, its row 
 Click it to see your text beside the new default, with the changes marked, then **Keep mine**, **Use the new default**, or **Edit**.
 
 The search field finds a text by its name, when it's sent, or its words; a row that matches only in its text says so.
+
+## Scratch folders
+
+Settings has a page **Scratch folders**: every chat whose [scratch folder](projects.md#scratch-folders) holds something, biggest first, with its project or organization, its size and when the chat was last used.
+The last use is the chat's last message, reply, command or sub-agent; renaming or moving the chat doesn't change it.
+**Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
+The page counts one folder at a time, and shows a total under the table.
+
+![Settings › Scratch folders: five chats with their project, size and last use, and the total under them](/screenshots/settings-scratch-folders.png)
 
 ## What each provider can do
 

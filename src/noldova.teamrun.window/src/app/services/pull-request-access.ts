@@ -16,9 +16,13 @@ import { GitNames } from "@noldova/git.protocol";
 
 import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
+import { GitHubAccount } from "./github-account";
 
 export class PullRequestAccess {
+  private static readonly windows: WeakMap<IWindowPartContext, Set<PullRequestAccess>> = new WeakMap();
+
   private readonly context: IWindowPartContext;
+  private readonly peers: Set<PullRequestAccess>;
   private readonly stateSignal: WritableSignal<TeammateSourceState> = signal(TeammateSourceState.Reading);
   private readonly failureSignal: WritableSignal<string | null> = signal(null);
   private readonly releases: readonly (() => void)[];
@@ -29,6 +33,9 @@ export class PullRequestAccess {
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
+    this.peers = PullRequestAccess.windows.get(context) ?? new Set();
+    this.peers.add(this);
+    PullRequestAccess.windows.set(context, this.peers);
     this.releases = [
       context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
       context.onDependencyChanged(t => this.onDependency(t))
@@ -36,8 +43,14 @@ export class PullRequestAccess {
     void this.readAsync();
   }
 
+  public readAgain(): void {
+    for (const access of this.peers)
+      void access.readAsync();
+  }
+
   public stop(): void {
     this.reading++;
+    this.peers.delete(this);
     for (const release of this.releases)
       release();
   }
@@ -56,6 +69,7 @@ export class PullRequestAccess {
     const reading = ++this.reading;
     let state: TeammateSourceState;
     let failure: string | null = null;
+    let signIn: HostSignIn | null = null;
     const hasGit = this.context.isDependencyActive(GitNames.moduleId);
     const hasGitHub = this.context.isDependencyActive(GitHubNames.moduleId);
     if (!hasGit || !hasGitHub) {
@@ -64,7 +78,7 @@ export class PullRequestAccess {
     }
     else
       try {
-        const signIn = HostSignIn.fromJson(await this.context.requestAsync(GitHubNames.readSignInMethod, null));
+        signIn = HostSignIn.fromJson(await this.context.requestAsync(GitHubNames.readSignInMethod, null));
         state = signIn.state === SignInState.SignedIn ? TeammateSourceState.Shown : TeammateSourceState.SignedOut;
       }
       catch (error) {
@@ -75,6 +89,8 @@ export class PullRequestAccess {
       }
     if (reading !== this.reading)
       return;
+    if (!Object.isNull(signIn))
+      GitHubAccount.of(this.context).learn(signIn);
     this.failureSignal.set(failure);
     this.stateSignal.set(state);
   }

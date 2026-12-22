@@ -6,12 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ITimer } from "@noldova/teamrun.core";
+import { type ITimer, StepPace } from "@noldova/teamrun.core";
 
 export class RecordedRests implements ITimer {
   public static readonly REST: string = "rest";
   private static readonly TURNS: number = 4;
   public readonly events: string[] = [];
+
+  public static pace(): StepPace {
+    return new StepPace(new RecordedRests());
+  }
 
   public now(): number {
     return 0;

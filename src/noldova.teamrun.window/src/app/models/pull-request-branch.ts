@@ -26,9 +26,14 @@ export class PullRequestBranch {
     return Resources.formatPullRequestBranchKey(this.repository, this.branch);
   }
 
+  public get isBatched(): boolean {
+    return this.host.toLowerCase() === Resources.gitHubReferenceHost;
+  }
+
   public referenceOf(number: number): HostReference {
     const end = this.path.lastIndexOf("/");
-    return new HostReference(GitHubNames.moduleId, this.path.slice(0, end), this.path.slice(end + 1), number);
+    return new HostReference(GitHubNames.moduleId, this.path.slice(0, end), this.path.slice(end + 1), number, undefined,
+      this.isBatched ? null : this.host);
   }
 
   public get repository(): string {

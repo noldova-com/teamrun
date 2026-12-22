@@ -11,9 +11,11 @@ import type { MessageAttachment } from "@noldova/teamrun.protocol";
 export class TurnSteer {
   public readonly text: string;
   public readonly attachments: readonly MessageAttachment[];
+  public readonly isPersonsOwn: boolean;
 
-  public constructor(text: string, attachments: readonly MessageAttachment[]) {
+  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn: boolean = true) {
     this.text = text;
     this.attachments = attachments;
+    this.isPersonsOwn = isPersonsOwn;
   }
 }

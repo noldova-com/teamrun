@@ -53,6 +53,7 @@ describe("HistoryComponent with a reply's single step", () => {
     t.getAttribute("aria-expanded")]);
   const listed = (): readonly string[] => feed.all(".call-row .call-title")
     .map(t => [...t.childNodes].find(u => u.nodeType === Node.TEXT_NODE && u.textContent?.trim() !== "")?.textContent?.trim() ?? "");
+  const listedAsync = (...titles: readonly string[]): Promise<void> => Wait.typed(() => listed().join("\n"), titles.join("\n"));
   const bodies = (): string => feed.all("nol-teamrun-history-message .call-body").map(t => t.textContent).join("\n");
   const showAsync = async (): Promise<void> => {
     await feed.openAsync();
@@ -105,7 +106,7 @@ describe("HistoryComponent with a reply's single step", () => {
       const seen: unknown[] = [];
       for (const isOver of [false, true]) {
         await feed.putAsync(1, "m0", isOver ? [...details, second, linted, done] : [...details, second], isOver ? ended : running, 0);
-        await Wait.until(() => expect(listed()).toEqual([title, "Run the linter"]));
+        await listedAsync(title, "Run the linter");
         seen.push([rowsOf().map(t => t[1]), rowsOf()[0]?.[0] === title, feed.all(".call-row").map(t => t.getAttribute("aria-expanded")),
           feed.all(".run-toggle")[0] === toggle, feed.all("nol-teamrun-history-message .call-body")[0] === shown]);
       }
@@ -122,7 +123,7 @@ describe("HistoryComponent with a reply's single step", () => {
       await feed.clickAsync(".step-live-toggle");
       await Wait.until(() => expect(bodies()).toContain(body));
       await feed.putAsync(1, "m0", [...details, second], running, 0);
-      await Wait.until(() => expect(listed()).toEqual([title, "Run the linter"]));
+      await listedAsync(title, "Run the linter");
 
       expect([before, rowsOf().map(t => t[1]), feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))]).toEqual([[], ["true"], ["true", "false"]]);
       expect(bodies()).toContain(body);
@@ -136,7 +137,7 @@ describe("HistoryComponent with a reply's single step", () => {
       await feed.clickAsync(".run-toggle");
       await Wait.until(() => expect(bodies()).toContain(body));
       await feed.putAsync(sequence, origin, [...details, second], running, sequence);
-      await Wait.until(() => expect(listed()).toEqual([title, "Run the linter"]));
+      await listedAsync(title, "Run the linter");
 
       expect([runs, rowsOf().map(t => t[1]), feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))]).toEqual([details.length === 1 ? 1 : 0, ["true"], ["true", "false"]]);
       expect(bodies()).toContain(body);
@@ -183,7 +184,7 @@ describe("HistoryComponent with a reply's single step", () => {
     await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
     const closed = [rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())];
     await feed.clickAsync(".step-live-toggle");
-    await Wait.until(() => expect(listed()).toEqual(["Run the tests", "Run the linter"]));
+    await listedAsync("Run the tests", "Run the linter");
 
     expect(closed).toEqual([[], ["Run the linter"]]);
     expect([rowsOf(), feed.all(".activity-step-title").length]).toEqual([[["Ran 2 commands", "true"]], 0]);
@@ -197,6 +198,7 @@ describe("HistoryComponent with a reply's single step", () => {
     await feed.clickAsync(".step-live-toggle");
     await feed.clickAsync(".step-live-toggle");
     await feed.putAsync(1, "m0", [command, answered, second], running, 0);
+    await Wait.typed(() => feed.shownTexts(".activity-step-title").join("\n"), "Run the linter");
     await Wait.until(() => expect([rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())]).toEqual([[], ["Run the linter"]]));
     await feed.clickAsync(".step-live-toggle");
 
@@ -428,7 +430,7 @@ describe("HistoryComponent with a reply's single step", () => {
     feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted, done], ended, 0);
     await showAsync();
     await feed.clickAsync(".run-toggle");
-    await Wait.until(() => expect(listed()).toEqual(["Run the tests", "Run the linter"]));
+    await listedAsync("Run the tests", "Run the linter");
 
     expect(rowsOf()).toEqual([["Ran 2 commands", "true"]]);
   });

@@ -39,6 +39,14 @@ export class NameFolds {
     return this.groups.partOf(message).members.some(t => names.has(t.id));
   }
 
+  public isRowOpen(reply: Message): boolean {
+    const isWhole = ChatDetails.lastTextOnly();
+    const before = this.groups.earlierOf(reply);
+    if (!isWhole && this.rows.work.isUnderLine(reply))
+      return !Object.isNull(before) && this.rows.work.isLineOpenOver(reply);
+    return isWhole && this.choices.names().has(reply.id) || !Object.isNull(before) && this.isRowOpen(before);
+  }
+
   public setOpen(message: Message, isOpen: boolean): void {
     const ids = this.groups.partOf(message).members.map(t => t.id);
     this.choices.names.update(t => isOpen && ids.every(u => t.has(u)) ? t : new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
@@ -98,7 +106,7 @@ export class NameFolds {
 
   private foldsLine(run: WorkRun): boolean {
     const { work } = this.rows;
-    return work.workingIn(run).length === 0 && work.waitingIn(run).length === 0 && !work.isWaitingOpen(run.waiting);
+    return work.workingIn(run).length === 0 && work.waitingIn(run).length === 0 && !work.isWaitingShown(run);
   }
 
   private staysInView(run: WorkRun): boolean {

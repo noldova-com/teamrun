@@ -510,6 +510,23 @@ export class BackgroundTasksServiceTests {
   }
 
   @TestMethod
+  public async keepsWhyATaskEndedThroughItsEventTheDatabaseAndAReadOfItsOutput(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reason = "TeamRun started Claude Code again because the model changed.";
+    const started = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm run dev");
+
+    await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Ended, null, reason));
+    const told = BackgroundTask.fromJson(host.listener.last().payload);
+    await host.tasks.closeAsync();
+    const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
+    const listed = await restarted.listAsync(new ChatIdParams(chat.id));
+    const read = await restarted.readAsync(new BackgroundTaskIdParams(started.id));
+
+    Assert.areEqual(JSON.stringify([reason, [reason], reason]), JSON.stringify([told.endReason, listed.map(t => t.endReason), read.endReason]));
+  }
+
+  @TestMethod
   public async listsAChatsFinishedTasksAndOneTheCloseStoppedWithTheirStateExitCodeAndOutputAfterARestart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
