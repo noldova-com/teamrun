@@ -526,7 +526,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.Compact]: AbilityCell.works(AbilitySource.Outside, Resources.localCompactAbility),
     [ProviderAbility.AutoCompact]: AbilityCell.cannot(Resources.localAutoCompactAbility),
     [ProviderAbility.Images]: AbilityCell.works(AbilitySource.Outside, Resources.localImagesAbility),
-    [ProviderAbility.Files]: AbilityCell.cannot(Resources.localFilesAbility),
+    [ProviderAbility.Files]: AbilityCell.works(AbilitySource.Outside, Resources.localFilesAbility),
     [ProviderAbility.ExtraFolders]: AbilityCell.works(AbilitySource.Outside, Resources.localExtraFoldersAbility),
     [ProviderAbility.SteerTurn]: AbilityCell.cannot(Resources.localSteerTurnAbility),
     [ProviderAbility.ChatTitle]: AbilityCell.works(AbilitySource.Outside, Resources.localChatTitleAbility),
