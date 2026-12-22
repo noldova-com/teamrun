@@ -25,7 +25,7 @@ export class LocalModuleSearchTests {
     using directory = new TemporaryDirectory();
     const told = `${LocalShell.moduleSearch.replace("Start-Sleep -Seconds 15", "'waits'")}; [string][Diagnostics.Process]::GetCurrentProcess().PriorityClass`;
 
-    const [quick, slow] = await Promise.all([told, told.replace("-ge 2", "-ge 0")].map(t => LocalModuleSearchTests.runAsync(t, directory.path)));
+    const [quick, slow] = await Promise.all(["-ge 3600", "-ge 0"].map(t => told.replace("-ge 2", t)).map(t => LocalModuleSearchTests.runAsync(t, directory.path)));
 
     Assert.areEqual("Idle", quick);
     Assert.areEqual("waits Idle", slow);
