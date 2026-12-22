@@ -676,9 +676,9 @@ export class StoredValuesTests {
   }
 
   private static async readContentIdAsync(host: CoreHost): Promise<number> {
-    const [record] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT max(id) AS id FROM messageContents"));
+    const [record] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT max(id) AS count FROM messageContents"));
     Assert.isDefined(record);
-    return record.readInteger(Resources.idColumn);
+    return record.readInteger(Resources.countColumn);
   }
 
   private static async deleteAsync(host: CoreHost, id: string): Promise<void> {
