@@ -564,6 +564,14 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   margin-block-start: var(--nol-space-1);
 }
 
+.work-body > nol-teamrun-activity-block ::ng-deep > .calls > .call > .call-body {
+  grid-column: 1 / -1;
+}
+
+.work-body > nol-teamrun-activity-block ::ng-deep > .calls > .call > .call-thought {
+  margin-inline-end: var(--nol-icon-button-target);
+}
+
 .work-message {
   margin-block: calc(var(--nol-space-1) + (var(--nol-pointer-target) - 1cap) / 2) calc((var(--nol-pointer-target) - 1cap) / 2);
   color: var(--nol-text-muted);

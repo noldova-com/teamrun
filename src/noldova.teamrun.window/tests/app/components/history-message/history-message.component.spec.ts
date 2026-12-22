@@ -1211,7 +1211,7 @@ describe("HistoryMessageComponent", () => {
 
     it("holds nothing in the chat list as the line appears on a reply wholly above the view, where the list keeps the rows in view itself", async () => {
       const held: Element[] = [];
-      const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+      const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
       TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
       render(running());
       const view = document.body.appendChild(document.createElement("div"));
@@ -1233,7 +1233,7 @@ describe("HistoryMessageComponent", () => {
     it("holds the part a reader is on under a finished reply's Worked for line in the chat list as the reply works again while they read inside it, with only a reply's last text shown",
       async () => {
         const held: Element[] = [];
-        const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+        const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
         TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         const text = detail(2, DetailKind.Text, Array.from({ length: 12 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n"));
@@ -1492,7 +1492,7 @@ describe("HistoryMessageComponent", () => {
 
   it("brings a step asked for into view where it stands: in its own row that doesn't open, and opened on the line of what the reply does now", async () => {
     const revealed: string[] = [];
-    const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => {
+    const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => {
       if (part instanceof HTMLElement)
         revealed.push(`${index}:${part.dataset["step"]}`);
     }, holdPart: () => undefined };
