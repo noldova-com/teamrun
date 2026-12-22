@@ -481,76 +481,82 @@ describe("ReplyHistoryRowComponent", () => {
     expect(chosen).toBe(1);
   });
 
-  it("draws a link the chat folder's link references know in a thought in the Activity panel as a chip, and opens it through the app's link path", async () => {
-    const issueUrl = "https://github.com/octocat/hello-world/issues/7";
-    const issue = new LinkReference("octocat/hello-world#7", "Issue", new LinkReferenceImage(
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg=="), { title: "Add a README" });
-    const references = new FakeGitLinkReferences(new FakeLinkReferenceSource(new Map([[issueUrl, issue]])));
-    const withdraw = GitLinkReferences.provide(references);
-    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
-      SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, `Weighing the fix.\nIt lands in ${issueUrl} first.`, null, SampleData.timestamp)]);
-    try {
+  describe("with an open thought shown whole", () => {
+    beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
+
+    afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("draws a link the chat folder's link references know in a thought in the Activity panel as a chip, and opens it through the app's link path", async () => {
+      const issueUrl = "https://github.com/octocat/hello-world/issues/7";
+      const issue = new LinkReference("octocat/hello-world#7", "Issue", new LinkReferenceImage(
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg=="), { title: "Add a README" });
+      const references = new FakeGitLinkReferences(new FakeLinkReferenceSource(new Map([[issueUrl, issue]])));
+      const withdraw = GitLinkReferences.provide(references);
+      const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+        SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, `Weighing the fix.\nIt lands in ${issueUrl} first.`, null, SampleData.timestamp)]);
+      try {
+        void store.initialize();
+        await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+        await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
+        fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+        await fixture.whenStable();
+        await click("nol-teamrun-activity-block button.step");
+
+        await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-link-reference-chip")))
+          .toBe("octocat/hello-world#7 · Add a README"), MarkdownWait.coldImport);
+        expect([...new Set(references.folders)]).toEqual(["D:\\repo"]);
+        within(element(), ".step-thought a.nol-link-reference-chip").click();
+
+        await Wait.until(() => expect(context.links).toEqual([issueUrl]));
+      } finally {
+        withdraw();
+      }
+    });
+
+    it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a thought in the Activity panel", async () => {
+      context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
+        LinkedFileReadParams.fromJson(u).path).toJson());
       void store.initialize();
       await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+      const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt follows [the architecture](documents/ARCHITECTURE.md).", null, SampleData.timestamp)]);
       await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
       fixture.componentRef.setInput("panel", ReplyPanel.Activity);
       await fixture.whenStable();
       await click("nol-teamrun-activity-block button.step");
+      await Wait.until(() => expect(element().querySelector(".step-thought a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
 
-      await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-link-reference-chip")))
-        .toBe("octocat/hello-world#7 · Add a README"), MarkdownWait.coldImport);
-      expect([...new Set(references.folders)]).toEqual(["D:\\repo"]);
-      within(element(), ".step-thought a.nol-link-reference-chip").click();
+      RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+      RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
 
-      await Wait.until(() => expect(context.links).toEqual([issueUrl]));
-    } finally {
-      withdraw();
-    }
-  });
+      await Wait.until(() => expect([context.shownInFolder, context.openedFiles]).toEqual([["D:\\repo\\documents/ARCHITECTURE.md"], ["D:\\repo\\documents/ARCHITECTURE.md"]]));
+    });
 
-  it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a thought in the Activity panel", async () => {
-    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp,
-      LinkedFileReadParams.fromJson(u).path).toJson());
-    void store.initialize();
-    await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
-    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
-      SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt follows [the architecture](documents/ARCHITECTURE.md).", null, SampleData.timestamp)]);
-    await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
-    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
-    await fixture.whenStable();
-    await click("nol-teamrun-activity-block button.step");
-    await Wait.until(() => expect(element().querySelector(".step-thought a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
+    it("opens a file a thought links to in the Activity panel from the chat's folder, without choosing the row", async () => {
+      void store.initialize();
+      await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+      const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt lands in [the code](src/a.ts:42) first.", null, SampleData.timestamp)]);
+      let chosen = 0;
+      await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
+      fixture.componentInstance.chosen.subscribe(() => chosen++);
+      fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+      await fixture.whenStable();
+      await click("nol-teamrun-activity-block button.step");
+      await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-markdown-link"))).toBe("the code"), MarkdownWait.coldImport);
 
-    RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
-    await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
-    Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
-    await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
-    RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
-    await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
-    Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
+      within(element(), ".step-thought a.nol-markdown-link").click();
 
-    await Wait.until(() => expect([context.shownInFolder, context.openedFiles]).toEqual([["D:\\repo\\documents/ARCHITECTURE.md"], ["D:\\repo\\documents/ARCHITECTURE.md"]]));
-  });
-
-  it("opens a file a thought links to in the Activity panel from the chat's folder, without choosing the row", async () => {
-    void store.initialize();
-    await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
-    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
-      SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt lands in [the code](src/a.ts:42) first.", null, SampleData.timestamp)]);
-    let chosen = 0;
-    await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
-    fixture.componentInstance.chosen.subscribe(() => chosen++);
-    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
-    await fixture.whenStable();
-    await click("nol-teamrun-activity-block button.step");
-    await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-markdown-link"))).toBe("the code"), MarkdownWait.coldImport);
-
-    within(element(), ".step-thought a.nol-markdown-link").click();
-
-    await Wait.until(() => expect(context.openedFiles).toEqual(["D:\\repo\\src/a.ts"]));
-    expect(chosen).toBe(0);
+      await Wait.until(() => expect(context.openedFiles).toEqual(["D:\\repo\\src/a.ts"]));
+      expect(chosen).toBe(0);
+    });
   });
 
   it("shows a plan's linked file in its folder in the Plan view when it doesn't open, and says so as the chat does when neither works", async () => {
