@@ -72,6 +72,7 @@ describe("ConversationMembersComponent", () => {
   const menuItems = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")];
   const labelOf = (row: Element): string | undefined => row.querySelector(".nol-menu-item-label")?.textContent?.trim();
   const leadOf = (row: Element): HTMLElement => row.querySelector<HTMLElement>(".nol-menu-item-lead nol-avatar") as HTMLElement;
+  const teammateRows = (): HTMLButtonElement[] => menuItems().filter(t => !Object.isNull(t.querySelector("nol-avatar")));
   const menuItem = (label: string): HTMLButtonElement => {
     const found = menuItems().find(t => labelOf(t) === label);
     if (Object.isUndefined(found))
@@ -158,7 +159,7 @@ describe("ConversationMembersComponent", () => {
     expect([...element().querySelectorAll(".nol-teamrun-member")].map(t => t.getAttribute("aria-label"))).toEqual(["Alice", "bob", "Émile", "zoe"]);
     addButton().click();
     await settle();
-    expect(menuItems().map(labelOf)).toEqual(["dora", "edgar", "Élise"]);
+    expect(menuItems().map(labelOf)).toEqual(["dora", "edgar", "Élise", Resources.showTeammatesTitle]);
   });
 
   it("shows the initials of a spaced name's first two words on its member's avatar", async () => {
@@ -419,7 +420,7 @@ describe("ConversationMembersComponent", () => {
     expect(carol.contains(avatars()[2]!)).toBe(true);
     addButton().click();
     await settle();
-    expect(menuItems().map(labelOf)).toEqual(["Bob", "Dave (provider disabled)", Resources.formatUnavailable("Offline")]);
+    expect(menuItems().map(labelOf)).toEqual(["Bob", "Dave (provider disabled)", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
     expect(["Bob", "Dave (provider disabled)"].map(t => menuItem(t)).map(t => [getComputedStyle(t).opacity, leadOf(t).classList.contains("nol-avatar-unavailable")]))
       .toEqual([["1", false], ["1", true]]);
   });
@@ -429,7 +430,7 @@ describe("ConversationMembersComponent", () => {
 
     addButton().click();
     await settle();
-    const rows = menuItems();
+    const rows = teammateRows();
     const offered = rows.map(t => [labelOf(t), leadOf(t).textContent?.trim(), leadOf(t).getAttribute("aria-hidden"), getComputedStyle(leadOf(t)).opacity]);
     const colours = rows.map(t => getComputedStyle(leadOf(t))).map(t => [t.backgroundColor, t.color]);
     menuItem("Code Reviewer").click();
@@ -455,7 +456,7 @@ describe("ConversationMembersComponent", () => {
     menuItem(Resources.removeMemberLabel).click();
     await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "B"]));
 
-    expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline")]);
+    expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
     expect(memberActions).toEqual([Resources.chatSettingsLabel, Resources.resetSessionLabel, Resources.removeMemberLabel]);
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
   });
@@ -1142,14 +1143,56 @@ describe("ConversationMembersComponent", () => {
     });
   });
 
-  it("offers no teammate to add when every teammate is a member already", async () => {
+  it("offers only Manage teammates when every teammate is a member already", async () => {
     await create(() => data.members.push(...["bob", "offline"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false))));
 
     addButton().click();
     await settle();
 
-    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")]))
-      .toEqual([[Resources.noTeammatesToAdd, "true", null]]);
+    expect(menuItems().map(labelOf)).toEqual([Resources.showTeammatesTitle]);
+    expect(document.querySelector("nol-menu nol-menu-separator")).toBeNull();
+  });
+
+  it("leads from Add's menu to Manage teammates by keyboard when there are no teammates yet", async () => {
+    await create(() => {
+      data.teammates = [];
+      data.members = [];
+    });
+
+    addButton().focus();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+    const rows = menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled") === "true", t.getAttribute("role")]);
+    const separators = document.querySelectorAll("nol-menu nol-menu-separator").length;
+    await userEvent.keyboard("{End}");
+    const focused = document.activeElement;
+    const manage = page.getByRole("menuitem", { name: "Manage teammates", exact: true }).query();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+
+    expect(rows).toEqual([[Resources.noTeammatesToAdd, true, "menuitem"], ["Manage teammates", false, "menuitem"]]);
+    expect(separators).toBe(1);
+    expect(manage).not.toBeNull();
+    expect(focused).toBe(manage);
+    expect(context.openedDocuments.map(t => [t.name, t.instance, t.title])).toEqual([["teamrun.teammates", "teammates", "Teammates"]]);
+    expect(menuItems()).toEqual([]);
+  });
+
+  it("ends Add's menu of teammates with Manage teammates, below a separator, which adds no one", async () => {
+    await create();
+
+    addButton().click();
+    await settle();
+    const manage = menuItem(Resources.showTeammatesTitle);
+    const last = menuItems().at(-1);
+    const above = manage.previousElementSibling?.localName;
+    manage.click();
+    await settle();
+
+    expect(last).toBe(manage);
+    expect(above).toBe("nol-menu-separator");
+    expect(context.openedDocuments.map(t => t.name)).toEqual([Resources.teammatesDocumentName]);
+    expect(data.members.map(t => t.teammateId)).toEqual(["alice"]);
   });
 
   describe.each([
@@ -1510,7 +1553,7 @@ describe("ConversationMembersComponent", () => {
 
       addButton().click();
       await settle();
-      const rows = menuItems();
+      const rows = teammateRows();
 
       expect(rows.map(labelOf)).toEqual(["Bob", Resources.formatUnavailable("Offline")]);
       for (const row of rows) {
@@ -1534,7 +1577,7 @@ describe("ConversationMembersComponent", () => {
 
         addButton().click();
         await settle();
-        const rows = menuItems();
+        const rows = teammateRows();
         const avatars = rows.map(t => leadOf(t).getBoundingClientRect());
 
         expect(rows.map(labelOf)).toEqual(["Bob", "Code Reviewer", Resources.formatUnavailable("Offline")]);

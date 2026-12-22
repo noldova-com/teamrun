@@ -5,7 +5,7 @@ You call a teammate with `@` in any chat, put it in teams in your [organization]
 
 ## Open Teammates
 
-Choose **Manage teammates** in the View menu, or in Settings › TeamRun under **Teammates and providers**.
+Choose **Manage teammates** in the View menu, at the end of a chat's **Add chat member** menu (the **+** in the members bar), or in Settings › TeamRun under **Teammates and providers**.
 The **Teammates** tab has two tables:
 
 - **Default teammate:** what answers a chat when no teammate is named.
@@ -83,6 +83,7 @@ It also answers a message that the [command line](command-line.md#send-a-message
   A teammate you mention joins the chat and answers.
 - **See who's in:** the members bar above the message box shows the default teammate first, then each member.
 - **Add one without a message:** **Add chat member** (the **+** in the members bar).
+  With no teammates yet, its **Manage teammates** takes you to where you make one.
 - **Take one out:** open its avatar's menu and choose **Remove from chat**.
   (Not while the chat is working.)
 - **Start one afresh:** open its avatar's menu, or the default teammate's, and choose **Reset session**.
