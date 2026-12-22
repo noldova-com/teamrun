@@ -102,6 +102,19 @@ export class RuntimeToolSessionTests {
   }
 
   @TestMethod
+  public async leavesABrowserToolsTextsApartAsTheyWereGivenEvenWhenTheyAreLongTogether(): Promise<void> {
+    const context = new RegistryToolsContext("browser", { write: () => undefined }, ["browser_snapshot"]);
+    const texts = ["a".repeat(200_000), "b".repeat(200_000)];
+    context.register(RuntimeToolSessionTests.descriptor("browser_snapshot", "Reads the page."),
+      RecordingTool.answering(texts.map(t => ToolContent.fromText(t, "https://shop.test"))));
+    const session = new RuntimeToolSession(context.openSession("c1/default", {}));
+
+    const read = await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify({ content: texts.map(t => ({ type: "text", text: t })), isError: false }), JSON.stringify(read));
+  }
+
+  @TestMethod
   public async keepsABrowserResultsImageAndTextAndLeavesItsFieldsOutOfItsDescriptionAndAnswer(): Promise<void> {
     const context = RuntimeToolSessionTests.tools();
     RuntimeToolSessionTests.registerFields(context, "browser", "browser_screenshot",
