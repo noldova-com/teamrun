@@ -421,7 +421,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
-    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
+    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, events, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
@@ -1820,9 +1820,21 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     });
   }
 
-  private static standInFor(wake: ChatWake, group: readonly ReplyWork[]): ChatWake {
-    const next = wake.isQuiet ? group.findLast(t => t.standsFor.some(u => u.id === wake.firstWatchedId)) : undefined;
-    return Object.isUndefined(next) ? wake : wake.continuedBy(wake.firstWatchedId, next.message.id);
+  private async splitUnfinishedAsync(wake: ChatWake, transaction: SqlTransaction): Promise<ChatWake> {
+    if (wake.watchedIds.length === 1 || await this.watchedEndedAsync(wake, transaction))
+      return wake;
+    const unfinished: string[] = [];
+    for (const id of wake.watchedIds) {
+      const part = wake.only([id]);
+      if (await this.isUnfinishedAsync(part, transaction) && await this.watchedEndedAsync(part, transaction))
+        unfinished.push(id);
+    }
+    if (unfinished.length === 0)
+      return wake;
+    const told = wake.only(unfinished, Guid.createVersion7().toString());
+    await this.wakes.addAsync(told, transaction);
+    await this.wakes.updateAsync(wake.only(wake.watchedIds.filter(t => !unfinished.includes(t))), transaction);
+    return told;
   }
 
   private async isUnfinishedAsync(wake: ChatWake, transaction: SqlTransaction): Promise<boolean> {
@@ -1863,7 +1875,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         const ready: ChatWake[] = [];
         for (const stored of (await this.wakes.listAsync(ChatWakeState.Waiting, transaction))
           .filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === chatId)) {
-          const wake = ChatEngine.standInFor(stored, group);
+          const wake = await this.splitUnfinishedAsync(stored, transaction);
           const isUnfinished = await this.isUnfinishedAsync(wake, transaction);
           if (isEarly && !isUnfinished || !await this.watchedEndedAsync(wake, transaction))
             continue;
@@ -1877,7 +1889,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
             await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, wakeTurns), transaction);
             continue;
           }
-          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, group, transaction), wake.hop, wakeTurns,
+          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, group, transaction, wake.id !== stored.id), wake.hop, wakeTurns,
             await this.wakeViewOfAsync(wake, null, transaction, group)), transaction);
           ready.push(wake);
         }
@@ -2083,8 +2095,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (const each of together.map(t => t.id === current.id ? current : t))
         await this.wakes.updateAsync(each.settled(Object.isNull(item) ? ChatWakeState.Undeliverable : ChatWakeState.Delivered,
           together.length > 1 ? ChatEngine.readyTextOf(each) : body, hop, turns), transaction);
-      const returned = !Object.isNull(item) && wake.kind === ChatWakeKind.Reply && wake.watchedChatId !== chat.id
-        ? await this.markReturnedAsync(wake, item.message, transaction) : [];
+      const returned: Message[] = [];
+      if (!Object.isNull(item) && wake.kind === ChatWakeKind.Reply && wake.watchedChatId !== chat.id)
+        for (const each of together)
+          returned.push(...await this.markReturnedAsync(each, item.message, transaction));
       const followed: ChatWake[] = [];
       for (const each of together)
         followed.push(...await this.followWakeAsync(each, item, turns, transaction));
@@ -2139,7 +2153,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private mayShareTurn(wake: ChatWake): boolean {
-    return (wake.kind !== ChatWakeKind.Reply || ChatEngine.hasOnlyUnfinished(wake)) && !Object.isNull(wake.view) && !Object.isNull(wake.text) && ChatEngine.hopOf(wake) <= this.readHopLimit()
+    return (wake.kind !== ChatWakeKind.Reply || ChatEngine.hasUnfinished(wake)) && !Object.isNull(wake.view) && !Object.isNull(wake.text) && ChatEngine.hopOf(wake) <= this.readHopLimit()
       && ChatEngine.turnsOf(wake) <= this.readTurnLimit();
   }
 
@@ -2152,9 +2166,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return Array.isArray(replies) ? replies : [];
   }
 
-  private static hasOnlyUnfinished(wake: ChatWake): boolean {
-    const replies = ChatEngine.repliesOf(wake);
-    return replies.length > 0 && replies.every(t => JsonObjects.is(t) && Object.isString(t[ProtocolResources.endingField]));
+  private static hasUnfinished(wake: ChatWake): boolean {
+    return ChatEngine.repliesOf(wake).some(t => JsonObjects.is(t) && Object.isString(t[ProtocolResources.endingField]));
   }
 
   private static joinedTextOf(wakes: readonly ChatWake[]): string {
@@ -2262,7 +2275,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new MessageSender(wake.watchedChatId, from?.teammateId ?? null, Object.isNull(from) ? Resources.wakeSenderName : this.nameOf(from));
   }
 
-  private async wakeTextOfAsync(wake: ChatWake, work: readonly ReplyWork[], transaction?: SqlTransaction): Promise<string> {
+  private async wakeTextOfAsync(wake: ChatWake, work: readonly ReplyWork[], transaction?: SqlTransaction, othersRun: boolean = false): Promise<string> {
     const edits = await this.context.instructionEdits.readTextsAsync(transaction);
     const replies: string[] = [];
     for (const id of wake.watchedIds) {
@@ -2275,6 +2288,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const { title } = await this.requireChatAsync(wake.watchedChatId, transaction);
     return [Object.isNull(wake.recipientId) ? Resources.formatWakeHeader(title, wake.watchedChatId, edits) : Resources.formatManagerNoticeHeader(title, wake.watchedChatId), ...replies,
       ...handOffs.length === 0 ? [] : [Resources.formatWakeHandOffs(handOffs.join(Resources.listSeparator), edits)],
+      ...othersRun ? [Resources.wakeOthersRun] : [],
       Resources.formatInstruction(InstructionKey.WakeReadWhole, edits)]
       .join(Resources.transcriptSeparator);
   }

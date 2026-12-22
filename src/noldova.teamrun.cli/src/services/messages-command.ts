@@ -31,7 +31,16 @@ export class MessagesCommand extends TeamRunCommand {
       values.readInteger(Resources.limitValue));
     const page = MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
     const titles = page.messages.some(t => !Object.isNull(t.sender)) ? await this.chatTitles(signal) : new Map<string, string>();
-    return new CliCommandResult(page.toJson(), Resources.formatList(page.messages.map(t => MessagesCommand.describe(t, page.messages, titles, this.powerShell))));
+    const known = [...page.messages, ...await this.followingAsync(params.chatId, page, signal)];
+    return new CliCommandResult(page.toJson(), Resources.formatList(page.messages.map(t => MessagesCommand.describe(t, known, titles, this.powerShell))));
+  }
+
+  private async followingAsync(chatId: string, page: MessagePage, signal: AbortSignal): Promise<readonly Message[]> {
+    const last = page.messages.at(-1);
+    if (!page.hasLater || Object.isUndefined(last))
+      return [];
+    const params = new MessagePageParams(chatId, null, last.sequence, Resources.followingLimit);
+    return MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal)).messages;
   }
 
   private async chatTitles(signal: AbortSignal): Promise<Map<string, string>> {
@@ -43,18 +52,18 @@ export class MessagesCommand extends TeamRunCommand {
     return titles;
   }
 
-  private static describe(message: Message, listed: readonly Message[], titles: ReadonlyMap<string, string>, powerShell: boolean): string {
+  private static describe(message: Message, known: readonly Message[], titles: ReadonlyMap<string, string>, powerShell: boolean): string {
     const text = message.details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error)
       .map(t => MessagesCommand.textOf(message.id, t, powerShell))
       .join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);
     const notes = message.details.flatMap(t => MessagesCommand.notesOf(message.id, t, powerShell));
-    return Resources.formatMessage(message, MessagesCommand.statusOf(message, listed), author, [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator));
+    return Resources.formatMessage(message, MessagesCommand.statusOf(message, known), author, [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator));
   }
 
-  private static statusOf(message: Message, listed: readonly Message[]): string {
-    const replies = message.author === MessageAuthor.User ? listed.filter(t => t.inReplyTo === message.id && Object.isNull(t.startedAt)) : [];
+  private static statusOf(message: Message, known: readonly Message[]): string {
+    const replies = message.author === MessageAuthor.User ? known.filter(t => t.inReplyTo === message.id && Object.isNull(t.startedAt)) : [];
     if (replies.some(t => t.status === MessageStatus.Pending))
       return Resources.waitingStatus;
     return replies.some(t => t.status === MessageStatus.Cancelled || t.status === MessageStatus.Failed) ? Resources.unreadStatus : message.status;

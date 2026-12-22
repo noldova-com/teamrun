@@ -55,6 +55,24 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
+  @TestData(MessageStatus.Pending, "Waiting for a reply")
+  @TestData(MessageStatus.Cancelled, "Not read")
+  public async saysAMessageWaitsOrWasNotReadWhenItsReplyIsPastThePage(status: MessageStatus, shown: string): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m2", "c1", 1, status);
+    const reply = new Message(sample.id, sample.chatId, 1, sample.author, "m1", status, [], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const page = new MessagePage([SampleData.user("m1", "c1", 0, "Check the notes")], false, true, 2);
+    context.answer("teamrun.messagePage", t => (Object.isNull(MessagePageParams.fromJson(t).afterSequence) ? page : new MessagePage([reply], true, false, 2)).toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", before: 1, limit: 20 });
+
+    Assert.areEqual(`#0 User (${shown}): Check the notes`, result.text);
+    Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
+    const asked = context.payloadsOf("teamrun.messagePage").map(t => MessagePageParams.fromJson(t));
+    Assert.areEqual("1:null:20,null:0:50", asked.map(t => `${t.beforeSequence}:${t.afterSequence}:${t.limit}`).join());
+  }
+
+  @TestMethod
   public async showsTheErrorAFailedReplyEndedWithAfterItsText(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     const details = [SampleData.detail(0, DetailKind.Text, "Reading."), SampleData.detail(1, DetailKind.Command, "> ls"),

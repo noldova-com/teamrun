@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import type { SqlTransaction } from "@noldova/context.data.sql";
+import { JsonReader } from "@noldova/context.json";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import { type Chat, ChatMemberParams, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
@@ -380,9 +381,11 @@ export class UsageHandOffsTests {
   }
 
   @TestMethod
-  @TestData(false, "Bob", "didn't start: ")
-  @TestData(true, "Rita", "failed: ")
-  public async tellsTheTeammateThatSentAMessageWhenNoOneHasUsageLeftOrTheOneItWasHandedToFails(hasUsage: boolean, name: string, words: string): Promise<void> {
+  @TestData(false, "Bob", "didn't start: ", false)
+  @TestData(true, "Rita", "failed: ", false)
+  @TestData(false, "Bob", "didn't start: ", true)
+  @TestData(true, "Rita", "failed: ", true)
+  public async tellsTheTeammateThatSentAMessageWhenNoOneHasUsageLeftOrTheOneItWasHandedToFails(hasUsage: boolean, name: string, words: string, wakes: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -400,7 +403,7 @@ export class UsageHandOffsTests {
     host.adapter.holdTurn = async request => {
       host.adapter.outcome = request.instructions?.includes("Work as Rita") === true ? TurnOutcome.Failed : TurnOutcome.Completed;
       if (request.instructions?.includes("Work as Alice") === true && sends.length === 0)
-        sends.push(host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix it", null, null, [], [bob.id], null, SenderEnvironment.read(request.environment))));
+        sends.push(host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix it", null, null, [], [bob.id], null, SenderEnvironment.read(request.environment), wakes)));
       await Promise.all(sends);
     };
 
@@ -414,6 +417,75 @@ export class UsageHandOffsTests {
     Assert.areEqual(1, notices.length);
     Assert.isTrue(notices[0]?.includes(`@${name}'s reply (message `) ?? false, notices[0]);
     Assert.isTrue(notices[0]?.includes(`) ${words}`) ?? false, notices[0]);
+    const last = (await host.messages.listAsync(new MessageListParams(chat.id, null))).findLast(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual(`${name}:${wakes}`, `${last?.teammateName}:${last?.isAwaited}`);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async watchesTheReplyThatStandsInWhileItRunsSoThatARestartFindsIt(wakes: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [first, chat] = [await host.createChatAsync(), await host.createChatAsync()];
+    const alice = await UsageHandOffsTests.teammateAsync(host, "Alice", await host.createProviderAsync("fake", "Other"), []);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", await host.createProviderAsync("fake", "Spare"), []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", await host.createProviderAsync("fake", "Work"), [rita]);
+    await UsageHandOffsTests.runOut(host, chat, bob, null);
+    let sent = false;
+    const [held, reached] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async request => {
+      if (request.instructions?.includes("Work as Rita") === true) {
+        reached.resolve();
+        await held.promise;
+      }
+      else if (!sent) {
+        sent = true;
+        await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix it", null, null, [], [bob.id], null, SenderEnvironment.read(request.environment), wakes));
+      }
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await reached.promise;
+    const ritas = (await host.messages.listAsync(new MessageListParams(chat.id, null))).findLast(t => t.teammateId === rita.id);
+    const watched = (await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM chatWakes WHERE state = 'Waiting'")))
+      .map(t => JsonReader.parse(t.readString("json")).readStringArray("watchedIds").join());
+    held.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(ritas?.id, watched.join(";"));
+  }
+
+  @TestMethod
+  public async putsTheReplyThatStandsInIntoAWatchThatFollowedAContinuedReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [first, chat] = [await host.createChatAsync(), await host.createChatAsync()];
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", await host.createProviderAsync("fake", "Spare"), []);
+    const carol = await UsageHandOffsTests.teammateAsync(host, "Carol", await host.createProviderAsync("fake", "Other"), []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", await host.createProviderAsync("fake", "Work"), [rita]);
+    await UsageHandOffsTests.runOut(host, chat, bob, null);
+    const [held, reached] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = () => {
+      reached.resolve();
+      return held.promise;
+    };
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Carol @Bob fix it", null, null, [], [carol.id, bob.id]));
+    await reached.promise;
+    const bobs = sent.replies.find(t => t.teammateId === bob.id)?.id ?? String.empty;
+    const wake = { id: "w1", kind: "Reply", chatId: first.id, sourceMessageId: "m1", watchedChatId: chat.id, watchedIds: ["r9", bobs], state: "Waiting", text: null,
+      hop: null, createdAt: "t", turns: 2, continued: [{ from: "r1", to: bobs }, { from: "r2", to: "r9" }], quiet: true };
+    await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
+      [wake.id, wake.chatId, wake.state, JSON.stringify(wake)]));
+
+    held.resolve();
+    await host.engine.waitForIdle();
+
+    const ritas = (await host.messages.listAsync(new MessageListParams(chat.id, null))).findLast(t => t.teammateId === rita.id)?.id;
+    const [stored] = (await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM chatWakes WHERE id = 'w1'")))
+      .map(t => JsonReader.parse(t.readString("json")));
+    Assert.areEqual(JSON.stringify(["r9", ritas]), JSON.stringify(stored?.readStringArray("watchedIds")));
+    Assert.areEqual(JSON.stringify([{ from: "r1", to: ritas }, { from: "r2", to: "r9" }]), JSON.stringify(stored?.readObjectArray("continued").map(t => t.toJson())));
   }
 
   private static async teammateAsync(host: CoreHost, name: string, provider: Provider, handOffs: readonly Teammate[]): Promise<Teammate> {

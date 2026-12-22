@@ -29,6 +29,7 @@ export class Resources {
   public static readonly deleteChatCommand: string = "teamrun.deleteChat";
   public static readonly waitingStatus: string = "Waiting for a reply";
   public static readonly unreadStatus: string = "Not read";
+  public static readonly followingLimit: number = 50;
   public static readonly messagesCommand: string = "teamrun.listMessages";
   public static readonly sendCommand: string = "teamrun.send";
   public static readonly chatCommand: string = "teamrun.chat";

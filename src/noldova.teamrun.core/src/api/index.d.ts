@@ -4619,6 +4619,8 @@ export declare class Resources {
   public static readonly replyNotStartedEnding: string;
   /** Who a wake says stopped a reply when the turn that asked for it has ended: `a teammate`. */
   public static readonly unknownTeammate: string;
+  /** What a wake says after the replies that didn't finish while the other replies to the same message still run. */
+  public static readonly wakeOthersRun: string;
   /** Why a wake of a sender that didn't ask to be woken settled without waking anyone. */
   public static readonly wakeNotNeeded: string;
   /** The field that marks a stored wake whose sender hears only of a reply that didn't finish. */

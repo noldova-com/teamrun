@@ -1768,6 +1768,7 @@ export class Resources {
   public static readonly unreadMessageLength: number = 200;
   public static readonly replyNotStartedEnding: string = "didn't start";
   public static readonly unknownTeammate: string = "a teammate";
+  public static readonly wakeOthersRun: string = "The other replies to your message still run; another turn brings them once they end.";
   public static readonly wakeReadWhole: string = "Read a message whole with `teamrun_list_messages`.";
   public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string> = new Map([[MessageStatus.Cancelled, "was cancelled"],
     [MessageStatus.Failed, "failed"], [MessageStatus.Interrupted, "was interrupted"]]);

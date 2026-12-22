@@ -116,6 +116,15 @@ export class ChatWake {
       this.place, this.rank, this.isQuiet, this.recipientId);
   }
 
+  public takenOver(replyId: string, standInId: string): ChatWake {
+    return this.watching(this.id, this.watchedIds.map(t => t === replyId ? standInId : t),
+      this.continued.map(t => t.to === replyId ? new WakeLink(t.from, standInId) : t));
+  }
+
+  public only(replyIds: readonly string[], id: string = this.id): ChatWake {
+    return this.watching(id, replyIds, this.continued.filter(t => replyIds.includes(this.currentOf(t.from))));
+  }
+
   public compactedAfter(replyId: string, compactionId: string): ChatWake {
     return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds, this.state, this.text, this.hop, this.createdAt,
       this.view, this.turns, [...this.continued, new WakeLink(compactionId, this.currentOf(replyId))], this.place, this.rank,
@@ -142,6 +151,11 @@ export class ChatWake {
       ...Object.isNull(this.recipientId) ? {} : { [Resources.recipientIdField]: this.recipientId },
       ...Object.isNull(this.view) ? {} : { [Resources.viewField]: this.view }
     };
+  }
+
+  private watching(id: string, watchedIds: readonly string[], continued: readonly WakeLink[]): ChatWake {
+    return new ChatWake(id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, watchedIds, this.state, this.text, this.hop, this.createdAt,
+      this.view, this.turns, continued, this.place, this.rank, this.isQuiet, this.recipientId);
   }
 
   private currentOf(replyId: string): string {
