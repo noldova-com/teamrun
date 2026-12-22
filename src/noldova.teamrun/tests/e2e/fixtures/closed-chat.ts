@@ -52,9 +52,21 @@ export class ClosedChat {
   public async waitForModelsAsync(): Promise<void> {
     await this.panel.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
     ClosedChat.writeScene(this.app, [ClosedChat.MODEL_LIST]);
-    await expect.poll(() => this.isRefreshWithheldAsync(), { message: "the refresh's model list is withheld", ...TeamRunApp.pollOf(30_000) }).toBe(true);
+    await expect.poll(() => this.isRefreshWithheldAsync(this.refresh), { message: "the refresh's model list is withheld", ...TeamRunApp.pollOf(30_000) }).toBe(true);
     await this.page.keyboard.press("Escape");
     await expect(this.panel.locator(".nol-teamrun-composer-loading").filter({ hasText: "Loading models…" })).toHaveCount(1);
+  }
+
+  public async cancelWhileRefreshingAsync(): Promise<void> {
+    await this.panel.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
+    await this.page.locator(".nol-teamrun-edit-teammate").click();
+    const form = this.page.locator("#nol-teamrun-teammate-form");
+    const refresh = form.locator(".nol-teamrun-refresh");
+    await expect(refresh).toBeEnabled();
+    ClosedChat.writeScene(this.app, [ClosedChat.MODEL_LIST]);
+    await expect.poll(() => this.isRefreshWithheldAsync(refresh), { message: "the dialog's model list is withheld", ...TeamRunApp.pollOf(30_000) }).toBe(true);
+    await this.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await expect(form).toHaveCount(0);
   }
 
   public async closeAsync(): Promise<void> {
@@ -106,12 +118,12 @@ export class ClosedChat {
     expect(tracked).toBe(1);
   }
 
-  private async isRefreshWithheldAsync(): Promise<boolean> {
-    if (await this.refresh.isEnabled()) {
+  private async isRefreshWithheldAsync(refresh: Locator): Promise<boolean> {
+    if (await refresh.isEnabled()) {
       this.withheldAtRefresh = this.countWithheld();
-      await this.refresh.click();
+      await refresh.click();
     }
-    return this.countWithheld() > this.withheldAtRefresh && await this.refresh.isDisabled();
+    return this.countWithheld() > this.withheldAtRefresh && await refresh.isDisabled();
   }
 
   private countWithheld(): number {
