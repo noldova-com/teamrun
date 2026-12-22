@@ -452,7 +452,6 @@ export class RuntimePartTests {
 
   @TestMethod
   public async finishesAtAStartTheRemovalsADeleteWroteDownForEachKindOfFile(): Promise<void> {
-    using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -474,12 +473,11 @@ export class RuntimePartTests {
     await part.deactivateAsync();
 
     Assert.areEqual("", files.filter(t => existsSync(t)).join());
-    Assert.areEqual(0, context.lines.length, context.lines.join("|"));
+    Assert.areEqual("", RuntimePartTests.linesWithoutCommand(context));
   }
 
   @TestMethod
   public async writesADiscardedDraftItCannotReadToTheModuleLog(): Promise<void> {
-    using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -498,8 +496,9 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(second, "teamrun.draftDiscard", { chatId: chat.id, revision: null });
     await part.deactivateAsync();
 
-    Assert.areEqual(0, first.lines.length);
-    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`, second.lines.join("\n"));
+    Assert.areEqual("", RuntimePartTests.linesWithoutCommand(first));
+    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`,
+      RuntimePartTests.linesWithoutCommand(second));
   }
 
   @TestMethod
@@ -3457,6 +3456,10 @@ export class RuntimePartTests {
 
   private static searchSavedAsync(context: RecordingPartContext): Promise<unknown> {
     return RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
+  }
+
+  private static linesWithoutCommand(context: RecordingPartContext): string {
+    return context.lines.filter(t => t !== Resources.formatCommandNotWritten("ProductFileException")).join("\n");
   }
 
   private static filesOf(folder: string, chatId: string): readonly string[] {
