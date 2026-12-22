@@ -353,6 +353,26 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  public async givesATurnAProviderStartsAfterAStopItsOwnReplyWhileTheStoppedTurnItStartedBeforeStillEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    const completed = new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null);
+
+    const stopped = await WakeTurnsTests.wakeAsync(listener, new TurnWake("task-1", "npm run watch"));
+    const next = await listener.onWakeAsync(new TurnWake("task-2", "npm test", false, null, false, false, ["task-2"], true));
+    stopped.end(new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings("fake", null, null, null), null));
+    next?.end(completed);
+    await host.engine.waitForIdle();
+
+    Assert.isFalse(Object.isNull(next));
+    Assert.areEqual(JSON.stringify([MessageStatus.Interrupted, MessageStatus.Completed]),
+      JSON.stringify((await WakeTurnsTests.afterAsync(host, chat.id, Listed.at(sent.replies, 0).sequence)).map(t => t.status)));
+  }
+
+  @TestMethod
   public async holdsAWakeUpThatWaitsItsTurnWhileThePersonsReplyRunsAndShowsItAsTheNextReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

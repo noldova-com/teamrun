@@ -224,6 +224,10 @@ export class AcpTurn implements IAcpClientListener {
     return this.active;
   }
 
+  public get isStopped(): boolean {
+    return this.signal.aborted;
+  }
+
   public async authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean> {
     if (!this.active || !this.canAsk || this.readOnlyChat || this.cancelled.delete(id))
       return false;
