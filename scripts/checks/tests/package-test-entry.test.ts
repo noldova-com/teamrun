@@ -16,6 +16,8 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import * as testing from "@noldova/context.testing";
 
+import { PackageTestTimes } from "../../parts/package-test-times.ts";
+import { JsonFields } from "../../totals/json-fields.ts";
 import { PackageTestEntry } from "../package-test-entry.ts";
 import { EntryRun } from "./fixtures/entry-run.fixture.ts";
 
@@ -64,8 +66,10 @@ class EntryRuns {
       [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, writeError).runAsync();
     let files: readonly string[] = [];
     let stoppedClaiming = false;
+    let kept: unknown = null;
     try {
       const written: unknown = JSON.parse(readFileSync(result, "utf8"));
+      kept = written;
       if (Object.isObject(written) && "files" in written && Array.isArray(written.files))
         files = written.files.map(String).sort();
       stoppedClaiming = Object.isObject(written) && "stoppedClaiming" in written && written.stoppedClaiming === true;
@@ -73,7 +77,7 @@ class EntryRuns {
     catch {
       files = [];
     }
-    return new EntryRun(exitCode, files, stoppedClaiming);
+    return new EntryRun(exitCode, files, stoppedClaiming, kept);
   }
 }
 
@@ -188,6 +192,61 @@ describe("PackageTestEntry with isolated test files", () => {
       [0, ["first.test.js"], false],
       [0, ["first.test.js"], false]
     ]);
+  });
+});
+
+describe("PackageTestEntry with a part of the test files", () => {
+  const name = (file: string): string => `@noldova/teamrun.sample/${file}.test.js`;
+
+  afterEach(() => {
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  const prepare = (part: string): NodeJS.ProcessEnv => {
+    const folder = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
+    folders.push(folder);
+    const claims = mkdtempSync(path.join(folder, "claims-"));
+    const times = path.join(folder, "times.json");
+    writeFileSync(times, JSON.stringify({ [name("third")]: PackageTestTimes.OTHER_CHECKS_SECONDS * 2 }));
+    return { [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.TIMES_VARIABLE]: times, [PackageTestEntry.PART_VARIABLE]: part };
+  };
+
+  it("gives the file with the longest recorded time to the second part and the others to the first, which has other checks to run, so each file runs in exactly one", async () => {
+    const first = await EntryRuns.runFilesAsync(prepare("1/2"));
+    const second = await EntryRuns.runFilesAsync(prepare("2/2"));
+
+    assert.deepEqual([first.exitCode, first.files, second.exitCode, second.files], [0, [name("first"), name("second")], 0, [name("third")]]);
+  });
+
+  it("names every test it discovered and those it ran, and only those it ran when it runs one file alone", async () => {
+    const test = (file: string, className: string): string => `${name(file)} › ${className}.passes`;
+    const second = new JsonFields((await EntryRuns.runFilesAsync(prepare("2/2"))).result, "second");
+    const alone = new JsonFields((await EntryRuns.runFilesAsync({ [PackageTestEntry.PART_VARIABLE]: "2/2", [PackageTestEntry.ALONE_VARIABLE]: name("first") })).result, "alone");
+    const whole = new JsonFields((await EntryRuns.runFilesAsync({})).result, "whole");
+
+    assert.deepEqual([second.texts("tests").toSorted(), second.texts("ran")],
+      [[test("first", "FirstTests"), test("second", "SecondTests"), test("third", "ThirdTests")], [test("third", "ThirdTests")]]);
+    assert.deepEqual([alone.has("tests"), alone.texts("ran")], [false, [test("first", "FirstTests")]]);
+    assert.deepEqual([whole.has("tests"), whole.has("ran")], [false, false]);
+  });
+
+  it("takes the file with the longest recorded time first", async () => {
+    const environment = prepare("1/2");
+    delete environment[PackageTestEntry.PART_VARIABLE];
+
+    const run = await EntryRuns.runFilesAsync({ ...environment, [PackageTestEntry.CLAIMING_VARIABLE]: "0" });
+
+    assert.deepEqual([run.files, run.stoppedClaiming], [[name("third")], true]);
+  });
+
+  it("leaves an isolated file out of what the parts share, and fails without a result when the part is none", async () => {
+    const isolated = { [PackageTestEntry.ISOLATED_VARIABLE]: JSON.stringify([name("first")]) };
+    const second = await EntryRuns.runFilesAsync({ ...prepare("2/2"), ...isolated });
+    const refused = await EntryRuns.runFilesAsync(prepare("3/2"));
+
+    assert.deepEqual([second.exitCode, second.files], [0, [name("third")]]);
+    assert.deepEqual([refused.exitCode, refused.files], [1, []]);
   });
 });
 

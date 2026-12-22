@@ -43,7 +43,9 @@ export class Resources {
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
   public static readonly headingWordsSelector: string = ".work-fixed";
+  public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
@@ -232,6 +234,7 @@ export class Resources {
   public static readonly contextWindowNextMessage: string = "A change applies from the teammate's next message.";
   public static readonly recommendedEffortTag: string = "Recommended";
   public static readonly permissionModeLabel: string = "Permission mode";
+  public static readonly shownChatOwnChoices: number = 3;
   public static readonly permissionsLabel: string = "Permissions";
   public static readonly defaultModeTag: string = "Default";
   public static readonly noEffortLevels: string = "Effort levels unavailable. The model's default is used.";
@@ -310,6 +313,10 @@ export class Resources {
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
   public static readonly gitHubReferenceHost: string = "github.com";
+  public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
+  public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
+  public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
+  public static readonly gitHubRepositoryUnseen: string = "GitHub finds no such repository for your sign-in.";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly terminalOwnerField: string = "owner";
@@ -319,6 +326,9 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
+  public static readonly focusedLineSelector: string = "nol-teamrun-work-line .work-open:focus";
+  public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
@@ -509,6 +519,14 @@ export class Resources {
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
+  public static readonly pullRequestHourlyRequests: number = 600;
+  public static readonly pullRequestLongestAhead: number = 720_000;
+  public static readonly pullRequestRecentAge: number = 60_000;
+  public static readonly pullRequestSettleDelay: number = 5_000;
+  public static readonly pullRequestReadRequests: number = 4;
+  public static readonly pullRequestNumberRequests: number = 2;
+  public static readonly millisecondsPerHour: number = 3_600_000;
+  public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
   public static readonly chatPullRequestsCardsLabel: string = "Pull requests";
@@ -536,15 +554,29 @@ export class Resources {
     [ReferenceState.ClosedNotPlanned]: "Closed"
   };
   public static readonly chatChangesViewName: string = "teamrun.chatChanges";
-  public static readonly chatChangesTitle: string = "Changes";
+  public static readonly chatChangesTitle: string = "Work";
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
-  public static readonly chatUncommittedHeading: string = "Uncommitted";
-  public static readonly chatNoPullRequestsText: string = "This chat hasn't opened or touched a pull request.";
-  public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
-  public static readonly chatNoUncommittedText: string = "No uncommitted changes";
-  public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
-  public static readonly chatPullRequestFailureSeparator: string = "\n";
+  public static readonly chatUncommittedHeading: string = "Uncommitted changes";
+  public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
+  public static readonly workScopeLabel: string = "Chats";
+  public static readonly workThisChatLabel: string = "This chat";
+  public static readonly workAllChatsLabel: string = "All chats";
+  public static readonly workNothingOpenText: string = "No open pull requests.";
+  public static readonly workSignedOutText: string = "You're signed out of GitHub.";
+  public static readonly workSignInLabel: string = "Sign in";
+  public static readonly chatLinesUnreadText: string = "Couldn't read changes.";
+  public static readonly everyChatKey: string = "*";
+  public static readonly accessFailureKey: string = "access";
+  public static readonly createdFailureKey: string = "created";
+  public static readonly teammateFailureSource: string = "teammate";
+  public static readonly repositoryFailureSource: string = "repository";
+  public static readonly branchFailureSource: string = "branch";
+  public static readonly numberFailureSource: string = "number";
+  public static readonly pushLogFailureSource: string = "pushLog";
+  public static readonly writtenFailureSource: string = "written";
+  public static readonly folderFailureSource: string = "folder";
+  public static readonly headFailureSource: string = "head";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -695,6 +727,7 @@ export class Resources {
   public static readonly followIgnoreFilesHint: string = "Leaves out build output and other ignored files, so the folder fits";
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
+  public static readonly gitAccountsSettingsPage: string = "git.accounts";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";
@@ -926,6 +959,7 @@ export class Resources {
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly lastNameSeparator: string = " and ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
@@ -1364,13 +1398,25 @@ export class Resources {
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
   public static readonly answerLineGuardMilliseconds: number = 500;
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
-  public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
+  public static readonly answerLineBreaks: RegExp = /(?<!\s)\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
+  public static readonly posixShellCall: RegExp = /^(?:[^\s'"]*\/)?(?:bash|zsh|sh)(?:\.exe)?\s+-l?c\s+((?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\])+\\?)\s*$/u;
+  public static readonly powerShellCall: RegExp =
+    /^(?:"[^"]*[\\/]|[^\s'"]*[\\/])?(?:pwsh|powershell)(?:\.exe)?"?(?:\s+-(?:nologo|noprofile))*\s+-(?:command|c)\s+([^]+)$/iu;
+  public static readonly cmdShellCall: RegExp = /^(?:"[^"]*[\\/]|[^\s'"]*[\\/])?cmd(?:\.exe)?"?(?:\s+\/[dsq])*\s+\/[ck]\s+([^]+)$/iu;
+  public static readonly shellQuotedWord: RegExp = /^(?:'[^']*'|"(?:\\[^]|[^"\\])*"|[^\s'"\\])+$/u;
+  public static readonly shellWordParts: RegExp = /'([^']*)'|"((?:\\[^]|[^"\\])*)"|\\([^])/gu;
+  public static readonly shellDoubleQuotedEscapes: RegExp = /\\([$`"\\\n])/gu;
+  public static readonly folderSeparator: RegExp = /^[\\/]$/u;
+  public static readonly answerLineSpace: string = " ";
+  public static readonly answerLineSpaces: RegExp = /( )/u;
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
   public static readonly answerLineFolderGlyph: IconName = "folder";
   public static readonly answerLineFolder: string = "Folder";
+  public static readonly answerLineRunSuffix: string = "-run";
+  public static readonly answeredRunAttribute: string = "data-nol-teamrun-run";
   public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
   public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
@@ -1380,14 +1426,21 @@ export class Resources {
   };
   public static readonly answerLineCut: string = "Part of it can't be shown";
   public static readonly answerLineRefused: string = "Answered before yours arrived";
-  public static readonly answerLineAllowedGlyph: IconName = "check_circle";
-  public static readonly answerLineDeniedGlyph: IconName = "block";
-  public static readonly answerLineWithdrawnGlyph: IconName = "undo";
-  public static readonly answerLineWithdrawn: string = "Withdrawn";
   public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
     [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
   };
+  public static readonly answeredAllowed: string = "Allowed";
+  public static readonly answeredDenied: string = "Denied";
+  public static readonly answeredRequest: string = "request";
+  public static readonly answeredNouns: Readonly<Record<ApprovalKind, string>> = {
+    [ApprovalKind.Command]: "command",
+    [ApprovalKind.FileChange]: "file change",
+    [ApprovalKind.Tool]: "tool call",
+    [ApprovalKind.Question]: Resources.answeredRequest,
+    [ApprovalKind.Permission]: Resources.answeredRequest
+  };
+  public static readonly answeredByYou: string = " by you";
   public static readonly answerLineQuestionOutcomes: Readonly<Record<ApprovalStatus, string>> = {
     [ApprovalStatus.Pending]: "Asked",
     [ApprovalStatus.Approved]: "Answered",
@@ -2541,6 +2594,14 @@ export class Resources {
     return count === 1 ? "Show 1 more pull request" : `Show ${count} more pull requests`;
   }
 
+  public static formatFailedCount(count: number): string {
+    return `${count} failed`;
+  }
+
+  public static formatWorkGroupKey(scope: string, id: string): string {
+    return `${scope}:${id}`;
+  }
+
   public static formatCheckFailed(name: string): string {
     return `${name} failed`;
   }
@@ -2548,7 +2609,19 @@ export class Resources {
   public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
       ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
-    return `${name}: ${counts.join(", ")}`;
+    return counts.length === 0 ? name : `${name}: ${counts.join(", ")}`;
+  }
+
+  public static formatFailureKey(source: string, id: string): string {
+    return `${source}:${id}`;
+  }
+
+  public static formatNamedFailure(name: string, failure: string): string {
+    return `${name}: ${failure}`;
+  }
+
+  public static formatTryAgain(source: string): string {
+    return `${Resources.tryAgainLabel}: ${source}`;
   }
 
   public static formatNumberedPullRequest(repository: string, number: number): string {
@@ -2615,6 +2688,10 @@ export class Resources {
 
   public static formatLightDark(light: string, dark: string): string {
     return `light-dark(${light}, ${dark})`;
+  }
+
+  public static formatGitHubSignInKey(host: string | null, login: string): string {
+    return `${host ?? Resources.gitHubReferenceHost}/${login.toLowerCase()}`;
   }
 
   public static formatPullRequestRepositoryKey(host: string, path: string): string {
@@ -3148,8 +3225,18 @@ export class Resources {
     return `${risk} risk`;
   }
 
-  public static formatAnswerLineDecidedBy(time: string): string {
-    return `${Resources.approvalDecidedBy}, ${time}`;
+  public static formatAnsweredWith(label: string): string {
+    return `You chose "${label}"`;
+  }
+
+  public static formatAnsweredFolder(folder: string): string {
+    return `in ${folder}`;
+  }
+
+  public static formatAnsweredRun(count: number, noun: string, outcomes: ReadonlyMap<string, number>): string {
+    const counted = `${count} ${noun}s`;
+    const [only, ...others] = outcomes.keys();
+    return others.length === 0 ? `${counted} ${only}` : `${counted}: ${[...outcomes].map(([outcome, times]) => `${times} ${outcome}`).join(", ")}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
@@ -3558,6 +3645,22 @@ export class Resources {
     return Object.isNull(window) ? "The chat is summarised as it nears the model's window." : `The chat is summarised as it nears the model's ${window} window.`;
   }
 
+  public static formatChatOwnChoice(title: string, choice: string): string {
+    return `The chat “${title}” keeps its own choice: ${choice}.`;
+  }
+
+  public static formatMoreChatOwnChoices(count: number): string {
+    return `${count} more chats keep their own choice.`;
+  }
+
+  public static formatEffortChoice(level: string): string {
+    return `${level} effort`;
+  }
+
+  public static formatSpeedChoice(speed: string): string {
+    return `${speed} speed`;
+  }
+
   public static formatUnlisted(value: string): string {
     return `${value} (not in the current catalog)`;
   }
@@ -3912,6 +4015,10 @@ export class Resources {
 
   public static formatStepSelector(step: number): string {
     return `li[data-step="${step}"]`;
+  }
+
+  public static formatGroupButtonSelector(sequence: number): string {
+    return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
   }
 
   public static formatRunNoteSelector(step: number): string {
@@ -4583,6 +4690,19 @@ export class Resources {
 
   public static formatGroupedWorking(duration: string): string {
     return ` · working for ${duration}`;
+  }
+
+  public static formatNameList(names: readonly string[]): string {
+    const last = names.slice(-1).join();
+    return names.length < 2 ? last : `${names.slice(0, -1).join(Resources.wakeNamesSeparator)}${Resources.lastNameSeparator}${last}`;
+  }
+
+  public static formatNamedWork(duration: string): string {
+    return ` worked for ${duration}`;
+  }
+
+  public static formatNamedWorking(duration: string): string {
+    return ` working for ${duration}`;
   }
 
   public static formatTurnsWaiting(count: number): string {

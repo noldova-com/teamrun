@@ -17,7 +17,6 @@ import { WaitingLineComponent } from "../../src/app/components/waiting-line/wait
 import type { WaitingNote } from "../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
-import { TimeFormatService } from "../../src/app/services/time-format.service";
 import { Resources } from "../../src/resources";
 import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
@@ -70,10 +69,6 @@ export class WaitingLinePart {
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await part.fixture.whenStable();
     return part;
-  }
-
-  public static decided(): string {
-    return TestBed.inject(TimeFormatService).dateTime(SampleData.timestamp);
   }
 
   public rows(): HTMLElement[] {

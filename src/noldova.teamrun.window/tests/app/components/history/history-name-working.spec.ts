@@ -75,7 +75,7 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
     expect(await namesAsync([endCommandAsync])).toEqual(["Working for 1m 30s", "Working for 2m 30s", "Worked for 2s"]);
   });
 
-  it("gives a later reply whose background command runs a name row that works from its start, which joins the group's once the command ends", async () => {
+  it("keeps a later reply whose background command runs under the group's name row, which works from the first start and says how long all worked once the command ends", async () => {
     tasks = [command("m2")];
     feed.put(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1).put(2, "m0", at(LineSteps.ran, 2), MessageStatus.Completed, 2);
     await feed.openAsync();
@@ -83,7 +83,7 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
     const running = [name(), name("m2")];
     await endCommandAsync();
 
-    expect([running, [name(), name("m2")]]).toEqual([["Worked for 1s", "Working for 30s"], ["Worked for 2s", null]]);
+    expect([running, [name(), name("m2")]]).toEqual([["Working for 1m 30s", null], ["Worked for 2s", null]]);
   });
 
   it("counts from the group's first start while a later reply runs, and goes on counting once it ends while a command still runs", async () => {

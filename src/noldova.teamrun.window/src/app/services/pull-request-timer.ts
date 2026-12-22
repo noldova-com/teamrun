@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
 
 export class PullRequestTimer implements IPullRequestTimer {
@@ -15,6 +16,19 @@ export class PullRequestTimer implements IPullRequestTimer {
 
   public isFocused(): boolean {
     return globalThis.document.hasFocus();
+  }
+
+  public isHidden(): boolean {
+    return globalThis.document.hidden;
+  }
+
+  public onShown(listener: () => void): () => void {
+    const onChange = (): void => {
+      if (!this.isHidden())
+        listener();
+    };
+    globalThis.document.addEventListener(Resources.visibilityChangeEvent, onChange);
+    return () => globalThis.document.removeEventListener(Resources.visibilityChangeEvent, onChange);
   }
 
   public after(milliseconds: number, tick: () => void): () => void {

@@ -9,7 +9,9 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, type DiffLine, DiffLineKind, FileChangeReader, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
+import {
+  DetailKind, type DiffLine, DiffLineKind, FileChangeReader, FileChangeSummary, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources
+} from "@noldova/teamrun.protocol";
 
 @TestClass
 export class FileChangeReaderTests {
@@ -20,7 +22,7 @@ export class FileChangeReaderTests {
         { path: "b", kind: "{\"type\":\"update\",\"move_path\":\"d\"}" }, { path: "c" }, { path: "" }, "junk"] },
       { changes: [{ path: "a", diff: "+again" }] }, null, [], { changes: {} }
     ]));
-    Assert.areEqual("a,b,c", edits.map(t => t.path).join(","));
+    Assert.areEqual("a,d,c", edits.map(t => t.path).join(","));
     Assert.areEqual(3, edits[0]?.additions);
     Assert.areEqual(1, edits[0]?.deletions);
     Assert.areEqual("Meta,Meta,Meta,Context,Removed,Added,Added,Context,Added", edits[0]?.lines.map(t => t.kind).join(","));
@@ -55,11 +57,11 @@ export class FileChangeReaderTests {
       { changes: [{ path: "plan.md", diff: "+b" }] }
     ]));
 
-    Assert.areEqual("plan.md:move:docs/plan.md:1:1", edits.map(t => `${t.path}:${t.kind}:${t.movePath ?? ""}:${t.additions}:${t.deletions}`).join(","));
+    Assert.areEqual("docs/plan.md:move:plan.md:1:1", edits.map(t => `${t.path}:${t.kind}:${t.earlierPaths.join(">")}:${t.additions}:${t.deletions}`).join(","));
   }
 
   @TestMethod
-  public callsAFileMovedWhateverTheOrderOfItsMovesAndEditsAndKeepsTheWordOfOneAddedOrDeletedFirst(): void {
+  public callsAFileMovedWhateverTheOrderOfItsMovesAndEditsAndKeepsTheWordOfOneAddedFirst(): void {
     const changes: Readonly<Record<string, JsonValue>> = {
       edit: { path: "plan.md", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" },
       move: { path: "plan.md", kind: { type: "update", move_path: "docs/plan.md" }, diff: "@@ -1 +1 @@\n-a\n+b" },
@@ -68,17 +70,17 @@ export class FileChangeReaderTests {
     };
     const read = (order: string): string => new FileChangeReader()
       .editsOf(FileChangeReaderTests.message(order.split(" ").map(t => ({ changes: [changes[t] ?? null] }))))
-      .map(t => `${t.kind}:${t.movePath ?? ""}:${t.additions}:${t.deletions}`).join(",");
+      .map(t => `${t.kind}:${t.path}:${t.additions}:${t.deletions}`).join(",");
 
     for (const order of ["edit move", "move edit", "move move"])
       Assert.areEqual("move:docs/plan.md:2:2", read(order));
     for (const order of ["edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit", "move move move"])
       Assert.areEqual("move:docs/plan.md:3:3", read(order));
-    Assert.areEqual("update::2:2", read("edit edit"));
-    Assert.areEqual("update::3:3", read("edit edit edit"));
-    Assert.areEqual("add::2:1", read("add move"));
-    Assert.areEqual("add::3:2", read("add edit move"));
-    Assert.areEqual("delete::1:2", read("delete move"));
+    Assert.areEqual("update:plan.md:2:2", read("edit edit"));
+    Assert.areEqual("update:plan.md:3:3", read("edit edit edit"));
+    Assert.areEqual("add:docs/plan.md:2:1", read("add move"));
+    Assert.areEqual("add:docs/plan.md:3:2", read("add edit move"));
+    Assert.areEqual("move:docs/plan.md:1:2", read("delete move"));
     Assert.areEqual("move:docs/plan.md:1:2", read("move delete"));
   }
 
@@ -92,8 +94,8 @@ export class FileChangeReaderTests {
       compared("whole.md", "update", "@@ -1 +1 @@\n-x\n+y\n"), compared("cut.md", "update", cut), compared("later.md", move("later.md"), cut)
     ]));
 
-    Assert.areEqual("whole.md:move:docs/whole.md:1:1,cut.md:move:docs/cut.md:0:1,later.md:move:docs/later.md:0:1",
-      edits.map(t => `${t.path}:${t.kind}:${t.movePath ?? ""}:${t.additions}:${t.deletions}`).join(","));
+    Assert.areEqual("docs/whole.md:move:whole.md:1:1,docs/cut.md:move:cut.md:0:1,docs/later.md:move:later.md:0:1",
+      edits.map(t => `${t.path}:${t.kind}:${t.earlierPaths.join(">")}:${t.additions}:${t.deletions}`).join(","));
   }
 
   @TestMethod
@@ -115,10 +117,10 @@ export class FileChangeReaderTests {
       { source: "workingTree", changes: [{ path: "hunk.ts", kind: "add", diff: "@@ -0,0 +1 @@\n+one" }] }
     ]));
 
-    Assert.areEqual("new.ts:add:4:0,stored.ts:add:1:0,gone.ts:delete:0:2,moved.ts:move:1:1,edited.ts:update:1:1,patch.diff:add:3:0,list.yml:delete:0:4,"
+    Assert.areEqual("new.ts:add:4:0,stored.ts:add:1:0,gone.ts:delete:0:2,to.ts:move:1:1,edited.ts:update:1:1,patch.diff:add:3:0,list.yml:delete:0:4,"
       + "plus.txt:add:2:0,empty.ts:add:0:0,number.ts:update:0:0,broken.ts:update:0:0,list.ts:update:0:0,other.ts:rename:0:0,acp.ts:add:2:0,removed.ts:delete:0:2,"
       + "hunk.ts:add:1:0", edits.map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join(","));
-    Assert.areEqual(",,,to.ts,,,,,,,,,,,,", edits.map(t => t.movePath ?? "").join(","));
+    Assert.areEqual(",,,moved.ts,,,,,,,,,,,,", edits.map(t => t.earlierPaths.join(">")).join(","));
     Assert.areEqual("one|two||four", edits[0]?.lines.map(t => t.text).join("|"));
     Assert.areEqual("a|b", edits[2]?.lines.map(t => t.text).join("|"));
     Assert.areEqual("@@ -1 +1 @@|-a|+b", edits[5]?.lines.map(t => t.text).join("|"));
@@ -227,8 +229,10 @@ export class FileChangeReaderTests {
   public gathersTheEditsOfEachFileInTheirOrderWhicheverWayAWindowsPathIsWritten(): void {
     const edits = ["/repo/a.ts", "C:\\repo\\b.ts", "/repo/a.ts", "/repo/A.ts", "c:/Repo/b.ts"].map((t, index) => new FileEdit(t, `edit ${index}`, []));
 
-    Assert.areEqual("edit 0, edit 2|edit 1, edit 4|edit 3", new FileChangeReader().byFile(edits).map(t => t.map(u => u.kind).join(", ")).join("|"));
-    Assert.areEqual(0, new FileChangeReader().byFile([]).length);
+    const trails = new FileChangeReader().trailsOf(edits.map(t => [t]));
+
+    Assert.areEqual("edit 0, edit 2|edit 1, edit 4|edit 3", trails.map(t => t.changes.map(u => u.kind).join(", ")).join("|"));
+    Assert.areEqual(0, new FileChangeReader().trailsOf([]).length);
     Assert.isTrue(new FileChangeReader().isSameFile("C:\\repo\\b.ts", "c:/Repo/b.ts"));
     Assert.isFalse(new FileChangeReader().isSameFile("/repo/a.ts", "/repo/A.ts"));
   }
@@ -311,6 +315,103 @@ export class FileChangeReaderTests {
     Assert.areEqual("0,2,4", reader.sequencesOf(details, "c:/repo/a.ts").join(","));
     Assert.areEqual("4,6", reader.sequencesOf(details, "b.ts").join(","));
     Assert.areEqual(String.empty, reader.sequencesOf(details, "none.ts").join(","));
+  }
+
+  @TestMethod
+  public findsAMovedFilesStepsWhereverItWasThenAndLeavesOutThoseOfAFileAddedAtItsOldPath(): void {
+    const { details } = FileChangeReaderTests.message(["edit a", "a>b", "add a", "edit b", "edit a"].map(t => FileChangeReaderTests.step(t)));
+    const reader = new FileChangeReader();
+
+    Assert.areEqual("0,1,3", reader.sequencesOf(details, "b").join(","));
+    Assert.areEqual("2,4", reader.sequencesOf(details, "a").join(","));
+  }
+
+  @TestMethod
+  public keepsOneRowForAFileWhateverHappenedToItInOneReplyAndInJoinedOnes(): void {
+    const table: readonly (readonly [string, string])[] = [
+      ["a>b, edit b", "b move +1 -1"],
+      ["a>b, b>c", "c move +0 -0"],
+      ["edit a, a>b, edit b", "b move +2 -2"],
+      ["edit a, a*>b, b>c, edit c", "c move +3 -3"],
+      ["a>b, edit a", "b move +1 -1"],
+      ["a>b, a>b", "b move +0 -0"],
+      ["add a, a>b", "b add +1 -0"],
+      ["add a, a>b, edit b, b>c", "c add +2 -1"],
+      ["a>b, b>a", ""],
+      ["a>b, b>a, a>b", "b move +0 -0"],
+      ["a>b, edit b, b>a", "a update +1 -1"],
+      ["edit a, a>b, b>a", "a update +1 -1"],
+      ["a>b, add a", "b move +0 -0, a add +1 -0"],
+      ["a>b, add a, edit a, edit b", "b move +1 -1, a add +2 -1"],
+      ["a>b, add a, b>c, a>b", "c move +0 -0, b add +1 -0"],
+      ["a>b, add a, b>a", "a update +1 -0"],
+      ["a>b, delete b", "b delete +0 -1"],
+      ["add a, a>b, delete b", "b delete +1 -1"],
+      ["edit a, delete a", "a delete +1 -2"],
+      ["delete a, add a", "a update +1 -1"],
+      ["delete a, add a, a>b", "b add +1 -1"],
+      ["edit a, delete a, add a", "a update +2 -2"],
+      ["edit b, a>b, b>c", "c move +1 -1"],
+      ["edit b, a>b, b>a", "a update +1 -1"],
+      ["a>b, add a, delete a", "b move +0 -0, a delete +1 -1"],
+      ["a>b, add a, a>c, delete c", "b move +0 -0, c delete +1 -1"],
+      ["a>b, edit b, add a, edit a, delete a", "b move +1 -1, a delete +2 -2"],
+      ["delete b, a>b", "b move +0 -1"],
+      ["edit b, a>b", "b move +1 -1"],
+      ["edit b, add t, t>b", "b update +2 -1"],
+      ["add b, add t, t>b", "b add +2 -0"],
+      ["edit a, edit b, a>t, b>a, t>b", "b move +1 -1, a move +1 -1"],
+      ["C:\\r\\a.ts>C:\\r\\b.ts, edit c:/R/B.ts", "C:\\r\\b.ts move +1 -1"],
+      ["C:\\r\\a.ts>C:\\r\\A.ts, edit C:\\r\\A.ts", "C:\\r\\A.ts move +1 -1"]
+    ];
+    const reader = new FileChangeReader();
+    const rowsOf = (files: readonly (FileEdit | FileChangeSummary)[]): string =>
+      files.map(t => `${t.path} ${t.kind} +${t.additions} -${t.deletions}`).join(", ");
+    const totalsOf = (groups: readonly (readonly (FileEdit | FileChangeSummary)[])[]): string => reader.trailsOf(groups).map(t =>
+      `${t.path} ${t.kind} +${t.counted.reduce((sum, u) => sum + u.additions, 0)} -${t.counted.reduce((sum, u) => sum + u.deletions, 0)}`).join(", ");
+
+    for (const [sequence, expected] of table) {
+      const payloads = sequence.split(", ").map(t => FileChangeReaderTests.step(t));
+      const editsOf = (some: readonly JsonValue[]): readonly FileEdit[] => reader.followedFilesOf(FileChangeReaderTests.message(some));
+      Assert.areEqual(expected, rowsOf(reader.editsOf(FileChangeReaderTests.message(payloads))), sequence);
+      Assert.areEqual(expected, rowsOf(reader.summariesIn(FileChangeReaderTests.message(payloads).details).filter(t => !t.isBackInPlace)), sequence);
+      const halves = payloads.slice(1).map((_, index) => [payloads.slice(0, index + 1), payloads.slice(index + 1)]);
+      const splits = [payloads.map(t => [t]), ...halves].map(t => t.map(u => editsOf(u)));
+      for (const [index, replies] of splits.entries()) {
+        Assert.areEqual(expected, totalsOf(replies), `${sequence}, split ${index}`);
+        Assert.areEqual(expected, totalsOf(replies.map(t => t.map(u => FileChangeSummary.fromEdit(u)))), `${sequence}, counts, split ${index}`);
+      }
+    }
+  }
+
+  @TestMethod
+  public appliesTheMovesOfOneStepTogetherWhateverTheOrderItListsThemIn(): void {
+    const move = (path: string, to: string): JsonValue => ({ path, kind: { type: "update", move_path: to }, diff: "" });
+    const read = (...changes: readonly JsonValue[]): string => new FileChangeReader().editsOf(FileChangeReaderTests.message([
+      { changes: [{ path: "a", diff: "+a" }, { path: "b", diff: "+b\n+b" }] }, { changes }])).map(t => `${t.path} ${t.kind} +${t.additions}`).join(", ");
+
+    Assert.areEqual("b move +1, c move +2", read(move("a", "b"), move("b", "c")));
+    Assert.areEqual("b move +1, a move +2", read(move("a", "b"), move("b", "a")));
+    Assert.areEqual("c move +1, b update +2", read(move("a", "b"), move("a", "c")));
+  }
+
+  @TestMethod
+  public leavesOutTheHalvesOfAMoveTheWorkingTreeReportsAsADeletedAndAnAddedFile(): void {
+    const compared = (path: string, kind: string, diff: string): JsonValue => ({ status: "completed", source: "workingTree", changes: [{ path, kind, diff }] });
+    const read = (first: string): string => new FileChangeReader().editsOf(FileChangeReaderTests.message([FileChangeReaderTests.step(first),
+      FileChangeReaderTests.step("a*>b"), compared("a", "delete", "@@ -1 +0,0 @@\n-x\n"), compared("b", "add", "@@ -0,0 +1,3 @@\n+x\n+y\n+z\n")]))
+      .map(t => `${t.path} ${t.kind} +${t.additions} -${t.deletions}`).join(", ");
+
+    Assert.areEqual("b move +2 -2", read("edit a"));
+    Assert.areEqual("b add +3 -0", read("add a"));
+  }
+
+  @TestMethod
+  public leavesOutAMoveInsideTheScratchFolderAndKeepsOneIntoOrOutOfIt(): void {
+    const move = (path: string, to: string): JsonValue => ({ scratchRoot: "/s", changes: [{ path, kind: { type: "update", move_path: to }, diff: "" }] });
+    const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([move("/s/a", "/s/b"), move("/s/c", "/repo/c"), move("/repo/d", "/s/d")]));
+
+    Assert.areEqual("/repo/c,/s/d", edits.map(t => t.path).join(","));
   }
 
   @TestMethod
@@ -420,6 +521,15 @@ export class FileChangeReaderTests {
   private static countsOf(diff: string): string {
     return new FileChangeReader().editsOf(FileChangeReaderTests.message([{ changes: [{ path: "a.sql", kind: "update", diff }] }]))
       .map(t => `${t.additions}:${t.deletions}`).join(",");
+  }
+
+  private static step(text: string): JsonValue {
+    const [from = String.empty, to] = text.split(">");
+    if (!Object.isUndefined(to))
+      return { tool: "patch",
+        changes: [{ path: from.replace("*", String.empty), kind: { type: "update", move_path: to }, diff: from.endsWith("*") ? "-a\n+b" : "" }] };
+    const [kind, path] = [text.slice(0, text.indexOf(" ")), text.slice(text.indexOf(" ") + 1)];
+    return { tool: "patch", changes: [{ path, kind: kind === "edit" ? "update" : kind, diff: kind === "add" ? "+a" : kind === "delete" ? "-a" : "-a\n+b" }] };
   }
 
   private static message(payloads: readonly JsonValue[]): Message {

@@ -18,8 +18,11 @@ import { TeammatePullRequestsComponent } from "../../../../src/app/components/te
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
+import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -66,7 +69,7 @@ describe("TeammatePullRequestsComponent", () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     answers = new Map();
     signIn = HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"]));
-    context = SampleData.createContext()
+    context = PullRequestBatches.serve(SampleData.createContext())
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule("git-github.readSignIn", () => signIn.toJson())
       .answerModule("git-github.readPullRequestHeads", () => heads.toJson())
@@ -125,6 +128,17 @@ describe("TeammatePullRequestsComponent", () => {
     expect(texts(card, ".check-name")).toEqual(["Check 2 failed"]);
   });
 
+  it("asks for recent answers of its own teammate when its card opens", async () => {
+    put(1, [CheckState.Succeeded]);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+    const readRecent = vi.spyOn(TeammateOpenPullRequests.of(context), "readRecent");
+
+    const card = openCard();
+    expect(readRecent.mock.calls).toEqual([["t1"]]);
+    expect(texts(card, ".name, .total, .title")).toEqual(["Builder", "1 pull request", "Change 1"]);
+  });
+
   it("shows five pull requests, 16 px apart, and the rest after a press, moving the focus to the first of them", async () => {
     for (let number = 1; number <= 7; number++)
       put(number, [CheckState.Succeeded]);
@@ -161,7 +175,7 @@ describe("TeammatePullRequestsComponent", () => {
     expect([texts(card, ".note"), card.querySelector(".total")]).toEqual([["Sign in to GitHub to see pull requests"], null]);
   });
 
-  it("shows an older open pull request of one branch as a row with its title and number alone, counted, and opens it", async () => {
+  it("shows an older open pull request of one branch as a row with its title, number and review, counted, and opens it", async () => {
     put(1, []);
     put(2, [CheckState.Succeeded]);
     await showAsync();
@@ -171,7 +185,7 @@ describe("TeammatePullRequestsComponent", () => {
 
     await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 1"], "Builder: 1 pull request"]));
     const card = openCard();
-    expect([texts(card, ".title"), texts(card, ".place"), texts(card, ".state"), texts(card, ".note")]).toEqual([["Change 1"], ["app#1"], [""], []]);
+    expect([texts(card, ".title"), texts(card, ".place"), texts(card, ".state"), texts(card, ".note")]).toEqual([["Change 1"], ["app#1"], ["Waiting for review"], []]);
     PartReads.one(card, ".title").click();
     expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
   });
@@ -211,13 +225,33 @@ describe("TeammatePullRequestsComponent", () => {
     expect(card.scrollWidth).toBe(card.clientWidth);
   });
 
+  it("shows no numbers until every pull request is read", async () => {
+    put(2, [CheckState.Failed]);
+    const last = new DeferredResponse();
+    context.answerModule("git-github.readBranchPullRequest", t => {
+      const { branch } = BranchQuery.fromJson(t);
+      return branch === "b1" ? last.promise : (answers.get(branch) ?? new BranchPullRequest(null, [])).toJson();
+    });
+    await showAsync();
+    await Wait.until(() => expect(button().getAttribute("aria-label")).toBe("Builder: 1 pull request, 1 failing"));
+    put(1, [CheckState.Succeeded]);
+    record();
+    heads = PullRequestSamples.heads("app", [1, 2]);
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect([button().getAttribute("aria-label"), page.element.querySelectorAll(".count").length]).toEqual(["Builder", 0]));
+
+    last.resolve((answers.get("b1") ?? new BranchPullRequest(null, [])).toJson());
+    await Wait.until(() => expect(button().getAttribute("aria-label")).toBe("Builder: 2 pull requests, 1 failing"));
+  });
+
   it("opens the Changes view and closes", async () => {
     put(1, []);
     await showAsync();
     await Wait.until(() => expect(counts()).toEqual(["open 1"]));
     const changes = PartReads.one(openCard(), ".changes");
 
-    expect(changes.getAttribute("aria-label")).toBe("Changes");
+    expect(changes.getAttribute("aria-label")).toBe("Work");
     changes.click();
     await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
     expect(context.shownViews).toEqual(["teamrun.chatChanges"]);

@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
 import { Harness } from "../enums/harness.js";
+import { ChatMemberSettings } from "./chat-member-settings.js";
 import { ProviderContextWindows } from "./provider-context-windows.js";
 import { TeammateFallback } from "./teammate-fallback.js";
 import { TeammateName } from "../services/teammate-name.js";
@@ -119,6 +120,11 @@ export class Teammate {
       ...fallbacks.length === 0 ? {} : { [Resources.fallbacksField]: fallbacks.map(t => t.toJson()) },
       ...resetsSoonestFirst ? {} : { [Resources.resetsSoonestFirstField]: false }
     };
+  }
+
+  public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings {
+    const own = new ChatMemberSettings(this.model, this.effort, this.speed);
+    return chosen?.filledFrom(own) ?? own;
   }
 
   public toJson(): JsonObject {

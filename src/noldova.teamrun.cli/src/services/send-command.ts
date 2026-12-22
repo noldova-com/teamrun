@@ -12,7 +12,7 @@ import type { ReadStream } from "node:tty";
 
 import { CliCommandException, CliCommandResult, UsageException } from "@noldova/desktop.cli";
 import {
-  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, type ProviderModel,
+  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, ProviderModel,
   Resources as ProtocolResources, RequestedSettings, SenderEnvironment, Teammate, TeammateMention, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -108,7 +108,7 @@ export class SendCommand extends TeamRunCommand {
     if (Object.isNull(own.speed))
       return null;
     const catalog = await this.client.readModelsAsync(own.kind, providerId, signal);
-    return SendCommand.speedIn(catalog.models.find(t => t.matches(model)), own.speed);
+    return SendCommand.speedIn(ProviderModel.findIn(catalog.models, model), own.speed);
   }
 
   private static speedIn(model: ProviderModel | undefined, speed: string | null): string | null {

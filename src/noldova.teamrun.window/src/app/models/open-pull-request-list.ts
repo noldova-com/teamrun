@@ -9,25 +9,32 @@
 import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { ChatPullRequest } from "./chat-pull-request";
 import type { NumberedPullRequest } from "./numbered-pull-request";
+import { SourceFailure } from "./source-failure";
 
 export class OpenPullRequestList {
-  public static readonly reading: OpenPullRequestList = new OpenPullRequestList(TeammateSourceState.Reading, [], [], []);
-  public static readonly none: OpenPullRequestList = new OpenPullRequestList(TeammateSourceState.Shown, [], [], []);
+  public static readonly reading: OpenPullRequestList = new OpenPullRequestList(TeammateSourceState.Reading, [], [], [], true);
+  public static readonly none: OpenPullRequestList = new OpenPullRequestList(TeammateSourceState.Shown, [], [], [], false);
 
   public readonly state: TeammateSourceState;
   public readonly items: readonly ChatPullRequest[];
   public readonly numbered: readonly NumberedPullRequest[];
-  public readonly failures: readonly string[];
+  public readonly unread: readonly SourceFailure[];
+  public readonly isPending: boolean;
 
   public constructor(state: TeammateSourceState, items: readonly ChatPullRequest[], numbered: readonly NumberedPullRequest[],
-    failures: readonly string[]) {
+    unread: readonly SourceFailure[], isPending: boolean) {
     this.state = state;
     this.items = [...items];
     this.numbered = [...numbered];
-    this.failures = [...new Set(failures)];
+    this.unread = SourceFailure.unique(unread);
+    this.isPending = isPending;
   }
 
   public get total(): number {
     return this.items.length + this.numbered.length;
+  }
+
+  public get failures(): readonly string[] {
+    return [...new Set(this.unread.map(t => t.text))];
   }
 }

@@ -7,7 +7,7 @@
  */
 
 import { existsSync, statSync } from "node:fs";
-import { copyFile, glob, mkdir, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, glob, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
@@ -18,12 +18,13 @@ import { ProcessException } from "../processes/process.exception.ts";
 import { RetriedDownload } from "../processes/retried-download.ts";
 import type { ICoverageCount } from "../totals/interfaces/i-coverage-count.ts";
 import { JsonFields } from "../totals/json-fields.ts";
+import { AngularSpecs } from "../parts/angular-specs.ts";
+import type { PartSpecs } from "../parts/part-specs.ts";
 import type { SpecPart } from "../parts/spec-part.ts";
 import { AngularTestReport } from "./angular-test-report.ts";
 import { AngularTestRun } from "./angular-test-run.ts";
 import { PreBundleRun } from "./pre-bundle-run.ts";
 import { RetriedTest } from "./retried-test.ts";
-import { SizedSpec } from "../parts/sized-spec.ts";
 
 export class AngularProject {
   public static readonly LOG_FILE: string = "_build/angular-tests.log";
@@ -102,11 +103,8 @@ export class AngularProject {
     return await this.runAsync(AngularProject.CLI, args, isRetrying, output);
   }
 
-  public async partFilesAsync(part: SpecPart): Promise<readonly string[]> {
-    const specs: SizedSpec[] = [];
-    for (const file of await this.specFilesAsync())
-      specs.push(new SizedSpec(file, (await stat(path.join(this.directory, file))).size));
-    return part.select(specs);
+  public async partSpecsAsync(part: SpecPart): Promise<PartSpecs> {
+    return await new AngularSpecs(this.directory).selectAsync(await this.specFilesAsync(), part);
   }
 
   public async testPartAsync(include: readonly string[], output: Writable): Promise<AngularTestRun> {
