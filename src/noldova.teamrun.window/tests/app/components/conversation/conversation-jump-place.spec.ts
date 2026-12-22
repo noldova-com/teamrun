@@ -9,10 +9,23 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, DetailKind, EventName, Message, MessageAuthor, MessageStatus, MethodName, type WaitingMessage, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
+import {
+  AttachmentInput,
+  Chat,
+  ChatListParams,
+  DetailKind,
+  EventName,
+  Message,
+  MessageAuthor,
+  MessageDelivery,
+  MessageStatus,
+  MethodName,
+  type WaitingMessage,
+  WaitingMessagesPayload
+} from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { ConversationComponent } from "../../../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
@@ -27,6 +40,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ConversationComponent's Jump to latest", () => {
   const at = SampleData.timestamp;
+  const lost = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
 
@@ -40,10 +54,22 @@ describe("ConversationComponent's Jump to latest", () => {
     await Wait.until(() => expect(partOf("nol-teamrun-waiting-messages").querySelectorAll(".nol-message-content")).toHaveLength(messages.length));
   };
 
-  const showAsync = async (): Promise<void> => {
+  const lastFoot = (): HTMLElement => Required.of([...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".nol-teamrun-waiting-foot")].at(-1));
+
+  const covered = (): readonly string[] => {
+    const circle = jump().getBoundingClientRect();
+    return [...lastFoot().children].filter(t => {
+      const words = document.createRange();
+      words.selectNodeContents(t);
+      const box = (t instanceof HTMLButtonElement ? t : words).getBoundingClientRect();
+      return box.left < circle.right && box.right > circle.left && box.top < circle.bottom && box.bottom > circle.top;
+    }).map(t => t.className);
+  };
+
+  const showAsync = async (width: string = "700px"): Promise<void> => {
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
-    Object.assign((fixture.nativeElement as HTMLElement).style, { width: "700px", height: "700px" });
+    Object.assign((fixture.nativeElement as HTMLElement).style, { width, height: "700px" });
     fixture.autoDetectChanges();
     await Wait.until(() => expect(partOf(".nol-virtual-list-viewport").scrollTop).toBeGreaterThan(200), MarkdownWait.coldImport);
     await fixture.whenStable();
@@ -102,6 +128,35 @@ describe("ConversationComponent's Jump to latest", () => {
 
     await wait(Waiting.waiting("w1", "Then look at the bridge."));
     await expectAt(place);
+  });
+
+  it.each([
+    { title: "Waiting", files: 0, failure: null },
+    { title: "Waiting and files", files: 12, failure: null },
+    { title: "a wrapped failure", files: 0, failure: lost },
+    { title: "a wrapped failure and files", files: 12, failure: lost }
+  ])("covers no words or menu of the last waiting message at the chat's smallest width, and both take a press, with $title", async ({ files, failure }) => {
+    const last = Waiting.waiting("w2", "And the roof.", MessageDelivery.Queue,
+      Array.from({ length: files }, (_, t) => new AttachmentInput(`sign-${String(t)}.txt`, "text/plain", "aGk=", null)), failure);
+    await showAsync("13.75rem");
+    const place = aboveBox();
+    await wait(last);
+    await expectAt(place);
+    expect(covered()).toEqual([]);
+
+    await wait(Waiting.waiting("w1", "Then look at the bridge.\n\n".repeat(30)), last);
+    const list = partOf(".nol-teamrun-waiting");
+    list.scrollTop = list.scrollHeight;
+    await expectAt(place);
+    expect(list.scrollTop).toBeGreaterThan(0);
+    expect(covered()).toEqual([]);
+
+    await page.elementLocator(Required.of(lastFoot().querySelector(".nol-teamrun-waiting-menu"))).click();
+    await Wait.until(() => expect(document.querySelector(".nol-teamrun-waiting-remove")).not.toBeNull());
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect(document.querySelector(".nol-teamrun-waiting-remove")).toBeNull());
+    await page.elementLocator(jump()).click();
+    await Wait.until(() => expect(jump().classList.contains("nol-virtual-list-jump-shown")).toBe(false));
   });
 
   it("goes to the newest message by a press over the waiting messages' last line", async () => {
