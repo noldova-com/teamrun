@@ -260,6 +260,38 @@ export class LocalPlanTests {
   }
 
   @TestMethod
+  @TestData("stop", TurnOutcome.Interrupted)
+  @TestData("plan", TurnOutcome.Completed)
+  public async triesASilentServerNoMoreOnceTheReplyIsStoppedOrPlansAgainWhileAnotherServerConnectsAsync(end: string, outcome: TurnOutcome): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    web.heldMethod = "initialize";
+    await using chat = await SharedChat.startWithConnectLimitAsync(2000, SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }),
+      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), { text: "Done." });
+    chat.listener.decisions.push("approve-plan", "approve-plan");
+    const planAgainAsync = async (): Promise<void> => {
+      await chat.adapter.plansFirst([String(chat.listener.starts[0]?.nativeSessionId)]);
+    };
+    const servers = [StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)];
+    chat.listener.onSharedServerFailedAsync = async () => {
+      await Wait.until(() => chat.starter.processes[1]?.hasExited === true, "The second try didn't end.", 20_000);
+      servers.push(web.definitionOf("web"));
+      await planAgainAsync();
+    };
+    const stop = new AbortController();
+
+    const running = chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: servers, signal: stop.signal });
+    await Wait.until(() => web.countOf("initialize") === 1, "The other server wasn't asked.", 20_000);
+    if (end === "stop")
+      stop.abort();
+    else
+      await planAgainAsync();
+    const result = await running;
+
+    Assert.areEqual(outcome, result.outcome);
+    Assert.areEqual(JSON.stringify([2, 1]), JSON.stringify([chat.starter.processes.length, web.countOf("initialize")]));
+  }
+
+  @TestMethod
   public async connectsNoSharedServerWhenTheReplyIsStoppedWhileTheyAreChosenAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     await using chat = await SharedChat.startAsync(SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }));
