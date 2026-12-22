@@ -6,68 +6,62 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import type { JsonValue } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { LocalMcpParameters } from "../../../src/services/local/local-mcp-parameters.js";
 import { LocalSavedValues } from "../../../src/services/local/local-saved-values.js";
 
 @TestClass
 export class LocalMcpParametersTests {
-  private static readonly ALIAS: string = "_saved_value_of_KEY__2";
-
   @TestMethod
-  public keepsTheSchemasOwnWordsAndHidesSavedValuesInTheRest(): void {
-    const alias = LocalMcpParametersTests.ALIAS;
-    const parameters = LocalMcpParametersTests.create();
+  public hidesSavedValuesInFreeTextOnly(): void {
+    const label = "[saved value of KEY]";
 
     Assert.areEqual(JSON.stringify({
       type: "object",
-      title: "Takes a [saved value of KEY]",
+      title: `Takes a ${label}`,
+      $comment: `The ${label}`,
       properties: {
-        [alias]: { type: ["string", "null"], default: "my [saved value of KEY]", minLength: 8080 },
-        _saved_value_of_KEY_: { type: "integer", default: "[saved value of PORT]", maximum: "[saved value of PORT]", examples: [1, true] },
-        who: { $ref: `#/$defs/${alias}` },
-        kind: { type: "[saved value of KEY]", pattern: "^a$", format: 1, $ref: "#/$defs/a~1b" },
-        list: { type: "array", items: { anyOf: [{ properties: { [alias]: { type: "string" } } }] } },
-        odd: { $ref: 1, required: true, properties: "[saved value of KEY]" },
-        far: { $ref: "https://example.invalid/[saved value of KEY]" }
+        name: { type: ["string", "null"], description: `Your ${label}`, default: "my name", minLength: 8080, pattern: "^name$" },
+        list: { type: "array", items: { anyOf: [{ title: label, const: "name" }] } }
       },
-      required: [alias, 1],
-      dependentRequired: { [alias]: ["who", alias] },
-      additionalProperties: false,
-      "x-_saved_value_of_KEY_": { [alias]: "[saved value of KIND]" },
-      $defs: { [alias]: { enum: ["[saved value of KEY]", "b"] }, "a/b": {} }
-    }), JSON.stringify(parameters.schema));
+      $defs: { name: { description: label } },
+      "x-name": { description: label, note: "name" }
+    }), LocalMcpParametersTests.shown({
+      type: "object",
+      title: "Takes a name",
+      $comment: "The name",
+      properties: {
+        name: { type: ["string", "null"], description: "Your name", default: "my name", minLength: 8080, pattern: "^name$" },
+        list: { type: "array", items: { anyOf: [{ title: "name", const: "name" }] } }
+      },
+      $defs: { name: { description: "name" } },
+      "x-name": { description: "name", note: "name" }
+    }));
   }
 
   @TestMethod
-  public givesArgumentsTheServersOwnNamesAndLeavesTheirValues(): void {
-    const alias = LocalMcpParametersTests.ALIAS;
-    const parameters = LocalMcpParametersTests.create();
-
-    const input = parameters.nativeInputOf({ [alias]: "[saved value of KEY]", _saved_value_of_KEY_: 2, list: [{ [alias]: "Ada" }], other: null });
-
-    Assert.areEqual(JSON.stringify({ name: "[saved value of KEY]", _saved_value_of_KEY_: 2, list: [{ name: "Ada" }], other: null }), JSON.stringify(input));
+  @TestData({ properties: { name: { $ref: "#/$defs/name" } }, required: ["name"], $defs: { name: { type: "string" } } })
+  @TestData({ enum: ["name", 8080], const: { title: "name" }, default: { description: "name", examples: ["name"] } })
+  @TestData({ properties: { title: { enum: ["name"] }, description: true, examples: { const: "name" } } })
+  @TestData({ dependentRequired: { examples: ["name"], title: ["name"] }, dependencies: { examples: ["name"] } })
+  @TestData({ properties: "name", title: 1, description: null })
+  @TestData(true)
+  public leavesNamesAllowedChoicesAndDefaultsAsTheServerSendsThem(schema: JsonValue): void {
+    Assert.areEqual(JSON.stringify(schema), LocalMcpParametersTests.shown(schema));
   }
 
-  private static create(): LocalMcpParameters {
-    return new LocalMcpParameters({
-      type: "object",
-      title: "Takes a name",
-      properties: {
-        name: { type: ["string", "null"], default: "my name", minLength: 8080 },
-        _saved_value_of_KEY_: { type: "integer", default: 8080, maximum: "8080", examples: [1, true] },
-        who: { $ref: "#/$defs/name", pattern: "^name$" },
-        kind: { type: "name", pattern: "^a$", format: 1, $ref: "#/$defs/a~1b" },
-        list: { type: "array", items: { anyOf: [{ properties: { name: { type: "string" } } }] } },
-        odd: { $ref: 1, required: true, properties: "name" },
-        far: { $ref: "https://example.invalid/name" }
-      },
-      required: ["name", 1],
-      dependentRequired: { name: ["who", "name"] },
-      additionalProperties: false,
-      "x-name": { name: "string" },
-      $defs: { name: { enum: ["name", "b"] }, "a/b": {} }
-    }, new LocalSavedValues(new Map([["KEY", "name"], ["KIND", "string"], ["PORT", "8080"], ["WORD", "items"]])));
+  @TestMethod
+  @TestData({ examples: ["name", 8080, { key: ["my name"] }, "Ada", 1] }, { examples: ["Ada", 1] })
+  @TestData({ examples: ["name"] }, { examples: [] })
+  @TestData({ type: "string", examples: { first: "name" } }, { type: "string" })
+  @TestData({ examples: { first: "Ada" } }, { examples: { first: "Ada" } })
+  public dropsAnExampleThatHoldsASavedValue(schema: JsonValue, expected: JsonValue): void {
+    Assert.areEqual(JSON.stringify(expected), LocalMcpParametersTests.shown(schema));
+  }
+
+  private static shown(schema: JsonValue): string {
+    return JSON.stringify(new LocalMcpParameters(schema, new LocalSavedValues(new Map([["KEY", "name"], ["PORT", "8080"]]))).schema);
   }
 }

@@ -97,7 +97,7 @@ export class LocalMcpConnection {
       found.push(...page.tools.map(t => LocalHostTool.fromJson(t).tool));
       cursor = page.nextCursor;
     } while (!Object.isUndefined(cursor));
-    const names = LocalMcpConnection.namesOf(found.map(t => this.saved.hide(t.name)));
+    const names = LocalMcpConnection.namesOf(found.map(t => t.name));
     this.listed = found.map((t, i) => new LocalMcpTool(LocalResources.formatMcpTool(this.name, String(names[i])), t, this.saved, this.client,
       this.markBroken.bind(this)));
   }

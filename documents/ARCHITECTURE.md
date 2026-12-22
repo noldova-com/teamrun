@@ -2455,12 +2455,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A message over 16 MB ends its connection, from a stdio server as from an HTTP one (`LocalMcpMessageLimit`).
   Its tools are offered as `mcp__<server>__<tool>`, with a number after a name that would read the same as another's, and Ask asks before each call.
   A call may run 30 minutes; one that takes longer, or that the turn's stop cancels, closes the server's connection, so the server doesn't work on unseen.
-  The saved values stay in memory: none goes to the session file, the log or a note.
-  A server can send one back, so everything a shared server sends passes `LocalSavedValues` before the model, the chat or the session gets it: the tools it lists, each kind of part in a result, and its errors.
+  The saved values stay in memory: TeamRun itself writes none to the session file, the log or a note.
+  A server can send one back, so the free text a shared server sends passes `LocalSavedValues` before the model, the chat or the session gets it: the descriptions of the tools it lists, each kind of part in a result, and its errors.
   It puts `[saved value of <variable>]` in the value's place, also where it is escaped for JSON or an address or is in base64, and a picture whose type or data holds one is left out.
   A saved value stays hidden also when it's a plain setting, such as an address.
-  A tool's name is hidden first and then made safe and distinct (`LocalMcpNames`).
-  In a tool's parameters `LocalMcpParameters` keeps the schema's own words, and gives a property whose name holds a value another name, which a call turns back into the server's own.
+  A tool's name is only made safe and distinct (`LocalMcpNames`).
+  In a tool's parameters `LocalMcpParameters` hides values in titles, descriptions and comments, and drops an example that holds one.
+  Names, allowed choices (`enum`, `const`) and defaults go to the model unchanged, also when one equals a saved value: they are the server's own interface, and a call doesn't work without them.
   A value from TeamRun's own environment isn't a saved one and stays, since the model's commands can read it anyway.
   A result with only structured content gives the model that content, without the result's `_meta`.
   A server that doesn't connect is left out with the note the other providers' turns give, as a sign-in it needs when it answers 401.

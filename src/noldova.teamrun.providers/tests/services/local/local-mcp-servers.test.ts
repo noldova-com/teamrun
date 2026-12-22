@@ -74,7 +74,7 @@ export class LocalMcpServersTests {
     Assert.areEqual(JSON.stringify({ sides: 3, key: "[saved value of SHARED_KEY]" }), chat.toldAt(2));
     Assert.isTrue(chat.toldAt(3).endsWith("Refused [saved value of SHARED_TOKEN], [saved value of SHARED_TOKEN]."), chat.toldAt(3));
     Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("Does count with [saved value of SHARED_KEY]."));
-    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("\"examples\":[\"[saved value of SHARED_KEY]\"]"));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("\"examples\":[]"));
   }
 
   @TestMethod
@@ -134,32 +134,18 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
-  public async offersSafeAndDistinctNamesForToolsWhoseNamesHoldASavedValueAsync(): Promise<void> {
-    const names = ["read_saved-token", `read_${Buffer.from("saved-token").toString("base64")}`, "read__saved_value_of_SHARED_TOKEN_"];
-    const offered = ["_2", "_3", ""].map(t => `mcp__web__read__saved_value_of_SHARED_TOKEN_${t}`);
+  public async offersToolAndArgumentNamesAndChoicesThatHoldASavedValueAsTheServerSendsThemAsync(): Promise<void> {
+    const inputSchema = { type: "object", properties: { project: { type: "string", enum: ["project", "team"] } }, required: ["project"] };
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(...offered.map(t => SharedChat.call(t)), { text: "Done." });
-    web.answers.extraTools.push(...names.map(name => ({ name, inputSchema: { type: "object" } })));
-    web.answers.results.push(...names.map(() => ({ content: [{ type: "text", text: "Read." }] })));
-
-    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
-
-    Assert.areEqual(JSON.stringify(offered), JSON.stringify(chat.server.toolNames(0).filter(t => t.startsWith("mcp__web__read"))));
-    Assert.areEqual(JSON.stringify(names.map(t => JSON.stringify([t, {}]))), JSON.stringify(web.answers.calls));
-  }
-
-  @TestMethod
-  public async sendsAnArgumentWhoseNameHoldsASavedValueUnderTheServersOwnNameAsync(): Promise<void> {
-    await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__open", { _saved_value_of_SHARED_TOKEN_: "Ada" }), { text: "Done." });
-    web.answers.extraTools.push({ name: "open", inputSchema: { type: "object", properties: { project: { type: "string" } }, required: ["project"] } });
-    web.answers.results.push({ content: [{ type: "text", text: "Opened." }] });
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__open_project", { project: "project" }), { text: "Done." });
+    web.answers.extraTools.push({ name: "open_project", inputSchema });
+    web.answers.results.push({ content: [{ type: "text", text: "Opened project." }] });
 
     await chat.runAsync([web.definitionOf("web")], { mode: "allow-all", token: "project" });
 
-    Assert.areEqual(JSON.stringify([JSON.stringify(["open", { project: "Ada" }])]), JSON.stringify(web.answers.calls));
-    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes(JSON.stringify({ type: "object",
-      properties: { _saved_value_of_SHARED_TOKEN_: { type: "string" } }, required: ["_saved_value_of_SHARED_TOKEN_"] })));
+    Assert.areEqual(JSON.stringify([JSON.stringify(["open_project", { project: "project" }])]), JSON.stringify(web.answers.calls));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes(JSON.stringify(inputSchema)));
+    Assert.areEqual("Opened [saved value of SHARED_TOKEN].", chat.toldAt(1));
   }
 
   @TestMethod
