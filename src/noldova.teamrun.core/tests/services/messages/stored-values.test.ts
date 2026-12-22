@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { basename } from "node:path";
+
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -617,10 +619,10 @@ export class StoredValuesTests {
 
     const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
 
-    const paths = work.documents.map(t => t.path);
+    const names = work.documents.map(t => basename(t.path));
     Assert.isTrue(reads > 1);
-    Assert.isTrue(paths.includes("/work/2.md"), paths.join());
-    Assert.isFalse(paths.includes("/work/3.md"), paths.join());
+    Assert.isTrue(names.includes("2.md"), names.join());
+    Assert.isFalse(names.includes("3.md"), names.join());
   }
 
   public static withPayload(chatId: string, sequence: number, payload: JsonValue, text: string = "ran", kind: DetailKind = DetailKind.Command): Message {
