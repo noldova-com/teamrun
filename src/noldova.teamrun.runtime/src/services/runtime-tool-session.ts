@@ -23,6 +23,7 @@ import { type ITimer, type ITurnToolSession, NodeTimer, ToolCallImage, ToolCallP
 import { McpServer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { FittedTool } from "./fitted-tool.js";
 import { ServedCalls } from "./served-calls.js";
 
 export class RuntimeToolSession implements ITurnToolSession {
@@ -135,7 +136,7 @@ export class RuntimeToolSession implements ITurnToolSession {
   private static answer(name: string, result: ToolResult): JsonObject {
     const content = result.content.length === 0 && !Object.isNull(result.structured)
       ? [{ type: ProtocolResources.mcpTextType, text: JSON.stringify(result.structured) }]
-      : result.content.map(t => RuntimeToolSession.contentOf(t));
+      : (name.startsWith(Resources.toolPrefix) ? FittedTool.join(result.content) : result.content).map(t => RuntimeToolSession.contentOf(t));
     return {
       content,
       ...Object.isNull(result.structured) || !RuntimeToolSession.servesFields(name) ? {} : { structuredContent: result.structured },
