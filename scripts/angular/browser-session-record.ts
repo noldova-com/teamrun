@@ -31,7 +31,19 @@ export class BrowserSessionRecord {
   private readonly reached: Map<string, number> = new Map();
   private readonly pending: Set<IPageRequest> = new Set();
   private readonly notes: string[] = [];
+  private firstFailure: string | undefined;
   private unwatch: (() => void) | null = null;
+
+  // A diagnostic failure must never change what Vitest returns or what the browser provider sees.
+  public static observe(action: () => unknown): void {
+    try {
+      const result = action();
+      if (result instanceof Promise)
+        void result.catch(() => undefined);
+    } catch {
+      return;
+    }
+  }
 
   public get settled(): boolean {
     return this.reached.has(BrowserSessionRecord.CONNECTED) && this.reached.has(BrowserSessionRecord.READY);
@@ -47,32 +59,35 @@ export class BrowserSessionRecord {
 
   public watch(page: IWatchedPage): void {
     this.mark(BrowserSessionRecord.PAGE);
-    const content = (): void => this.mark(BrowserSessionRecord.CONTENT);
-    const load = (): void => this.mark(BrowserSessionRecord.LOAD);
+    const content = (): void => BrowserSessionRecord.observe(() => this.mark(BrowserSessionRecord.CONTENT));
+    const load = (): void => BrowserSessionRecord.observe(() => this.mark(BrowserSessionRecord.LOAD));
     const request = (started: IPageRequest): void => void this.pending.add(started);
     const finished = (ended: IPageRequest): void => void this.pending.delete(ended);
-    const failed = (ended: IPageRequest): void => {
+    const failed = (ended: IPageRequest): void => BrowserSessionRecord.observe(() => {
       this.pending.delete(ended);
-      this.note(`Request failed: ${ended.url()} (${ended.failure()?.errorText ?? BrowserSessionRecord.NO_REASON})`);
-    };
-    const message = (printed: IPageMessage): void => this.note(`Console ${printed.type()}: ${printed.text()}`);
-    const error = (thrown: Error): void => this.note(`Page error: ${thrown.message}`);
-    page.on("domcontentloaded", content);
-    page.on("load", load);
-    page.on("request", request);
-    page.on("requestfinished", finished);
-    page.on("requestfailed", failed);
-    page.on("console", message);
-    page.on("pageerror", error);
+      this.note(`Request failed: ${ended.url()} (${ended.failure()?.errorText ?? BrowserSessionRecord.NO_REASON})`, true);
+    });
+    const message = (printed: IPageMessage): void => BrowserSessionRecord.observe(() => {
+      const type = printed.type();
+      this.note(`Console ${type}: ${printed.text()}`, type === "error");
+    });
+    const error = (thrown: Error): void => BrowserSessionRecord.observe(() => this.note(`Page error: ${thrown.message}`, true));
     this.unwatch = () => {
-      page.off("domcontentloaded", content);
-      page.off("load", load);
-      page.off("request", request);
-      page.off("requestfinished", finished);
-      page.off("requestfailed", failed);
-      page.off("console", message);
-      page.off("pageerror", error);
+      BrowserSessionRecord.observe(() => page.off("domcontentloaded", content));
+      BrowserSessionRecord.observe(() => page.off("load", load));
+      BrowserSessionRecord.observe(() => page.off("request", request));
+      BrowserSessionRecord.observe(() => page.off("requestfinished", finished));
+      BrowserSessionRecord.observe(() => page.off("requestfailed", failed));
+      BrowserSessionRecord.observe(() => page.off("console", message));
+      BrowserSessionRecord.observe(() => page.off("pageerror", error));
     };
+    BrowserSessionRecord.observe(() => page.on("domcontentloaded", content));
+    BrowserSessionRecord.observe(() => page.on("load", load));
+    BrowserSessionRecord.observe(() => page.on("request", request));
+    BrowserSessionRecord.observe(() => page.on("requestfinished", finished));
+    BrowserSessionRecord.observe(() => page.on("requestfailed", failed));
+    BrowserSessionRecord.observe(() => page.on("console", message));
+    BrowserSessionRecord.observe(() => page.on("pageerror", error));
   }
 
   public stop(): void {
@@ -80,6 +95,7 @@ export class BrowserSessionRecord {
     this.unwatch = null;
     this.pending.clear();
     this.notes.length = 0;
+    this.firstFailure = undefined;
   }
 
   public report(sessionId: string): string {
@@ -91,7 +107,8 @@ export class BrowserSessionRecord {
     const loading = [...this.pending].map(t => `Still loading: ${t.url()}`);
     const shown = loading.slice(0, BrowserSessionRecord.KEPT);
     const more = loading.length > shown.length ? [`And ${loading.length - shown.length} more still loading.`] : [];
-    return [`Browser session ${sessionId} did not ${missing}: ${steps.join(", ")}.`, ...shown, ...more, ...this.notes]
+    const first = Object.isUndefined(this.firstFailure) || this.notes.includes(this.firstFailure) ? [] : [this.firstFailure];
+    return [`Browser session ${sessionId} did not ${missing}: ${steps.join(", ")}.`, ...shown, ...more, ...first, ...this.notes]
       .join(BrowserSessionRecord.LINE_START).replace(BrowserSessionRecord.TOKEN, BrowserSessionRecord.MASKED);
   }
 
@@ -102,7 +119,9 @@ export class BrowserSessionRecord {
       this.stop();
   }
 
-  private note(text: string): void {
+  private note(text: string, isFailure: boolean): void {
+    if (isFailure)
+      this.firstFailure ??= text;
     this.notes.push(text);
     if (this.notes.length > BrowserSessionRecord.KEPT)
       this.notes.shift();
