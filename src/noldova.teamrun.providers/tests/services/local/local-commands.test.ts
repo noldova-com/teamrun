@@ -323,6 +323,26 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
+  public async letsAnEndGoOnlyOnceWhenATurnTookItBeforeItsOwnReplyWasRefusedAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }), { text: "Waiting." },
+      SharedChat.call("run_command", { command: LocalCommandsTests.waitFor("later") }), { text: "Done." });
+    const asked = Promise.withResolvers<WakeTurn | null>();
+    chat.listener.heldWake = asked.promise;
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    const running = chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+    await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
+    const taken = chat.listener.droppedTasks.length;
+    asked.resolve(null);
+    writeFileSync(chat.directory.resolve("later"), String.empty);
+    await running;
+
+    Assert.areEqual(JSON.stringify([1, 1, 1]), JSON.stringify([taken, chat.listener.droppedTasks.length, chat.listener.wakes.length]));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async tellsTheOutputAgainThatTheModelReadInAStepThatFailedAsync(ended: boolean): Promise<void> {
@@ -377,19 +397,22 @@ export class LocalCommandsTests {
       + 'const child = spawn(process.execPath, ["stay.mjs"], { detached: true, stdio: "inherit" });\nwriteFileSync("written", String(child.pid));\nrenameSync("written", "child");\nchild.unref();\n');
 
     const result = await chat.runAsync([], { mode: "allow-all" });
-    const started = await LocalCommandsTests.childAsync(chat);
-    await Wait.until(() => !StdioMcpServer.isRunning(Number(chat.starter.processes[0]?.pid)), "The command's shell didn't end.", LocalCommandsTests.PATIENCE);
-    const closing = chat.adapter.closeSessions([String(result.nativeSessionId)]);
-    await Wait.untilOrSettled(() => chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT) > 0, closing);
-    const waits = [chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT - 1), chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT)];
-    chat.timer.advance(LocalCommandsTests.STOP_LIMIT);
-    await closing;
-    await LocalCommandsTests.endedAsync(chat);
-    LocalCommandsTests.release(chat);
-    await Wait.until(() => !StdioMcpServer.isRunning(started), "The program that held the output still runs.", LocalCommandsTests.PATIENCE);
-
-    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify(waits));
-    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+    try {
+      const started = await LocalCommandsTests.childAsync(chat);
+      await Wait.until(() => !StdioMcpServer.isRunning(Number(chat.starter.processes[0]?.pid)), "The command's shell didn't end.", LocalCommandsTests.PATIENCE);
+      const begun = chat.timer.begun;
+      const closing = chat.adapter.closeSessions([String(result.nativeSessionId)]);
+      await Wait.until(() => chat.timer.begun > begun, "The stop waited for nothing.", LocalCommandsTests.PATIENCE);
+      Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([LocalCommandsTests.STOP_LIMIT - 1, LocalCommandsTests.STOP_LIMIT].map(t => chat.timer.pendingWithin(t))));
+      chat.timer.advance(LocalCommandsTests.STOP_LIMIT);
+      await closing;
+      await LocalCommandsTests.endedAsync(chat);
+      Assert.isTrue(StdioMcpServer.isRunning(started));
+      Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+    }
+    finally {
+      LocalCommandsTests.release(chat);
+    }
   }
 
   @TestMethod

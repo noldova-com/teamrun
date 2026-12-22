@@ -118,14 +118,14 @@ export class LocalChatCommands {
   }
 
   private refuse(waiting: readonly LocalCommand[]): void {
-    const refused = waiting.filter(t => !this.refused.includes(t));
+    const refused = waiting.filter(t => this.ends.includes(t) && !this.refused.includes(t));
     this.refused = [...this.refused, ...refused];
     for (const command of refused)
       command.listener.onWakeDropped?.(command.taskId);
   }
 
   private settle(taken: readonly LocalCommand[]): void {
-    this.refuse(taken.filter(t => this.ends.includes(t)));
+    this.refuse(taken);
     this.ends = this.ends.filter(t => !taken.includes(t));
     this.refused = this.refused.filter(t => !taken.includes(t));
     const told = [...this.commands].filter(([, t]) => t.hasEnded && !this.ends.includes(t));
