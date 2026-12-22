@@ -50,3 +50,8 @@
 .running-dot-pulse {
   animation: var(--nol-motion-pulse);
 }
+
+:host-context(.nol-tab-content-concealed) .running-dot,
+:host-context(.nol-tab-content-concealed) .running-dot-pulse {
+  animation: none;
+}

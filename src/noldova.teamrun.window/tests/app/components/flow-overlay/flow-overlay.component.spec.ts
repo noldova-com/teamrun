@@ -6,17 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
 
 import { OrganizationFlowStage } from "../../../../src/app/enums/organization-flow-stage";
 import { OrganizationFlow } from "../../../../src/app/models/organization-flow";
 import { Resources } from "../../../../src/resources";
+import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FlowLine } from "../../../fixtures/flow-line.fixture";
 import { FlowOverlayHost } from "../../../fixtures/flow-overlay-host.fixture";
+import { PaintedPixels } from "../../../fixtures/painted-pixels.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -24,11 +25,8 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("FlowOverlayComponent", () => {
   let fixture: ComponentFixture<FlowOverlayHost>;
   let overlay: HTMLElement;
-  let shown: WritableSignal<boolean>;
 
   beforeEach(async () => {
-    shown = signal(true);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.shown, useValue: shown.asReadonly() }] });
     fixture = TestBed.createComponent(FlowOverlayHost);
     fixture.autoDetectChanges();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-flow-overlay")).not.toBeNull());
@@ -70,18 +68,29 @@ describe("FlowOverlayComponent", () => {
     expect(motion.effect?.getComputedTiming().iterations).toBe(Infinity);
   });
 
-  it("stops a written message's dots while its page is hidden, and moves them again once it shows", async () => {
+  it("stops a written message's dots while their tab is hidden, though its view isn't rendered again, and moves them once it shows", async () => {
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
     await Wait.until(() => expect(overlay.querySelector(".dots")).not.toBeNull());
-    const running = (): number => PartReads.one(overlay, ".dots").getAnimations().length;
-    const before = running();
-    shown.set(false);
-    await fixture.whenStable();
-    const hidden = running();
-    shown.set(true);
-    await fixture.whenStable();
 
-    expect([before, hidden, running()]).toEqual([1, 0, 1]);
+    expect(ConcealedTab.motionsOf(fixture, () => PartReads.one(overlay, ".dots"))).toEqual([1, 0, 1]);
+  });
+
+  it("paints a written message's dots in the system's highlight color with forced colors", async () => {
+    await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
+    onTestFinished(() => EmulatedMediaFixture.resetAsync().then(() => undefined));
+    const canvas = PartReads.one(PartReads.elementOf(fixture.nativeElement), ".canvas");
+    const probe = canvas.appendChild(document.createElement("span"));
+    probe.style.color = "Highlight";
+    const highlight = getComputedStyle(probe).color;
+    probe.remove();
+    const without = await PaintedPixels.countAsync(canvas, highlight);
+
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
+    await Wait.until(() => expect(overlay.querySelector(".dots")).not.toBeNull());
+    PartReads.one(overlay, ".dots").getAnimations().forEach(t => t.pause());
+
+    expect([matchMedia("(forced-colors: active)").matches, without]).toEqual([true, 0]);
+    expect(await PaintedPixels.countAsync(canvas, highlight)).toBeGreaterThanOrEqual(2);
   });
 
   it("sends a pulse in the receiver's color, with no sender's color, along a sent message's route and says it arrived when the pulse ends", async () => {

@@ -17,6 +17,7 @@ import { TeammateStatusComponent } from "../../../../src/app/components/teammate
 import { TeammateStatus } from "../../../../src/app/enums/teammate-status";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
+import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
@@ -118,6 +119,14 @@ describe("TeammateStatusComponent", () => {
 
     expect([idle, keyframes.length, keyframes.filter(t => [0, 0.5, 1].includes(Number(t[0]))), timing, reduced])
       .toEqual(["none", 33, [[0, "1"], [0.5, "0.25"], [1, "1"]], ["1.6s", "steps(1)", "infinite", "none"], "none"]);
+  });
+
+  it("stops a working dot while its tab is hidden, though its view isn't rendered again, and pulses it once it shows", async () => {
+    await render("alice");
+    context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
+    await fixture.whenStable();
+
+    expect(ConcealedTab.motionsOf(fixture, dot)).toEqual([1, 0, 1]);
   });
 
   it("marks a teammate whose provider can't serve with a red ring, and says why on hover", async () => {

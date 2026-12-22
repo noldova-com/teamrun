@@ -660,7 +660,7 @@ describe("OrganizationViewComponent", () => {
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Running), answer("r2", asked, "alice", MessageStatus.Running),
       answer("r3", asked, "offline", MessageStatus.Running));
 
-    await Wait.until(() => expect(lines().map(t => FlowLine.colorOf(t)))
+    await Wait.until(() => expect(lines().filter(t => t.matches(".writing")).map(t => FlowLine.colorOf(t)))
       .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]));
   });
 

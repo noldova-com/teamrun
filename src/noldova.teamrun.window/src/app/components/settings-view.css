@@ -70,6 +70,10 @@
   animation: var(--nol-motion-pulse);
 }
 
+:host-context(.nol-tab-content-concealed) .nol-teamrun-status-dot-live {
+  animation: none;
+}
+
 .nol-teamrun-status-dot-connected {
   color: var(--nol-status-ok);
 }

@@ -38,7 +38,7 @@
   background-size: 8px 100%;
   animation: nol-teamrun-flow-march steps(24, end) infinite;
 }
-.still {
+:host-context(.nol-tab-content-concealed) .dots {
   animation: none;
 }
 .abandoned {
@@ -93,6 +93,7 @@
 }
 @media (forced-colors: active) {
   .dots {
+    forced-color-adjust: none;
     background-image: radial-gradient(circle, Highlight 1.25px, transparent 1.75px);
   }
   .route {
