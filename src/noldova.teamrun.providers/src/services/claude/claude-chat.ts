@@ -21,6 +21,7 @@ import type { IClaudeMessageStateFrame } from "../../interfaces/i-claude-message
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { ClaudeMessageState } from "../../models/claude-message-state.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
+import type { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
@@ -43,7 +44,7 @@ import { ClaudeTurn } from "./claude-turn.js";
 import { ClaudeWakeRun } from "./claude-wake-run.js";
 
 export class ClaudeChat {
-  public readonly key: string;
+  public readonly launch: ClaudeLaunch;
   public readonly stepLimit: number | null;
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
@@ -119,14 +120,14 @@ export class ClaudeChat {
   private stoppedAgents: Promise<void> = Promise.resolve();
   private compacting: Promise<void> = Promise.resolve();
 
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+  public constructor(launch: ClaudeLaunch, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
     ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
     silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach,
     stepLimit: number | null = null) {
-    this.key = key;
+    this.launch = launch;
     this.stepLimit = stepLimit;
     this.refreshMasks = refreshMasks;
     this.reach = reach;
@@ -263,6 +264,16 @@ export class ClaudeChat {
     const listener = this.listener;
     if (this.isPlanning && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
       listener.onPlanReturned();
+  }
+
+  public async planAgainAsync(turn: ClaudeTurn): Promise<void> {
+    this.mode = null;
+    try {
+      await this.returnToPlan();
+    }
+    catch (error) {
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
+    }
   }
 
   public async ensureMode(mode: PermissionMode, listener: ITurnListener, signal: AbortSignal | null = null): Promise<string | null> {
@@ -466,13 +477,13 @@ export class ClaudeChat {
     this.stopping ??= this.abortAsync();
   }
 
-  public stop(): Promise<void> {
-    this.stopping ??= this.end();
+  public stop(reason: string | null = null): Promise<void> {
+    this.stopping ??= this.end(reason);
     return this.stopping;
   }
 
-  private async end(): Promise<void> {
-    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics));
+  private async end(reason: string | null): Promise<void> {
+    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics, reason));
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([this.query?.interrupt(), new Promise<void>(resolve => timer = setTimeout(resolve, this.wait))]);
@@ -996,7 +1007,7 @@ export class ClaudeChat {
     if (!Object.isNull(this.token))
       await this.renewForWakeAsync(wake);
     await turn.deliverNotesAsync();
-    const kept = wake.planFirst ? planning || await this.planWake(turn, wake) : await this.switchWake(turn, wake, asked);
+    const kept = wake.planFirst ? planning || await this.planWake(turn) : await this.switchWake(turn, wake, asked);
     if (!kept)
       return false;
     await this.applySender(query, wake.environment, wake);
@@ -1069,25 +1080,25 @@ export class ClaudeChat {
     const refusal = await this.ensureMode(mode, wake);
     if (Object.isNull(refusal))
       return true;
-    await this.abandonWakeAsync(turn, wake, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(mode), refusal));
+    await this.abandonTurnAsync(turn, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(mode), refusal));
     return false;
   }
 
-  private async planWake(turn: ClaudeTurn, wake: WakeTurn): Promise<boolean> {
+  private async planWake(turn: ClaudeTurn): Promise<boolean> {
     try {
       await this.returnToPlan();
       return true;
     }
     catch (error) {
-      await this.abandonWakeAsync(turn, wake, Resources.formatClaudeWakePlanModeRefused(this.diagnostics.describe(error)));
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
       return false;
     }
   }
 
-  private async abandonWakeAsync(turn: ClaudeTurn, wake: WakeTurn, note: string): Promise<void> {
+  private async abandonTurnAsync(turn: ClaudeTurn, note: string): Promise<void> {
     turn.markInterrupted();
     this.abandon();
-    await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+    await turn.turnListener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
   }
 
   private async abortAsync(): Promise<void> {
@@ -1480,7 +1491,7 @@ export class ClaudeChat {
   private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
-      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit);
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit, t => this.planAgainAsync(t));
     turn.markSent();
     this.waker = new ClaudeWakeRun(turn, wake);
     this.admitted = false;

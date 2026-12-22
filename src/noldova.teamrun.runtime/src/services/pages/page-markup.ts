@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomBytes } from "node:crypto";
 import { type DefaultTreeAdapterTypes, html as names, parse } from "parse5";
 
 import "@noldova/context.core";
@@ -28,27 +29,52 @@ export class PageMarkup {
     this.checkAddress = checkAddress;
   }
 
-  public static embed(page: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null): string {
+  public static embed(page: string, check: (source: string) => null, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null): string {
+    if (!page.includes(PagesResources.elementStart))
+      return page;
     const html = page.replace(PagesResources.byteOrderMark, String.empty);
-    return `${page.slice(0, page.length - html.length)}${new PageMarkup(html, dataOf, refuseMerged, () => undefined).readAll()}`;
+    const originals = new Map<string, string>();
+    const masked = html.replace(PagesResources.pictureMark, mark => {
+      const address = PagesResources.keptAddress + randomBytes(16).toString("base64url");
+      originals.set(address, mark.slice(0, address.length));
+      return address + mark.slice(address.length);
+    });
+    const document = parse(masked, { sourceCodeLocationInfo: true });
+    new PageMarkup(masked, check, check, check).readAll(document);
+    const images = new PageMarkup(html, dataOf, refuseMerged, () => undefined);
+    images.readAll(document, originals);
+    return page.slice(0, page.length - html.length) + images.text;
   }
 
   public static checkAddresses(html: string, check: (source: string) => null): void {
-    new PageMarkup(html, check, check, check).readAll();
+    if (html.includes(PagesResources.elementStart))
+      new PageMarkup(html, check, check, check).readAll(parse(html, { sourceCodeLocationInfo: true }));
   }
 
-  private readAll(): string {
-    const waiting: DefaultTreeAdapterTypes.Node[] = [parse(this.html, { sourceCodeLocationInfo: true })];
+  private readAll(document: DefaultTreeAdapterTypes.Document, originals: ReadonlyMap<string, string> = new Map()): void {
+    const waiting: DefaultTreeAdapterTypes.Node[] = [document];
     for (let node = waiting.pop(); !Object.isUndefined(node); node = waiting.pop()) {
-      if ("tagName" in node)
+      if ("tagName" in node) {
+        if (originals.size > 0)
+          PageMarkup.restoreAddresses(node, originals);
         this.read(node);
+      }
       if ("childNodes" in node)
         for (const child of node.childNodes.toReversed())
           waiting.push(child);
       if ("content" in node)
         waiting.push(node.content);
     }
-    return this.text;
+  }
+
+  private static restoreAddresses(element: DefaultTreeAdapterTypes.Element, originals: ReadonlyMap<string, string>): void {
+    const restore = (address: string): string => originals.get(address) ?? address;
+    for (const attribute of element.attrs)
+      attribute.value = attribute.value.replace(PagesResources.maskedAddress, restore);
+    if (element.tagName === PagesResources.styleName && element.namespaceURI !== names.NS.HTML)
+      for (const child of element.childNodes)
+        if ("value" in child)
+          child.value = child.value.replace(PagesResources.maskedAddress, restore);
   }
 
   private get text(): string {

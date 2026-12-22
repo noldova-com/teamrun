@@ -431,6 +431,35 @@ export class ClaudeTasksTests {
   }
 
   @TestMethod
+  public async givesOnlyTheTasksTeamRunEndsItsReasonAndLeavesAStopAPersonAskedForAndATasksOwnEndAsTheyAre(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const tasks = new ClaudeTasks();
+    const listener = new RecordingTurnListener();
+    const query = new FakeClaudeQuery([]);
+    const output = host.directory.resolve("missing.output");
+    for (const task of ["asked", "refused", "told", "done", "left"])
+      await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", task, undefined, true, `npm run ${task}`), query, listener);
+    await listener.taskStarts[0]?.stop();
+    query.stopTaskFailure = new Error("No task found with ID: refused");
+    await Assert.throwsAsync(() => listener.taskStarts[1]?.stop() ?? Promise.resolve(), Error);
+    query.stopTaskFailure = null;
+    query.stopTaskGate = new GateStep();
+
+    const ending = tasks.endAllAsync(60_000, null, "The model changed.");
+    await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "asked", "stopped", output));
+    await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "refused", "stopped", output));
+    await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "told", "stopped", output));
+    await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "done", "completed", output));
+    query.stopTaskGate.open();
+    await ending;
+    await tasks.endAllAsync(60_000, null, "The effort changed.");
+
+    Assert.areEqual(JSON.stringify([["asked", BackgroundTaskStatus.Stopped, null], ["refused", BackgroundTaskStatus.Ended, "The model changed."],
+      ["told", BackgroundTaskStatus.Ended, "The model changed."], ["done", BackgroundTaskStatus.Completed, null], ["left", BackgroundTaskStatus.Ended, "The model changed."]]),
+      JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.reason])));
+  }
+
+  @TestMethod
   public async sendsTheEndOfTheFileTheEndNamesWhenItIsNotTheFollowedOne(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
