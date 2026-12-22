@@ -94,6 +94,14 @@ export class LocalResources {
     "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
   public static readonly askMode: string = "ask";
   public static readonly readOnlyMode: string = "read-only";
+  public static readonly planMode: string = "plan";
+  public static readonly submitPlan: string = "submit_plan";
+  public static readonly planNote: string = "[TeamRun] You're in plan mode: read what you need, change nothing, and hand in your plan with submit_plan when it's complete.";
+  public static readonly planShown: string = "The person sees the checklist.";
+  public static readonly planStepsMissing: string = "Give at least one step with its text in steps. The checklist the person sees hasn't changed.";
+  public static readonly planMissing: string = "Give the whole plan as text in plan.";
+  public static readonly planKept: string = "The person wants you to keep planning, so you still can't change anything. End your reply by asking what the plan should do differently.";
+  public static readonly planApproved: string = "The person approved the plan, and you can now change files and run commands as far as this chat's mode allows. Carry it out.";
   public static readonly allowAllMode: string = "allow-all";
   public static readonly allowDecision: string = "allow";
   public static readonly denyDecision: string = "deny";

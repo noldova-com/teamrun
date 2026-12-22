@@ -91,6 +91,7 @@ export interface IChatEngine {
   cancelCommandLaunches(chatId: string | null): void;
   cancelTeammateLaunches(teammateId: string): void;
   modeChanged(teammateId: string | null, chatId: string | null): void;
+  planFirstRequested(chatId: string): void;
   regateAsync(teammateId: string, chatId: string | null): Promise<void>;
   restrict(chatId: string | null): void;
   restrictionEpochOf(chatId: string): number;
