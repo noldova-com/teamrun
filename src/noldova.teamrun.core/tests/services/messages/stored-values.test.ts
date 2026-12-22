@@ -270,7 +270,7 @@ export class StoredValuesTests {
     const texts = ["\ud83d", "\ude00", "\ufffd"].map(t => `${"a".repeat(3_999)}${t}`);
     for (const [index, text] of texts.entries())
       await host.messages.insertAsync(StoredValuesTests.withPayload(chat.id, index + 1, { output: text }));
-      await host.context.messageShortening.whenEndedAsync();
+    await host.context.messageShortening.whenEndedAsync();
 
     const read = (await host.messages.listAsync(new MessageListParams(chat.id, null))).map(t => JSON.stringify(t.details[0]?.payload));
 
@@ -440,7 +440,7 @@ export class StoredValuesTests {
       await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 9)]);
     for (const reply of replies)
       await host.messages.insertAsync(reply);
-      await host.context.messageShortening.whenEndedAsync();
+    await host.context.messageShortening.whenEndedAsync();
     const short = await readAsync();
 
     for (const reply of replies)
@@ -543,7 +543,7 @@ export class StoredValuesTests {
     });
     for (const reply of replies)
       await host.messages.insertAsync(reply);
-      await host.context.messageShortening.whenEndedAsync();
+    await host.context.messageShortening.whenEndedAsync();
     await host.context.database.connection.executeAsync(new SqlQuery(damage));
 
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 10));
@@ -603,11 +603,11 @@ export class StoredValuesTests {
     const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
     const replies = Array.from({ length: 60 }, (_, i) => StoredValuesTests.reply(chat.id, `reply-${i + 1}`, i + 1, MessageStatus.Completed));
-    for (const reply of replies) {
+    for (const reply of replies)
       await host.messages.insertAsync(reply);
-      await host.context.messageShortening.whenEndedAsync();
+    await host.context.messageShortening.whenEndedAsync();
+    for (const reply of replies)
       await StoredValuesTests.writeWholeAsync(host, reply);
-    }
     const [last] = replies.slice(-1);
     Assert.isDefined(last);
     const known = await StoredFacts.readSavedAsync(connection);
@@ -653,8 +653,8 @@ export class StoredValuesTests {
         diff: `${sequence}${"x".repeat(3_000)}` }] }, "changed", DetailKind.FileChange);
       await host.messages.insertAsync(new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
         `t${String(sequence).padStart(2, "0")}`, [], running.teammateId, "Ada"));
-      await host.context.messageShortening.whenEndedAsync();
     }
+    await host.context.messageShortening.whenEndedAsync();
     using trap = new StatementTrap(host.context.database.connection);
 
     const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
@@ -674,8 +674,8 @@ export class StoredValuesTests {
         "changed", DetailKind.FileChange);
       await host.messages.insertAsync(new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
         `t${sequence}`, [], running.teammateId, "Ada"));
-      await host.context.messageShortening.whenEndedAsync();
     }
+    await host.context.messageShortening.whenEndedAsync();
     let reads = 0;
     using _ = new StatementTrap(host.context.database.connection, t =>
       t.text === Resources.selectMessageById && ++reads === 1 ? new SqlQuery(t.text, ["deleted"]) : t);

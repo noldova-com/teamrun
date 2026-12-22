@@ -79,7 +79,7 @@ export class MessageShorteningTests {
     Assert.areEqual("false,false,true", between);
     Assert.areEqual(1, marks);
     Assert.areEqual(2, failing.count);
-    Assert.areEqual(Resources.formatMessageNotShortened("The worker ended."), log.lines.join("|"));
+    Assert.areEqual(Resources.formatMessageNotShortened("Error"), log.lines.join("|"));
     Assert.areEqual(1, next.count);
     Assert.areEqual("false,true,true", (await host.readMessagesAsync()).map(t => StoredValues.isStored(t)).join());
   }
