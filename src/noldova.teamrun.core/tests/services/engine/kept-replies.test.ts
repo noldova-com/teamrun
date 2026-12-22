@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
-  type MessageSendResult, MessageStatus, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback,
+  type MessageSendResult, MessageStatus, ReplyAction, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback,
   TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 
@@ -293,6 +293,30 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
+  public async leavesAgentsStoppedByThePersonStoppedWhenTheUpdateIsGivenUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    await host.engine.stopAgentsAsync();
+    host.engine.prepareUpdate();
+    const params = new MessageSendParams(first.id, "From the command line", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const held = Listed.at((await host.engine.sendAsync(params, undefined, true)).replies, 0);
+    await KeptRepliesTests.keptAsync(host, 1);
+
+    await host.engine.giveUpUpdateAsync();
+    const mine = Listed.at((await KeptRepliesTests.askAsync(host, second, "Mine")).replies, 0);
+    await host.until("my reply", async () => await KeptRepliesTests.statusAsync(host, mine) === MessageStatus.Completed);
+    const before = [host.adapter.requests.length, await KeptRepliesTests.statusAsync(host, held)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Pending", before);
+    Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, held));
+  }
+
+  @TestMethod
   public async failsAKeptReplyAsAnyOtherWhenItsChatsFolderIsGoneAtTheStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -337,12 +361,9 @@ export class KeptRepliesTests {
   public async endsAReplyThatWaitsToGoOnUnderAnotherAccountInPlainWordsWhenTheUpdateStopsTheRuntime(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
-    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, "model-b", "low"));
-    await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
-    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const bob = await KeptRepliesTests.sustainedAsync(host);
     host.adapter.steps = [() => host.engine.prepareUpdate()];
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [created.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
     await host.until("the reply that goes on", async () =>
       (await KeptRepliesTests.chatAsync(host, chat)).slice(1).map(t => t.status).join() === "Failed,Pending");
 
@@ -353,6 +374,80 @@ export class KeptRepliesTests {
     Assert.areEqual(MessageStatus.Interrupted, ended.status);
     Assert.areEqual(Resources.replyInterruptedByUpdate, ended.details.at(-1)?.text);
     Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async leavesAFailureThatNamesWhatToDoAsItIsDuringAnUpdate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    KeptRepliesTests.refuse(host, false);
+    host.adapter.error = "Grok doesn't offer the model grok-4.7.";
+    host.adapter.action = ReplyAction.ChooseModel;
+    const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "Start me")).replies, 0);
+    await host.engine.waitForIdle();
+    const ended = Listed.at(await KeptRepliesTests.chatAsync(host, chat), 1);
+
+    Assert.areEqual(`${sent.id},Failed`, [ended.id, ended.status].join());
+    Assert.areEqual(JSON.stringify({ action: ReplyAction.ChooseModel }), JSON.stringify(ended.details.find(t => t.kind === DetailKind.Error)?.payload));
+    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
+  }
+
+  @TestMethod
+  public async endsAReplyThatWentOnUnderAnotherAccountInPlainWordsWhenItIsRefusedAndDoesNotRepeatIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const bob = await KeptRepliesTests.sustainedAsync(host);
+    host.adapter.detailTexts = [];
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = KeptRepliesTests.RAW;
+    host.adapter.steps = [() => {
+      if (host.adapter.requests.length === 2)
+        host.engine.prepareUpdate();
+    }];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    KeptRepliesTests.allow(host);
+    await host.engine.giveUpUpdateAsync();
+    await host.engine.waitForIdle();
+    const ended = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    Assert.areEqual(`Interrupted|${Resources.replyInterruptedByUpdate}`, [ended.status, ended.details.at(-1)?.text].join("|"));
+    Assert.isFalse(JSON.stringify(ended.toJson()).includes(KeptRepliesTests.RAW));
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async tellsTheSenderThatDoesNotWaitWhenItsKeptMessageFailsAfterTheRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    const team = await KeptRepliesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1) {
+        host.engine.prepareUpdate();
+        crossed.push(host.engine.sendAsync(new MessageSendParams(second.id, "@Bob fix it", null, null, [], [bob.id], null,
+          SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment), false)));
+      }
+      await Promise.all(crossed);
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.until("Alice's end", async () => Listed.at(await KeptRepliesTests.chatAsync(host, first), 1).status === MessageStatus.Completed);
+    await host.engine.shutdown();
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "The tests hang.";
+
+    const engine = await KeptRepliesTests.restartAsync(host);
+    await host.adapter.requested(3);
+    await engine.waitForIdle();
+    const { prompt } = Listed.at(host.adapter.requests, 2);
+
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.isTrue(prompt.includes("The tests hang."), prompt);
   }
 
   @TestMethod
@@ -482,6 +577,14 @@ export class KeptRepliesTests {
 
   private static async wakesAsync(host: CoreHost): Promise<string> {
     return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes ORDER BY id"))).map(t => t.readString("state")).join();
+  }
+
+  private static async sustainedAsync(host: CoreHost): Promise<Teammate> {
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, "model-b", "low"));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    return created;
   }
 
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
