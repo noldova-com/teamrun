@@ -210,8 +210,8 @@ export class ConversationMembersComponent {
       this.scratch.set(scratch);
       this.scratchSize.set(scratch.size);
       const size = scratch.items.length === 0 ? 0 : await folders.measureAsync(this.conversationId(), null, signal);
-      if (!signal.aborted)
-        this.scratchSize.set(size);
+      signal.throwIfAborted();
+      this.scratchSize.set(size);
     }
     catch (error) {
       if (!signal.aborted)
