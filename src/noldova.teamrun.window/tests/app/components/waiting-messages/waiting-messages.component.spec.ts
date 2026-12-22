@@ -30,6 +30,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { TextCover } from "../../../fixtures/text-cover.fixture";
 import { WaitingMessagesFixture as Waiting } from "../../../fixtures/waiting-messages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -97,6 +98,31 @@ describe("WaitingMessagesComponent", () => {
     list.fixture.componentRef.setInput("chatId", null);
     await list.fixture.whenStable();
     expect(list.section).toBeNull();
+  });
+
+  describe.each([["wide", 900], ["narrow", 360]])("in a %s chat", (_, width) => {
+    afterEach(() => AppearanceFixture.reset());
+
+    it.each([
+      ["one line", "Skip the slow tests.", ThemeMode.Light], ["one line", "Skip the slow tests.", ThemeMode.Dark],
+      ["many lines", "Skip the slow tests, then list every failure. ".repeat(12), ThemeMode.Light],
+      ["many lines", "Skip the slow tests, then list every failure. ".repeat(12), ThemeMode.Dark]
+    ])("puts a waiting message's button under its box in the row of Waiting, over no text, with %s: %s, %s", async (_lines, text, mode) => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      await list.renderAsync();
+      list.root.style.width = `${width}px`;
+      await list.listAsync("c1", Waiting.waiting("w1", text), Waiting.waiting("w2", text, MessageDelivery.Steer));
+      await Wait.until(() => expect(list.bubbles.map(t => t.querySelector(".nol-markdown-view")?.textContent?.trim())).toEqual([text.trim(), text.trim()]),
+        MarkdownWait.coldImport);
+      const texts = list.bubbles.map(t => Waiting.present(t.querySelector(".nol-markdown-view")));
+      const buttons = [...list.root.querySelectorAll(".nol-teamrun-waiting-menu")];
+
+      expect(texts.map(t => TextCover.lineCountOf(t) > 1)).toEqual([text.length > 40, text.length > 40]);
+      expect(buttons).toHaveLength(2);
+      expect(buttons.map((t, index) => TextCover.isUnder(t, Waiting.present(list.bubbles[index]?.querySelector(".nol-message-content"))))).toEqual([true, true]);
+      expect(buttons.map((t, index) => TextCover.areInOneRow([t, Waiting.present(list.states[index])]))).toEqual([true, true]);
+      expect(TextCover.of(buttons, texts)).toEqual([]);
+    });
   });
 
   it("names a message's way in Waiting's tooltip, or why a Steer message waits while the reply's provider can't steer, until the reply ends, and shows a failure in its place", async () => {
