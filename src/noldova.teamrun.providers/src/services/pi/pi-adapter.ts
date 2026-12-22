@@ -95,6 +95,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly checks: Map<AbortController, string> = new Map();
   private readonly releases: Map<string, number> = new Map();
   private readonly keys: PiApiKeys;
+  private stopped: boolean = false;
   private versionCheck: { readonly stamp: string | null; readonly unsupported: string | null } | null = null;
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter,
@@ -134,7 +135,10 @@ export class PiAdapter implements IProviderAdapter {
     const check = new AbortController();
     this.checks.set(check, provider.id);
     try {
-      return await this.checkSignInAsync(provider, command, check.signal);
+      const checked = await this.checkSignInAsync(provider, command, check.signal);
+      if (this.stopped)
+        throw new ProviderStoppedException(Resources.piStopped);
+      return checked;
     }
     finally {
       this.checks.delete(check);
@@ -422,7 +426,13 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   public async shutdown(): Promise<void> {
-    await Promise.all([...this.clients].map(t => this.close(t)));
+    this.stopped = true;
+    for (const check of this.checks.keys())
+      check.abort();
+    const results = await Promise.allSettled([this.keys.closeAsync(), ...[...this.clients].map(t => this.close(t))]);
+    const failed = results.find(t => t.status === Resources.rejectedStatus);
+    if (!Object.isUndefined(failed))
+      throw failed.reason;
   }
 
   private async openAsync(provider: Provider | null, mode: string | null, environment: Readonly<Record<string, string>> | null, args: readonly string[],
@@ -431,7 +441,9 @@ export class PiAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.piNotFound);
     const releases = this.releaseCountOf(provider);
-    const hold = await this.keys.holdAsync(provider);
+    const hold = this.stopped ? null : await this.keys.holdAsync(provider);
+    if (this.stopped)
+      throw new ProviderStoppedException(Resources.piStopped);
     if (this.releaseCountOf(provider) !== releases) {
       await this.keys.releaseAsync(hold);
       throw new ProviderStoppedException(Resources.piProviderReleased);

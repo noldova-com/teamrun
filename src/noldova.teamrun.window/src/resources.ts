@@ -581,6 +581,7 @@ export class Resources {
   public static readonly chatPullRequestsHeading: string = "Pull requests";
   public static readonly chatUncommittedHeading: string = "Uncommitted changes";
   public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
+  public static readonly workChatIcon: IconName = "chat_bubble";
   public static readonly workScopeLabel: string = "Chats";
   public static readonly workThisChatLabel: string = "This chat";
   public static readonly workAllChatsLabel: string = "All chats";

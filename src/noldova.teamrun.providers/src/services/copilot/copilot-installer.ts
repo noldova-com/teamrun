@@ -156,7 +156,7 @@ export class CopilotInstaller implements IProviderKindInstallation {
       const now = await this.versionReader.read(installed.toCommand(), this.environment);
       if (now !== release.version)
         throw new InstallFailedException(Resources.formatCopilotShadowed(release.version, this.directory, installed.path, now));
-      InstallStaging.tidy(this.directory);
+      InstallStaging.sweep(this.directory);
       return installed.path;
     }
     catch (error) {
