@@ -199,5 +199,7 @@ export enum MethodName {
   OutsideConnectionRead = "OutsideConnectionRead",
   OutsideTokenReset = "OutsideTokenReset",
   TeammateWorkRead = "TeammateWorkRead",
-  TeammateChatSettingsList = "TeammateChatSettingsList"
+  TeammateChatSettingsList = "TeammateChatSettingsList",
+  ChatReplySettingsList = "ChatReplySettingsList",
+  RunningSettingsRead = "RunningSettingsRead"
 }

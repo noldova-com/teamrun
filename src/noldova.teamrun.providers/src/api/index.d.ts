@@ -1302,13 +1302,51 @@ export interface IProcessTree {
    * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
-   * given to another process while the group has a process, so that includes what its processes started after it exited. It then waits, at most
-   * the grace, until those have ended.
+   * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
+   * started no later than `exited`: else the group may be a later process's. It then waits, at most the grace, until those have ended.
    * @param processId The process that exited.
    * @param launched A time no later than the process's start, in milliseconds since the epoch.
    * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
    */
   endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+}
+
+/**
+ * A process that has exited and may have left others running.
+ */
+export declare class LeftProcess {
+  /**
+   * The process's id.
+   */
+  public readonly processId: number;
+
+  /**
+   * A time no later than the process's start, in milliseconds since the epoch.
+   */
+  public readonly launched: number;
+
+  /**
+   * A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public readonly exited: number;
+
+  /**
+   * @param processId The process's id.
+   * @param launched A time no later than the process's start, in milliseconds since the epoch.
+   * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public constructor(processId: number, launched: number, exited: number);
+}
+
+/**
+ * Ends what many exited processes left running, with one listing.
+ */
+export interface ILeftoverSweep {
+  /**
+   * Ends what each of the processes left running, as {@link IProcessTree.endLeftovers} does for one, also long after they exited.
+   * @param exits The processes that exited.
+   */
+  endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 }
 
 /**
@@ -10181,6 +10219,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
   public onPlanReturned(): void;
+  public onWorkingMode(mode: string): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -11080,8 +11119,15 @@ export declare class ClaudeChat {
   public revokeToken(endpoint: McpEndpoint): void;
 
   /**
-   * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
-   * still take it later, so its mode is unknown, and a plan-first turn or a push to plan sends `plan` again.
+   * The permission mode the chat's query is in: the last one it was started in, switched to or named in a status message of Claude Code, whichever
+   * came last. `null` while it is unknown: after a switch that timed out, which Claude Code may still take, until a later switch is confirmed, whatever
+   * its status messages name meanwhile; and once a plan chosen directly is approved without a status message that named another mode, until one does.
+   */
+  public get workingMode(): string | null;
+
+  /**
+   * Whether the chat's query is known to be in its plan mode (`workingMode`); a plan-first turn reuses only such a query, and a plan-first turn or a
+   * push to plan sends `plan` again to any other.
    */
   public get isPlanning(): boolean;
 
@@ -11163,7 +11209,8 @@ export declare class ClaudeChat {
 
   /**
    * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
-   * returned to plan mode during it; nothing when the chat isn't in plan mode or the mode is plan mode itself.
+   * returned to plan mode during it; nothing when TeamRun didn't put the query in plan mode or the mode is plan mode itself. A query that then still
+   * counts as planning, since no status message has named the mode it left its plan for, has an unknown mode until one does.
    * @param mode The mode the turn runs in.
    * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
    * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
@@ -11327,7 +11374,9 @@ export declare class ClaudeTurn {
    * @param leavePlan Leaves Claude Code's plan mode once the person allowed the reply's own `ExitPlanMode` call and it succeeded, a failure
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that never leaves plan
    * mode. Only once it resolves with a mode within `requestTimeout` does the turn report that mode to its listener's `onPlanLeftAsync`, so a
-   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it; `null` reports nothing.
+   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it. With `null`, as when Plan was chosen
+   * directly, the turn reports the chat's mode (`workingModeOf`) to its listener's `onWorkingMode`, then and with each later status message that
+   * names a mode.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
@@ -11349,11 +11398,14 @@ export declare class ClaudeTurn {
    * @param planAgainAsync Returns Claude Code to its plan mode, which it leaves by itself once its `ExitPlanMode` call is allowed, when the
    * listener's `onPlanLeavingAsync` then keeps the turn planning, unless the turn was stopped; the turn takes Claude Code's next message only once
    * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
+   * @param workingModeOf Gives the permission mode the chat knows Claude Code is in (`ClaudeChat.workingMode`), so the turn keeps none of its own;
+   * unknown by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null,
+    workingModeOf?: () => string | null);
 
   /**
    * Where the turn reports.
@@ -14293,7 +14345,7 @@ export declare class ProcessTerminator {
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as
  * one that has already ended, is skipped.
  */
-export declare class ProcessTree implements IProcessTree, IOrphanSweep {
+export declare class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   /**
    * @param platform The platform, as `process.platform`.
    * @param runner Runs the listing.
@@ -14324,6 +14376,9 @@ export declare class ProcessTree implements IProcessTree, IOrphanSweep {
 
   /** @inheritdoc */
   public endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+
+  /** @inheritdoc */
+  public endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 
   /** @inheritdoc */
   public endOrphaned(processId: number, isRunning: () => boolean, threadIds: readonly string[], stop: () => Promise<void>): Promise<readonly number[]>;
@@ -15196,16 +15251,19 @@ export declare class LocalAdapter implements IProviderAdapter {
    * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
    * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
-   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
-   * two minutes by default.
+   * @param commandTimeout How long, in milliseconds, a turn waits for one of the model's commands before the command goes on in the
+   * background and the model is told so; two minutes by default, and the model may ask for up to ten.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
    * @param timer Tells the time a command has run, for `commandTimeout`, the time servers have had to connect, for `connectTimeout`,
    * and the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
    * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
+   * @param tree Ends what the model's commands started: all of it when a command is stopped, and what an ended one left when its chat closes; a
+   * {@link ProcessTree} on `starter` by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
-    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number);
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number,
+    tree?: (IProcessTree & ILeftoverSweep) | null);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -15233,11 +15291,11 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
   /**
-   * Closes the shared MCP servers the sessions' chats keep connected.
+   * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
   /**
-   * Stops `llama-server` and closes every chat's shared MCP servers.
+   * Stops `llama-server`, closes every chat's shared MCP servers and stops their background commands.
    */
   public shutdown(): Promise<void>;
 }

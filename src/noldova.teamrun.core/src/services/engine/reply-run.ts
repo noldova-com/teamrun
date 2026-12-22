@@ -252,6 +252,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.provenance.requested;
   }
 
+  public get running(): Provenance {
+    return this.provenance;
+  }
+
   public get isRefused(): boolean {
     return this.refused;
   }
@@ -504,6 +508,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanReturned(): void {
     this.returnedToPlan = true;
     this.leftPlan = false;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.ceiling.noteMode(mode, this.leaveGrant);
   }
 
   public onPlanLeft(helper: string | null = null): void {
@@ -1427,6 +1435,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async saveMemberSessionAsync(): Promise<void> {
     if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
       return;
+    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
+    const opened = Object.isNull(first) ? this.message : first;
+    if (await ParticipantContext.isLeftByResetAsync(this.messages, opened))
+      return;
     const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
     const current = await this.chats.findMemberAsync(params);
     if (Object.isUndefined(this.memberBefore))
@@ -1435,8 +1447,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
-    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
-    if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
+    if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.setMemberSessionAsync(params, null, false, null);
   }
 

@@ -111,6 +111,10 @@ export class ProviderKindsService implements IProviderKindsService {
     return !Object.isNull(planMode) && list.modes.some(t => t.id === planMode) ? list.withPlanMode(planMode) : list;
   }
 
+  public knownModelsOf(providerId: string | null): readonly ProviderModel[] {
+    return Object.isNull(providerId) ? [] : this.catalogs.get(providerId)?.models ?? [];
+  }
+
   public async exactModelAsync(providerId: string, model: string | null): Promise<string | null> {
     const provider = Object.isNull(model) ? null : await this.providers.findAsync(providerId);
     if (Object.isNull(model) || Object.isNull(provider) || !provider.enabled || !this.registry.has(provider.kind))

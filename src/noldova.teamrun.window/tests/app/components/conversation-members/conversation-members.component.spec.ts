@@ -23,6 +23,7 @@ import { page, userEvent } from "vitest/browser";
 import { ConversationMembersComponent } from "../../../../src/app/components/conversation-members/conversation-members.component";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
@@ -315,6 +316,27 @@ describe("ConversationMembersComponent", () => {
     });
 
     await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe([Resources.defaultTeammateLabel, "Codex", "gpt-other", "Low"].join(Resources.titleSeparator)));
+  });
+
+  it.each([
+    { title: "after TeamRun, not after a provider the person hasn't chosen, while none is added", providers: [], name: Resources.teamRunLabel },
+    { title: "after the kind of the only provider added", providers: ["claude"], name: "Claude Code" }
+  ])("names the default teammate $title", async ({ providers, name }) => {
+    await create(t => t.answer(MethodName.ProviderList, () => providers.map(u =>
+      new Provider(`${u}-1`, u, "Work", `/profiles/${u}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson())));
+
+    expect(avatars()[0]?.getAttribute("aria-label")).toContain(`${Resources.defaultTeammateLabel} · ${name}`);
+    expect(avatars()[0]?.getAttribute("aria-label")).not.toContain("Codex");
+  });
+
+  it("names the default teammate after TeamRun, not after the last-used provider, once that one is deleted and none is left", async () => {
+    await create(t => t.answer(MethodName.ProviderList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+      .answer(MethodName.ComposerDefaultRead, () => new ComposerSettings("codex", "gpt-5", null, "gone").toJson()));
+    await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.providerId).toBe("gone"));
+    await fixture.whenStable();
+
+    expect(avatars()[0]?.getAttribute("aria-label")).toContain(`${Resources.defaultTeammateLabel} · ${Resources.teamRunLabel}`);
+    expect(avatars()[0]?.getAttribute("aria-label")).not.toContain("Codex");
   });
 
   it("names the default teammate after TeamRun when no provider is known", async () => {

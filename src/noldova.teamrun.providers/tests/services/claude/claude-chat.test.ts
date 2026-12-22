@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { McpServerConfig, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, PermissionMode, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -3536,6 +3536,70 @@ export class ClaudeChatTests {
 
     Assert.areEqual(JSON.stringify([["usage", "cost", "stats", "review"], ["usage", "cost", "stats", "deploy"]]),
       JSON.stringify([before, await chat.listedCommands(signal)]));
+  }
+
+  @TestMethod
+  public async endsInTheModeClaudeReportsLastWhenAnOldReportIsReadAfterASwitch(): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+    const asked = new GateStep();
+    const old = new GateStep();
+    const last = new GateStep();
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), asked, SdkMessages.modeStatus("s-1", "default"), old,
+      SdkMessages.modeStatus("s-1", "plan"), SdkMessages.status("s-1", null), last, SdkMessages.success("s-1", "done")]);
+    chat.attach(query, "acceptEdits");
+    const listener = new RecordingTurnListener();
+    const running = chat.run(new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks),
+      SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    const modes: (string | null)[] = [];
+
+    await asked.reached;
+    modes.push(chat.workingMode);
+    await chat.returnToPlan();
+    for (const gate of [asked, old, last]) {
+      await gate.reached;
+      modes.push(chat.workingMode);
+      gate.open();
+    }
+    await running;
+
+    Assert.areEqual(JSON.stringify([["acceptEdits", "plan", "default", "plan"], true]), JSON.stringify([modes, chat.isPlanning]));
+  }
+
+  @TestMethod
+  @TestData("plan", true, null)
+  @TestData("default", true, "Mode refused")
+  @TestData("plan", false, null)
+  @TestData("default", false, "Mode refused")
+  public async runsOnAfterARefusedSwitchOnlyWhenNoModeClaudeReportedAllowsMore(reported: PermissionMode, hangs: boolean,
+    refusal: string | null): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 20, () => undefined, ClaudeChatTests.unrefreshed);
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.modeStatus("s-1", reported), SdkMessages.success("s-1", "done")]);
+    chat.attach(query, "acceptEdits");
+    if (hangs) {
+      query.permissionModeHangs.add("plan");
+      await Assert.throwsAsync(() => chat.returnToPlan(), TimeoutException);
+    }
+    const listener = new RecordingTurnListener();
+    await chat.run(new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks),
+      SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    query.permissionModeFailures.set("acceptEdits", new Error("Mode refused"));
+
+    const given = await chat.ensureMode("acceptEdits", listener);
+
+    Assert.areEqual(JSON.stringify([refusal, hangs ? null : reported]), JSON.stringify([given, chat.workingMode]));
+  }
+
+  @TestMethod
+  public async countsTheModeOfAPlanClaudeLeftByItselfAsUnknownUntilItIsReported(): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+    const query = new FakeClaudeQuery([]);
+    chat.attach(query, "plan");
+    query.permissionModeFailures.set("plan", new Error("Mode refused"));
+
+    const left = await chat.leaveReturnedPlan("plan");
+    const refusal = await chat.ensureMode("plan", new RecordingTurnListener());
+
+    Assert.areEqual(JSON.stringify([null, null, "Mode refused"]), JSON.stringify([left, chat.workingMode, refusal]));
   }
 
   @TestMethod

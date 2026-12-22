@@ -104,6 +104,7 @@ export type { ICreatedPullRequestStore } from "../interfaces/i-created-pull-requ
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
 export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
+export { OwnSettingsTool } from "../services/own-settings-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
 export { CommandMoveTool } from "../services/command-move-tool.js";
 export { PersonFlagTool } from "../services/person-flag-tool.js";

@@ -38,8 +38,8 @@ export class InProcessStarter implements IProcessStarter {
       errors.end();
       setImmediate(() => started.end(code, signal));
     };
-    const program = new FakeProgram(++InProcessStarter.lastProcessId, command.arguments.slice(1), { ...environment }, realpathSync(directory ?? process.cwd()), input, output,
-      errors, code => end(code, null), () => undefined);
+    const program = new FakeProgram(false, ++InProcessStarter.lastProcessId, command.arguments.slice(1), { ...environment }, realpathSync(directory ?? process.cwd()),
+      input, output, errors, code => end(code, null), () => undefined);
     setImmediate(() => {
       started.attach(program.processId, input, output, errors, () => {
         if (program.markExited())
