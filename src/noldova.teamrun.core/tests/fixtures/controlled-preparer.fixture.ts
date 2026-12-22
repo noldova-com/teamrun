@@ -14,7 +14,6 @@ export class ControlledPreparer implements IMessagePreparer {
   private open: number = 0;
   public count: number = 0;
   public most: number = 0;
-  public isDisposed: boolean = false;
 
   public constructor(act: (count: number, signal: AbortSignal) => Promise<void> = async () => { }) {
     this.act = act;
@@ -30,9 +29,5 @@ export class ControlledPreparer implements IMessagePreparer {
     finally {
       this.open--;
     }
-  }
-
-  public [Symbol.dispose](): void {
-    this.isDisposed = true;
   }
 }

@@ -61,7 +61,7 @@ export class MessageShortening implements AsyncDisposable {
 
   private async runAsync(signal: AbortSignal): Promise<void> {
     try {
-      using preparer = this.createPreparer();
+      const preparer = this.createPreparer();
       while (this.isPending && !signal.aborted) {
         this.isPending = false;
         while (!signal.aborted && await this.shortenNextAsync(preparer, signal))

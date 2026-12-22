@@ -8,9 +8,8 @@
 
 import { parentPort, workerData } from "node:worker_threads";
 
-import { Resources } from "../../resources.js";
 import { StoredValues } from "./stored-values.js";
 
-const stored = new StoredValues(workerData);
+const { json, threshold } = workerData;
 
-parentPort?.on(Resources.messageEvent, (json: string) => parentPort?.postMessage(stored.prepare(json)));
+parentPort?.postMessage(new StoredValues(threshold).prepare(json));

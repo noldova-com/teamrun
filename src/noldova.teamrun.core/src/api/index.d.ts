@@ -10627,7 +10627,7 @@ export declare class PreparedMessage extends CompactMessage {
 }
 
 /** Prepares messages to be stored short, one at a time. */
-export interface IMessagePreparer extends Disposable {
+export interface IMessagePreparer {
   /**
    * Does the work of `StoredValues.prepare`.
    * @param json The message's whole JSON.
@@ -10637,7 +10637,7 @@ export interface IMessagePreparer extends Disposable {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
-/** Prepares messages on a worker thread, which the first message starts and disposal ends without waiting for it. */
+/** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
    * @param threshold The fewest characters a value needs to be stored.
@@ -10645,7 +10645,6 @@ export declare class WorkerMessagePreparer implements IMessagePreparer {
    */
   public constructor(threshold: number, file?: URL);
   public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
-  public [Symbol.dispose](): void;
 }
 
 /**

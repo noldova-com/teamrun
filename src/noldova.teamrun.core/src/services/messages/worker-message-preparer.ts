@@ -16,7 +16,6 @@ import { Resources } from "../../resources.js";
 export class WorkerMessagePreparer implements IMessagePreparer {
   private readonly threshold: number;
   private readonly file: URL;
-  private worker: Worker | null = null;
 
   public constructor(threshold: number, file: URL = new URL(Resources.storedValuesWorkerFile, import.meta.url)) {
     this.threshold = threshold;
@@ -24,21 +23,14 @@ export class WorkerMessagePreparer implements IMessagePreparer {
   }
 
   public async prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage> {
-    this.worker ??= new Worker(this.file, { workerData: this.threshold });
+    const worker = new Worker(this.file, { workerData: { json, threshold: this.threshold } });
     try {
-      const answered = once(this.worker, Resources.messageEvent, { signal });
-      this.worker.postMessage(json);
-      const [prepared] = await answered;
+      const [prepared] = await once(worker, Resources.messageEvent, { signal });
       return prepared;
     }
     catch (error) {
-      this[Symbol.dispose]();
+      void worker.terminate();
       throw error;
     }
-  }
-
-  public [Symbol.dispose](): void {
-    void this.worker?.terminate();
-    this.worker = null;
   }
 }

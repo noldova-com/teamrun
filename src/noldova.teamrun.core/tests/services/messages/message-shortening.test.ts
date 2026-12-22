@@ -102,7 +102,6 @@ export class MessageShorteningTests {
     shortening.start();
     await shortening.whenEndedAsync();
 
-    Assert.isTrue(preparer.isDisposed);
     Assert.areEqual(1, preparer.count);
     Assert.areEqual(String.empty, log.lines.join("|"));
     Assert.areEqual(LongReply.jsonOf("m1"), (await host.readMessagesAsync()).join());

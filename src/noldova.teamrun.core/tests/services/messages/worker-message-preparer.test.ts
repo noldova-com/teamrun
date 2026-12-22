@@ -15,7 +15,7 @@ import { LongReply } from "../../fixtures/long-reply.fixture.js";
 export class WorkerMessagePreparerTests {
   @TestMethod
   public async preparesOnAWorkerWhatItWouldHere(): Promise<void> {
-    using preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
     const signal = new AbortController().signal;
     const json = LongReply.jsonOf("m1");
 
@@ -29,8 +29,8 @@ export class WorkerMessagePreparerTests {
   }
 
   @TestMethod
-  public async failsWithTheWorkersOwnFailureAndStartsAnotherForTheNextMessage(): Promise<void> {
-    using preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+  public async failsWithTheWorkersOwnFailureAndPreparesTheNextMessage(): Promise<void> {
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
     const signal = new AbortController().signal;
 
     const failure = await Assert.throwsAsync(() => preparer.prepareAsync("{", signal), Error);
@@ -42,7 +42,7 @@ export class WorkerMessagePreparerTests {
 
   @TestMethod
   public async endsAtOnceWhenItIsStopped(): Promise<void> {
-    using preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
     const stop = new AbortController();
     const prepared = Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), stop.signal), Error);
 

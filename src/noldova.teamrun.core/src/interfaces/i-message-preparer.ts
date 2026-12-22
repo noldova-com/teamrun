@@ -8,6 +8,6 @@
 
 import type { PreparedMessage } from "../models/prepared-message.js";
 
-export interface IMessagePreparer extends Disposable {
+export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
