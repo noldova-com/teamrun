@@ -30,13 +30,15 @@ export class HttpMcpServer implements AsyncDisposable {
   public holdsDelete: boolean = false;
   public offersTools: boolean = true;
   public movedTo: string | null = null;
+  public beforeAnswer: Promise<void> = Promise.resolve();
   private readonly held: (() => void)[] = [];
   private sessions: number = 0;
   private readonly server: Server;
 
   private constructor() {
     this.server = createServer((request, response) => {
-      void ServerReply.bodyOfAsync(request).then(body => {
+      void ServerReply.bodyOfAsync(request).then(async body => {
+        await this.beforeAnswer;
         const method = request.method === "POST" ? JsonReader.parse(body).readString("method") : String(request.method);
         this.requests.push(method);
         this.callers.push(`${String(request.headers["authorization"])} ${String(request.headers["x-team"])}`);

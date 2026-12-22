@@ -829,6 +829,8 @@ export class ChatsServiceTests {
 
     const notPlanning = await host.chats.approvePlanAsync(chat.id, "t-bob");
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, "t-bob", undefined, () => false);
+    const withdrawn = await members();
     await host.chats.approvePlanAsync(chat.id, "t-bob");
     const bob = await members();
     await host.chats.approvePlanAsync(chat.id, "t-bob");
@@ -843,6 +845,7 @@ export class ChatsServiceTests {
     const again = await members();
 
     Assert.areEqual(JSON.stringify(chat.toJson()), JSON.stringify(notPlanning.toJson()));
+    Assert.areEqual("true,true,true", withdrawn);
     Assert.areEqual("false,true,true", bob);
     Assert.areEqual("false,true,false", both);
     Assert.areEqual("true,true,false", reopened);

@@ -22,6 +22,8 @@ export class ModeGate {
   private readonly ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>;
   private readonly teammates: Map<string, number> = new Map();
   private readonly chats: Map<string, number> = new Map();
+  private readonly planned: Map<string, number> = new Map();
+  private planRequests: number = 0;
 
   public constructor(adapterOf: (kind: string) => IProviderAdapter, ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>) {
     this.adapterOf = adapterOf;
@@ -33,6 +35,19 @@ export class ModeGate {
       this.teammates.set(teammateId, (this.teammates.get(teammateId) ?? 0) + 1);
     if (!Object.isNull(chatId))
       this.chats.set(chatId, (this.chats.get(chatId) ?? 0) + 1);
+  }
+
+  public planFirst(chatId: string): void {
+    this.planRequests += 1;
+    this.planned.set(chatId, this.planRequests);
+  }
+
+  public get planVersion(): number {
+    return this.planRequests;
+  }
+
+  public plansAgainSince(chatId: string, version: number): boolean {
+    return (this.planned.get(chatId) ?? 0) > version;
   }
 
   public generationOf(item: ModeGateItem): string {

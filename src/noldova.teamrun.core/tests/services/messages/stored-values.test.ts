@@ -40,6 +40,7 @@ import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
 @TestClass
 export class StoredValuesTests {
   private static readonly TIME: string = "2026-12-21T00:00:00.000Z";
+  private static readonly MARKER: string = "\"storedValues\":";
   private static readonly OUTPUT: string = Array.from({ length: 400 }, (_, i) => `line ${i} of the build output`).join("\n");
   private static readonly ANSWER: string = "The answer the person reads. ".repeat(200);
   private static readonly FILES: readonly string[] = Array.from({ length: 500 }, (_, i) => `src/folder-${i % 7}/file-${i}.ts`);
@@ -53,7 +54,7 @@ export class StoredValuesTests {
     await host.messages.insertAsync(reply);
 
     const json = await StoredValuesTests.readJsonAsync(host, "reply-1");
-    Assert.isTrue(json.includes(Resources.storedMarker));
+    Assert.isTrue(json.includes(StoredValuesTests.MARKER));
     Assert.isTrue(json.includes(StoredValuesTests.ANSWER));
     Assert.isFalse(json.includes(StoredValuesTests.OUTPUT));
     Assert.isTrue(json.length < JSON.stringify(reply.toJson()).length / 2);
@@ -122,9 +123,9 @@ export class StoredValuesTests {
 
     await host.messages.updateFoundAsync(running.withStatus(MessageStatus.Completed, StoredValuesTests.TIME));
 
-    Assert.isFalse(whileRunning.includes(Resources.storedMarker));
+    Assert.isFalse(whileRunning.includes(StoredValuesTests.MARKER));
     Assert.areEqual(0, storedWhileRunning);
-    Assert.isTrue((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes(Resources.storedMarker));
+    Assert.isTrue((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes(StoredValuesTests.MARKER));
   }
 
   @TestMethod
@@ -154,7 +155,7 @@ export class StoredValuesTests {
     await host.messages.updateFoundAsync(reply.withDetails(reply.details.slice(0, 1), false));
 
     Assert.areEqual(0, await StoredValuesTests.countContentsAsync(host));
-    Assert.isFalse((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes(Resources.storedMarker));
+    Assert.isFalse((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes(StoredValuesTests.MARKER));
   }
 
   @TestMethod
@@ -479,6 +480,9 @@ export class StoredValuesTests {
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', "
     + "json((SELECT json_extract(json, '$.details[1].storedValues') FROM messages WHERE id = 'reply-1'))) WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedHash') WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues') WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues', '$.details[1].storedSize') WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedValues', '$.details[1].storedHash') WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messageContents SET data = (SELECT c.data FROM messageContents c JOIN messageContentUses u ON u.contentId = c.id "
     + "WHERE u.messageId = 'reply-1') WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1)
   @TestData("UPDATE messages SET json = substr(json, 1, length(json) - 20) WHERE id = 'reply-2'", 0)
@@ -532,8 +536,8 @@ export class StoredValuesTests {
   @TestMethod
   public async readsRowsThatKeepNoStoredValueAsTheyAre(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const texts = [`[{${Resources.storedMarker}1}]`, `{${Resources.storedMarker}1}`, `{${Resources.storedMarker}1,"details":[7]}`, `{${Resources.storedMarker}`,
-      `{"details":[{"payload":{${Resources.storedMarker}1.0}}]}`];
+    const texts = [`[{${StoredValuesTests.MARKER}1}]`, `{${StoredValuesTests.MARKER}1}`, `{${StoredValuesTests.MARKER}1,"details":[7]}`,
+      `{${StoredValuesTests.MARKER}`, `{"details":[{"payload":{${StoredValuesTests.MARKER}1.0}}]}`];
 
     const read = await host.context.database.connection.runInTransactionAsync(async t =>
       new StoredValues().expandAsync((await Promise.all(texts.map(u => t.queryAsync(new SqlQuery("SELECT ? AS json", [u]))))).flat(), t));

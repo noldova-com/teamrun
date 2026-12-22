@@ -121,6 +121,22 @@ export class ModeGateTests {
   }
 
   @TestMethod
+  public tellsAPlanFirstRequestAfterADecisionOnlyForItsOwnChat(): void {
+    const gate = ModeGateTests.gate(ModeGateTests.asks, false);
+    gate.planFirst("c1");
+    const decided = gate.planVersion;
+    gate.planFirst("c2");
+
+    const before = ["c1", "c2", "c3"].map(t => gate.plansAgainSince(t, decided));
+    gate.planFirst("c1");
+    const after = gate.plansAgainSince("c1", decided);
+
+    Assert.areEqual(JSON.stringify([false, true, false]), JSON.stringify(before));
+    Assert.isTrue(after);
+    Assert.isFalse(gate.plansAgainSince("c1", gate.planVersion));
+  }
+
+  @TestMethod
   public async routesADecisionOnTheKindsPlanCardAsAPlanExitAndAnyOtherAsAnApprovalDecision(): Promise<void> {
     const adapter = ModeGateTests.adapter();
     adapter.planExitKind = "ExitPlan";

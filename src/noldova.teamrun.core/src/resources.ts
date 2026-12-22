@@ -150,6 +150,7 @@ export class Resources {
   public static readonly sendStopsAtLimit: string = "No reply: the chain has reached its hand-off limit";
   public static readonly sendNotAllowed: string = "The person didn't allow this send, so nothing was sent.";
   public static readonly planFirstBeforeLaunch: string = "Plan first was turned on as this reply started, so it started nothing. Send it again.";
+  public static readonly planApprovalWithdrawn: string = "Plan first was turned on again after this plan was approved, so the approval no longer counts and the planning goes on.";
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
@@ -366,6 +367,10 @@ export class Resources {
   public static readonly pushRemotesWait: number = 10_000;
   public static readonly owedPushesWait: number = 1_800_000;
   public static readonly unreadPushLogLimit: number = 86_400_000;
+  public static readonly keptPushLogsLimit: number = 16_777_216;
+  public static readonly keptPushLogsCount: number = 50_000;
+  public static readonly pushLogsLookInterval: number = 60_000;
+  public static readonly pushLogFilesLimit: number = 50_000;
   public static readonly owePushes: string = "INSERT OR IGNORE INTO owedPushes (messageId) VALUES (?)";
   public static readonly settlePushes: string = "DELETE FROM owedPushes WHERE messageId = ?";
   public static readonly selectOwedPushes: string = "SELECT messageId FROM owedPushes ORDER BY messageId";
@@ -862,7 +867,8 @@ export class Resources {
   public static readonly storedValueLength: number = 2048;
   public static readonly storedHeadLength: number = 200;
   public static readonly storedCompressionLevel: number = 3;
-  public static readonly storedMarker: string = "\"storedValues\":";
+  public static readonly storedFields: readonly string[] = [Resources.storedValuesField, Resources.storedSizeField, Resources.storedHashField];
+  public static readonly storedMarkers: readonly string[] = Resources.storedFields.map(t => `"${t}":`);
   public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
   public static readonly unblankPattern: RegExp = /[^ ]/;
   public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
@@ -1662,6 +1668,8 @@ export class Resources {
   public static readonly likeWildcard: string = "%";
   public static readonly globWildcard: string = "*";
   public static readonly globSpecials: string = "*?[";
+  public static readonly classSpecialsPattern: RegExp = /[\\\]^-]/g;
+  public static readonly classSpecialEscaped: string = "\\$&";
   public static readonly lastFoldedCodePoint: number = 0x1ffff;
   public static readonly whitespacePattern: RegExp = /\s+/g;
   public static readonly space: string = " ";
@@ -1694,7 +1702,7 @@ export class Resources {
   public static readonly lengthColumn: string = "length";
   public static readonly selectStoredDetail: string = `SELECT detail AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS detail, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
-    + `WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
+    + `WHERE sequence = ? AND (${Resources.storedMarkers.map(t => `instr(detail, '${t}') > 0`).join(" OR ")})`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageIdsByChat: string = "SELECT id FROM messages WHERE chatId = ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
@@ -2973,10 +2981,9 @@ export class Resources {
 
   public static formatSnippet(text: string, query: string): string {
     const flat = text.replace(Resources.whitespacePattern, Resources.space).trim();
-    const folded = Resources.foldCase(flat);
-    const typed = Resources.foldCase(query.replace(Resources.whitespacePattern, Resources.space));
-    const spaced = folded.indexOf(typed);
-    const index = spaced < 0 ? folded.indexOf(typed.trim()) : spaced + typed.length - typed.trimStart().length;
+    const found = text.search(Resources.formatFoldPattern(query));
+    const before = found < 0 ? String.empty : text.slice(0, found + query.length - query.trimStart().length);
+    const index = before.replace(Resources.whitespacePattern, Resources.space).trimStart().length;
     const start = Math.max(0, index - Resources.snippetLead);
     const end = Math.min(flat.length, start + Resources.snippetLength);
     const lead = start > 0 ? Resources.ellipsis : String.empty;
@@ -2985,11 +2992,9 @@ export class Resources {
     return `${lead}${flat.slice(start, end)}${tail}`;
   }
 
-  public static foldCase(text: string): string {
-    return [...text].map(t => {
-      const lower = t.toLowerCase();
-      return lower.length === t.length ? lower : t;
-    }).join(String.empty);
+  private static formatFoldPattern(query: string): RegExp {
+    const classes = [...query].map(t => `[${Resources.foldClassOf(t).replace(Resources.classSpecialsPattern, Resources.classSpecialEscaped)}]`);
+    return new RegExp(classes.join(String.empty), "u");
   }
 
   public static formatMoveClash(paths: readonly string[]): string {

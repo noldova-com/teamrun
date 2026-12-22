@@ -2129,6 +2129,7 @@ export class Resources {
   public static readonly archivedMarker: string = "is archived";
   public static readonly activeWriterMarker: string = "active writer";
   public static readonly resumeRetryCount: number = 3;
+  public static readonly codexTrialLimit: number = 3;
   public static readonly turnStartMethod: string = "turn/start";
   public static readonly threadCompactStartMethod: string = "thread/compact/start";
   public static readonly turnInterruptMethod: string = "turn/interrupt";
@@ -3384,17 +3385,15 @@ export class Resources {
   public static readonly localCompactAbility: string = "TeamRun writes a summary and keeps the session from it with the latest turns";
   public static readonly localAutoCompactAbility: string = "it has no compaction of its own, so TeamRun compacts it near the context length";
   public static readonly localImagesAbility: string = "for a model that sees images";
-  public static readonly localFilesAbility: string = "it takes only images";
+  public static readonly localFilesAbility: string = "a text file's contents, and the path of any other";
   public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";
   public static readonly localSteerTurnAbility: string = "a turn takes no message until it ends";
   public static readonly localChatTitleAbility: string = "asked with thinking off or at its lowest known level where it can be, or else as its server sets";
   public static readonly localChooseEffortAbility: string = "the levels its model's server names, or else thinking on or off";
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
-  public static readonly localPlanModeAbility: string = "it has no plan mode";
   public static readonly localModesAbility: string = "TeamRun's own file and command tools";
   public static readonly localQuestionsAbility: string = "it asks in its reply's text";
-  public static readonly localPlanChecklistAbility: string = "it writes its checklist as plain text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
   public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
