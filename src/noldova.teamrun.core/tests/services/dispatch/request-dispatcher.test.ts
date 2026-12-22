@@ -2196,7 +2196,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(`chart.png:image/png:${png.length}`, `${copied.name}:${copied.mediaType}:${copied.size}`);
     Assert.areEqual(join(host.directory.path, "shared-images"), dirname(copied.path));
     Assert.areEqual(png.toString("hex"), readFileSync(copied.path).toString("hex"));
-    Assert.areEqual(realpathSync(stored), kept.path);
+    Assert.areEqual(realpathSync.native(stored), kept.path);
     Assert.areEqual("NotFound,NotFound", refused.map(t => t.info?.name).join(","));
   }
 

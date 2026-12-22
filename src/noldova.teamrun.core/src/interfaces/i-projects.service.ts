@@ -13,6 +13,7 @@ import type { AttachedFolderState, LinkedFile, Project, ProjectIdParams,
 
 import type { FolderState } from "../enums/folder-state.js";
 import type { PictureRead } from "../models/picture-read.js";
+import type { ReadProgress } from "../models/read-progress.js";
 
 export interface IProjectsService {
   listProjectsAsync(transaction?: SqlTransaction): Promise<readonly Project[]>;
@@ -23,6 +24,8 @@ export interface IProjectsService {
   checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
   readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
   readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+  readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
   openAsync(params: ProjectOpenParams, transaction?: SqlTransaction): Promise<Project>;
   forgetAsync(params: ProjectIdParams, transaction?: SqlTransaction): Promise<readonly string[]>;

@@ -6,74 +6,86 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type BigIntStats, closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
+import type { BigIntStats } from "node:fs";
+import { type FileHandle, open, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, sep } from "node:path";
 import "@noldova/context.core";
 import { AttachmentContent, ErrorCode, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ProjectImage } from "../../models/project-image.js";
+import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 import type { SharedImages } from "./shared-images.js";
 
 export class ProjectImageReader {
-  public static read(rootPath: string, path: string): AttachmentContent {
-    const image = ProjectImageReader.load(rootPath, path);
+  private static readonly READ_CHUNK: number = 1024 * 1024;
+
+  public static async readAsync(rootPath: string, path: string, progress: ReadProgress = new ReadProgress()): Promise<AttachmentContent> {
+    const image = await ProjectImageReader.loadAsync(rootPath, path, progress);
     return new AttachmentContent(basename(path), image.mediaType, image.bytes.length, image.bytes.toString(Resources.base64Encoding));
   }
 
-  public static share(rootPath: string, path: string, copies: SharedImages | null): MessageAttachment {
-    const image = ProjectImageReader.load(rootPath, path);
+  public static async shareAsync(rootPath: string, path: string, copies: SharedImages | null,
+    progress: ReadProgress = new ReadProgress()): Promise<MessageAttachment> {
+    const image = await ProjectImageReader.loadAsync(rootPath, path, progress);
     if (!Resources.sharedImageExtensions.has(image.mediaType))
       throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageNotShared, [path]);
     return new MessageAttachment(basename(path), image.mediaType, image.bytes.length, copies?.keep(image.bytes, image.mediaType) ?? image.target);
   }
 
-  private static load(rootPath: string, path: string): ProjectImage {
-    const root = ProjectImageReader.orGone(path, () => realpathSync(rootPath));
-    const target = isAbsolute(path) ? ProjectImageReader.orGone(path, () => realpathSync(path)) : null;
+  private static async loadAsync(rootPath: string, path: string, progress: ReadProgress): Promise<ProjectImage> {
+    const root = await ProjectImageReader.orGoneAsync(path, progress, () => realpath(rootPath));
+    const target = isAbsolute(path) ? await ProjectImageReader.orGoneAsync(path, progress, () => realpath(path)) : null;
     if (Object.isNull(target) || ProjectImageReader.isOutside(root, target))
       throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageOutsideProject, [path]);
-    const file = ProjectImageReader.orGone(path, () => openSync(target, Resources.nonBlockingReadFlags));
+    const file = await ProjectImageReader.orGoneAsync(path, progress, () => open(target, Resources.nonBlockingReadFlags));
     try {
-      const stat = fstatSync(file, { bigint: true });
-      if (!ProjectImageReader.stillLeadsTo(path, target, stat))
-        throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
-      const size = Number(stat.size);
-      if (size > ProtocolResources.maximumAttachmentReadBytes)
-        throw new ServiceException(ErrorCode.TooLarge,
-          Resources.formatWrittenImageTooLargeToRead(size, ProtocolResources.maximumAttachmentReadBytes), [path]);
-      const data = Buffer.alloc(size + 1);
-      let length = 0;
-      let read = 0;
-      do {
-        read = ProjectImageReader.orGone(path, () => readSync(file, data, length, data.length - length, null));
-        length += read;
-      } while (read > 0 && length < data.length);
-      if (!stat.isFile() || length !== size || !ProjectImageReader.stillLeadsTo(path, target, stat))
-        throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
-      const bytes = data.subarray(0, length);
-      const mediaType = ImageSizeReader.mediaTypeOf(bytes);
-      if (Object.isNull(mediaType))
-        throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageNotAnImage, [path]);
-      return new ProjectImage(target, mediaType, bytes);
+      return await ProjectImageReader.readOpenedAsync(file, path, target, progress);
     }
     finally {
-      closeSync(file);
+      await file.close();
     }
   }
 
-  private static stillLeadsTo(path: string, target: string, opened: BigIntStats): boolean {
-    if (ProjectImageReader.orGone(path, () => realpathSync(path)) !== target)
+  private static async readOpenedAsync(file: FileHandle, path: string, target: string, progress: ReadProgress): Promise<ProjectImage> {
+    const opened = await file.stat({ bigint: true });
+    if (!await ProjectImageReader.stillLeadsToAsync(path, target, opened, progress))
+      throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
+    const size = Number(opened.size);
+    if (size > ProtocolResources.maximumAttachmentReadBytes)
+      throw new ServiceException(ErrorCode.TooLarge,
+        Resources.formatWrittenImageTooLargeToRead(size, ProtocolResources.maximumAttachmentReadBytes), [path]);
+    const data = Buffer.alloc(size + 1);
+    let length = 0;
+    let read = 0;
+    do {
+      const rest = Math.min(data.length - length, ProjectImageReader.READ_CHUNK);
+      read = (await ProjectImageReader.orGoneAsync(path, progress, () => file.read(data, length, rest, null))).bytesRead;
+      length += read;
+    } while (read > 0 && length < data.length);
+    if (!opened.isFile() || length !== size || !await ProjectImageReader.stillLeadsToAsync(path, target, opened, progress))
+      throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
+    const bytes = data.subarray(0, length);
+    const mediaType = ImageSizeReader.mediaTypeOf(bytes);
+    if (Object.isNull(mediaType))
+      throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageNotAnImage, [path]);
+    return new ProjectImage(target, mediaType, bytes);
+  }
+
+  private static async stillLeadsToAsync(path: string, target: string, opened: BigIntStats, progress: ReadProgress): Promise<boolean> {
+    if (await ProjectImageReader.orGoneAsync(path, progress, () => realpath(path)) !== target)
       return false;
-    const current = ProjectImageReader.orGone(path, () => statSync(target, { bigint: true }));
+    const current = await ProjectImageReader.orGoneAsync(path, progress, () => stat(target, { bigint: true }));
     return current.dev === opened.dev && current.ino === opened.ino;
   }
 
-  private static orGone<T>(path: string, action: () => T): T {
+  private static async orGoneAsync<T>(path: string, progress: ReadProgress, action: () => Promise<T>): Promise<T> {
     try {
-      return action();
+      const result = await action();
+      progress.advance();
+      return result;
     }
     catch (error) {
       if (!FileSystemErrors.isFileSystemError(error))
