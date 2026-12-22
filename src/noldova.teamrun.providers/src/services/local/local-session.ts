@@ -53,13 +53,14 @@ export class LocalSession {
       if (LocalSession.startsTurn(message, turns[index - 1]))
         start = index;
     }
-    LocalSession.save(file, [LocalSession.withSummary(system, summary, heading), ...turns.slice(start)]);
+    LocalSession.save(file, [LocalSession.withSummary(system, summary, heading, turns.slice(0, start)), ...turns.slice(start)]);
   }
 
-  public static withSummary(system: LocalChatMessage | null, summary: string, heading: string): LocalChatMessage {
+  public static withSummary(system: LocalChatMessage | null, summary: string, heading: string, dropped: readonly LocalChatMessage[]): LocalChatMessage {
     const base = Object.isNull(system) ? String.empty : system.plainText.slice(0, LocalSession.summaryStartOf(system)).trimEnd();
     const kept = base.length === 0 ? base : `${base}\n\n`;
-    return LocalChatMessage.system(`${kept}${heading}\n\n${summary}`, kept.length);
+    const files = [...Object.isNull(system) ? [] : [system], ...dropped].flatMap(t => t.files);
+    return LocalChatMessage.system(`${kept}${heading}\n\n${summary}`, kept.length, [...new Set(files)]);
   }
 
   public static summaryOf(system: LocalChatMessage | null): string {

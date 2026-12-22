@@ -34,6 +34,7 @@ import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { TypedCallReader } from "../typed-call.reader.js";
 import { LocalChatStream } from "./local-chat-stream.js";
+import { LocalFiles } from "./local-files.js";
 import type { LocalHistoryCut } from "./local-history-cut.js";
 import type { LocalMcpTool } from "./local-mcp-tool.js";
 import type { LocalModel } from "./local-model.js";
@@ -81,6 +82,7 @@ export class LocalTurn {
   private asks: boolean = false;
   private confined: boolean = false;
   private toolsAsText: boolean = false;
+  private withoutFiles: LocalChatMessage | null = null;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
     window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
@@ -156,11 +158,16 @@ export class LocalTurn {
     const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
     const prompt = this.mode === LocalResources.planMode ? `${asked}\n\n${LocalResources.planNote}` : asked;
     const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
-    const dropped = request.attachments.length - images.length;
-    if (dropped > 0)
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(dropped), null, null));
+    const files = request.attachments.filter(t => !t.isImage);
+    const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));
+    if (unseen.length > 0)
+      await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
     const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
-    this.history.push(LocalChatMessage.user(text, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64"))), this.id));
+    const texts = LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id));
+    const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64")));
+    const paths = request.attachments.map(t => t.path);
+    this.withoutFiles = texts.length === 0 ? null : LocalChatMessage.user(text, pictures, this.id, paths);
+    this.history.push(LocalChatMessage.user([text, ...texts].join("\n\n"), pictures, this.id, paths));
   }
 
   private async listToolsAsync(): Promise<void> {
@@ -189,10 +196,9 @@ export class LocalTurn {
     const cut = this.room.cutOf(this.history, this.id);
     if (this.room.isFull(this.history) && cut.dropped.length > 0 && !await this.makeRoomAsync(cut))
       return null;
-    const first = await this.answerUnlessRefusedAsync(step);
+    const first = await this.answerUnlessRefusedAsync(step) ?? await this.answerWithoutFilesAsync(step);
     if (!Object.isNull(first))
       return first;
-    this.room.refuse(this.history);
     const smaller = this.room.cutOf(this.history, this.id);
     if (smaller.dropped.length > 0) {
       if (!await this.makeRoomAsync(smaller))
@@ -213,8 +219,20 @@ export class LocalTurn {
       if (!LocalRoom.isRefusal(error))
         throw error;
       await this.stream.flushAsync();
+      this.room.refuse(this.history);
       return null;
     }
+  }
+
+  private async answerWithoutFilesAsync(step: number): Promise<LocalChatAnswer | null> {
+    const message = this.withoutFiles;
+    if (Object.isNull(message))
+      return null;
+    this.withoutFiles = null;
+    this.history.splice(this.history.findIndex(t => t.turnId === this.id), 1, message);
+    this.room.restart();
+    await this.noteAsync(LocalResources.filesLeftOut);
+    return await this.answerUnlessRefusedAsync(step);
   }
 
   private async makeRoomAsync(cut: LocalHistoryCut): Promise<boolean> {
@@ -433,7 +451,7 @@ export class LocalTurn {
 
   private get otherFolders(): readonly string[] {
     const request = this.request;
-    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
+    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories, ...this.history.flatMap(t => t.files)];
   }
 
   private save(): void {
