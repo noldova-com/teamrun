@@ -27,12 +27,12 @@ export class OwedRemovalsMigrationTests {
     try {
       for (const operation of builder.toOperations())
         database.exec(operation.render(new SQLiteDialect()));
-      database.prepare(Resources.oweRemovals).run("Project", "/work", JSON.stringify(["p1"]));
-      database.prepare(Resources.oweRemovals).run("Scratch", null, JSON.stringify(["c2", "c1"]));
-      database.prepare(Resources.oweRemovals).run("Scratch", null, JSON.stringify(["c1", "p1"]));
+      database.prepare(Resources.oweRemovals).run("Pages", JSON.stringify(["p1"]));
+      database.prepare(Resources.oweRemovals).run("Scratch", JSON.stringify(["c2", "c1"]));
+      database.prepare(Resources.oweRemovals).run("Scratch", JSON.stringify(["c1", "p1"]));
       first = database.prepare(Resources.selectOwedRemovals).all("Scratch").map(t => String(t["name"])).join();
       database.prepare(Resources.settleRemovals).run("Scratch", JSON.stringify(["c1", "p1"]));
-      left = ["Scratch", "Project"].flatMap(t => database.prepare(Resources.selectOwedRemovals).all(t)).map(t => `${String(t["name"])} ${String(t["path"])}`).join();
+      left = ["Scratch", "Pages"].flatMap(t => database.prepare(Resources.selectOwedRemovals).all(t)).map(t => String(t["name"])).join();
     }
     finally {
       database.close();
@@ -40,6 +40,6 @@ export class OwedRemovalsMigrationTests {
 
     Assert.areEqual("20261222200000_OwedRemovals", migration.id);
     Assert.areEqual("c2,c1,p1", first);
-    Assert.areEqual("c2 null,p1 /work", left);
+    Assert.areEqual("c2,p1", left);
   }
 }

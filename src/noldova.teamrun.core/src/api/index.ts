@@ -176,7 +176,6 @@ export { TeammatesMigration } from "../models/migrations/teammates-migration.js"
 export { ActiveRun } from "../models/active-run.js";
 export { ApprovalAsk } from "../models/approval-ask.js";
 export { PermissionAsk } from "../models/permission-ask.js";
-export { OwedRemoval } from "../models/owed-removal.js";
 export { CheckpointRestore } from "../models/checkpoint-restore.js";
 export { MemberToken } from "../models/member-token.js";
 export { FileSnapshot } from "../models/file-snapshot.js";

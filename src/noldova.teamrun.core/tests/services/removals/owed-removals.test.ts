@@ -47,7 +47,7 @@ export class OwedRemovalsTests {
     Assert.areEqual("", files.filter(t => existsSync(t)).join());
     Assert.areEqual("", kept.filter(t => !existsSync(t)).join());
     Assert.areEqual(OwedRemovalKind.Pages, await OwedRemovalsTests.owedAsync(host));
-    Assert.areEqual(forgets ? [chat.id, project.id].join() : chat.id, host.checkpoints.deletes.map(t => t.folder.identity).join());
+    Assert.areEqual(chat.id, host.checkpoints.deletes.map(t => t.folder.identity).join());
     Assert.areEqual(0, host.log.lines.length);
   }
 
@@ -97,7 +97,6 @@ export class OwedRemovalsTests {
   @TestMethod
   public async keepsAndForgetsAtAStartWhatIsInUseAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const files = await OwedRemovalsTests.filesAsync(host, chat.id);
     const waiting = JSON.stringify({ message: { attachments: [{ path: files.at(-1) }] } });
@@ -108,7 +107,6 @@ export class OwedRemovalsTests {
     await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.Attachment, names);
     await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.ChatFolder, [chat.id]);
     await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.Scratch, [chat.id]);
-    await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.Project, [project.id], project.rootPath);
 
     await OwedRemovalsTests.sweepAsync(host);
 
@@ -146,16 +144,15 @@ export class OwedRemovalsTests {
     await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.Attachment, ["../loose.txt", "draft-files/../../chats"]);
     await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.ChatFolder, [".."]);
     await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.Scratch, ["../chats"]);
-    await OwedRemovalsTests.oweAsync(host, OwedRemovalKind.Project, [".."], host.directory.path);
 
     await OwedRemovalsTests.sweepAsync(host);
 
     const reason = "OutsideDataFolderException";
     Assert.areEqual([Resources.formatOwedFilesNotRemoved(reason), Resources.formatChatFolderKept("..", reason),
-      Resources.formatProjectCheckpointsKept("..", reason), Resources.formatScratchFolderKept("../chats", reason)].join("\n"), host.log.lines.join("\n"));
+      Resources.formatScratchFolderKept("../chats", reason)].join("\n"), host.log.lines.join("\n"));
     Assert.areEqual("true,true,true", ["loose.txt", "chats", "scratch"].map(t => existsSync(join(host.directory.path, t))).join());
     Assert.areEqual(0, host.checkpoints.deletes.length);
-    Assert.areEqual("ChatFolder,Scratch,Project,Attachment", await OwedRemovalsTests.owedAsync(host));
+    Assert.areEqual("ChatFolder,Scratch,Attachment", await OwedRemovalsTests.owedAsync(host));
   }
 
   @TestMethod
@@ -277,8 +274,8 @@ export class OwedRemovalsTests {
     return [...sent.sent.attachments, ...draft.attachments].map(t => t.path).concat(work, note, waiting);
   }
 
-  private static async oweAsync(host: CoreHost, kind: OwedRemovalKind, names: readonly string[], path: string | null = null): Promise<void> {
-    await host.context.database.connection.runInTransactionAsync(t => host.context.owedRemovals.addAsync(kind, names, t, path));
+  private static async oweAsync(host: CoreHost, kind: OwedRemovalKind, names: readonly string[]): Promise<void> {
+    await host.context.database.connection.runInTransactionAsync(t => host.context.owedRemovals.addAsync(kind, names, t));
   }
 
   private static async sweepAsync(host: CoreHost): Promise<void> {

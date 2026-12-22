@@ -15,11 +15,6 @@ import { OutsideDataFolderException } from "../../exceptions/outside-data-folder
 import { AttachmentNames } from "./attachment-names.js";
 
 export class OwnFiles {
-  public static requireName(name: string): void {
-    if (!AttachmentNames.isName(name))
-      throw new OutsideDataFolderException();
-  }
-
   public static find(dataDirectory: string, names: readonly string[]): string | null {
     names.forEach(t => OwnFiles.requireName(t));
     let path = dataDirectory;
@@ -35,5 +30,10 @@ export class OwnFiles {
       path = realpathSync(path);
     }
     return path;
+  }
+
+  private static requireName(name: string): void {
+    if (!AttachmentNames.isName(name))
+      throw new OutsideDataFolderException();
   }
 }

@@ -808,9 +808,9 @@ export class Resources {
   public static readonly deleteOpenReplyStepsFromSequence: string =
     "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly owedRemovalsMigrationId: string = "20261222200000_OwedRemovals";
-  public static readonly createOwedRemovals: string = "CREATE TABLE owedRemovals (kind TEXT NOT NULL, name TEXT NOT NULL, path TEXT, PRIMARY KEY (kind, name))";
-  public static readonly oweRemovals: string = "INSERT OR IGNORE INTO owedRemovals (kind, path, name) SELECT ?, ?, value FROM json_each(?)";
-  public static readonly selectOwedRemovals: string = "SELECT name, path FROM owedRemovals WHERE kind = ? ORDER BY rowid";
+  public static readonly createOwedRemovals: string = "CREATE TABLE owedRemovals (kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name))";
+  public static readonly oweRemovals: string = "INSERT OR IGNORE INTO owedRemovals (kind, name) SELECT ?, value FROM json_each(?)";
+  public static readonly selectOwedRemovals: string = "SELECT name FROM owedRemovals WHERE kind = ? ORDER BY rowid";
   public static readonly settleRemovals: string = "DELETE FROM owedRemovals WHERE kind = ? AND name IN (SELECT value FROM json_each(?))";
   public static readonly attachmentNameSeparator: string = "/";
   public static readonly outsideDataFolder: string = "It isn't a plain place in TeamRun's data folder, so it was left alone.";

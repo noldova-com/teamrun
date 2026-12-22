@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatIdParams, ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
   DetailKind, ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project } from "@noldova/teamrun.protocol";
@@ -31,7 +30,6 @@ import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { AttachmentRemovals } from "../removals/attachment-removals.js";
-import { OwnFiles } from "../removals/own-files.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { EngineServices } from "./engine-services.js";
 import { ParticipantContext } from "./participant-context.js";
@@ -148,23 +146,15 @@ export class KeptSessions {
   }
 
   public async releaseProjectAsync(project: Project): Promise<void> {
-    await this.releaseCheckpointsAsync(project.id, project.rootPath);
-  }
-
-  private async releaseCheckpointsAsync(projectId: string, rootPath: string, signal?: AbortSignal): Promise<void> {
     if (Object.isNull(this.checkpoints))
       return;
     try {
-      OwnFiles.requireName(projectId);
-      const [used] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProjectById, [projectId]));
-      if (!Object.isUndefined(used) || await this.checkpoints.deleteAsync(new WorkFolder(projectId, rootPath), signal))
-        await this.context.owedRemovals.settleAsync(OwedRemovalKind.Project, [projectId]);
-      else
-        this.log?.write(Resources.formatProjectCheckpointsKept(projectId, Resources.checkpointsHeldUpForProject));
+      if (!await this.checkpoints.deleteAsync(new WorkFolder(project.id, project.rootPath)))
+        this.log?.write(Resources.formatProjectCheckpointsKept(project.id, Resources.checkpointsHeldUpForProject));
     }
     catch (error) {
       const reason = error instanceof TimeoutException ? Resources.projectDeleteTimedOut : Resources.formatFailureKind(error);
-      this.log?.write(Resources.formatProjectCheckpointsKept(projectId, reason));
+      this.log?.write(Resources.formatProjectCheckpointsKept(project.id, reason));
     }
   }
 
@@ -184,15 +174,12 @@ export class KeptSessions {
   public async sweepFoldersAsync(signal: AbortSignal): Promise<void> {
     try {
       const owed = this.context.owedRemovals;
-      for (const { name } of await owed.listAsync(OwedRemovalKind.ChatFolder))
+      for (const chatId of await owed.listAsync(OwedRemovalKind.ChatFolder))
         if (!signal.aborted)
-          await this.releaseFolderAsync(name, signal);
-      for (const { name, path } of await owed.listAsync(OwedRemovalKind.Project))
-        if (!signal.aborted && !Object.isNull(path))
-          await this.releaseCheckpointsAsync(name, path, signal);
-      for (const { name } of await owed.listAsync(OwedRemovalKind.Scratch))
+          await this.releaseFolderAsync(chatId, signal);
+      for (const chatId of await owed.listAsync(OwedRemovalKind.Scratch))
         if (!signal.aborted)
-          await this.releaseScratchAsync(name);
+          await this.releaseScratchAsync(chatId);
     }
     catch (error) {
       this.log?.write(Resources.formatOwedFoldersNotRead(Resources.formatFailureKind(error)));

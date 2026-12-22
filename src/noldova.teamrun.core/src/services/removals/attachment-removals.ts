@@ -49,7 +49,7 @@ export class AttachmentRemovals {
   public async finishOwedAsync(): Promise<void> {
     const describe = (error: unknown): string => Resources.formatOwedFilesNotRemoved(Resources.formatFailureReason(error));
     try {
-      await this.finishAsync((await this.context.owedRemovals.listAsync(OwedRemovalKind.Attachment)).map(t => t.name), describe);
+      await this.finishAsync(await this.context.owedRemovals.listAsync(OwedRemovalKind.Attachment), describe);
     }
     catch (error) {
       this.log?.write(describe(error));

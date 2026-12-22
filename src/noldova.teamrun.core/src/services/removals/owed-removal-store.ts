@@ -10,7 +10,6 @@ import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 
 import type { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
-import { OwedRemoval } from "../../models/owed-removal.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -21,14 +20,14 @@ export class OwedRemovalStore {
     this.context = context;
   }
 
-  public async addAsync(kind: OwedRemovalKind, names: readonly string[], transaction: SqlTransaction, path: string | null = null): Promise<void> {
+  public async addAsync(kind: OwedRemovalKind, names: readonly string[], transaction: SqlTransaction): Promise<void> {
     if (names.length > 0)
-      await transaction.executeAsync(new SqlQuery(Resources.oweRemovals, [kind, path, JSON.stringify(names)]));
+      await transaction.executeAsync(new SqlQuery(Resources.oweRemovals, [kind, JSON.stringify(names)]));
   }
 
-  public async listAsync(kind: OwedRemovalKind): Promise<readonly OwedRemoval[]> {
+  public async listAsync(kind: OwedRemovalKind): Promise<readonly string[]> {
     return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectOwedRemovals, [kind])))
-      .map(t => new OwedRemoval(t.readString(Resources.nameColumn), t.readNullableString(Resources.pathColumn)));
+      .map(t => t.readString(Resources.nameColumn));
   }
 
   public async settleAsync(kind: OwedRemovalKind, names: readonly string[], transaction?: SqlTransaction): Promise<void> {

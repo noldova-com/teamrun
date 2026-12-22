@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
+import { DeleteFolderOutcome, type DeleteFolderRequest, DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -562,23 +562,30 @@ export class KeptSessionsTests {
     await host.engine.sweepFoldersAsync(new AbortController().signal);
 
     Assert.areEqual(`${deleted.id}|0`, kept);
-    Assert.areEqual([deleted.id, project.id].join(), host.checkpoints.deletes.map(t => t.folder.identity).join());
+    Assert.areEqual(deleted.id, host.checkpoints.deletes.map(t => t.folder.identity).join());
     Assert.areEqual(0, KeptSessionsTests.foldersOf(host, "scratch").length);
   }
 
   @TestMethod
-  public async finishesAForgottenProjectsCheckpointsAtTheNextStartAndThenOwesNothing(): Promise<void> {
+  public async leavesTheFolderOfAForgottenProjectWithACutShortRestoreAsItIsAtAStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
+    const edited = join(project.rootPath, "edited.txt");
+    const requests: string[] = [];
+    host.checkpoints.deleteFolderAsync = (request: DeleteFolderRequest): Promise<DeleteFolderResult> => {
+      requests.push(request.folder.identity);
+      writeFileSync(edited, "restored");
+      return Promise.resolve(new DeleteFolderResult(DeleteFolderOutcome.HeldUp));
+    };
     await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
-    host.checkpoints.deleteOutcome = DeleteFolderOutcome.Deleted;
+    const restored = readFileSync(edited, "utf8");
+    writeFileSync(edited, "edited later");
 
     await host.engine.sweepFoldersAsync(new AbortController().signal);
-    await host.engine.sweepFoldersAsync(new AbortController().signal);
 
-    Assert.areEqual(JSON.stringify([[project.id, project.rootPath], [project.id, project.rootPath]]),
-      JSON.stringify(host.checkpoints.deletes.map(t => [t.folder.identity, t.folder.path])));
+    Assert.areEqual("restored", restored);
+    Assert.areEqual(project.id, requests.join());
+    Assert.areEqual("edited later", readFileSync(edited, "utf8"));
   }
 
   @TestMethod
@@ -600,7 +607,7 @@ export class KeptSessionsTests {
     for (const chat of [await host.chats.createAsync(new ChatCreateParams(null, null)),
       await host.chats.createAsync(new ChatCreateParams(null, null))])
       await host.chats.deleteAsync(new ChatIdParams(chat.id));
-    const [first] = (await host.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder)).map(t => t.name);
+    const [first] = await host.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder);
     const stop = new AbortController();
     host.chats.findAsync = (): Promise<null> => {
       stop.abort();
@@ -620,7 +627,7 @@ export class KeptSessionsTests {
     for (const chat of [await host.chats.createAsync(new ChatCreateParams(null, null)),
       await host.chats.createAsync(new ChatCreateParams(null, null))])
       await host.chats.deleteAsync(new ChatIdParams(chat.id));
-    const [first] = (await host.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder)).map(t => t.name);
+    const [first] = await host.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder);
     const stop = new AbortController();
     const signals: (AbortSignal | undefined)[] = [];
     host.checkpoints.deleteFolderAsync = (_request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> => {

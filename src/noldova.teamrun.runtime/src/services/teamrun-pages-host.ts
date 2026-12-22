@@ -53,7 +53,7 @@ export class TeamRunPagesHost implements IPagesHost {
   }
 
   public async deletedChatsAsync(): Promise<readonly string[]> {
-    return (await this.removals.listAsync(OwedRemovalKind.Pages)).map(t => t.name);
+    return await this.removals.listAsync(OwedRemovalKind.Pages);
   }
 
   public async pagesRemovedAsync(chatId: string): Promise<void> {

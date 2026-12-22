@@ -3448,8 +3448,9 @@ export interface IChatEngine {
 
   /**
    * Finishes what `owedRemovals` still names, which the runtime runs at its start: the own folders of deleted and moved conversations, as
-   * `releaseFolderAsync` does, then the checkpoints of forgotten projects, then the scratch folders of deleted conversations. A folder no
-   * delete or move wrote down stays, also when its conversation is unknown. It releases nothing further once the signal aborts. Never rejects.
+   * `releaseFolderAsync` does, then the scratch folders of deleted conversations. A folder no delete or move wrote down stays, also when its
+   * conversation is unknown, and so do the checkpoints a forgotten project left, since deleting them can finish or take back a restore in
+   * the project's folder. It releases nothing further once the signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -4739,7 +4740,7 @@ export declare class Resources {
   public static readonly createListedApprovalsIndex: string;
   /** The owed removals migration's fixed id: `20261222200000_OwedRemovals`. */
   public static readonly owedRemovalsMigrationId: string;
-  /** Creates `owedRemovals`, the files each delete left to remove, by kind and name, with a forgotten project's root path. */
+  /** Creates `owedRemovals`, the files each delete left to remove, by kind and name. */
   public static readonly createOwedRemovals: string;
   /** Records files as owed: `kind`, `path`, and the names as a JSON array; one already owed stays as it is. */
   public static readonly oweRemovals: string;
@@ -14070,26 +14071,6 @@ export declare class WorkFolder {
 }
 
 /**
- * A row of `owedRemovals`: files a delete left to remove.
- */
-export declare class OwedRemoval {
-  /**
-   * What the files are found by: a chat's or project's id, or an attachment's name in its store, as `AttachmentNames` gives it.
-   */
-  public readonly name: string;
-  /**
-   * The forgotten project's root path, which its checkpoints are named with; `null` for the other kinds.
-   */
-  public readonly path: string | null;
-
-  /**
-   * @param name What the files are found by.
-   * @param path The forgotten project's root path, or `null`.
-   */
-  public constructor(name: string, path: string | null);
-}
-
-/**
  * TeamRun's MCP endpoint as one turn reaches it: its URL, and the bearer tokens a provider session presents to it, each issued for
  * the turn's tool session and revoked when that provider session ends.
  */
@@ -18440,8 +18421,6 @@ export declare enum OwedRemovalKind {
   Scratch = "Scratch",
   /** A chat's pages, by the chat's id. */
   Pages = "Pages",
-  /** A forgotten project's checkpoints, by the project's id, with its root path. */
-  Project = "Project",
   /** A file or folder of the attachments, by its name as `AttachmentNames` gives it. */
   Attachment = "Attachment"
 }
@@ -18454,11 +18433,10 @@ export declare class OwedRemovalStore {
   public constructor(context: DatabaseContext);
   /**
    * Writes files down in the transaction of the delete they go with; none for an empty list.
-   * @param path A forgotten project's root path; `null` by default.
    */
-  public addAsync(kind: OwedRemovalKind, names: readonly string[], transaction: SqlTransaction, path?: string | null): Promise<void>;
-  /** Lists what a kind still owes, oldest first. */
-  public listAsync(kind: OwedRemovalKind): Promise<readonly OwedRemoval[]>;
+  public addAsync(kind: OwedRemovalKind, names: readonly string[], transaction: SqlTransaction): Promise<void>;
+  /** Lists the names of what a kind still owes, oldest first. */
+  public listAsync(kind: OwedRemovalKind): Promise<readonly string[]>;
   /** Forgets files that are gone, or that a draft or waiting message holds again. */
   public settleAsync(kind: OwedRemovalKind, names: readonly string[], transaction?: SqlTransaction): Promise<void>;
 }
@@ -18490,8 +18468,6 @@ export declare class AttachmentNames {
  * it, no link is followed.
  */
 export declare class OwnFiles {
-  /** Refuses a text that isn't a plain file or folder name with an `OutsideDataFolderException`. */
-  public static requireName(name: string): void;
   /**
    * Finds a file or folder by its names below the data directory, the top folder first, which is resolved once when it is a link.
    * @returns Its path; `null` when it is missing.
