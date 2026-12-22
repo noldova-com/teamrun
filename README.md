@@ -501,6 +501,7 @@ The Dependency pins check holds a shipped package's peer dependencies, as it hol
 A peer on one of the packages Noldova Desktop shares with every module, its own, context's and the kit's, may instead take a range of the one form `>=<lowest> <first refused>`, ending at the next minor below 1.0, or the next major from 1.0, that includes the pin of the project that installs it, the root's, or `src/`'s for the window part, and that project's lockfile then locks that pin.
 Angular stays at one exact version until Noldova Desktop takes a range on a window part's Angular peers.
 A module declaration under `src/`, `module.json`, must name `noldovaDesktop` in that form, from a version to the next minor below 1.0, or the next major from 1.0, and every TeamRun package's peers on Noldova Desktop's packages must take that same range.
+The Type-only packages check, among the checks that read, fails when the app's lockfile has a package that `app/package.json` names in `desktop.packaging.typeOnlyPeers` as anything but a peer, since the app would then ship it: `@anthropic-ai/sdk`, whose types the providers use and whose code nothing loads.
 The OnPush strategies check, among the checks that read, fails on any `changeDetection` key whose value isn't `ChangeDetectionStrategy.Eager` in a `.ts` or `.mts` file the repository holds, naming its file and line, as ui-components' own check does: OnPush is every component's default since Angular 22, so a component leaves the strategy out, and writes one only to choose Eager, with the reason.
 It fails, too, when it finds no such file.
 The Pre-install imports check, among the checks that read, follows the imports of `scripts/set-version.ts` and `scripts/installs/root-install.ts`, which run before `npm ci`, through every file of their own they import, statically, by re-export or dynamically, and fails on any import that isn't a `node:` module or one of their own files, naming the file, the module and the entry point, and on a file it can't read.
@@ -892,7 +893,7 @@ Its third-party packages keep their own licenses, which their packages carry.
 The app carries these third-party files, each under its own license:
 
 - `app/assets/dictionaries/en-US-10-1.bdic`, the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` beside it, built in the form the Hunspell dictionaries' `HUNSPELL-DICTIONARIES-COPYING.txt` covers: GPL 2.0, LGPL 2.1, MPL 1.1 or LGPL 3.0.
-- `app/assets/licenses/third-party`, the license texts of `@xterm/addon-serialize`, `@xterm/headless` (MIT, the xterm.js authors) and `standardwebhooks` (MIT, Svix), which the app ships and whose packages carry no license file of their own.
+- `app/assets/licenses/third-party`, the license texts of `@xterm/addon-serialize` and `@xterm/headless` (MIT, the xterm.js authors), which the app ships and whose packages carry no license file of their own.
 
 The AI providers, Angular, Azure DevOps, Electron, GitHub, Hunspell, Linux, macOS, npm, Vitest, Windows and the other product names used here are names of their owners.
 
