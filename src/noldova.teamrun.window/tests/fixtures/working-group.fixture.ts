@@ -26,11 +26,10 @@ export class WorkingGroup {
   public readonly rows: readonly string[];
   public readonly hiddenCount: number;
   public readonly endedRows: readonly string[];
-  public readonly textRows: readonly string[];
   public readonly runningCount: number;
 
   public constructor(private readonly feed: OtherChatsFeed, statuses: readonly MessageStatus[], between: readonly (readonly MessageDetail[])[] = [],
-    first: number = 1, isNameClosed: boolean = false) {
+    first: number = 1) {
     const rows: string[] = [];
     const endedRows: string[] = [];
     let sequence = first;
@@ -52,7 +51,6 @@ export class WorkingGroup {
     this.rows = rows;
     this.hiddenCount = hiddenCount;
     this.endedRows = endedRows;
-    this.textRows = isNameClosed ? endedRows.filter((t, index) => t === `m${first}` || index === endedRows.length - 1) : endedRows;
     this.runningCount = statuses.filter(t => t === MessageStatus.Running).length;
   }
 
@@ -72,7 +70,7 @@ export class WorkingGroup {
 
   public async openAsync(): Promise<void> {
     await this.feed.openAsync();
-    await Wait.until(() => expect([this.textBottoms().length, this.feed.all(".work-stop").length > 0]).toEqual([this.textRows.length, this.runningCount > 0]),
+    await Wait.until(() => expect([this.textBottoms().length, this.feed.all(".work-stop").length > 0]).toEqual([this.endedRows.length, this.runningCount > 0]),
       MarkdownWait.coldImport);
     await this.feed.scrollToEndAsync();
   }

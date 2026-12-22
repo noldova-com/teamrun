@@ -72,6 +72,7 @@ export class LocalResources {
   public static readonly carriageReturn: number = 13;
   public static readonly lineFeed: number = 10;
   public static readonly base64Encoding: "base64" = "base64";
+  public static readonly searchedValueLength: number = 8;
   public static readonly patternCharacters: RegExp = /[\\^$.*+?()[\]{}|/]/gu;
   public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
   public static readonly unauthorizedStatus: number = 401;
@@ -225,20 +226,12 @@ export class LocalResources {
   public static readonly urlField: string = "url";
   public static readonly objectType: string = "object";
   public static readonly inputSchemaField: string = "inputSchema";
-  public static readonly requiredField: "required" = "required";
-  public static readonly referenceField: "$ref" = "$ref";
-  public static readonly referenceStart: string = "#";
-  public static readonly schemaTypes: ReadonlySet<string> = new Set(["string", "number", "integer", "boolean", "object", "array", "null"]);
+  public static readonly defaultField: string = "default";
+  public static readonly examplesField: string = "examples";
+  public static readonly schemaTextWords: ReadonlySet<string> = new Set(["title", "description", "$comment"]);
+  public static readonly schemaDataWords: ReadonlySet<string> = new Set(["enum", "const"]);
   public static readonly schemaNamedWords: ReadonlySet<string> = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas",
     "dependentRequired", "dependencies"]);
-  public static readonly schemaNestedWords: ReadonlySet<string> = new Set(["items", "prefixItems", "additionalItems", "unevaluatedItems", "contains",
-    "additionalProperties", "unevaluatedProperties", "propertyNames", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
-  public static readonly schemaLimitWords: ReadonlySet<string> = new Set(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
-    "minLength", "maxLength", "minItems", "maxItems", "minContains", "maxContains", "minProperties", "maxProperties"]);
-  public static readonly schemaRuleWords: ReadonlySet<string> = new Set(["pattern", "format"]);
-  public static readonly schemaWords: ReadonlySet<string> = new Set([...LocalResources.schemaNamedWords, ...LocalResources.schemaNestedWords,
-    ...LocalResources.schemaLimitWords, ...LocalResources.schemaRuleWords, "type", "required", "$ref", "$schema", "$id", "$anchor", "$comment", "title",
-    "description", "default", "examples", "enum", "const", "uniqueItems", "readOnly", "writeOnly", "deprecated", "contentEncoding", "contentMediaType"]);
   public static readonly annotationsField: string = "annotations";
   public static readonly readOnlyHintField: string = "readOnlyHint";
   public static readonly isErrorField: string = "isError";

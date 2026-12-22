@@ -158,7 +158,7 @@ export class PackageTestCheck implements ISelectableCheck {
         return new CheckSelection(testsPassed && result.discovered > 0, PackageTestCheck.UNIT, result.discovered, result.selected);
       }
       const covered = packages.filter(t => !t.isAngular);
-      const count = await this.coverage.measureAsync(coverage, covered.map(t => ({ name: t.name, productionDirectory: layout.locateInstalled(t), sourceDirectory: layout.locateSource(t, PackageTestCheck.SOURCE_FOLDER) })), output,
+      const count = await this.coverage.measureAsync(coverage, covered.map(t => ({ name: t.name, productionDirectory: layout.locateInstalled(t.name), sourceDirectory: layout.locateSource(t, PackageTestCheck.SOURCE_FOLDER) })), output,
         PackageTestCheck.listWindowEntries(covered, packages));
       const excluding = packages.filter(t => t.coverageExclusions !== PackageTestCheck.NO_EXCLUSIONS).map(t => t.name);
       if (excluding.length > 0)

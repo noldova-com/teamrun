@@ -12,6 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect } from "playwright/test";
 
+import { PointerPlace } from "./fixtures/pointer-place.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import type { StartedProcess } from "./fixtures/started-process.ts";
 
@@ -59,7 +60,7 @@ test("Stop ends a child that an added ACP agent's command, run once from its car
   await expect(ask).toBeVisible({ timeout: 60_000 });
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
-    await testInfo.attach(`approving-terminal-card-${look}`, { body: await ask.screenshot(), contentType: "image/png" });
+    await testInfo.attach(`approving-terminal-card-${look}`, { body: await PointerPlace.shotAsync(ask), contentType: "image/png" });
   }
   await page.emulateMedia({ colorScheme: "light" });
   await ask.getByRole("button", { name: "Run once", exact: true }).click();

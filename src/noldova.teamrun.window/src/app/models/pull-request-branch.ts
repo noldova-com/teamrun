@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { GitHubNames } from "@noldova/git.github.protocol";
+import { HostReference } from "@noldova/git.hosting.protocol";
+
 import { Resources } from "../../resources";
 
 export class PullRequestBranch {
@@ -21,6 +24,11 @@ export class PullRequestBranch {
 
   public get key(): string {
     return Resources.formatPullRequestBranchKey(this.repository, this.branch);
+  }
+
+  public referenceOf(number: number): HostReference {
+    const end = this.path.lastIndexOf("/");
+    return new HostReference(GitHubNames.moduleId, this.path.slice(0, end), this.path.slice(end + 1), number);
   }
 
   public get repository(): string {

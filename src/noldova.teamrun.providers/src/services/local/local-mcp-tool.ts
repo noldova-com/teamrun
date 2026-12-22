@@ -19,14 +19,12 @@ import type { LocalSavedValues } from "./local-saved-values.js";
 export class LocalMcpTool {
   public readonly tool: LocalChatTool;
   public readonly saved: LocalSavedValues;
-  private readonly parameters: LocalMcpParameters;
   private readonly client: Client;
   private readonly nativeName: string;
   private readonly broken: () => void;
 
   public constructor(offeredName: string, listed: LocalChatTool, saved: LocalSavedValues, client: Client, broken: () => void) {
-    this.parameters = new LocalMcpParameters(listed.parameters, saved);
-    this.tool = new LocalChatTool(offeredName, saved.hide(listed.description), this.parameters.schema);
+    this.tool = new LocalChatTool(offeredName, saved.hide(listed.description), new LocalMcpParameters(listed.parameters, saved).schema);
     this.saved = saved;
     this.client = client;
     this.nativeName = listed.name;
@@ -39,7 +37,7 @@ export class LocalMcpTool {
 
   public async callAsync(input: JsonObject, signal: AbortSignal): Promise<unknown> {
     try {
-      const params = { name: this.nativeName, arguments: this.parameters.nativeInputOf(input) };
+      const params = { name: this.nativeName, arguments: input };
       return await LocalMcpRequest.runAsync(signal, own => this.client.request({ method: LocalResources.mcpCallMethod, params }, CallToolResultSchema,
         { signal: own, timeout: LocalResources.mcpCallTimeout }));
     }

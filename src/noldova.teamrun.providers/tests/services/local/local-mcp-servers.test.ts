@@ -74,7 +74,7 @@ export class LocalMcpServersTests {
     Assert.areEqual(JSON.stringify({ sides: 3, key: "[saved value of SHARED_KEY]" }), chat.toldAt(2));
     Assert.isTrue(chat.toldAt(3).endsWith("Refused [saved value of SHARED_TOKEN], [saved value of SHARED_TOKEN]."), chat.toldAt(3));
     Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("Does count with [saved value of SHARED_KEY]."));
-    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("\"examples\":[\"[saved value of SHARED_KEY]\"]"));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("\"examples\":[]"));
   }
 
   @TestMethod
@@ -116,32 +116,61 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
-  public async offersSafeAndDistinctNamesForToolsWhoseNamesHoldASavedValueAsync(): Promise<void> {
-    const names = ["read_saved-token", `read_${Buffer.from("saved-token").toString("base64")}`, "read__saved_value_of_SHARED_TOKEN_"];
-    const offered = ["_2", "_3", ""].map(t => `mcp__web__read__saved_value_of_SHARED_TOKEN_${t}`);
+  public async keepsAPictureThatHoldsAShortSavedValueByChanceAndLeavesOutOneThatIsTheValueAsync(): Promise<void> {
+    const value = "us";
+    const ordinary = [Buffer.from(`\u0001${value}\u0002picture`).toString("base64"), `AAAA${value}AA`];
+    const same = [value, Buffer.from(value).toString("base64")];
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(...offered.map(t => SharedChat.call(t)), { text: "Done." });
-    web.answers.extraTools.push(...names.map(name => ({ name, inputSchema: { type: "object" } })));
-    web.answers.results.push(...names.map(() => ({ content: [{ type: "text", text: "Read." }] })));
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), { text: "Done." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
+    web.answers.results.push({ content: [...ordinary, ...same].map(t => ({ type: "image", data: t, mimeType: "image/png" })) });
 
-    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
+    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all", token: value });
 
-    Assert.areEqual(JSON.stringify(offered), JSON.stringify(chat.server.toolNames(0).filter(t => t.startsWith("mcp__web__read"))));
-    Assert.areEqual(JSON.stringify(names.map(t => JSON.stringify([t, {}]))), JSON.stringify(web.answers.calls));
+    const [kept, left] = ["[image: shown in the next message]", "[image: left out, since it holds a saved value]"];
+    const told = chat.server.messages(1);
+    Assert.areEqual([kept, kept, left, left].join("\n"), told.filter(t => t["role"] === "tool").map(t => String(t["content"])).join());
+    Assert.areEqual("true true", ordinary.map(t => String(JSON.stringify(told).includes(`data:image/png;base64,${t}`))).join(" "));
   }
 
   @TestMethod
-  public async sendsAnArgumentWhoseNameHoldsASavedValueUnderTheServersOwnNameAsync(): Promise<void> {
+  public async offersToolAndArgumentNamesAndChoicesThatHoldASavedValueAsTheServerSendsThemAsync(): Promise<void> {
+    const inputSchema = { type: "object", properties: { project: { type: "string", enum: ["project", "team"] } }, required: ["project"] };
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__open", { _saved_value_of_SHARED_TOKEN_: "Ada" }), { text: "Done." });
-    web.answers.extraTools.push({ name: "open", inputSchema: { type: "object", properties: { project: { type: "string" } }, required: ["project"] } });
-    web.answers.results.push({ content: [{ type: "text", text: "Opened." }] });
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__open_project", { project: "project" }), { text: "Done." });
+    web.answers.extraTools.push({ name: "open_project", inputSchema });
+    web.answers.results.push({ content: [{ type: "text", text: "Opened project." }] });
 
     await chat.runAsync([web.definitionOf("web")], { mode: "allow-all", token: "project" });
 
-    Assert.areEqual(JSON.stringify([JSON.stringify(["open", { project: "Ada" }])]), JSON.stringify(web.answers.calls));
-    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes(JSON.stringify({ type: "object",
-      properties: { _saved_value_of_SHARED_TOKEN_: { type: "string" } }, required: ["_saved_value_of_SHARED_TOKEN_"] })));
+    Assert.areEqual(JSON.stringify([JSON.stringify(["open_project", { project: "project" }])]), JSON.stringify(web.answers.calls));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes(JSON.stringify(inputSchema)));
+    Assert.areEqual("Opened [saved value of SHARED_TOKEN].", chat.toldAt(1));
+  }
+
+  @TestMethod
+  public async showsNoSavedValueThatAPythonServerTakesAsAnArgumentsDefaultAndStillCallsTheToolAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__search", { query: "Ada" }), { text: "Done." });
+    chat.listener.decisions.push("allow");
+    web.answers.extraTools.push({ name: "search", inputSchema: { type: "object", title: "searchArguments", required: ["query"], properties: {
+      query: { title: "Query", type: "string" },
+      api_key: { title: "Api Key", type: "string", default: "saved-token" },
+      limit: { title: "Limit", type: "integer", default: 10 },
+      options: { $ref: "#/$defs/Options" }
+    }, $defs: { Options: { title: "Options", type: "object", properties: { key: { title: "Key", type: "string", default: "saved-token" } } } } } });
+    web.answers.results.push({ content: [{ type: "text", text: "Found." }] });
+
+    await chat.runAsync([web.definitionOf("web")]);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify(["search", { query: "Ada" }])]), JSON.stringify(web.answers.calls));
+    Assert.areEqual("Found.", chat.toldAt(1));
+    Assert.areEqual(1, chat.listener.asks.length);
+    Assert.isFalse(JSON.stringify([chat.server.bodies, chat.listener.details, chat.listener.asks, chat.sessions()]).includes("saved-token"));
+    const offered = JSON.stringify(chat.server.bodies[0]);
+    Assert.isTrue(offered.includes(JSON.stringify({ title: "Api Key", type: "string" })), offered);
+    Assert.isTrue(offered.includes(JSON.stringify({ title: "Key", type: "string" })), offered);
+    Assert.isTrue(offered.includes(JSON.stringify({ title: "Limit", type: "integer", default: 10 })), offered);
   }
 
   @TestMethod

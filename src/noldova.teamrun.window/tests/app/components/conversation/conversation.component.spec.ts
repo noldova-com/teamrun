@@ -51,6 +51,7 @@ import { ComposerComponent } from "../../../../src/app/components/composer/compo
 import { ConversationComponent } from "../../../../src/app/components/conversation/conversation.component";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
@@ -84,6 +85,8 @@ describe("ConversationComponent", () => {
       .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, replied], false, false)
         .toJson())
       .answer(MethodName.ChatRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
+    ChatDetails.register(context);
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }, CodeHighlightingFixture.sharedShiki]
@@ -96,6 +99,7 @@ describe("ConversationComponent", () => {
   });
 
   afterEach(() => {
+    ChatDetails.release(context);
     ChatStoreService.release(context);
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });

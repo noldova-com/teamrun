@@ -85,7 +85,7 @@ describe("the organization messages page's docs shot of a manager's chat whose e
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "org-alice");
     fixture.componentRef.setInput("title", OrganizationChats.alice.title);
-    element().style.width = "426px";
+    element().style.width = "560px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -108,7 +108,10 @@ describe("the organization messages page's docs shot of a manager's chat whose e
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("org-alice"));
     await Wait.until(() => expect([...line()?.querySelectorAll(".nol-teamrun-answer-words") ?? []].map(t => t.textContent.trim()))
-      .toEqual(["Keys hidden · Send keys to Build", "Keys hidden · Send keys to a terminal"]));
+      .toEqual(["2 tool calls: 1 allowed once, 1 denied"]));
+    Required.of(line()?.querySelector<HTMLElement>(".nol-teamrun-answer-run") ?? undefined).click();
+    await Wait.until(() => expect([...line()?.querySelectorAll(".nol-teamrun-answer-words") ?? []].map(t => t.textContent.trim()))
+      .toEqual(["2 tool calls: 1 allowed once, 1 denied", "Keys hidden · Send keys to Build", "Keys hidden · Send keys to a terminal"]));
     await DocsShot.takeAsync("organization-keys-hidden", DocsShot.rowOf(Required.of(line())));
   });
 });
