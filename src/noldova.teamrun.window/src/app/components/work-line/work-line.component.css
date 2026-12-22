@@ -468,8 +468,12 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   margin-block-start: var(--nol-space-1);
 }
 
-.work-body > nol-teamrun-activity-block.single {
-  padding-inline-end: calc(var(--nol-icon) + var(--nol-space-2));
+.work-body > nol-teamrun-activity-block ::ng-deep > .calls > .call > .call-body {
+  grid-column: 1 / -1;
+}
+
+.work-body > nol-teamrun-activity-block ::ng-deep > .calls > .call > .call-thought {
+  margin-inline-end: var(--nol-icon-button-target);
 }
 
 .work-message {
@@ -510,10 +514,6 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   position: relative;
   justify-self: start;
   max-width: calc(100% - var(--nol-icon-button-target));
-}
-
-.work-note > .work-body[data-lone-step] {
-  max-width: calc(100% - var(--nol-icon) - var(--nol-space-2));
 }
 
 .work-note .work-message {

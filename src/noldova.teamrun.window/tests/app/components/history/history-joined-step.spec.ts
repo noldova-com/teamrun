@@ -48,6 +48,7 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     return range.getBoundingClientRect().top;
   };
   const readBox = (): DOMRect => Required.of(textOf("All 12 pass.").parentElement?.closest(":is(.work-message, .call-body)")).getBoundingClientRect();
+  const sidesMoved = (before: DOMRect, after: DOMRect): number => Math.max(Math.abs(after.left - before.left), Math.abs(after.right - before.right));
   const viewTop = (): number => Required.of(feed.view.viewport()).getBoundingClientRect().top;
   const joinAsync = (first: readonly MessageDetail[], ...others: readonly MessageDetail[]): Promise<void> =>
     feed.putAsync(line + 1, `m${String(line)}`, [...first, ...others], MessageStatus.Running, 3);
@@ -154,7 +155,7 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
 
       expect(Math.abs(before - viewTop() - place)).toBeLessThan(1);
       expect(before - start.top).toBeGreaterThan(200);
-      expect(Math.abs(readBox().width - start.width)).toBeLessThan(1);
+      expect(sidesMoved(start, readBox())).toBeLessThan(1);
       expect(Math.abs(textTop("All 12 pass.") - before)).toBeLessThan(1);
     });
   });
@@ -162,13 +163,13 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
   it.each([
     { name: "a command's output", first: longCommand },
     { name: "a thought", first: longThought }
-  ])("keeps the reading width of $name with larger text", async ({ first }) => {
+  ])("keeps both sides of $name in place with larger text", async ({ first }) => {
     document.documentElement.style.fontSize = "24px";
     await openAsync(first, 0, 0);
-    const { width } = readBox();
+    const start = readBox();
     await joinAsync(first, ...second);
 
-    expect(Math.abs(readBox().width - width)).toBeLessThan(1);
+    expect(sidesMoved(start, readBox())).toBeLessThan(1);
   });
 
   it("leaves a scroll the reader makes just after a step joins where it went", async () => {
