@@ -62,6 +62,10 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+ ChatReplySettings,
+ ProviderModel,
+ RunningSettings,
+ RunningSettingsParams,
   ChatMember,
   ChatMemberModeParams,
   ChatMemberSettings,
@@ -618,6 +622,22 @@ export declare class GuidFormatException extends CoreException {
 
   /**
    * Initializes the exception, with a message saying which form a Guid takes.
+   */
+  public constructor();
+}
+
+/**
+ * A place to remove files from isn't a plain one in TeamRun's data folder: a name leads out of it, or a link stands on the way below
+ * its top folders.
+ */
+export declare class OutsideDataFolderException extends CoreException {
+  /**
+   * The exception's name, `"OutsideDataFolderException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception, with `Resources.outsideDataFolder` as its message.
    */
   public constructor();
 }
@@ -1366,6 +1386,13 @@ export interface ITurnListener {
    * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanReturned?(): void;
+
+  /**
+   * Notes the mode the turn's session says it works in once it left its plan mode by itself. It only names the mode: what the turn and its
+   * sub-agents may do doesn't change, which `onPlanLeftAsync` alone does. Absent on a listener that doesn't track it.
+   * @param mode The id of the mode, as the adapter lists it.
+   */
+  onWorkingMode?(mode: string): void;
 }
 
 /**
@@ -2296,6 +2323,13 @@ export interface IMessagesService {
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * Finds what a teammate's last reply in a chat ran with, without loading the reply.
+   * @param teammateId The teammate, or null for the chat's default one.
+   * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
+   */
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat.
    */
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
@@ -2346,6 +2380,27 @@ export interface IMessagesService {
    * @returns The next sequence.
    */
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * Finds the place before a chat's waiting replies: those still `Pending`, each with the person's or another chat's message it answers
+   * while none of that message's replies has started.
+   * @param chatId The conversation id.
+   * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
+   * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
+   * @param transaction The transaction to read in.
+   * @returns The place; the chat's end when nothing waits.
+   */
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
+   * sequence in its row, its stored form, its facts and the chat's reading position, and logs an update.
+   * @param place The place `findWaitingPlaceAsync` gave in the same transaction.
+   * @param count How many messages the caller inserts at the place.
+   * @param transaction The transaction to work in.
+   * @returns What moved; empty when nothing had to.
+   */
+  makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
 
   /**
    * Inserts a message and logs the insert.
@@ -2813,9 +2868,26 @@ export interface IProvidersService {
 }
 
 /**
+ * The models of the providers: those last read, or read now.
+ */
+export interface IKnownModels {
+  /**
+   * The models of a provider's last whole list, without asking the provider.
+   * @param providerId The provider, or null for the usual account of a kind, whose list isn't kept.
+   * @returns The models; none before the first read.
+   */
+  knownModelsOf(providerId: string | null): readonly ProviderModel[];
+
+  /**
+   * Reads a provider's models, efforts and modes now.
+   */
+  modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+}
+
+/**
  * The provider methods of the catalog over the registered adapters.
  */
-export interface IProviderKindsService {
+export interface IProviderKindsService extends IKnownModels {
   /**
    * Lists the registered kinds, each saying whether it can name a chat.
    * @returns Their descriptors.
@@ -3431,9 +3503,10 @@ export interface IChatEngine {
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
 
   /**
-   * Releases, as `releaseFolderAsync` does, every own folder in the data folder whose conversation is gone or now has a project; the
-   * runtime runs it at its start, then removes every scratch folder whose conversation is gone. It releases no further folder once the
-   * signal aborts. Never rejects.
+   * Finishes what `owedRemovals` still names, which the runtime runs at its start: the own folders of deleted and moved conversations, as
+   * `releaseFolderAsync` does, then the scratch folders of deleted conversations. A folder no delete or move wrote down stays, also when its
+   * conversation is unknown, and so do the checkpoints a forgotten project left, since deleting them can finish or take back a restore in
+   * the project's folder. It releases nothing further once the signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -3527,6 +3600,22 @@ export interface IChatEngine {
    * @throws ServiceException `Unauthorized` for a token of no running turn.
    */
   runningReplyOf(senderToken: string): Message;
+
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
+   * @param params The project, or null for the chats without one.
+   * @param models The providers' models.
+   * @returns One entry for a chat's default teammate once it was chosen there, and one for each teammate in a chat whose provider can run.
+   */
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees.
+   * @param params The turn's sender token.
+   * @param models The providers' models, read now for a provider whose list isn't kept.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }
 
 /**
@@ -4721,6 +4810,26 @@ export declare class Resources {
   public static readonly fillApprovalChats: string;
   /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
   public static readonly createListedApprovalsIndex: string;
+  /** The owed removals migration's fixed id: `20261222200000_OwedRemovals`. */
+  public static readonly owedRemovalsMigrationId: string;
+  /** Creates `owedRemovals`, the files each delete left to remove, by kind and name. */
+  public static readonly createOwedRemovals: string;
+  /** Records files as owed: `kind`, and the names as a JSON array; one already owed stays as it is. */
+  public static readonly oweRemovals: string;
+  /** Reads the names a kind still owes, oldest first: `kind`. */
+  public static readonly selectOwedRemovals: string;
+  /** Forgets owed files that are gone or in use again: `kind`, and the names as a JSON array. */
+  public static readonly settleRemovals: string;
+  /** Separates the parts of an attachment's name in `owedRemovals`, on every system. */
+  public static readonly attachmentNameSeparator: string;
+  /** The message of `OutsideDataFolderException`. */
+  public static readonly outsideDataFolder: string;
+  /** Reads the path of every message's attachments, leaving out a message or an entry it can't read. */
+  public static readonly selectAttachmentPaths: string;
+  /** Reads the paths the drafts of chats name, with each one's chat: the chats' ids as a JSON array. */
+  public static readonly selectDraftPaths: string;
+  /** Reads the paths the waiting messages of chats name, with each one's chat and id: the chats' ids as a JSON array. */
+  public static readonly selectWaitingPaths: string;
   /** The owed reclaims migration's fixed id: `20261213100000_OwedReclaims`. */
   public static readonly owedReclaimsMigrationId: string;
   /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
@@ -5586,7 +5695,7 @@ export declare class Resources {
    */
   public static readonly nativeSessionIdColumn: string;
   /**
-   * Selects the latest compatible native session using the conversation sequence index.
+   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -6296,10 +6405,6 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
-  /** Why the sweep of sent files removes nothing while a message names a file by a blank path. */
-  public static readonly sentPathBlank: string;
-  /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
-  public static readonly selectAttachmentPaths: string;
   /** Selects the approved questions whose answer hasn't reached its provider, by id. */
   public static readonly selectUnsentAnswers: string;
   /** Selects each teammate's latest reply that reports usage in each chat, while that reply is in the teammate's current session there. */
@@ -8627,7 +8732,7 @@ export declare class Resources {
   public static formatSpaceNotReclaimed(reason: string): string;
 
   /**
-   * Composes the log line for a draft the start-up sweep could not read, naming the conversation by its id's last
+   * Composes the log line for a discarded draft that could not be read, naming the conversation by its id's last
    * `loggedIdLength` characters.
    */
   public static formatDraftNotRead(chatId: string, reason: string): string;
@@ -9019,7 +9124,7 @@ export declare class Resources {
   /**
    * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexed before
    * `messageFacts`, kept for the migrations.
-   * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
+   * A row whose JSON isn't valid counts too.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -9207,18 +9312,18 @@ export declare class Resources {
   public static formatKeptSessionsNotClosed(kind: string, reason: string): string;
 
   /**
-   * The log line of a start whose chats' folders couldn't be listed, so none was released.
-   * @param reason The failure's name.
+   * The log line of files that go with an earlier delete and couldn't all be removed at a start.
+   * @param reason Why, by the failure's name.
    * @returns The line.
    */
-  public static formatChatFoldersNotSwept(reason: string): string;
+  public static formatOwedFilesNotRemoved(reason: string): string;
 
   /**
-   * The log line of a start whose chats' scratch folders couldn't be listed, so none was removed.
+   * The log line of a start that couldn't read which folders and checkpoints go with an earlier delete, so it removed none.
    * @param reason The failure's name.
    * @returns The line.
    */
-  public static formatScratchFoldersNotSwept(reason: string): string;
+  public static formatOwedFoldersNotRead(reason: string): string;
 
   /**
    * The log line of a start whose shared images couldn't be cleaned, so the start went on without it.
@@ -11252,6 +11357,21 @@ export declare class WakeTurn implements ITurnListener {
   public instructionEditsNowAsync(): Promise<ReadonlyMap<string, string>>;
 
   /**
+   * Sets how `selectServersAsync` picks the shared servers, once the turn's reply runs.
+   * @param select Picks the servers for an account, until the signal aborts.
+   */
+  public selectServersWith(select: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection>): void;
+
+  /**
+   * Picks the shared MCP servers for the turn, each with its values, as they are set now: when the turn starts to work, or right after the
+   * person approved its plan when it began in plan mode.
+   * @param provider The account the turn runs on.
+   * @param signal Ends the pick: it then answers with none.
+   * @returns The servers assigned to the account and member, or none while the reply only reads, plans or may not work yet.
+   */
+  public selectServersAsync(provider: Provider | null, signal: AbortSignal): Promise<SharedMcpSelection>;
+
+  /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
    * ends, so a `teamrun` command from the process acts as the reply. Refuses a token still routed to a running turn, this turn's own included, and any
    * token once the reply has ended.
@@ -11335,6 +11455,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeft(): void;
   /** @inheritdoc */
   public onPlanReturned(): void;
+  /** @inheritdoc */
+  public onWorkingMode(mode: string): void;
 
   /**
    * @inheritdoc
@@ -11725,6 +11847,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly branchPushes: BranchPushStore;
   /**
+   * The files each delete left to remove.
+   */
+  public readonly owedRemovals: OwedRemovalStore;
+  /**
    * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
    */
   public readonly messageTable: MessageTable;
@@ -11862,9 +11988,10 @@ export declare class ChatFolders {
 
   /**
    * @param chatId The conversation id.
-   * @returns Whether the folder exists.
+   * @returns The folder's path; `null` when it is missing.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    */
-  public exists(chatId: string): boolean;
+  public find(chatId: string): string | null;
 
   /**
    * Makes the folder and its Git root when either is missing, keeping what the folder holds; the Git root's `HEAD`, which tells
@@ -11875,11 +12002,6 @@ export declare class ChatFolders {
    * @throws {Error} When the system refuses to make it.
    */
   public prepare(chatId: string): string;
-
-  /**
-   * @returns The ids of the folders under the data directory's `chats` folder, in no set order.
-   */
-  public list(): readonly string[];
 
   /**
    * Counts the folder's files, at any depth, its `.git` left out, reading the folder asynchronously.
@@ -11911,6 +12033,7 @@ export declare class ChatFolders {
   /**
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param chatId The conversation id.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    * @throws {Error} When the system refuses, after retrying a few times.
    */
   public remove(chatId: string): void;
@@ -11956,6 +12079,7 @@ export declare class ChatScratchFolders {
   /**
    * Removes the folder and what it holds, if it exists.
    * @param chatId The conversation id.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    * @throws {Error} When the system refuses to remove it.
    */
   public remove(chatId: string): void;
@@ -12730,6 +12854,11 @@ export declare class MessagesService implements IMessagesService {
   public listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * See {@link IMessagesService.findLastProvenanceAsync}.
+   */
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
    * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
@@ -12793,6 +12922,16 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * @inheritdoc
+   */
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * @inheritdoc
+   */
+  public makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
 
   /**
    * @inheritdoc
@@ -13104,6 +13243,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * See {@link IKnownModels.knownModelsOf}.
+   */
+  public knownModelsOf(providerId: string | null): readonly ProviderModel[];
 
   /**
    * @inheritdoc
@@ -14042,26 +14186,6 @@ export declare class WorkFolder {
 }
 
 /**
- * A waiting message's folder of attachment files, under its chat's folder.
- */
-export declare class WaitingFolder {
-  /**
-   * The id of the chat the message waits in, its parent folder's name.
-   */
-  public readonly chatId: string;
-  /**
-   * The waiting message's id, the folder's name.
-   */
-  public readonly waitingId: string;
-
-  /**
-   * @param chatId The id of the chat the message waits in.
-   * @param waitingId The waiting message's id.
-   */
-  public constructor(chatId: string, waitingId: string);
-}
-
-/**
  * TeamRun's MCP endpoint as one turn reaches it: its URL, and the bearer tokens a provider session presents to it, each issued for
  * the turn's tool session and revoked when that provider session ends.
  */
@@ -14874,6 +14998,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * What the reply runs with as of now: the settings it launched with, and what its provider has said it uses.
+   */
+  public get running(): Provenance;
+
+  /**
    * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
    * plan. While that mode isn't known yet, the highest level.
    */
@@ -15055,6 +15184,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * exit as one from planning, and that exit leaves plan mode again.
    */
   public onPlanReturned(): void;
+
+  /**
+   * Notes the mode the reply's session says it left its plan mode for, as `ModeCeiling.noteMode`, without lifting its mode ceiling.
+   * @param mode The id of the mode.
+   */
+  public onWorkingMode(mode: string): void;
 
   /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
@@ -15820,6 +15955,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public runningReplyOf(senderToken: string): Message;
 
   /**
+   * See {@link IChatEngine.listReplySettingsAsync}.
+   */
+  public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * See {@link IChatEngine.readRunningSettingsAsync}.
+   */
+  public readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
+
+  /**
    * @inheritdoc
    */
   public startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal, askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask>;
@@ -16085,18 +16230,14 @@ export declare class AttachmentStore {
   public discard(attachments: readonly MessageAttachment[]): void;
 
   /**
-   * Removes the sent files of messages that are gone, leaving any path that isn't directly in the store's folder.
-   * @param paths The removed messages' attachment paths.
+   * Removes a file or folder of the store by its name, as `AttachmentNames` gives it, and the draft or waiting message's folder a removed file
+   * leaves empty. One that is gone already counts as removed.
+   * @param name The name, its parts separated by `Resources.attachmentNameSeparator`.
+   * @throws {OutsideDataFolderException} When a part isn't a plain name, a link stands on the way below `attachments`, or
+   * `attachments` is a link to a share or a device; it is left alone.
    * @throws Error on filesystem failure.
    */
-  public removeSent(paths: readonly string[]): void;
-
-  /**
-   * Lists the files directly in the store's folder, where sent messages' files are saved.
-   * @returns Their paths, or none when the folder is missing.
-   * @throws Error on filesystem failure.
-   */
-  public listSent(): readonly string[];
+  public remove(name: string): void;
 
   /**
    * Reads a saved attachment's bytes, after checking that its file is still the one saved.
@@ -16134,15 +16275,6 @@ export declare class AttachmentStore {
   public saveDraft(chatId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[];
 
   /**
-   * Removes the files in a conversation's draft folder that are not kept, and the folder when none is.
-   * A folder reached through a link the store refuses is left alone.
-   * @param chatId An existing conversation's id.
-   * @param keep The draft files to keep, matched by file name within the folder, so a moved data folder keeps them.
-   * @throws Error on filesystem failure.
-   */
-  public removeDraftFiles(chatId: string, keep?: readonly MessageAttachment[]): void;
-
-  /**
    * Saves a waiting message's files in its own folder under its chat's: a file already there is kept, any other input is copied in,
    * so the message keeps them until it goes, also across a restart.
    * @param chatId An existing chat's id.
@@ -16153,30 +16285,6 @@ export declare class AttachmentStore {
    * @throws Error on filesystem failure.
    */
   public saveWaiting(chatId: string, waitingId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[];
-
-  /**
-   * Removes a waiting message's files that are not kept, and its folder when none is; without a message, the chat's whole folder.
-   * A folder reached through a link the store refuses is left alone.
-   * @param chatId An existing chat's id.
-   * @param waitingId The waiting message's id, or null for all the chat's.
-   * @param keep The files to keep, matched by file name within the folder.
-   * @throws ServiceException `InvalidParams` for an id that isn't a plain folder name.
-   * @throws Error on filesystem failure.
-   */
-  public removeWaitingFiles(chatId: string, waitingId?: string | null, keep?: readonly MessageAttachment[]): void;
-
-  /**
-   * Lists the conversation ids that have a draft folder.
-   * @returns The folder names under the draft files directory, or none when it is reached through a link the store refuses.
-   */
-  public listDraftFolders(): readonly string[];
-
-  /**
-   * Lists the waiting messages' folders.
-   * @returns The folders two levels under the waiting files directory, each as its chat's id and its message's id, or none when it is
-   * reached through a link the store refuses; a linked chat folder is left out.
-   */
-  public listWaitingFolders(): readonly WaitingFolder[];
 
   /**
    * Tells whether an attachment's file is still there; one reached through a link the store refuses counts as gone.
@@ -16625,19 +16733,14 @@ export interface IDraftsService {
   forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Removes a conversation's draft files, after its draft row is gone.
-   */
-  removeFiles(chatId: string): void;
-
-  /**
    * Removes a deleted conversation's draft files and its waiting messages' files, after its rows are gone.
    */
-  removeChatFiles(chatId: string): void;
+  removeChatFilesAsync(chatId: string): Promise<void>;
 
   /**
    * Removes the sent files of a deleted conversation's messages, or of the messages a rewind removed, after their rows are gone.
    */
-  removeSentFiles(chatId: string, paths: readonly string[]): void;
+  removeSentFilesAsync(chatId: string, paths: readonly string[]): Promise<void>;
 }
 
 /**
@@ -16677,25 +16780,18 @@ export declare class DraftsService implements IDraftsService {
   public forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Removes a conversation's draft files; a file that cannot go now stays for `sweepAsync`.
+   * Removes a deleted conversation's draft files and its waiting messages' files; what cannot go now is logged and stays owed, for `sweepAsync`.
    */
-  public removeFiles(chatId: string): void;
+  public removeChatFilesAsync(chatId: string): Promise<void>;
 
   /**
-   * Removes a deleted conversation's draft files and its waiting messages' files; a draft file that cannot go now stays for `sweepAsync`, and
-   * waiting files that cannot go are logged and swept at the next start.
+   * Removes the sent files the paths name; what cannot go now is logged and stays owed, for `sweepAsync`.
    */
-  public removeChatFiles(chatId: string): void;
+  public removeSentFilesAsync(chatId: string, paths: readonly string[]): Promise<void>;
 
   /**
-   * Removes the sent files the paths name; a failure is logged, and the files are swept at the next start.
-   */
-  public removeSentFiles(chatId: string, paths: readonly string[]): void;
-
-  /**
-   * Removes, at start-up, the draft files no draft holds and the sent files no message names: what a failed removal or a crash
-   * after a save or a commit left; a draft that cannot be read keeps its files. A draft it cannot read, like any removal that fails,
-   * writes a line to the log.
+   * Removes, at start-up, the files deletes wrote down in `owedRemovals` and couldn't remove, and no other: a file the database doesn't name
+   * stays, since the database may be new or an older copy. A removal that fails writes a line to the log and stays owed.
    */
   public sweepAsync(): Promise<void>;
 
@@ -16811,6 +16907,12 @@ export declare class ModeCeiling {
   public get name(): string;
 
   /**
+   * The name of the mode the turn works in now: the plan mode while it plans, whether Plan was chosen directly or it plans first, then the mode it
+   * left it for. It differs from `name` for a turn that left a plan mode chosen directly, whose ceiling stays read-only.
+   */
+  public get runningName(): string;
+
+  /**
    * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
    * none of the adapters is, is read-only.
    * @param adapters The registered provider kinds.
@@ -16847,11 +16949,20 @@ export declare class ModeCeiling {
    * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
    * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
-   * doesn't list, so the ceiling stays read-only.
+   * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public leavePlan(mode: string, grant: number): void;
+
+  /**
+   * Notes the mode the turn's session says it left its plan mode for, which changes `runningName` alone and never the level. Nothing when the
+   * turn already runs in another mode than the plan mode, Plan first was turned on again since the grant, or the mode is the plan mode or one the
+   * provider doesn't list.
+   * @param mode The id of the mode.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
+   */
+  public noteMode(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.
@@ -17706,6 +17817,21 @@ export declare class InstructionsService implements IInstructionsService {
 }
 
 /**
+ * Creates `owedRemovals`, the files each delete left to remove.
+ */
+export declare class OwedRemovalsMigration extends SqlMigration {
+  /**
+   * Uses the fixed owed removals migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Creates `Resources.owedReclaimsTable`, so a reclaim's debt survives a restart and a migration can record the reclaim it owes in its own
  * transaction, and runs `Resources.replaceMessageTextInsert`, so a message saves while the search index is owed.
  */
@@ -17934,6 +18060,51 @@ export declare class MessageReach {
   public includes(reply: SteppedReply): boolean;
 }
 
+/** A message's place in its chat. */
+export declare class MessageRow {
+  public readonly messageId: string;
+  public readonly sequence: number;
+  public constructor(messageId: string, sequence: number);
+}
+
+/** A message's move from one sequence to another. */
+export declare class MessageMove {
+  public readonly messageId: string;
+  public readonly from: number;
+  public readonly to: number;
+  public constructor(messageId: string, from: number, to: number);
+}
+
+/** The place before a chat's waiting replies, where whatever overtakes them goes. */
+export declare class WaitingPlace {
+  public readonly chatId: string;
+  /** The sequence the first message inserted at the place takes. */
+  public readonly sequence: number;
+  /**
+   * @param chatId The conversation id.
+   * @param first The sequence of the first of the rows, or the chat's next one when there are none.
+   * @param settled The rows from there on that don't wait, in the order they keep.
+   * @param waiting The rows that wait, in the order they keep.
+   */
+  public constructor(chatId: string, first: number, settled?: readonly MessageRow[], waiting?: readonly MessageRow[]);
+  /** The moves that put the waiting rows last, with room for `count` messages before them; a row that stays is left out. */
+  public movesFor(count: number): readonly MessageMove[];
+}
+
+/** What a move of a chat's waiting replies changed. */
+export declare class MovedMessages {
+  public readonly chatId: string;
+  /** The stored messages from the first changed place to the chat's end, without the ones the caller inserts. */
+  public readonly messages: readonly Message[];
+  /** Whether nothing moved. */
+  public readonly isEmpty: boolean;
+  public constructor(chatId: string, moves: readonly MessageMove[], messages: readonly Message[]);
+  /** The message at its new sequence, or the message itself when it didn't move. */
+  public placed(message: Message): Message;
+  /** A place among the messages, such as a wake's, kept behind every message it was behind before the move. */
+  public placeOf(place: number): number;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -18036,6 +18207,11 @@ export declare class MessageTable {
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
    */
   public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a chat's messages to other sequences, in their rows, their stored forms, their facts and the chat's reading position, and adds each
+   * one's `Update` to the change feed. The caller gives each sequence to one message only.
+   */
+  public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -18443,6 +18619,85 @@ export declare class BranchPushStore {
   public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Forgets a deleted teammate's pushes and pull requests. */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** What a row of `owedRemovals` names. */
+export declare enum OwedRemovalKind {
+  /** A chat's own folder with its checkpoints, by the chat's id. */
+  ChatFolder = "ChatFolder",
+  /** A chat's scratch folder, by the chat's id. */
+  Scratch = "Scratch",
+  /** A chat's pages, by the chat's id. */
+  Pages = "Pages",
+  /** A file or folder of the attachments, by its name as `AttachmentNames` gives it. */
+  Attachment = "Attachment"
+}
+
+/**
+ * Reads and writes `owedRemovals`: the files that go with a delete, written down in the delete's own transaction and forgotten once they are
+ * gone, so a start finishes what a crash or a failure cut short and never removes a file only because the database doesn't know it.
+ */
+export declare class OwedRemovalStore {
+  public constructor(context: DatabaseContext);
+  /**
+   * Writes files down in the transaction of the delete they go with; none for an empty list.
+   */
+  public addAsync(kind: OwedRemovalKind, names: readonly string[], transaction: SqlTransaction): Promise<void>;
+  /** Lists the names of what a kind still owes, oldest first. */
+  public listAsync(kind: OwedRemovalKind): Promise<readonly string[]>;
+  /** Forgets files that are gone, or that a draft or waiting message holds again. */
+  public settleAsync(kind: OwedRemovalKind, names: readonly string[], transaction?: SqlTransaction): Promise<void>;
+}
+
+/**
+ * Names files and folders of the attachments by their place in the store, so a moved data folder still finds them.
+ */
+export declare class AttachmentNames {
+  /** Names everything of a chat: its draft folder, its waiting messages' folder and its sent files. */
+  public static ofChat(chatId: string, sentPaths: readonly string[]): readonly string[];
+  /** Names sent files by their paths' last parts, each once, leaving out a path whose last part isn't a plain name. */
+  public static sent(paths: readonly string[]): readonly string[];
+  /** Names a chat's draft folder. */
+  public static draftFolder(chatId: string): string;
+  /** Names files of a chat's draft. */
+  public static draft(chatId: string, paths: readonly string[]): readonly string[];
+  /** Names a waiting message's folder; without a message, the folder of all the chat's. */
+  public static waitingFolder(chatId: string, waitingId?: string | null): string;
+  /** Names files of a waiting message. */
+  public static waiting(chatId: string, waitingId: string, paths: readonly string[]): readonly string[];
+  /** Lists a name with the names of the folders it is in, the outermost first. */
+  public static withFolders(name: string): readonly string[];
+  /** Whether a text is a plain file or folder name: not blank, not a dot folder, and with no separator. */
+  public static isName(name: string): boolean;
+}
+
+/**
+ * Finds files TeamRun may remove: only plain places in its data folder. A top folder, such as `attachments`, may be a link the person made; below
+ * it, no link is followed.
+ */
+export declare class OwnFiles {
+  /**
+   * Finds a file or folder by its names below the data directory, the top folder first, which is resolved once when it is a link.
+   * @returns Its path; `null` when it is missing.
+   * @throws {OutsideDataFolderException} When a name isn't plain, or it or a folder on the way below the top folder is a link.
+   * @throws {Error} When the top folder is a link that leads nowhere now, such as to a drive that isn't there.
+   */
+  public static find(dataDirectory: string, names: readonly string[]): string | null;
+}
+
+/**
+ * Removes attachments a committed delete wrote down in `owedRemovals`, and forgets each one that is gone.
+ */
+export declare class AttachmentRemovals {
+  public constructor(context: DatabaseContext, attachments: AttachmentStore, log: ILog | null);
+  /**
+   * Tries every name in one transaction, which first reads what messages, drafts and waiting messages name: a file in use again stays and is
+   * forgotten, as is one that is gone. Writes one log line when any failed; those stay owed. Never rejects.
+   * @param describe Composes the line from the first failure.
+   */
+  public finishAsync(names: readonly string[], describe: (error: unknown) => string): Promise<void>;
+  /** Tries every attachment still owed, as the start does. Never rejects. */
+  public finishOwedAsync(): Promise<void>;
 }
 
 /** What the trash did with an item of a scratch folder. */
@@ -19409,6 +19664,12 @@ export declare class ReplyWork {
   public get sentTo(): ReadonlySet<string>;
 
   /**
+   * Takes the new sequences of the reply, of the message it answers and of its place after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.
    * @param handOff The handing reply, with its mentions.
    * @param hop The hand-off's chain length: the handing reply's `hop` and one.
@@ -19839,6 +20100,17 @@ export declare class ReadOnlyLaunch {
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
 
   /**
+   * The shared MCP servers a run that began in plan mode works with, once the person approved its plan; notes on the reply which were left out.
+   * @param run The reply the run belongs to.
+   * @param helper The Helper that planned, or `null` for the reply itself.
+   * @param signal Ends the selection: it then gives none.
+   * @param selectAsync Selects the servers, called only once the run has left its plan.
+   * @returns The servers, or none while the run may not work, checked before and after the selection.
+   */
+  public static plannedServersAsync(run: ReplyRun, helper: string | null, signal: AbortSignal,
+    selectAsync: () => Promise<SharedMcpSelection>): Promise<SharedMcpSelection>;
+
+  /**
    * The provider a read-only run launches on, which `serversAsync` gives it and a background wake is checked against.
    * @param provider The provider the run launches on, or `null` for the kind's usual one.
    * @returns A copy with its own servers off, or the provider as it is when it is `null` or they are already off.
@@ -19930,13 +20202,21 @@ export declare class ParticipantContext {
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
 
   /**
-   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
-   * turn that was running or queued when the reset landed doesn't save its session.
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply that opened the session, by a divider later in the
+   * chat, so a turn that was running when the reset landed doesn't save its session. A background task's reply goes on in the session of the
+   * reply it continues, so that one's place counts.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
    * @param before Only dividers before this sequence count; every later one by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

@@ -24,6 +24,7 @@ import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { Guid } from "../../models/guid.js";
+import { PlacedMessage } from "../../models/placed-message.js";
 import type { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import type { TurnWake } from "../../models/turn-wake.js";
@@ -41,7 +42,9 @@ import type { OwedWakes } from "./owed-wakes.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
 import { PlanFirstGate } from "./plan-first-gate.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyOrder } from "./reply-order.js";
+import type { ReplyPlaces } from "./reply-places.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
 
@@ -54,6 +57,7 @@ export class WakeTurns {
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
   private readonly log: ILog | null;
+  private readonly places: ReplyPlaces;
   private readonly state: TurnState;
   private readonly replyHops: Map<string, Map<string, ReplyStep>>;
   private readonly followed: Map<ReplyWork, Promise<void>>;
@@ -84,6 +88,7 @@ export class WakeTurns {
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
+  private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
@@ -96,6 +101,7 @@ export class WakeTurns {
     this.registry = services.registry;
     this.events = services.events;
     this.log = services.log;
+    this.places = services.places;
     this.state = state;
     this.replyHops = replyHops;
     this.followed = followed;
@@ -126,6 +132,7 @@ export class WakeTurns {
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
+    this.sharedOfAsync = callbacks.sharedOfAsync;
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
@@ -196,12 +203,13 @@ export class WakeTurns {
       }
       return this.openWakeAsync(source, wake, stoppedTaskIds);
     }
-    const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const placed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
       if (Object.isNull(current) || current.projectId !== chat.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction))
         || (wake.followsStop && (wake.precedesReply || await this.isMessageNextAsync(current, source, transaction))))
         return null;
-      const created = new Message(Guid.createVersion7().toString(), source.chatId, await this.messages.nextSequenceAsync(source.chatId, transaction),
+      const place = wake.waitsItsTurn ? await this.places.lastAsync(source.chatId, transaction) : await this.places.beforeWaitingAsync(source.chatId, transaction);
+      const created = new Message(Guid.createVersion7().toString(), source.chatId, place.sequence,
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false, source.isChatStarted);
@@ -215,27 +223,36 @@ export class WakeTurns {
             isAwaited = true;
         }
       const stored = isAwaited ? created.withAwaited() : created;
+      const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(stored, transaction);
-      return stored;
+      return new PlacedMessage(stored, moved);
     }).catch((error: unknown) => {
       activity.leave(lease);
       throw error;
     });
-    const refused = Object.isNull(reply) ? null : await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
+    if (Object.isNull(placed)) {
       activity.leave(lease);
-      await this.interruptUnstartedAsync(reply);
+      return null;
+    }
+    this.places.tell(placed.moved, [placed.message]);
+    const item = new ReplyWork(placed.message, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    this.state.opening.add(item);
+    const refused = await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
+      this.state.opening.delete(item);
+      activity.leave(lease);
+      await this.interruptUnstartedAsync(item.message);
       throw error;
     });
-    const heldByStop = !Object.isNull(reply) && Object.isNull(refused) && agentStops.isStopped;
-    if (Object.isNull(reply) || this.state.closing || heldByStop || !Object.isNull(refused)) {
+    this.state.opening.delete(item);
+    const heldByStop = Object.isNull(refused) && agentStops.isStopped;
+    if (this.state.closing || heldByStop || !Object.isNull(refused)) {
       activity.leave(lease);
-      if (!Object.isNull(reply))
-        await this.interruptUnstartedAsync(reply);
+      await this.interruptUnstartedAsync(item.message);
       if (heldByStop)
         await this.keepForResumeAsync(source, wake, stoppedTaskIds);
       return null;
     }
-    const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    const reply = item.message;
     this.state.runs.set(reply.id, item.run);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
@@ -283,6 +300,8 @@ export class WakeTurns {
       requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
     run.guardLaunch(new PlanFirstGate(item.message.chatId, item.message.teammateId, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst, requested.contextWindow), null, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
+    wake.selectServersWith((provider, signal) => ReadOnlyLaunch.wokenServersAsync(run, wake, signal, () => this.sharedOfAsync(provider,
+      item.message.teammateId, folder.path, item.message.chatId, run, AbortSignal.any([item.run.signal, signal]))));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
     this.state.replyRuns.set(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])

@@ -51,8 +51,8 @@ export class InitialMigrationTests {
       "__changes", "__migrations", "accountLimits", "acpAgents", "apiKeys", "approvals", "backgroundTasks", "branchPushes", "chatTeammates", "chatWakes", "chats",
       "clearedPlans", "createdPullRequests", "departments", "draftWrites", "drafts", "earlierPushes", "handoverSummaries", "instructionEdits",
       "messageContentUses", "messageContents", "messageFacts", "messageText", "messageText_config",
-      "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "openReplySteps", "organizations", "owedPushes", "owedReclaims", "personFlags",
-      "preferences", "projects",
+      "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "openReplySteps", "organizations", "owedPushes", "owedReclaims",
+      "owedRemovals", "personFlags", "preferences", "projects",
       "providers", "pullRequestPushes", "readingPositions", "removedApiKeyDigests", "runOutputs", "sharedMcpServers", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
       "teammates", "waitingMessages"
     ].join(","), tables.join(","));

@@ -14,8 +14,8 @@ export class MessageIndexEntry {
   private readonly kept: WritableSignal<MessageControlState | null>;
 
   public readonly id: string;
-  public readonly sequence: number;
   public height: number | null;
+  public sequence: number;
 
   public constructor(id: string, sequence: number) {
     this.id = id;

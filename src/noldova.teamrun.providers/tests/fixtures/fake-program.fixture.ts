@@ -19,14 +19,16 @@ export class FakeProgram {
   private readonly onStay: () => void;
   private exited: boolean = false;
 
+  public readonly hasOwnProcess: boolean;
   public readonly processId: number;
   public readonly arguments: readonly string[];
   public readonly environment: NodeJS.ProcessEnv;
   public readonly directory: string;
   public readonly input: Readable;
 
-  public constructor(processId: number, args: readonly string[], environment: NodeJS.ProcessEnv, directory: string, input: Readable, output: Writable, errors: Writable,
-    onExit: (code: number) => void, onStay: () => void) {
+  public constructor(hasOwnProcess: boolean, processId: number, args: readonly string[], environment: NodeJS.ProcessEnv, directory: string, input: Readable,
+    output: Writable, errors: Writable, onExit: (code: number) => void, onStay: () => void) {
+    this.hasOwnProcess = hasOwnProcess;
     this.processId = processId;
     this.arguments = args;
     this.environment = environment;
@@ -43,7 +45,7 @@ export class FakeProgram {
   }
 
   public static ofProcess(): FakeProgram {
-    return new FakeProgram(process.pid, process.argv.slice(2), process.env, process.cwd(), process.stdin, process.stdout, process.stderr,
+    return new FakeProgram(true, process.pid, process.argv.slice(2), process.env, process.cwd(), process.stdin, process.stdout, process.stderr,
       code => process.stderr.write(String.empty, () => process.stdout.write(String.empty, () => process.exit(code))),
       () => setInterval(() => undefined, FakeProgram.STAY_INTERVAL));
   }
