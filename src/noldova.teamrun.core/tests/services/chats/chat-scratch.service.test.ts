@@ -252,7 +252,7 @@ export class ChatScratchServiceTests {
       }
       if (!started) {
         started = true;
-        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, Resources.helperType, "Look around", "Look"));
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, Resources.helperAgent, "Look around", "Look"));
       }
     };
     await ChatScratchServiceTests.sendAsync(host, id);

@@ -16,6 +16,7 @@ import { ScratchFoldersPageComponent } from "../../../../src/app/components/scra
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
@@ -65,7 +66,7 @@ describe("ScratchFoldersPageComponent", () => {
 
   it("shows the ten biggest folders and the rest on Show more, counting them one after another until it closes", async () => {
     const chats = Array.from({ length: 12 }, (_, t) => new Chat(`n${t}`, null, `Chat ${t}`, used, used));
-    const held = Promise.withResolvers<void>();
+    const held = new HeldCall();
     await createAsync(chats, () => {
       chat.chats = new Map(chats.map((t, index) => [t.id, 1000 - index]));
       chat.holdAsync = t => t === "n11" ? held.promise : Promise.resolve();

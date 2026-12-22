@@ -38,6 +38,7 @@ import { FoldersButton } from "../../../fixtures/folders-button.fixture";
 import { FoldersMenu } from "../../../fixtures/folders-menu.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
 import { MenuRow } from "../../../fixtures/menu-row.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -863,13 +864,13 @@ describe("ConversationMembersComponent", () => {
 
     it("counts the folder while its menu is open, then says its size and path, and stops the count when the menu closes", async () => {
       const scratch = chat();
-      const counting = Promise.withResolvers<void>();
+      const counting = new HeldCall();
       scratch.holdAsync = () => counting.promise;
       await create(t => scratch.answerOn(t));
 
       folders.button().click();
       await Wait.until(() => expect(line()).toBe("Counting 2 items…"));
-      counting.resolve();
+      counting.release();
       await Wait.until(() => expect(line()).toBe("1 MB in 2 items"));
       const path = PartReads.text(document, ".nol-teamrun-scratch-folder .nol-teamrun-folder-path");
       await folders.closeAsync();

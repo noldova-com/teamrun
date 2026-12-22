@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { ChatScratchCleanParams, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, type DialogRef, DialogService } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, DialogService } from "@noldova/ui.components.angular";
 
 import { ScratchDialogComponent } from "../../../../src/app/components/scratch-dialog/scratch-dialog.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -18,6 +18,7 @@ import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -44,7 +45,7 @@ describe("ScratchDialogComponent", () => {
       context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
     store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
-    const dialog = TestBed.inject(DialogService).open(ScratchDialogComponent) as DialogRef<unknown, ScratchDialogComponent>;
+    const dialog = TestBed.inject(DialogService).open(ScratchDialogComponent, ".nol-teamrun-cancel");
     dialog.componentRef?.setInput("context", context);
     dialog.componentRef?.setInput("store", store);
     dialog.componentRef?.setInput("conversationId", "c1");
@@ -85,7 +86,7 @@ describe("ScratchDialogComponent", () => {
   });
 
   it("shows the folders it still counts, one after another, and stops when it closes", async () => {
-    const first = Promise.withResolvers<void>();
+    const first = new HeldCall();
     await createAsync(() => {
       fill();
       chat.holdAsync = t => t === "map-builds" ? first.promise : new Promise(() => undefined);
@@ -93,7 +94,7 @@ describe("ScratchDialogComponent", () => {
     await Wait.until(() => expect(chat.counted).toEqual(["map-builds"]));
     await Wait.until(() => expect(ScratchDialogPart.rows()[0]).toBe("map-builds | Counting… | Mar 1, 4:40 PM"));
     const before = ScratchDialogPart.read(".nol-teamrun-scratch-summary");
-    first.resolve();
+    first.release();
     await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-summary")).toBe("5 items, 15 GB so far"));
 
     close();
