@@ -2202,6 +2202,7 @@ export class Resources {
   public static readonly spareProviderName: string = "Spare";
   public static readonly providerNames: readonly string[] = ["Personal", "Work", "Lab", Resources.spareProviderName];
   public static readonly megabyte: number = 1_048_576;
+  public static readonly noProviderAddedLabel: string = "No provider";
   public static readonly noProviderLabel: string = "No provider chosen";
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
@@ -4636,6 +4637,11 @@ export class Resources {
 
   public static formatExitCode(code: number): string {
     return `Exited with code ${code}`;
+  }
+
+  public static formatNoProviderYet(found: readonly string[]): string {
+    const named = found.length === 0 ? "" : ` Found on this computer: ${new Intl.ListFormat("en-US").format(found)}.`;
+    return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
   }
 
   public static formatProviderNeeded(kind: string): string {

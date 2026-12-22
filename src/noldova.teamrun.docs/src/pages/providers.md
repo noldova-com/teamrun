@@ -10,6 +10,7 @@ What each provider can do once it runs is on [What each provider can do](provide
 
 1. Open the **Providers** tab: Settings › TeamRun › **Manage providers**, or **Add a provider** in the message box while you have none.
    On your first start it opens by itself.
+   While you have none, the message box also names the providers TeamRun finds on this computer.
 2. Choose **Add provider**, then the card of the provider you want.
    Each card says whether it's installed, and whether TeamRun installs it or you do.
 3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
