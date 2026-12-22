@@ -854,6 +854,54 @@ describe("ReplyHistoryComponent", () => {
     expect(document.activeElement).toBe(header.heading);
   });
 
+  it.each([
+    {
+      focus: "still on Clear, which the browser hasn't taken it off yet",
+      place: (header: PlansHeader): void => {
+        vi.spyOn(document, "activeElement", "get").mockReturnValue(header.clear);
+      },
+      from: (header: PlansHeader): Element => header.clear,
+      to: (header: PlansHeader): Element => header.heading,
+      outcome: "moves it to the heading"
+    },
+    {
+      focus: "already on the page's body",
+      place: (header: PlansHeader): void => header.clear.blur(),
+      from: (): Element => document.body,
+      to: (header: PlansHeader): Element => header.heading,
+      outcome: "moves it to the heading"
+    },
+    {
+      focus: "where the person moved it meanwhile",
+      place: (header: PlansHeader): void => header.header.focus(),
+      from: (header: PlansHeader): Element => header.header,
+      to: (header: PlansHeader): Element => header.header,
+      outcome: "leaves it there"
+    }
+  ])("$outcome once a clear leaves nothing to clear, with the focus $focus", async ({ place, from, to }) => {
+    replies = [reply("r1", 1, [planText(0, "Done plan")]), PlansHeader.running("r2", 3, [planText(0, "Running plan")])];
+    await create(PlanViewComponent);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(2));
+    const answer = new DeferredResponse();
+    context.answer(MethodName.PlanClearFinished, () => answer.promise);
+    const header = new PlansHeader(element());
+    header.header.tabIndex = -1;
+    header.clear.focus();
+    header.clear.click();
+    await settle();
+
+    place(header);
+    const focused = document.activeElement;
+    answer.resolve(PlansHeader.cleared(["r1"]));
+    await settle();
+    vi.restoreAllMocks();
+
+    expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(1);
+    expect(header.clear.disabled).toBe(true);
+    expect(focused).toBe(from(header));
+    expect(document.activeElement).toBe(to(header));
+  });
+
   it("turns Clear on while older plans remain to be read, and off when the chat has no plan at all", async () => {
     replies = [PlansHeader.running("r1", 1, [planText(0, "Older plan")]), PlansHeader.running("r2", 3, [planText(0, "Newer plan")])];
     await create(PlanViewComponent, true, 1);

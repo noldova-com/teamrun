@@ -23,11 +23,23 @@
   stroke: var(--nol-teamrun-flow-color, var(--nol-accent));
   stroke-width: 2;
 }
-.writing {
-  stroke-dasharray: 0 8;
-  stroke-linecap: round;
-  stroke-width: 3;
-  animation: nol-teamrun-flow-march linear infinite;
+.segment {
+  position: absolute;
+  z-index: -1;
+  overflow: hidden;
+  height: 3px;
+  margin-top: -1.5px;
+  transform-origin: 0 50%;
+}
+.dots {
+  position: absolute;
+  inset: 0 0 0 -8px;
+  background-image: radial-gradient(circle, var(--nol-teamrun-flow-color, var(--nol-accent)) 1.25px, transparent 1.75px);
+  background-size: 8px 100%;
+  animation: nol-teamrun-flow-march steps(24, end) infinite;
+}
+:host-context(.nol-tab-content-concealed) .dots {
+  animation: none;
 }
 .abandoned {
   animation: nol-teamrun-flow-fade ease-out forwards;
@@ -55,7 +67,7 @@
 }
 @keyframes nol-teamrun-flow-march {
   to {
-    stroke-dashoffset: -8;
+    transform: translateX(8px);
   }
 }
 @keyframes nol-teamrun-flow-fade {
@@ -80,6 +92,10 @@
   }
 }
 @media (forced-colors: active) {
+  .dots {
+    forced-color-adjust: none;
+    background-image: radial-gradient(circle, Highlight 1.25px, transparent 1.75px);
+  }
   .route {
     stroke: Highlight;
   }
