@@ -2210,8 +2210,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private static repliesOf(wake: ChatWake): readonly JsonValue[] {
-    const replies = wake.view?.[ProtocolResources.wakeRepliesField];
-    return Array.isArray(replies) ? replies : [];
+    return [wake.view?.[ProtocolResources.wakeRepliesField]].filter(t => Array.isArray(t)).flat();
   }
 
   private static hasUnfinished(wake: ChatWake): boolean {

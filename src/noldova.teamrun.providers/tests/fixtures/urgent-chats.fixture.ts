@@ -18,11 +18,13 @@ import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, M
 
 import { CodexTestHost } from "./codex-test-host.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
+import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class UrgentChats implements AsyncDisposable {
   private static readonly limit: number = 30_000;
   private readonly codex: CodexTestHost;
+  private readonly data: TemporaryDirectory;
   private readonly context: DatabaseContext;
   private readonly providers: ProvidersService;
   private readonly messages: MessagesService;
@@ -34,9 +36,10 @@ export class UrgentChats implements AsyncDisposable {
   private readonly opened: Map<string, Chat> = new Map();
   private readonly settings: Map<string, RequestedSettings> = new Map();
 
-  private constructor(codex: CodexTestHost, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[]) {
+  private constructor(codex: CodexTestHost, data: TemporaryDirectory, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[]) {
     const events = new EventHub();
     this.codex = codex;
+    this.data = data;
     this.context = context;
     this.requests = requests;
     this.log = new RecordingLog();
@@ -62,9 +65,8 @@ export class UrgentChats implements AsyncDisposable {
     registry.register(adapter);
     if (!Object.isNull(reader))
       registry.register(reader);
-    const data = codex.directory.resolve("data");
-    mkdirSync(data, { recursive: true });
-    const made = new UrgentChats(codex, await DatabaseContext.openAsync(data), registry, requests);
+    const data = new TemporaryDirectory();
+    const made = new UrgentChats(codex, data, await DatabaseContext.openAsync(data.path), registry, requests);
     await made.openAsync(adapter, reader ?? adapter);
     return made;
   }
@@ -117,6 +119,7 @@ export class UrgentChats implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.codex[Symbol.asyncDispose]();
     await this.context[Symbol.asyncDispose]();
+    this.data[Symbol.dispose]();
   }
 
   private async openAsync(sender: IProviderAdapter, reader: IProviderAdapter): Promise<void> {

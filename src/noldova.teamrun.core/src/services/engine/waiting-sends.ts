@@ -176,18 +176,17 @@ export class WaitingSends {
 
   public async goesFirstAsync(reply: Message, waits: boolean): Promise<boolean> {
     const { chatId, teammateId } = reply;
-    for (;;) {
+    let goesFirst: boolean;
+    do {
       if (waits)
         await this.steering.get(chatId);
       const chat = await this.requireChatAsync(chatId);
       const waiting = (await this.waiting.listAsync(chatId)).filter(t => Object.isNull(t.failure) && this.state.agentStops.lets(t.id));
       const answered = await this.context.personFlags.answeredAsync(chatId, waiting.flatMap(t => t.message.answeredFlagIds));
-      if (!this.steering.has(chatId))
-        return waiting.some(t => ReplyOrder.addresses(t, teammateId, chat, answered)
-          || t.delivery === MessageDelivery.Steer && WaitingSends.steersInto(t.message, reply, answered));
-      if (!waits)
-        return true;
-    }
+      goesFirst = this.steering.has(chatId) || waiting.some(t => ReplyOrder.addresses(t, teammateId, chat, answered)
+        || t.delivery === MessageDelivery.Steer && WaitingSends.steersInto(t.message, reply, answered));
+    } while (waits && this.steering.has(chatId));
+    return goesFirst;
   }
 
   public chatIdsAsync(): Promise<readonly string[]> {
