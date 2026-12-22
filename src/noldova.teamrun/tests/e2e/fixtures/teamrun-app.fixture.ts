@@ -933,7 +933,7 @@ export class TeamRunApp {
 
   private async endRuntimeAsync(): Promise<void> {
     if (process.platform === "win32") {
-      this.ended = WindowsProcesses.endWithoutRuntime(this.work);
+      this.ended = WindowsProcesses.endUnlessRuntimeWorks(this.work);
       if (!Object.isNull(this.ended))
         return;
     }

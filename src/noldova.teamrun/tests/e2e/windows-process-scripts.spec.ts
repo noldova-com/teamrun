@@ -22,6 +22,8 @@ const DIGITS = /^\d+$/;
 const KEEP_SCRIPT = "setInterval(() => undefined, 1000)";
 const HOLDER_SCRIPT = "const child = require(\"node:child_process\").spawn(process.execPath, [\"-e\", process.argv[1], process.argv[2]], { stdio: \"ignore\", detached: true }); child.unref(); "
   + "process.stdout.write(String(child.pid) + String.fromCharCode(10)); setInterval(() => undefined, 1000)";
+const RUNTIME_SCRIPT = "require(\"node:child_process\").spawn(process.execPath, [\"-e\", \"process.stdin.resume()\"], { stdio: [\"pipe\", \"ignore\", \"ignore\"] }); "
+  + "process.stdout.write(\"started\"); setInterval(() => undefined, 1000)";
 
 test.describe("Windows process scripts", () => {
   test.skip(process.platform !== "win32", "The fixture runs these scripts on Windows only.");
@@ -57,9 +59,10 @@ test.describe("Windows process scripts", () => {
     }
   });
 
-  test("ends nothing and says so while the app's runtime still runs", async () => {
+  test("ends nothing and says so while the app's runtime still runs a program", async () => {
     const work = mkdtempSync(join(tmpdir(), "tre-holders-"));
-    const runtime = spawn(process.execPath, ["-e", KEEP_SCRIPT, "--", WindowsProcesses.RUNTIME_ENTRY, work], { stdio: "ignore", windowsHide: true });
+    const runtime = spawn(process.execPath, ["-e", RUNTIME_SCRIPT, "--", WindowsProcesses.RUNTIME_ENTRY, work], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    await new Promise<void>(resolve => runtime.stdout.once("data", () => resolve()));
     const environment = { ...process.env, [WindowsProcesses.WORK_VARIABLE]: work };
     try {
       const spared = WindowsScriptChecks.answerOf(WindowsProcesses.endScript(), environment);

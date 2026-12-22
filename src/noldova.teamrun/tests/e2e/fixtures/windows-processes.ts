@@ -30,7 +30,7 @@ export class WindowsProcesses {
   public static readonly PROCESSES_SCRIPT: string = `${WindowsProcesses.LISTING}; Get-Listed '' | ForEach-Object { '{0} {1} {2} {3} {4}' -f $_.ProcessId, `
     + "$_.ParentProcessId, $(if ($_.CreationDate) { [string]$_.CreationDate.ToUniversalTime().Ticks } else { '' }), "
     + "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Name)), [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.CommandLine)) }";
-  private static readonly HOLDERS_QUERY: string = `$ErrorActionPreference = "Stop"; ${WindowsProcesses.LISTING}; $held = @(Get-Listed '' | Where-Object { `
+  private static readonly HOLDERS_QUERY: string = `$ErrorActionPreference = "Stop"; ${WindowsProcesses.LISTING}; $all = @(Get-Listed ''); $held = @($all | Where-Object { `
     + `$_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($env:${WindowsProcesses.WORK_VARIABLE}, [StringComparison]::OrdinalIgnoreCase) -ge 0 })`;
   private static readonly HOLDERS_LIST: string = "$held | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }";
   private static readonly HOLDERS_END: string = [
@@ -75,11 +75,12 @@ export class WindowsProcesses {
   }
 
   public static endScript(): string {
-    return `${WindowsProcesses.HOLDERS_QUERY}; if (@($held | Where-Object { $_.CommandLine.Contains('${WindowsProcesses.RUNTIME_ENTRY}') }).Count -gt 0) `
+    return `${WindowsProcesses.HOLDERS_QUERY}; $runtimes = @($held | Where-Object { $_.CommandLine.Contains('${WindowsProcesses.RUNTIME_ENTRY}') }); `
+      + `if ($runtimes.Count -gt 1 -or @($all | Where-Object { $runtimes.ProcessId -contains $_.ParentProcessId }).Count -gt 0) `
       + `{ '${WindowsProcesses.RUNTIME}' } else { ${WindowsProcesses.HOLDERS_END} }`;
   }
 
-  public static endWithoutRuntime(work: string): HolderListing | null {
+  public static endUnlessRuntimeWorks(work: string): HolderListing | null {
     const ended = WindowsProcesses.run(WindowsProcesses.endScript(), work);
     return ended.lines.includes(WindowsProcesses.RUNTIME) ? null : ended;
   }
