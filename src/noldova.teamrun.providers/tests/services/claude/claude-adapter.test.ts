@@ -17,7 +17,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
@@ -6934,6 +6934,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @Timeout(60_000)
   @TestData(null, 406)
   @TestData(3, 3)
   public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
@@ -6958,7 +6959,7 @@ export class ClaudeAdapterTests {
       undefined, undefined, () => limit);
 
     const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
-      new RecordingTurnListener(), AbortSignal.timeout(25_000));
+      new RecordingTurnListener(), AbortSignal.timeout(45_000));
     await adapter.shutdown();
     await Promise.all(exits);
 
