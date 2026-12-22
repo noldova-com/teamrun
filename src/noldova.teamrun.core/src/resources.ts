@@ -1251,7 +1251,7 @@ export class Resources {
   public static readonly selectWaitingChatIds: string = "SELECT DISTINCT chatId AS id FROM waitingMessages ORDER BY chatId";
   public static readonly selectWaitingIds: string = "SELECT id FROM waitingMessages";
   public static readonly deleteWaitingMessages: string = "DELETE FROM waitingMessages WHERE chatId = ?";
-  public static readonly sessionRemindersMigrationId: string = "20261222170000_SessionReminders";
+  public static readonly sessionRemindersMigrationId: string = "20261222210000_SessionReminders";
   public static readonly sessionRemindersTable: string = "sessionReminders";
   public static readonly insertSessionReminder: string = "INSERT INTO sessionReminders (id, chatId, teammateId, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateSessionReminder: string = "UPDATE sessionReminders SET json = ?, updatedAt = ? WHERE id = ?";

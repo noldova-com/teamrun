@@ -19,9 +19,9 @@ import {
   TurnResult, TurnWake
 } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatSessionResetParams, Harness, type Message, MessageAuthor, MessageIdParams,
-  MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, ProviderEnabledParams, RequestedSettings, Resources as ProtocolResources,
-  type Teammate, TeammateCreateParams
+  type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatSessionResetParams, CommandStartParams, Harness, type Message, MessageAuthor,
+  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, ProviderEnabledParams, RequestedSettings,
+  Resources as ProtocolResources, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -385,6 +385,49 @@ export class ReminderClockTests {
     Assert.areEqual([0, ReminderClockTests.due].join(","), during.join(","));
     Assert.areEqual("c0ffee01", opened.join(","));
     Assert.areEqual(2, host.adapter.requests.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsADueReminderAndAnEndedCommandOfABusyChatInTurnsOfTheirOwn(isReminderFirst: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
+    const states = async (): Promise<string> => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes")))
+      .map(t => t.readString("state")).join(",");
+    const finish = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async request => {
+      if (host.adapter.requests.length !== 2)
+        return;
+      const token = SenderEnvironment.read(request.environment);
+      Assert.isNotNull(token);
+      await host.engine.startCommandAsync(new CommandStartParams(token, "npm run lint", "Lint"));
+      await finish.promise;
+    };
+    await host.engine.sendAsync(await ReminderClockTests.paramsAsync(host, chat, "Work"));
+    await host.until("the command", () => host.commands.started.length === 1);
+
+    if (isReminderFirst)
+      await ReminderClockTests.passAsync(host, 20);
+    Listed.at(host.commands.started, 0).end(0);
+    if (!isReminderFirst) {
+      await host.until("the ended command", async () => await states() === "Ready");
+      await ReminderClockTests.passAsync(host, 20);
+    }
+    await host.until("both notices", async () => await states() === "Ready,Ready");
+    finish.resolve();
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+
+    const messages = (await ReminderClockTests.messagesAsync(host, chat)).slice(4);
+    const asked = messages.filter(t => t.author === MessageAuthor.User).map(t => t.details[0]?.text ?? String.empty);
+    const notes = messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.details[0]?.text);
+    Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual(JSON.stringify([isReminderFirst, !isReminderFirst]), JSON.stringify(asked.map(t => t.startsWith("The reminder that you set for "))));
+    Assert.areEqual(JSON.stringify([!isReminderFirst, isReminderFirst]), JSON.stringify(asked.map(t => t.includes('background command "Lint"'))));
+    Assert.areEqual(JSON.stringify([isReminderFirst, !isReminderFirst]), JSON.stringify(notes.map(t => t === "Started by a reminder.")));
     await host.engine.shutdown();
   }
 

@@ -19,7 +19,7 @@ export class SessionRemindersMigrationTests {
   @TestMethod
   public async keysEachReminderByIdToAnExistingChatAndIndexesItsChat(): Promise<void> {
     const migration = new SessionRemindersMigration();
-    Assert.areEqual("20261222170000_SessionReminders", migration.id);
+    Assert.areEqual("20261222210000_SessionReminders", migration.id);
     const builder = new MigrationBuilder();
     migration.apply(builder);
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
