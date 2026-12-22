@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITurnListener, QuestionAsk, Resources as CoreResources, TurnDetail, TurnStart, type TurnTools,
+import { ApprovalAsk, type ITurnListener, QuestionAsk, ReplyEndedException, Resources as CoreResources, TurnDetail, TurnStart, type TurnTools,
   type TurnWake } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, HiddenRequest, ObservedSettings, type PlanStep, PlanStepStatus, ReplyUsage,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -225,7 +225,7 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   public get isStopped(): boolean {
-    return this.signal.aborted;
+    return ReplyEndedException.hasStopped(this.signal);
   }
 
   public async authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean> {

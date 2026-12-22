@@ -20791,7 +20791,7 @@ export declare class AcpTurn implements IAcpClientListener {
   public get isActive(): boolean;
 
   /**
-   * Whether the turn's reply was stopped.
+   * Whether the turn's reply was stopped, rather than ended by itself.
    */
   public get isStopped(): boolean;
 
