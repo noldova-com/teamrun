@@ -999,6 +999,7 @@ export class Resources {
   public static readonly claudeModelDate: RegExp = /-\d{8}$/u;
   public static readonly claudeLongContextSuffix: string = "[1m]";
   public static readonly claudeLongContextNote: string = " (1M context)";
+  public static readonly claudeLongContextName: RegExp = /\s*\(?(?:with )?\b1M\b(?: context)?\)?/iu;
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
   public static readonly claudeModelId: RegExp = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[\w+\])?$/u;
   public static readonly localImageInputType: string = "localImage";
