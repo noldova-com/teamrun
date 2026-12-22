@@ -28,7 +28,8 @@ export class LocalSavedValues {
 
   public isInBytes(encoded: string): boolean {
     const bytes = Buffer.from(encoded, LocalResources.base64Encoding);
-    return this.hide(encoded) !== encoded || [...this.names.keys()].some(t => bytes.includes(t));
+    return [...this.names.keys()].some(t => t.length < LocalResources.searchedValueLength ? encoded === t || bytes.equals(Buffer.from(t))
+      : encoded.includes(t) || bytes.includes(t));
   }
 
   private static formsOf(value: string): readonly string[] {

@@ -65,6 +65,7 @@ export class LocalResources {
   public static readonly carriageReturn: number = 13;
   public static readonly lineFeed: number = 10;
   public static readonly base64Encoding: "base64" = "base64";
+  public static readonly searchedValueLength: number = 8;
   public static readonly patternCharacters: RegExp = /[\\^$.*+?()[\]{}|/]/gu;
   public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
   public static readonly unauthorizedStatus: number = 401;

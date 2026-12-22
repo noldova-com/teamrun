@@ -116,6 +116,24 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
+  public async keepsAPictureThatHoldsAShortSavedValueByChanceAndLeavesOutOneThatIsTheValueAsync(): Promise<void> {
+    const value = "us";
+    const ordinary = [Buffer.from(`\u0001${value}\u0002picture`).toString("base64"), `AAAA${value}AA`];
+    const same = [value, Buffer.from(value).toString("base64")];
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), { text: "Done." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
+    web.answers.results.push({ content: [...ordinary, ...same].map(t => ({ type: "image", data: t, mimeType: "image/png" })) });
+
+    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all", token: value });
+
+    const [kept, left] = ["[image: shown in the next message]", "[image: left out, since it holds a saved value]"];
+    const told = chat.server.messages(1);
+    Assert.areEqual([kept, kept, left, left].join("\n"), told.filter(t => t["role"] === "tool").map(t => String(t["content"])).join());
+    Assert.areEqual("true true", ordinary.map(t => String(JSON.stringify(told).includes(`data:image/png;base64,${t}`))).join(" "));
+  }
+
+  @TestMethod
   public async offersSafeAndDistinctNamesForToolsWhoseNamesHoldASavedValueAsync(): Promise<void> {
     const names = ["read_saved-token", `read_${Buffer.from("saved-token").toString("base64")}`, "read__saved_value_of_SHARED_TOKEN_"];
     const offered = ["_2", "_3", ""].map(t => `mcp__web__read__saved_value_of_SHARED_TOKEN_${t}`);
