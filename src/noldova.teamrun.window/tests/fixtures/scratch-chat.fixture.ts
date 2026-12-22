@@ -55,7 +55,7 @@ export class ScratchChat {
       })
       .answer(MethodName.ScratchRulesPlan, () => [...this.planned].map(t => new ChatScratchSize(t[0], t[1], this.uses.get(t[0]) ?? ScratchChat.usedAt).toJson()))
       .answer(MethodName.ScratchRulesRun, async t => {
-        const { chatIds } = ScratchRulesRunParams.fromJson(t);
+        const chatIds = ScratchRulesRunParams.fromJson(t).chats.map(u => u.chatId);
         await this.holdAsync(MethodName.ScratchRulesRun);
         this.ran.push(chatIds);
         this.onRan();

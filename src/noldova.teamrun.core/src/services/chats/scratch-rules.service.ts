@@ -52,8 +52,8 @@ export class ScratchRulesService implements IScratchRulesService {
   }
 
   public async runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult> {
-    const asked = new Set(params.chatIds);
-    return await this.cleanAsync((await this.chooseAsync(await this.readAsync())).filter(t => asked.has(t.chatId)));
+    const asked = new Map(params.chats.map(t => [t.chatId, t.usedAt]));
+    return await this.cleanAsync((await this.chooseAsync(await this.readAsync())).filter(t => asked.get(t.chatId) === t.usedAt));
   }
 
   public async followAsync(signal: AbortSignal): Promise<void> {
@@ -169,10 +169,10 @@ export class ScratchRulesService implements IScratchRulesService {
   }
 
   private async cleanOneAsync(use: ScratchUse): Promise<number> {
-    if (await this.scratch.findLastUseAsync(use.chatId) !== use.usedAt)
-      return use.size;
     try {
       const { items } = await this.scratch.readAsync(new ChatIdParams(use.chatId));
+      if (await this.scratch.findLastUseAsync(use.chatId) !== use.usedAt)
+        return use.size;
       const { refused } = await this.scratch.cleanAsync(new ChatScratchCleanParams(use.chatId, items.map(t => t.name)));
       return refused.length === 0 ? 0 : await this.scratch.measureAsync(new ChatScratchMeasureParams(use.chatId));
     }

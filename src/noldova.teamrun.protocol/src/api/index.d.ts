@@ -1187,7 +1187,7 @@ export declare enum MethodName {
   ScratchRulesPlan = "ScratchRulesPlan",
   /**
    * Moves everything in the scratch folders of the given chats to the system's trash, of those the saved rules still choose. A chat that was
-   * used meanwhile, or whose folder is in use, is left as it is. Only the app's window may ask. Parameters: `ScratchRulesRunParams`.
+   * used since the plan that listed it, or whose folder is in use, is left as it is. Only the app's window may ask. Parameters: `ScratchRulesRunParams`.
    * Result: `ScratchRulesResult`. Fails with `Unavailable` where the app has no trash.
    */
   ScratchRulesRun = "ScratchRulesRun",
@@ -2511,7 +2511,7 @@ export declare class Resources {
   /**
    * Name of the field listing chats' ids: `chatIds`.
    */
-  public static readonly chatIdsField: string;
+  public static readonly chatsField: string;
   /**
    * Name of a cleaning's field with the number of chats cleaned: `cleaned`.
    */
@@ -11649,6 +11649,14 @@ export declare class ChatScratchSize {
   public static fromJson(value: unknown, path?: string): ChatScratchSize;
 
   /**
+   * Reads the size from a JSON reader.
+   * @param reader Reader positioned at the object.
+   * @returns The size.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): ChatScratchSize;
+
+  /**
    * Renders the entry as JSON.
    * @returns The JSON object.
    */
@@ -11716,20 +11724,19 @@ export declare class ScratchRules {
  */
 export declare class ScratchRulesRunParams {
   /**
-   * The `Chat` ids to clean, of those the rules still choose.
+   * The chats to clean as the plan listed them. One used since its `usedAt`, or that the rules no longer choose, is left as it is.
    */
-  public readonly chatIds: readonly string[];
+  public readonly chats: readonly ChatScratchSize[];
 
   /**
    * Initializes the parameters.
-   * @param chatIds The `Chat` ids to clean, of those the rules still choose.
-   * @throws ArgumentException when an id is blank.
+   * @param chats The chats to clean as the plan listed them.
    */
-  public constructor(chatIds: readonly string[]);
+  public constructor(chats: readonly ChatScratchSize[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatIds`.
+   * @param value The untrusted value, expected to carry `chats`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.

@@ -25,7 +25,10 @@ export class ChatScratchSize {
   }
 
   public static fromJson(value: unknown, path?: string): ChatScratchSize {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatScratchSize.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatScratchSize {
     return new ChatScratchSize(reader.readNonBlankString(Resources.chatIdField), reader.readNullableInteger(Resources.sizeField),
       reader.readNonBlankString(Resources.usedAtField));
   }

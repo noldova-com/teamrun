@@ -692,7 +692,7 @@ export class Resources {
   public static readonly limitsTotalField: string = "limitsTotal";
   public static readonly totalGigabytesField: string = "totalGigabytes";
   public static readonly isAutomaticField: string = "isAutomatic";
-  public static readonly chatIdsField: string = "chatIds";
+  public static readonly chatsField: string = "chats";
   public static readonly cleanedField: string = "cleaned";
   public static readonly keptField: string = "kept";
   public static readonly scratchRuleDays: number = 30;

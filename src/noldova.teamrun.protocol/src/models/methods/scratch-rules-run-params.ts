@@ -6,26 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
+import { ChatScratchSize } from "./chat-scratch-size.js";
 
 export class ScratchRulesRunParams {
-  public readonly chatIds: readonly string[];
+  public readonly chats: readonly ChatScratchSize[];
 
-  public constructor(chatIds: readonly string[]) {
-    for (const chatId of chatIds)
-      ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdsField);
-
-    this.chatIds = [...chatIds];
+  public constructor(chats: readonly ChatScratchSize[]) {
+    this.chats = [...chats];
   }
 
   public static fromJson(value: unknown, path?: string): ScratchRulesRunParams {
-    return new ScratchRulesRunParams(JsonReader.fromValue(value, path).readStringArray(Resources.chatIdsField));
+    return new ScratchRulesRunParams(JsonReader.fromValue(value, path).readObjectArray(Resources.chatsField).map(t => ChatScratchSize.fromReader(t)));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.chatIdsField]: [...this.chatIds] };
+    return { [Resources.chatsField]: this.chats.map(t => t.toJson()) };
   }
 }

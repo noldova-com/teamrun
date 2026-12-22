@@ -18190,7 +18190,7 @@ export interface IScratchRulesService {
   saveAsync(rules: ScratchRules): Promise<ScratchRules>;
   /** Lists the chats the rules would clean now, the one used longest ago first, without moving anything. */
   planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
-  /** Cleans the given chats, of those the rules still choose. */
+  /** Cleans the given chats, of those the rules still choose and nobody used since the plan that listed them. */
   runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
 }
 

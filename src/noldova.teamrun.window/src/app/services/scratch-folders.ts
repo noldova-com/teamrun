@@ -49,8 +49,8 @@ export class ScratchFolders {
     return ScratchFolders.sizesOf(await this.request(MethodName.ScratchRulesPlan, null, signal));
   }
 
-  public async runRulesAsync(chatIds: readonly string[]): Promise<ScratchRulesResult> {
-    return ScratchRulesResult.fromJson(await this.request(MethodName.ScratchRulesRun, new ScratchRulesRunParams(chatIds).toJson()));
+  public async runRulesAsync(chats: readonly ChatScratchSize[]): Promise<ScratchRulesResult> {
+    return ScratchRulesResult.fromJson(await this.request(MethodName.ScratchRulesRun, new ScratchRulesRunParams(chats).toJson()));
   }
 
   private static sizesOf(listed: JsonValue): readonly ChatScratchSize[] {

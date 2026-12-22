@@ -15,8 +15,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { RequestDispatcher, Resources, ScratchRulesService, type TurnRequest } from "@noldova/teamrun.core";
-import { ChatCreateParams, ChatIdParams, type ChatScratchMeasureParams, ChatScratchSize, CommandStartParams, MessageSendParams, MethodName, Request,
-  RequestedSettings, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, SenderEnvironment } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, type ChatScratchCleanParams, type ChatScratchMeasureParams, ChatScratchSize, CommandStartParams, MessageSendParams,
+  MethodName, Request, RequestedSettings, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -103,7 +103,7 @@ export class ScratchRulesServiceTests {
     host.adapter.holdTurn = async () => {
       await ScratchRulesServiceTests.useAsync(host, busy, 60);
       during.push(await ScratchRulesServiceTests.planAsync(host));
-      during.push(JSON.stringify((await host.scratchRules.runAsync(new ScratchRulesRunParams([busy]))).toJson()));
+      during.push(JSON.stringify((await host.scratchRules.runAsync(await ScratchRulesServiceTests.askAsync(host, busy))).toJson()));
     };
     await ScratchRulesServiceTests.sendAsync(host, busy);
     await host.engine.waitForIdle();
@@ -121,7 +121,7 @@ export class ScratchRulesServiceTests {
     await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
 
     const result = ScratchRulesResult.fromJson(await ScratchRulesServiceTests.answerAsync(host, MethodName.ScratchRulesRun,
-      new ScratchRulesRunParams([asked, recent, "gone"]).toJson()));
+      (await ScratchRulesServiceTests.askAsync(host, asked, recent, "gone")).toJson()));
 
     Assert.areEqual("1,0,5", [result.cleaned, result.kept, result.size].join());
     Assert.areEqual(`${asked}.bin`, host.trash.asked.join());
@@ -149,10 +149,51 @@ export class ScratchRulesServiceTests {
       await host.chats.deleteAsync(new ChatIdParams(deleted));
     };
 
-    const result = await host.scratchRules.runAsync(new ScratchRulesRunParams([first, used, inUse, refused, deleted]));
+    const result = await host.scratchRules.runAsync(await ScratchRulesServiceTests.askAsync(host, first, used, inUse, refused, deleted));
 
     Assert.areEqual("1,4,7", [result.cleaned, result.kept, result.size].join());
     Assert.areEqual([`${first}.bin`, "more.txt", `${refused}.bin`].sort().join(), [...host.trash.asked].sort().join());
+    Assert.isTrue(existsSync(join(host.context.chatScratch.pathOf(used), `${used}.bin`)));
+  }
+
+  @TestMethod
+  public async keepsAChatUsedWhileTheQuestionIsOpenThoughTheTotalCannotFitWithoutIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chatId = await ScratchRulesServiceTests.chatAsync(host, 9, ScratchRulesServiceTests.gigabyte + 1);
+    await host.scratchRules.saveAsync(new ScratchRules(false, 30, true, 1, false));
+    const asked = new ScratchRulesRunParams(await host.scratchRules.planAsync());
+    await ScratchRulesServiceTests.sendAsync(host, chatId);
+    await host.engine.waitForIdle();
+
+    const result = await host.scratchRules.runAsync(asked);
+    const isKept = existsSync(join(host.context.chatScratch.pathOf(chatId), `${chatId}.bin`));
+    const again = await host.scratchRules.runAsync(new ScratchRulesRunParams(await host.scratchRules.planAsync()));
+
+    Assert.areEqual(chatId, asked.chats.map(t => t.chatId).join());
+    Assert.areEqual("0,0,0", [result.cleaned, result.kept, result.size].join());
+    Assert.isTrue(isKept);
+    Assert.areEqual(1, again.cleaned);
+  }
+
+  @TestMethod
+  public async keepsAChatThatComesIntoUseOrIsDeletedRightBeforeItsCleaning(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const used = await ScratchRulesServiceTests.chatAsync(host, 50, 1);
+    const deleted = await ScratchRulesServiceTests.chatAsync(host, 40, 2);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    const cleanAsync = host.scratch.cleanAsync.bind(host.scratch);
+    mock.method(host.scratch, "cleanAsync", async (params: ChatScratchCleanParams) => {
+      if (params.chatId === used)
+        await host.context.scratchActivity.enterAsync(used);
+      else
+        await host.chats.deleteAsync(new ChatIdParams(deleted));
+      return await cleanAsync(params);
+    });
+
+    const result = await host.scratchRules.runAsync(await ScratchRulesServiceTests.askAsync(host, used, deleted));
+
+    Assert.areEqual("0,2,0", [result.cleaned, result.kept, result.size].join());
+    Assert.areEqual(0, host.trash.asked.length);
     Assert.isTrue(existsSync(join(host.context.chatScratch.pathOf(used), `${used}.bin`)));
   }
 
@@ -161,9 +202,10 @@ export class ScratchRulesServiceTests {
     await using host = await CoreHost.createAsync();
     const chatId = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
     await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    const asked = await ScratchRulesServiceTests.askAsync(host, chatId);
     mock.method(host.scratch, "readAsync", () => Promise.reject(new RangeError("other")));
 
-    await Assert.throwsAsync(() => host.scratchRules.runAsync(new ScratchRulesRunParams([chatId])), RangeError);
+    await Assert.throwsAsync(() => host.scratchRules.runAsync(asked), RangeError);
   }
 
   @TestMethod
@@ -196,21 +238,8 @@ export class ScratchRulesServiceTests {
 
   @TestMethod
   public async stopsARoundOnceItIsNoLongerAutomaticAndLeavesWhatTheRulesNoLongerChoose(): Promise<void> {
-    for (const [changed, moved] of [[new ScratchRules(true, 30, false, 1, false), 1], [new ScratchRules(true, 45, false, 1, true), 2]] as const) {
-      await using host = await CoreHost.createAsync();
-      const first = await ScratchRulesServiceTests.chatAsync(host, 50, 5);
-      const second = await ScratchRulesServiceTests.chatAsync(host, 48, 5);
-      const third = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
-      await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
-      host.trash.onMove = async name => {
-        if (name === `${first}.bin`)
-          await host.scratchRules.saveAsync(changed);
-      };
-
-      await ScratchRulesServiceTests.roundAsync(host);
-
-      Assert.areEqual([first, second, third].slice(0, moved).map(t => `${t}.bin`).join(), host.trash.asked.join());
-    }
+    await ScratchRulesServiceTests.expectMovedAsync(1, new ScratchRules(true, 30, false, 1, false));
+    await ScratchRulesServiceTests.expectMovedAsync(2, new ScratchRules(true, 45, false, 1, true));
   }
 
   @TestMethod
@@ -308,6 +337,29 @@ export class ScratchRulesServiceTests {
 
     for (const method of [MethodName.ScratchRulesRead, MethodName.ScratchRulesSave, MethodName.ScratchRulesPlan, MethodName.ScratchRulesRun])
       Assert.areEqual("UnknownMethod", (await without.dispatch(new Request("r", method, null))).info?.name);
+  }
+
+  private static async expectMovedAsync(moved: number, changed: ScratchRules): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await ScratchRulesServiceTests.chatAsync(host, 50, 5);
+    const second = await ScratchRulesServiceTests.chatAsync(host, 48, 5);
+    const third = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
+    host.trash.onMove = async name => {
+      if (name === `${first}.bin`)
+        await host.scratchRules.saveAsync(changed);
+    };
+
+    await ScratchRulesServiceTests.roundAsync(host);
+
+    Assert.areEqual([first, second, third].slice(0, moved).map(t => `${t}.bin`).join(), host.trash.asked.join());
+  }
+
+  private static async askAsync(host: CoreHost, ...chatIds: readonly string[]): Promise<ScratchRulesRunParams> {
+    const chats: ChatScratchSize[] = [];
+    for (const chatId of chatIds)
+      chats.push(new ChatScratchSize(chatId, null, await host.scratch.findLastUseAsync(chatId) ?? new Date(0).toISOString()));
+    return new ScratchRulesRunParams(chats);
   }
 
   private static async chatAsync(host: CoreHost, days: number, size: number): Promise<string> {

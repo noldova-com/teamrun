@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ScratchRulesRunParams } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ScratchRulesRunParamsTests {
-  private static readonly json: object = { chatIds: ["c1", "c2"] };
+  private static readonly json: object = { chats: [{ chatId: "c1", size: 5, usedAt: "2026-03-05T10:00:00" }, { chatId: "c2", size: null, usedAt: "2026-03-06T10:00:00" }] };
 
   @TestMethod
   public roundTripsThroughJson(): void {
@@ -21,9 +20,13 @@ export class ScratchRulesRunParamsTests {
   }
 
   @TestMethod
-  public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
-    Assert.throws(() => new ScratchRulesRunParams(["c1", " "]), ArgumentException);
-    for (const [field, value, path] of [["chatIds", "c1", "$.chatIds"], ["chatIds", [1], "$.chatIds.0"]] as const)
-      Assert.areEqual(path, Assert.throws(() => ScratchRulesRunParams.fromJson({ ...ScratchRulesRunParamsTests.json, [field]: value }), JsonException).path);
+  public rejectsInvalidValuesWithTheirPath(): void {
+    Assert.areEqual("$.chats", ScratchRulesRunParamsTests.pathOf({ chats: "c1" }));
+    Assert.areEqual("$.chats.0", ScratchRulesRunParamsTests.pathOf({ chats: ["c1"] }));
+    Assert.areEqual("$.chats.0.usedAt", ScratchRulesRunParamsTests.pathOf({ chats: [{ chatId: "c1", size: 5, usedAt: " " }] }));
+  }
+
+  private static pathOf(value: object): string {
+    return Assert.throws(() => ScratchRulesRunParams.fromJson(value), JsonException).path;
   }
 }

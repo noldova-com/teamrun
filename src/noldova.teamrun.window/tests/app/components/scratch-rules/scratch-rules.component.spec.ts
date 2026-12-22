@@ -12,7 +12,7 @@ import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ChatScratchSize, ErrorCode, MethodName, ScratchRules } from "@noldova/teamrun.protocol";
+import { ChatScratchSize, ErrorCode, MethodName, ScratchRules, ScratchRulesRunParams } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer } from "@noldova/ui.components.angular";
 
 import { ScratchRulesComponent } from "../../../../src/app/components/scratch-rules/scratch-rules.component";
@@ -139,6 +139,8 @@ describe("ScratchRulesComponent", () => {
     expect(question.text).toContain(Resources.formatScratchPlanQuestion(2, "9 GB"));
     expect(cancelled).toBe(0);
     expect(chat.ran).toEqual([["c1", "c2"]]);
+    expect(context.parametersOf(MethodName.ScratchRulesRun)).toEqual(new ScratchRulesRunParams([...chat.planned]
+      .map(t => new ChatScratchSize(t[0], t[1], ScratchChat.usedAt))).toJson());
     expect(announce).toHaveBeenCalledWith("Moved 9 GB from 2 chats to the Trash.", AnnouncementPoliteness.Polite);
     expect(errorText()).toBeUndefined();
   });

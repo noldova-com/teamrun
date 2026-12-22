@@ -104,7 +104,7 @@ export class ScratchRulesComponent {
     dialog.componentInstance?.answered.subscribe(confirmed => {
       dialog.close();
       if (confirmed)
-        void this.cleanAsync(plan.map(t => t.chatId));
+        void this.cleanAsync(plan);
     });
   }
 
@@ -153,13 +153,13 @@ export class ScratchRulesComponent {
     }
   }
 
-  private async cleanAsync(chatIds: readonly string[]): Promise<void> {
+  private async cleanAsync(plan: readonly ChatScratchSize[]): Promise<void> {
     this.isCleaning.set(true);
     this.error.set(null);
     try {
-      const result = await this.folders.runRulesAsync(chatIds);
-      if (result.cleaned < chatIds.length)
-        this.error.set(Resources.formatScratchPlanKept(result.cleaned, chatIds.length));
+      const result = await this.folders.runRulesAsync(plan);
+      if (result.cleaned < plan.length)
+        this.error.set(Resources.formatScratchPlanKept(result.cleaned, plan.length));
       else
         this.announcer.announce(Resources.formatScratchPlanDone(result.cleaned, Resources.formatFileSize(result.size)), AnnouncementPoliteness.Polite);
     }
