@@ -11,7 +11,7 @@ import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, MethodName, ScratchRules } from "@noldova/teamrun.protocol";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -90,12 +90,14 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
     dialog.close();
   });
 
-  it("shows every chat's scratch folder and their total on Settings' page, in light and dark", async () => {
+  it("shows every chat's scratch folder, their total and the cleanup rules on Settings' page, in light and dark", async () => {
     const chats = ["Trail notes", "Resize the photo archive", "Try the new map tiles", "Visitor numbers for the council", "Newsletter for spring"]
       .map((t, index) => new Chat(`n${index}`, index % 3 === 2 ? null : SampleData.project.id, t, used, used));
     const sizes = [22.3 * gigabyte, 6.8 * gigabyte, 1.4 * gigabyte, 212 * ScratchChat.megabyte, 12 * 1024];
     await prepareAsync(() => {
       chat.chats = new Map(chats.map((t, index) => [t.id, Math.round(sizes[index] ?? 0)]));
+      chat.rules = new ScratchRules(false, ScratchRules.usual.unusedDays, true, 10, false);
+      chat.planned = new Map([...chat.chats].slice(0, 1));
       context.answer(MethodName.ChatList, t => chats.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()));
     });
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
@@ -104,6 +106,7 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
     const element = PartReads.elementOf(fixture.nativeElement);
     Object.assign(element.style, { display: "block", width: "46rem", padding: "1rem", background: "Canvas" });
     await Wait.until(() => expect(PartReads.text(element, ".nol-teamrun-scratch-total")).toMatch(/^[0-9.]+ GB in 5 chats$/u));
+    await Wait.until(() => expect(PartReads.text(element, ".nol-teamrun-scratch-now .nol-teamrun-scratch-rule-text")).toContain("22.3 GB from 1 chat"));
 
     await DocsShot.takeAsync("settings-scratch-folders", element);
   });

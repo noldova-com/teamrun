@@ -217,9 +217,9 @@ Settings has a page **Scratch folders**: every chat whose [scratch folder](proje
 **Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
 The page counts one folder at a time, and shows a total under the table.
 
-![Settings › Scratch folders: five chats with their project, size and last use, and the total under them](/screenshots/settings-scratch-folders.png)
+![Settings › Scratch folders: five chats with their project, size and last use, the total under them and the cleanup rules](/screenshots/settings-scratch-folders.png)
 
-**Cleanup rules** under it move whole scratch folders' contents to the system's trash, and are off until you choose them:
+**Cleanup rules** under the table move whole scratch folders' contents to the system's trash, and are off until you choose them:
 
 - **Unused chats** cleans the folder of a chat nobody has used for the days you set.
 - **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.
