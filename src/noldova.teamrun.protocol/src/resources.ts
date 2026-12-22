@@ -25,6 +25,8 @@ export class Resources {
     ["\"", ["\""]], ["'", ["'"]], ["“", ["”"]], ["‘", ["’"]], ["„", ["“", "”"]],
     ["«", ["»"]], ["‹", ["›"]], ["「", ["」"]], ["『", ["』"]]
   ]);
+  public static readonly powerShellEncodingLinePattern: RegExp =
+    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[^;\n{}]+(?:;[ \t]*)?(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/iu;
   public static readonly mentionQuoteWordPattern: RegExp = /[\p{L}\p{M}\p{Nd}_]/u;
   public static readonly modelFilePathPattern: RegExp = /^(?:\/|[A-Za-z]:[\\\/]|\\\\)/u;
   public static readonly modelFileNamePattern: RegExp = /[^\\\/]+$/u;
@@ -115,6 +117,7 @@ export class Resources {
   public static readonly descriptionField: string = "description";
   public static readonly isDefaultField: string = "isDefault";
   public static readonly resolvedModelField: string = "resolvedModel";
+  public static readonly movingIdsField: string = "movingIds";
   public static readonly supportsImagesField: string = "supportsImages";
   public static readonly defaultEffortField: string = "defaultEffort";
   public static readonly effortNamesField: string = "effortNames";
@@ -251,6 +254,13 @@ export class Resources {
   public static readonly jsonObjectStart: string = "{";
   public static readonly typeField: string = "type";
   public static readonly movePathField: string = "move_path";
+  public static readonly earlierPathsField: string = "earlierPaths";
+  public static readonly pastField: string = "past";
+  public static readonly birthField: string = "birth";
+  public static readonly originsField: string = "origins";
+  public static readonly replacedField: string = "replaced";
+  public static readonly touchedField: string = "touched";
+  public static readonly newFileMark: string = "\u0000";
   public static readonly diffContextPrefix: string = " ";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";

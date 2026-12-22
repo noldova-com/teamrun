@@ -8,7 +8,7 @@
 
 export class QueryPlanResources {
   public static readonly largeTables: readonly string[] =
-    ["messages", "messageText", "__changes", "approvals", "backgroundTasks", "chatWakes", "pages", "pageVersions", "runOutputs"];
+    ["messages", "messageFacts", "messageText", "__changes", "approvals", "backgroundTasks", "chatWakes", "pages", "pageVersions", "runOutputs"];
   public static readonly plannedPattern: RegExp = /^\s*(?:SELECT|INSERT|REPLACE|UPDATE|DELETE|WITH)\b/iu;
   public static readonly scanPattern: RegExp = /^SCAN (\S+)(?: VIRTUAL TABLE INDEX \d+:(.*))?/u;
   public static readonly builtIndexPattern: RegExp = /^SEARCH (\S+) USING AUTOMATIC /u;

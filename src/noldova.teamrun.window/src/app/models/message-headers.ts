@@ -40,7 +40,11 @@ export class MessageHeaders {
 
   public keepsName(before: Message, message: Message): boolean {
     return message.status === MessageStatus.Failed || !Object.isNull(this.statusLabelOf(message)) || message.sender?.outside === true
-      || this.authorOf(before).id !== this.authorOf(message).id || !MessageHeaders.isSameRun(before, message);
+      || !this.isSameAuthor(before, message) || !MessageHeaders.isSameRun(before, message);
+  }
+
+  public isSameAuthor(before: Message, message: Message): boolean {
+    return this.authorOf(before).id === this.authorOf(message).id;
   }
 
   public runningWorkOf(members: readonly Message[]): readonly RunningWork[] {

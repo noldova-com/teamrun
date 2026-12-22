@@ -14,6 +14,9 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { InstallArguments } from "./installs/install-arguments.ts";
+import { InstallPlatform } from "./installs/install-platform.ts";
+import type { LeftOutPackage } from "./installs/left-out-package.ts";
+import { OptionalPackages } from "./installs/optional-packages.ts";
 import { AppLockfile } from "./packages/app-lockfile.ts";
 import { BuildLayout } from "./packages/build-layout.ts";
 import { PackageBuild } from "./packages/package-build.ts";
@@ -79,6 +82,11 @@ export class App {
     this.output = output;
   }
 
+  private static formatLeftOut(leftOut: readonly LeftOutPackage[]): string {
+    return `npm ci in ${App.FOLDER}/ ended without an error, but left out ${leftOut.join(", ")}, which ${App.FOLDER}/${App.LOCKFILE_NAME} locks for this system: `
+      + "npm leaves out an optional package whose download or unpacking fails, or whose engines refuse this Node.js or npm.";
+  }
+
   public async runAsync(appArguments: readonly string[]): Promise<number> {
     const [command, ...rest] = appArguments;
     try {
@@ -130,11 +138,22 @@ export class App {
     await this.build.requireCurrentAsync();
     const archives = await this.listArchivesAsync();
     this.output.write(`Installing the app in app/, with this checkout's ${archives.length} TeamRun packages.\n`);
+    const leftOut = await this.installPackagesAsync();
+    if (leftOut.length > 0) {
+      this.output.write(`${App.formatLeftOut(leftOut)} It runs once more.\n`);
+      const again = await this.installPackagesAsync();
+      if (again.length > 0)
+        throw new ProcessException(App.formatLeftOut(again));
+    }
+    await this.requireLockedAsync();
+    return this.runNpmAsync(App.WINDOW_INSTALL_ARGUMENTS);
+  }
+
+  private async installPackagesAsync(): Promise<readonly LeftOutPackage[]> {
     const result = await this.npm.runAsync(InstallArguments.APP, this.folder);
     if (!result.isSuccessful)
       throw new ProcessException(`"npm ${InstallArguments.APP.join(" ")}" in app/ failed with exit code ${result.exitCode}: ${result.errorOutput.trim()}`);
-    await this.requireLockedAsync();
-    return this.runNpmAsync(App.WINDOW_INSTALL_ARGUMENTS);
+    return new OptionalPackages(this.folder, InstallPlatform.current()).findLeftOut();
   }
 
   private async requireLockedAsync(): Promise<void> {

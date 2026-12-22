@@ -9,8 +9,8 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostReference,
-  HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads,
+  HostReference, HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
 import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
@@ -358,6 +358,85 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect(sent.length).toBe(3));
   });
 
+  it("forgets what the former account saw, a late answer too, when another account signs in", async () => {
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).open?.size).toBe(2));
+    const late = new DeferredResponse();
+    context.answerModule(heads, () => late.promise);
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.answerModule(heads, () => {
+      throw PullRequestSamples.failure("Not Found");
+    });
+    signIn(HostSignIn.signedIn(new HostAccount("bob", null, null, ["repo"])));
+    expect(pushed.readsOf(app).open).toBeNull();
+    const count = sent.length;
+    late.resolve(answer.toJson());
+
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("Not Found"));
+    expect([pushed.readsOf(app).open, sent.length]).toEqual([null, count]);
+  });
+
+  it("forgets what a second account saw, a late answer too, once it signs out, and has no list of a repository nobody is signed in for", async () => {
+    context.emitModule("git-github.accountsChanged", PullRequestSamples.accounts("ada", "bob"));
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).open?.size).toBe(2));
+    const late = new DeferredResponse();
+    context.answerModule(heads, () => late.promise);
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.answerModule(heads, () => HostPullRequestHeads.signedOut().toJson());
+    context.emitModule("git-github.accountsChanged", PullRequestSamples.accounts("ada"));
+    expect(pushed.readsOf(app).open).toBeNull();
+    const count = sent.length;
+    late.resolve(answer.toJson());
+    const text = "Sign in to GitHub to see the pull requests of noldova-com/app";
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toBe(text));
+    expect([pushed.readsOf(app).open, sent.length]).toEqual([null, count]);
+
+    context.answerModule(heads, () => answer.toJson());
+    pushed.readAgain(app);
+    await Wait.until(() => expect([pushed.readsOf(app).open?.size, pushed.readsOf(app).failure]).toEqual([2, null]));
+    context.answerModule(heads, () => HostPullRequestHeads.signedOut().toJson());
+    pushed.readAgain(app);
+    await Wait.until(() => expect([pushed.readsOf(app).open, pushed.readsOf(app).failure]).toEqual([null, text]));
+  });
+
+  it("reads at once for another account that signs in during a rate limit, and takes no limit from the former account's late answer", async () => {
+    const limited = new RuntimeRequestException(FailureCode.Internal, "limited", { [HostingNames.rateLimitedUntilDetail]: timer.time + 900_000 });
+    failure = limited;
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("limited"));
+    const late = new DeferredResponse();
+    context.answerModule(heads, () => late.promise);
+    signIn(HostSignIn.signedIn(new HostAccount("bob", null, null, ["repo"])));
+    expect(context.requestCount(heads)).toBe(2);
+
+    context.answerModule(heads, () => answer.toJson());
+    signIn(HostSignIn.signedIn(new HostAccount("cid", null, null, ["repo"])));
+    late.reject(limited);
+    await Wait.until(() => expect(context.lines.filter(t => t.includes("limited")).length).toBe(2));
+    await Wait.until(() => expect(pushed.readsOf(app).open?.size).toBe(2));
+    const other = pushed.readsOf(site);
+    await Wait.until(() => expect([other.open?.size, other.failure]).toEqual([2, null]));
+  });
+
+  it("gives a repository first asked for during a rate limit the limit as its failure, tells who listens, and reads it once the limit ends", async () => {
+    failure = new RuntimeRequestException(FailureCode.Internal, "limited", { [HostingNames.rateLimitedUntilDetail]: timer.time + 900_000 });
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("limited"));
+    const heard: (string | null)[] = [];
+    pushed.onRead(() => heard.push(pushed.readsOf(site).failure));
+
+    const entry = pushed.readsOf(site);
+    const text = "Couldn't read the open pull requests of noldova-com/site for the pushed branches: limited";
+    expect([entry.open, entry.failure, context.requestCount(heads)]).toEqual([null, text, 1]);
+    await Wait.until(() => expect(heard).toEqual([text]));
+
+    failure = null;
+    timer.time += 900_000;
+    timer.fire();
+    await Wait.until(() => expect([entry.open?.size, entry.failure]).toEqual([2, null]));
+  });
+
   it("asks nothing without the GitHub module", async () => {
     context.activeDependencies.delete("git-github");
 
@@ -436,6 +515,35 @@ describe("PushedPullRequests", () => {
     signIn(HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", Date.parse("2026-11-20T10:00:00.000Z"))));
 
     expect([timer.pending, context.requestCount(heads)]).toEqual([0, 2]);
+  });
+
+  it("asks nothing while the window is hidden after a push, a reply or a failed read, and once for each repository when it shows", async () => {
+    repositories = [app, site];
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(2));
+    await Wait.until(() => {
+      context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
+      expect(timer.pending).toBe(2);
+    });
+    timer.hidden = true;
+    timer.fire();
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.emit(EventName.BranchPushed, app.toJson());
+    expect([context.requestCount(heads), timer.pending]).toEqual([2, 0]);
+
+    failure = PullRequestSamples.failure("offline");
+    timer.show();
+    await Wait.until(() => expect(timer.waits.slice(2)).toEqual([120_000, 120_000]));
+    expect(context.requestCount(heads)).toBe(4);
+    failure = null;
+    timer.hidden = true;
+    timer.fire();
+    expect([context.requestCount(heads), timer.pending]).toEqual([4, 0]);
+
+    timer.show();
+    await Wait.until(() => expect(sent.length).toBe(4));
+    timer.show();
+    expect(context.requestCount(heads)).toBe(6);
   });
 
   it("says why the pushed repositories couldn't be read", async () => {

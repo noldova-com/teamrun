@@ -119,6 +119,8 @@ When you send a message, you can watch it travel along the lines of the tree: a 
 Teammates' messages to each other show the same way.
 A line takes the colour of the unit the message comes from, or else of the one it goes to.
 
+![A message on its way from you to Builder and Tester: small dots along the lines of the tree, down to each card](/screenshots/organization-message-moving.png)
+
 If you'd rather the tree stayed still, turn off **Show messages moving in the organization** in [Settings](settings.md#organization).
 It also stays still while your system asks for reduced motion.
 

@@ -197,10 +197,20 @@
 }
 
 .work-cut.cuts-first {
+  flex-shrink: 1000000000000000;
+}
+
+.work-cut.work-worker {
   flex-shrink: 10000000000;
 }
 
-.sent-toggle[data-names-left-out] :is(.cuts-first, .work-from) {
+.work-joint {
+  flex: none;
+  white-space: pre;
+}
+
+.sent-toggle[data-names-left-out] :is(.cuts-first, .work-from),
+.sent-toggle[data-count-left-out]:has(> .work-joint) > :is(.work-count, .work-joint) {
   display: none;
 }
 

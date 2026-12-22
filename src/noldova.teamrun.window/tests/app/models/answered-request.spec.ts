@@ -1,0 +1,56 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { JsonValue } from "@noldova/context.json";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, QuestionOption } from "@noldova/teamrun.protocol";
+
+import { AnsweredRequest } from "../../../src/app/models/answered-request";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+
+describe("AnsweredRequest", () => {
+  const at = SampleData.timestamp;
+  const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
+    new ApprovalOption("session", "Allow here", ApprovalOutcome.Approved, ApprovalScope.Session),
+    new ApprovalOption("never", "Not here", ApprovalOutcome.Denied, ApprovalScope.Session)];
+  const questions = [new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)];
+  const ask = (kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
+    new Approval("a", "m2", kind, "native", summary, payload, options, ApprovalStatus.Pending, null, at, null, kind === ApprovalKind.Question ? questions : []);
+  const read = (approval: Approval, words: string = approval.summary, keys: string | null = null, folder: string | null = null): AnsweredRequest =>
+    new AnsweredRequest(approval, words, keys, folder, "/work");
+
+  it.each([
+    ["a command without its shell", ask(ApprovalKind.Command, "Run command: npm test", { command: "/bin/zsh -lc 'npm  test\n  && ls'" }), "npm  test && ls"],
+    ["a command whose payload names none", ask(ApprovalKind.Command, " npm test ", { command: " " }), "npm test"],
+    ["a command without a payload", ask(ApprovalKind.Command, "npm test"), "npm test"],
+    ["a file change as its row had it", ask(ApprovalKind.FileChange, "notes.md"), "notes.md"]
+  ])("names %s", (_name, approval, words) => {
+    expect(read(approval.withDecision("allow", at)).words).toBe(words);
+  });
+
+  it("names a tool by its title and hidden keys by their own words", () => {
+    const tool = ask(ApprovalKind.Tool, "Read the trail notes").withDecision("allow", at);
+
+    expect([read(tool).words, read(tool, "x", "Keys hidden").words]).toEqual(["Read the trail notes", "Keys hidden"]);
+  });
+
+  it.each([[null, null], ["/work/site", "site"], ["/work/site/docs", "site/docs"], ["/workshop/notes", "notes"], ["C:\\notes\\site", "site"], ["/", "/"], ["/work/", "work"]])(
+    "shows the folder %s as %s", (folder, shown) => {
+      expect(read(ask(ApprovalKind.Command, "ls").withDecision("allow", at), "ls", null, folder).folder).toBe(shown);
+    });
+
+  it("says how it was answered, by whom, and in what words a run counts it", () => {
+    const command = ask(ApprovalKind.Command, "ls");
+    const question = ask(ApprovalKind.Question, "Which unit?");
+    const requests = [...["allow", "session", "never"].map(t => command.withDecision(t, at)), command.withCancellation(at),
+      question.withDecision("allow", at), question.withCancellation(at)].map(t => read(t));
+
+    expect(requests.map(t => [t.answer, t.isByYou, t.outcome])).toEqual([["Allowed once", true, "allowed once"], ["You chose \"Allow here\"", false, "allowed"],
+      ["You chose \"Not here\"", false, "denied"], ["Withdrawn", false, "withdrawn"], ["Answered", true, "answered"],
+      ["Withdrawn", false, "withdrawn"]]);
+  });
+});

@@ -21,6 +21,7 @@ export class WorkRun {
   public readonly commands: number;
   public readonly failedTasks: number;
   public readonly emptyReplies: readonly Message[];
+  public readonly listed: readonly WorkEntry[];
 
   public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly entries: readonly WorkEntry[],
     public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
@@ -34,13 +35,24 @@ export class WorkRun {
     this.commands = new Set(entries.filter(t => t.kind === WorkEntryKind.Command).map(t => t.sourceKey)).size;
     this.failedTasks = new Set(entries.filter(t => t.isFailedTask).map(t => t.sourceKey)).size;
     this.emptyReplies = entries.filter(t => t.kind === WorkEntryKind.Empty).map(t => t.message);
+    const others = entries.filter(t => t.kind !== WorkEntryKind.Empty);
+    this.listed = others.length > 0 ? others : entries;
   }
 
   public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {
-    const own = ids.map(id => this.entries.filter(t => t.message.id === id && id !== this.follower?.id)).find(t => t.length > 0) ?? [];
+    const own = ids.map(id => id === this.follower?.id ? [] : this.listedOf(id)).find(t => t.length > 0) ?? [];
     const sought = text?.trim().toLowerCase() ?? String.empty;
     return own.find(t => !Object.isNull(step) && (t.loneStep === step || t.steps.some(u => u.detail.sequence === step)))
       ?? own.find(t => sought.length > 0 && t.text?.toLowerCase().includes(sought) === true)
       ?? own.find(t => !Object.isNull(t.text)) ?? own[0] ?? null;
+  }
+
+  private listedOf(id: string | null): readonly WorkEntry[] {
+    const own = this.listed.filter(t => t.message.id === id);
+    const empty = this.entries.findIndex(t => t.message.id === id && t.kind === WorkEntryKind.Empty);
+    if (own.length > 0 || empty < 0)
+      return own;
+    const above = this.entries.slice(0, empty).filter(t => this.listed.includes(t));
+    return above.length > 0 ? above.slice(-1) : this.listed.slice(0, 1);
   }
 }

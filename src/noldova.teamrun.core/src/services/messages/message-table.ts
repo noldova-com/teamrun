@@ -13,6 +13,7 @@ import type { Message } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import { MessageFacts } from "../../models/message-facts.js";
 import type { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { SavedReply } from "../../models/saved-reply.js";
@@ -80,6 +81,7 @@ export class MessageTable {
   public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
       [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt]));
+    await this.saveFactsAsync(message, transaction);
     await this.recordAsync(message.id, ChangeOperation.Insert, transaction);
   }
 
@@ -96,6 +98,17 @@ export class MessageTable {
       reply.markStored();
     else
       this.saved.delete(message.id);
+  }
+
+  public async saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void> {
+    const facts = new MessageFacts(message);
+    await transaction.executeAsync(new SqlQuery(Resources.saveMessageFacts, facts.values));
+    if (facts.isOpen) {
+      await transaction.executeAsync(new SqlQuery(Resources.removeMessageText, [message.id]));
+      return;
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.removeChangedMessageText, [message.id, facts.text]));
+    await transaction.executeAsync(new SqlQuery(Resources.addMissingMessageText, [facts.text, message.id]));
   }
 
   public async deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
@@ -124,17 +137,23 @@ export class MessageTable {
     if (Object.isNull(step))
       return this.writeWholeAsync(message, JSON.stringify(message.toJson()), transaction);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [step.position, step.json, step.updatedAt, step.messageId])) > 0;
-    if (isFound)
+    if (isFound) {
+      if (previous?.tellsSameAs(reply, step) !== true)
+        await this.saveFactsAsync(message, transaction);
       await this.recordAsync(message.id, ChangeOperation.Update, transaction);
+    }
     return isFound;
   }
 
   private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
-    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id])) > 0;
+    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage,
+      [message.status, json, new Date().toISOString(), message.id])) > 0;
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
     this.written.get(transaction)?.push(MessageReach.ofMessage(message.id));
-    if (isFound)
+    if (isFound) {
+      await this.saveFactsAsync(message, transaction);
       await this.recordAsync(message.id, ChangeOperation.Update, transaction);
+    }
     return isFound;
   }
 
