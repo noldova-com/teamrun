@@ -114,6 +114,26 @@ export class MessageShorteningTests {
   }
 
   @TestMethod
+  public async aPowerLossUndoesTheWholeSwapAndLeavesTheMarkOrKeepsAllOfIt(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    await host.connection.queryAsync(new SqlQuery("PRAGMA wal_checkpoint(TRUNCATE)"));
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer());
+    const frames = host.countLogFrames();
+    const left = new Set<string>();
+
+    for (let frame = 0; frame <= frames; frame++) {
+      await using after = await host.openCopyAsync(frame < frames ? frame : null);
+      const isShort = StoredValues.isStored((await after.readMessagesAsync()).join());
+      left.add(`short ${isShort}, ${await MessageShorteningTests.countMarksAsync(after)} marks, ${await after.readKeptValuesAsync()}`);
+      Assert.areEqual(LongReply.jsonOf("m1"), await MessageShorteningTests.readWholeAsync(after));
+    }
+
+    Assert.isTrue(frames > 0);
+    Assert.areEqual("short false, 1 marks, 0 values, 0 uses: |short true, 0 marks, 1 values, 1 uses: m1", [...left].join("|"));
+  }
+
+  @TestMethod
   public async takesOneOfTenRepliesThatEndTogetherAtATime(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const ids = Array.from({ length: 10 }, (_, i) => `m${i}`);

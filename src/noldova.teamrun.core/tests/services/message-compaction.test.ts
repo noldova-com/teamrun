@@ -314,11 +314,12 @@ export class MessageCompactionTests {
     for (let frame = 0; frame < frames; frame++) {
       await using after = await host.openCopyAsync(frame);
       const stored = (await after.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length;
-      left.add(`${stored} ${await after.readOwedAsync()} ${await MessageCompactionTests.readPositionAsync(after)}`);
+      left.add(`${stored} ${await after.readOwedAsync()} ${await MessageCompactionTests.readPositionAsync(after)}, ${await after.readKeptValuesAsync()}`);
       Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(after)).join("\n"));
     }
 
-    Assert.areEqual([`0 ${Resources.compactWork} 0`, `3 ${Resources.compactWork},${Resources.vacuumWork} 3`].join("|"), [...left].join("|"));
+    Assert.areEqual([`0 ${Resources.compactWork} 0, 0 values, 0 uses: `, `3 ${Resources.compactWork},${Resources.vacuumWork} 3, 3 values, 3 uses: m1,m2,m3`].join("|"),
+      [...left].join("|"));
   }
 
   private static compactionOf(host: MessageChangeHost, reserve?: number): MessageCompaction {
