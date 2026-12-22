@@ -6934,6 +6934,41 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(null, 406)
+  @TestData(3, 3)
+  public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    const file = host.directory.resolve("note.txt");
+    writeFileSync(file, "A note.");
+    let answered = 0;
+    let conversation = String.empty;
+    model.answer = (tools, messages) => {
+      if (!tools.includes("Read"))
+        return [{ type: "text", text: "Title" }];
+      answered += 1;
+      conversation = messages;
+      return answered < 406 ? [model.toolUse("Read", { file_path: file })] : [{ type: "text", text: "Read it all." }];
+    };
+    const provider = host.createProvider().withServerAddress(model.address);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env, CLAUDE_CODE_MAX_TURNS: "5" }, "0.0.1-test",
+      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, () => limit);
+
+    const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
+      new RecordingTurnListener(), AbortSignal.timeout(25_000));
+    await adapter.shutdown();
+    await Promise.all(exits);
+
+    const reached = Object.isNull(limit) ? null : Resources.formatStepLimitReached(Resources.claudeDisplayName, limit);
+    Assert.areEqual(JSON.stringify([Object.isNull(limit) ? TurnOutcome.Completed : TurnOutcome.Failed, reached, steps]),
+      JSON.stringify([result.outcome, result.error, answered]));
+    Assert.isTrue(conversation.includes(`"tool_use_id":"toolu_Read_${String(steps - 1)}"`));
+  }
+
+  @TestMethod
   public async passesTheChosenLevelToTheModelServerInARealClaudeCodeTurnAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     await using model = await ScriptedMessagesServer.start();
