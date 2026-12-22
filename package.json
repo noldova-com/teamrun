@@ -81,5 +81,10 @@
     "fsevents": false,
     "lmdb": false,
     "msgpackr-extract": false
+  },
+  "overrides": {
+    "@vitest/coverage-v8": {
+      "ast-v8-to-istanbul": "1.1.0"
+    }
   }
 }
