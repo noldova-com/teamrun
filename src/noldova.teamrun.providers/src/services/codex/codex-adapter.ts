@@ -1040,8 +1040,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
     catch (error) {
       turn.letGo();
-      if (!turn.isComplete)
-        this.offerSteer(client, turn.threadId, turnId, listener);
+      this.offerSteer(client, turn.threadId, turnId, listener);
       throw error;
     }
     if (!await held)

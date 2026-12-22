@@ -461,7 +461,7 @@ export class CodexTasksTests {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_WAKE: "prompt", TEAMRUN_FAKE_CODEX_TERMINAL_EXIT: "2" });
     const listener = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn();
+    listener.wakeTurn = new WakeTurn({});
     const follower = new RecordingTurnListener();
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     try {

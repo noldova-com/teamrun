@@ -12313,7 +12313,7 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
 /**
  * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
- * nothing while the turn waits for the person.
+ * nothing while the turn waits for the person, and a command that moved only once the turn polls it again. Moves at the same time go on once.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**

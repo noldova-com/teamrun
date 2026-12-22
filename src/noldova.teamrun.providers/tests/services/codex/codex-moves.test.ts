@@ -28,6 +28,7 @@ export class CodexMovesTests {
   private readonly turn: CodexTurn = new CodexTurn("t-1", this.listener, new ObservedSettings("codex", null, null, null), new CodexItemReader(),
     new DeltaStream(this.listener, 1));
   private readonly asked: string[] = [];
+  private answer: Promise<void> = Promise.resolve();
   private readonly moves: CodexMoves = new CodexMoves(this.turn, this.listener, t => new Deadline(this.timer, Resources.codexPollQuiet, t),
     t => this.record("go on", t), t => this.record("tell", t));
 
@@ -60,7 +61,7 @@ export class CodexMovesTests {
     this.timer.advance(1);
     await this.settleAsync();
     const quiet = this.offers();
-    await this.sendAsync("item/commandExecution/terminalInteraction", { threadId: "t-1", itemId: "c-1", processId: "1", stdin: "" });
+    await this.pollAsync("c-1");
     this.timer.advance(Resources.codexPollQuiet);
     await this.settleAsync();
     const polled = this.offers();
@@ -101,14 +102,49 @@ export class CodexMovesTests {
     await this.startAsync("c-1", "npm test");
     const moved = await this.offer(0).move();
     await this.countAsync();
-    this.timer.advance(Resources.codexPollQuiet);
-    await this.settleAsync();
-    const movedWhilePolled = await this.offer(1).move();
+    await this.passQuietAsync();
+    const afterTheMove = [this.offers(), this.listener.settledCommands.join()];
+    await this.pollAsync("c-1");
+    await this.passQuietAsync();
+    const polledAgain = this.offers();
     const ending = this.offer(1).move();
     await this.endAsync("c-1");
 
-    Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([moved, movedWhilePolled, await ending]));
-    Assert.areEqual("go on npm test,go on npm test,go on npm test", this.asked.join());
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([moved, await ending]));
+    Assert.areEqual(JSON.stringify(["c-1", "c-1"]), JSON.stringify(afterTheMove));
+    Assert.areEqual("c-1,c-1", polledAgain);
+    Assert.areEqual("go on npm test,go on npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async goesOnForALaterCommandWhileOneMovedInItsFirstWaitStillRuns(): Promise<void> {
+    await this.startAsync("c-1", "npm run dev");
+    await this.offer(0).move();
+    await this.startAsync("c-2", "npm test");
+    const moved = await this.offer(1).move();
+
+    Assert.isTrue(moved);
+    Assert.areEqual("c-1,c-2", this.offers());
+    Assert.areEqual("go on npm run dev,go on npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async goesOnOnceForTwoMovesAtTheSameTime(): Promise<void> {
+    await this.startAsync("c-1", "npm run dev");
+    await this.startAsync("c-2", "npm test");
+    await this.countAsync();
+    await this.passQuietAsync();
+    const answer = Promise.withResolvers<void>();
+    this.answer = answer.promise;
+    const first = this.offer(2).move();
+    await this.pollAsync("c-1");
+    await this.passQuietAsync();
+    const second = this.offer(3).move();
+    answer.resolve();
+
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(await Promise.all([first, second])));
+    Assert.areEqual("c-1,c-2,c-2,c-1", this.offers());
+    Assert.areEqual("go on npm test", this.asked.join());
   }
 
   @TestMethod
@@ -193,6 +229,10 @@ export class CodexMovesTests {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "fail" });
     const listener = new RecordingTurnListener();
+    const offers: boolean[] = [];
+    listener.onSteerable = t => {
+      offers.push(!Object.isNull(t));
+    };
     let settled = false;
     const controller = new AbortController();
     try {
@@ -202,10 +242,12 @@ export class CodexMovesTests {
       await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
       const refusal = await Assert.throwsAsync(() => this.offerOf(listener).move(), Error);
       const during = settled;
+      const offered = JSON.stringify(offers);
       controller.abort();
 
       Assert.isTrue(refusal.message.includes("interrupt refused"), refusal.message);
       Assert.isFalse(during);
+      Assert.areEqual(JSON.stringify([true, false, true]), offered);
       Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
     }
     finally { await adapter.shutdown(); }
@@ -295,7 +337,7 @@ export class CodexMovesTests {
     const adapter = host.createAdapter({ ...host.environment, PATH: process.env["PATH"] },
       new ProcessCommand(process.execPath, [createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js")]), ProviderTimings.createDefault());
     const listener = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn();
+    listener.wakeTurn = new WakeTurn({});
     const follower = new RecordingTurnListener();
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const texts = (from: RecordingTurnListener): string => from.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join("|");
@@ -327,7 +369,7 @@ export class CodexMovesTests {
 
   private record(how: string, command: string): Promise<void> {
     this.asked.push(`${how} ${command}`);
-    return Promise.resolve();
+    return this.answer;
   }
 
   private offers(): string {
@@ -359,6 +401,15 @@ export class CodexMovesTests {
 
   private sendAsync(method: string, params: object): Promise<void> {
     return this.moves.handleNotificationAsync(method, JsonReader.parse(JSON.stringify(params)));
+  }
+
+  private pollAsync(id: string): Promise<void> {
+    return this.sendAsync("item/commandExecution/terminalInteraction", { threadId: "t-1", itemId: id, processId: "1", stdin: "" });
+  }
+
+  private passQuietAsync(): Promise<void> {
+    this.timer.advance(Resources.codexPollQuiet);
+    return this.settleAsync();
   }
 
   private async settleAsync(): Promise<void> {
