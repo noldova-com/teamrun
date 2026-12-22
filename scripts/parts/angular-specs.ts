@@ -20,6 +20,7 @@ export class AngularSpecs {
   public static readonly TIMES_FILE: string = "angular-spec-times.json";
 
   private static readonly UNTIMED_SECONDS_PER_BYTE: number = 0.00008;
+  private static readonly APP_BUILD_SECONDS: number = 60;
 
   private readonly folder: string;
 
@@ -32,7 +33,7 @@ export class AngularSpecs {
     const specs: SizedSpec[] = [];
     for (const file of files)
       specs.push(new SizedSpec(file, times.has(file) ? times.number(file) : await this.estimateAsync(file)));
-    const chosen = part.select(specs);
+    const chosen = part.select(specs, AngularSpecs.APP_BUILD_SECONDS);
     const seconds = specs.filter(t => chosen.includes(t.name)).reduce((sum, t) => sum + t.size, 0);
     return new PartSpecs(chosen, seconds, chosen.filter(t => !times.has(t)));
   }

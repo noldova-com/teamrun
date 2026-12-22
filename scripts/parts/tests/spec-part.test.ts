@@ -33,6 +33,13 @@ describe("SpecPart", () => {
       [["a.spec.ts"], ["b.spec.ts", "e.spec.ts"], ["c.spec.ts", "d.spec.ts", "f.spec.ts"]]);
   });
 
+  it("gives the first part less when it has work of its own", () => {
+    const parts = [1, 2].map(t => SpecPart.parse(`${t}/2`));
+
+    assert.deepEqual(parts.map(t => Object.isNull(t) ? null : t.select(specs, 100)),
+      [["c.spec.ts", "d.spec.ts", "f.spec.ts"], ["a.spec.ts", "b.spec.ts", "e.spec.ts"]]);
+  });
+
   it("gives every spec file to exactly one part, whatever order they come in", () => {
     const reversed = [...specs].reverse();
     const parts = [1, 2].map(t => SpecPart.parse(`${t}/2`));

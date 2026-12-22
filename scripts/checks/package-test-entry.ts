@@ -214,7 +214,7 @@ export class PackageTestEntry {
         const times = this.environment[PackageTestEntry.TIMES_VARIABLE];
         const sized = PackageTestEntry.groupByFile(selected, Object.isUndefined(times) ? null : await PackageTestTimes.readAsync(times));
         const part = this.readPart();
-        const chosen = part?.select([...sized].filter(([, t]) => !isIsolated(t)).map(([t]) => t));
+        const chosen = part?.select([...sized].filter(([, t]) => !isIsolated(t)).map(([t]) => t), PackageTestTimes.OTHER_CHECKS_SECONDS);
         const groups = [...sized].filter(([t, u]) => Object.isUndefined(chosen) || chosen.includes(t.name) || (part?.isLast === true && isIsolated(u))).map(([, t]) => t);
         wanted = groups.reduce((total, t) => total + PackageTestEntry.countMethods(t), 0);
         for (const [index, group] of groups.entries()) {

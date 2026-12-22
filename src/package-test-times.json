@@ -1,1 +1,15 @@
-{}
+{
+  "@noldova/teamrun.runtime/services/pages/canvas-store.test.js": 46.6,
+  "@noldova/teamrun.providers/services/claude/claude-adapter.test.js": 22.0,
+  "@noldova/teamrun.providers/services/antigravity/antigravity-adapter.test.js": 16.6,
+  "@noldova/teamrun.providers/services/acp/acp-tasks.test.js": 15.3,
+  "@noldova/teamrun.providers/services/local/local-adapter.test.js": 13.2,
+  "@noldova/teamrun.providers/services/fx/fx-adapter.test.js": 12.3,
+  "@noldova/teamrun.providers/services/acp/acp-adapter.test.js": 10.0,
+  "@noldova/teamrun.providers/services/claude/claude-chat.test.js": 8.1,
+  "@noldova/teamrun.runtime/services/wire-content.test.js": 7.4,
+  "@noldova/teamrun.core/services/engine/chat-engine.test.js": 7.3,
+  "@noldova/teamrun.providers/services/cursor/cursor-adapter.test.js": 6.3,
+  "@noldova/teamrun.runtime/services/pages/pages-store.test.js": 5.7,
+  "@noldova/teamrun.core/services/database-context.test.js": 5.3
+}

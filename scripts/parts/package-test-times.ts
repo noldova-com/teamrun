@@ -12,8 +12,9 @@ import { JsonFields } from "../totals/json-fields.ts";
 
 export class PackageTestTimes {
   public static readonly FILE_SEGMENTS: readonly string[] = ["src", "package-test-times.json"];
+  public static readonly OTHER_CHECKS_SECONDS: number = 90;
 
-  private static readonly UNTIMED_SECONDS_PER_TEST: number = 0.1;
+  private static readonly UNTIMED_SECONDS_PER_TEST: number = 0.025;
 
   private readonly times: JsonFields;
 

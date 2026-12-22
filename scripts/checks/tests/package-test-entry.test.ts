@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import * as testing from "@noldova/context.testing";
 
+import { PackageTestTimes } from "../../parts/package-test-times.ts";
 import { PackageTestEntry } from "../package-test-entry.ts";
 import { EntryRun } from "./fixtures/entry-run.fixture.ts";
 
@@ -204,15 +205,15 @@ describe("PackageTestEntry with a part of the test files", () => {
     folders.push(folder);
     const claims = mkdtempSync(path.join(folder, "claims-"));
     const times = path.join(folder, "times.json");
-    writeFileSync(times, JSON.stringify({ [name("third")]: 30 }));
+    writeFileSync(times, JSON.stringify({ [name("third")]: PackageTestTimes.OTHER_CHECKS_SECONDS * 2 }));
     return { [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.TIMES_VARIABLE]: times, [PackageTestEntry.PART_VARIABLE]: part };
   };
 
-  it("gives the file with the longest recorded time to one part and the others to the other part, so each file runs in exactly one", async () => {
+  it("gives the file with the longest recorded time to the second part and the others to the first, which has other checks to run, so each file runs in exactly one", async () => {
     const first = await EntryRuns.runFilesAsync(prepare("1/2"));
     const second = await EntryRuns.runFilesAsync(prepare("2/2"));
 
-    assert.deepEqual([first.exitCode, first.files, second.exitCode, second.files], [0, [name("third")], 0, [name("first"), name("second")]]);
+    assert.deepEqual([first.exitCode, first.files, second.exitCode, second.files], [0, [name("first"), name("second")], 0, [name("third")]]);
   });
 
   it("takes the file with the longest recorded time first", async () => {
@@ -229,7 +230,7 @@ describe("PackageTestEntry with a part of the test files", () => {
     const second = await EntryRuns.runFilesAsync({ ...prepare("2/2"), ...isolated });
     const refused = await EntryRuns.runFilesAsync(prepare("3/2"));
 
-    assert.deepEqual([second.exitCode, second.files], [0, [name("second")]]);
+    assert.deepEqual([second.exitCode, second.files], [0, [name("third")]]);
     assert.deepEqual([refused.exitCode, refused.files], [1, []]);
   });
 });
