@@ -243,7 +243,7 @@ export class SendPlanner {
         const prepared: ReplyWork[] = [];
         for (const participant of stopped ? [] : participants) {
           const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + prepared.length + 1, now, hop, used.turns,
-            null, null, transaction);
+            null, null, transaction, Object.isNull(sender) && !used.signedOut.has(participant.providerId));
           if (!Object.isNull(item))
             prepared.push(item);
         }
@@ -419,10 +419,11 @@ export class SendPlanner {
     const providerId = Object.isNull(choice) ? params.providerId : choice.providerId;
     if (Object.isNull(sender) && Object.isNull(providerId) && !Object.isNull(defaultReply))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderRequired(defaultReply.kind), [defaultReply.kind]);
+    let signedOut: ReadonlySet<string> = new Set();
     if (Object.isNull(sender)) {
       const responders = Object.isNull(defaultReply) ? participants : [...participants, null];
       await this.refuseDisabledAsync(responders, providerId, transaction);
-      await this.refuseSignedOutAsync(responders, providerId, transaction);
+      signedOut = await this.refuseSignedOutAsync(responders, providerId, folder.path, transaction);
     }
     const hop = Object.isNull(origin) ? 0 : origin.hop + 1;
     const turns = Object.isNull(origin) ? 1 : origin.turns + 1;
@@ -430,7 +431,7 @@ export class SendPlanner {
     const turnLimit = Object.isNull(sender) ? Number.POSITIVE_INFINITY : this.readTurnLimit();
     if (!Object.isNull(sender) && !Object.isNull(defaultReply) && hop <= limit && turns <= turnLimit)
       await this.resolveProviderAsync(defaultReply, providerId, transaction);
-    return new SendPlan(chat, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, limit, turns, turnLimit);
+    return new SendPlan(chat, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, limit, turns, turnLimit, signedOut);
   }
 
   public async askOfAsync(plan: SendPlan, params: MessageSendParams, transaction?: SqlTransaction): Promise<SendAsk> {
@@ -544,11 +545,12 @@ export class SendPlanner {
     }
   }
 
-  private async refuseSignedOutAsync(responders: readonly (Teammate | null)[], providerId: string | null, transaction?: SqlTransaction): Promise<void> {
+  private async refuseSignedOutAsync(responders: readonly (Teammate | null)[], providerId: string | null, folder: string,
+    transaction?: SqlTransaction): Promise<ReadonlySet<string>> {
     const signedOut: Provider[] = [];
     for (const responder of responders) {
       const provider = await this.findProviderAsync(responder?.providerId ?? providerId, transaction);
-      if (Object.isNull(provider) || provider.authStatus !== AuthStatus.LoggedOut || !this.registry.has(provider.kind))
+      if (Object.isNull(provider) || !(signedOut.some(t => t.id === provider.id) || await this.isSignedOutAsync(provider, folder)))
         continue;
       if (Object.isNull(responder))
         throw this.signedOutRefusalOf(provider);
@@ -557,6 +559,14 @@ export class SendPlanner {
     const first = signedOut.at(0);
     if (!Object.isUndefined(first) && signedOut.length === responders.length)
       throw this.signedOutRefusalOf(first);
+    return new Set(signedOut.map(t => t.id));
+  }
+
+  private async isSignedOutAsync(provider: Provider, folder: string): Promise<boolean> {
+    if (provider.authStatus !== AuthStatus.LoggedOut || !this.registry.has(provider.kind))
+      return false;
+    const list = await this.registry.get(provider.kind).listModels(provider, false, folder).catch(() => null);
+    return list?.saysSignedOut === true;
   }
 
   private signedOutRefusalOf(provider: Provider): ServiceException {

@@ -8927,9 +8927,11 @@ describe("ComposerComponent", () => {
     const grok = new ProviderKind("grok", "Grok", false);
     const loggedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
       SampleData.timestamp);
+    const gpt = [new ProviderModel("gpt-5", "GPT5", "", ["high"], true, null, true)];
 
     it("says the chosen provider isn't signed in, opens the Providers tab from its Providers button, and clears once the provider signs in", async () => {
-      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]);
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
       await prepare();
       remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
@@ -8947,7 +8949,8 @@ describe("ComposerComponent", () => {
     });
 
     it("keeps a message to a signed-out provider in the box, looks again as the window comes back, and sends it once the provider is signed in", async () => {
-      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson()).answer(MethodName.MessageSend, () => null);
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson()).answer(MethodName.MessageSend, () => null)
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
       await prepare();
       remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
@@ -8957,9 +8960,9 @@ describe("ComposerComponent", () => {
       await key("Enter");
       const held = [holds(), sendButton()?.disabled, box().value, sent().length];
 
-      context.answer(MethodName.ProviderCheck, () => SampleData.provider.toJson());
+      context.answer(MethodName.ProviderCheck, () => SampleData.provider.toJson()).answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, true));
       globalThis.dispatchEvent(new Event("focus"));
-      await Wait.until(() => expect(hinted()).toBeNull());
+      await Wait.until(() => expect([hinted(), holds()]).toEqual([null, ""]));
       const back = [holds(), sendButton()?.disabled, box().value];
       await key("Enter");
       await Wait.until(() => expect(sent()).toHaveLength(1));
@@ -8967,26 +8970,67 @@ describe("ComposerComponent", () => {
       expect([held, back, sent()[0]?.text]).toEqual([[SendHold.SignedOut, true, "hello", 0], ["", false, "hello"], "hello"]);
     });
 
-    it("holds a message that names only signed-out teammates, and sends one that also names a teammate who can reply", async () => {
-      const [bob, zoe] = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t"),
-        new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t")];
+    it("holds a message that names a signed-out teammate alone, and sends one that also names a teammate who can reply", async () => {
+      const bob = new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t");
+      const zoe = new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t");
       context.answer(MethodName.ProviderList, () => [loggedOut.toJson(), providerOf("claude").toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
-        .answer(MethodName.TeammateList, () => [bob.toJson(), zoe.toJson()]);
+        .answer(MethodName.TeammateList, () => [bob.toJson(), zoe.toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(gpt, ProviderListModelsParams.fromJson(t).providerId !== "a1"));
       await prepare();
       remember(new ComposerSettings("claude", null, null, "claude-1"));
       await render();
       await ready();
       const before = hint();
       await type("@Bob hello");
-      const named = [holds(), hint()];
+      await Wait.until(() => expect(hint()).toBe(Resources.formatProviderNotSignedIn("Codex")));
+      await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
+      const named = holds();
       await type("@Bob @Zoe hello");
-      await ready();
+      await Wait.until(() => expect(holds()).toBe(""));
 
-      expect([before, named, holds(), hinted()]).toEqual([undefined, [SendHold.SignedOut, Resources.formatProviderNotSignedIn("Codex")], "", null]);
+      expect([before, named, holds(), hinted()]).toEqual([undefined, SendHold.SignedOut, "", null]);
+    });
+
+    it.each([{ title: "lists models it can run", list: SampleData.catalog(gpt, null) }, { title: "says signed in", list: SampleData.catalog(gpt, true) }])(
+      "leaves Send on for a provider marked signed out whose own list $title", async ({ list }) => {
+        context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+          .answer(MethodName.ProviderModelCatalog, () => list);
+        await prepare();
+        remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+        await render();
+        await ready();
+        await type("hello");
+
+        expect([holds(), sendButton()?.disabled, hinted()]).toEqual(["", false, null]);
+      });
+
+    it("turns Send on by itself once a provider that wasn't checked yet is signed in, without the window losing focus, and reads its models again", async () => {
+      const unchecked = SampleData.provider.withCheck(AuthStatus.Unknown, null, null, SampleData.timestamp, null);
+      const check = new DeferredResponse();
+      context.answer(MethodName.ProviderList, () => [unchecked.toJson()]).answer(MethodName.ProviderCheck, () => check.promise)
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await type("hello");
+      await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+      const unsure = [holds(), hinted()];
+      check.resolve(loggedOut.toJson());
+      await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
+      const loads = context.count(MethodName.ProviderModelCatalog);
+
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, true));
+      context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+      await Wait.until(() => expect([holds(), sendButton()?.disabled]).toEqual(["", false]));
+      await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBeGreaterThan(loads));
+
+      expect([unsure, hinted(), context.count(MethodName.ProviderCheck)]).toEqual([["", null], null, 1]);
     });
 
     it("still takes /reset while the provider is signed out", async () => {
-      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson());
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
       await prepare();
       remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
@@ -9062,13 +9106,14 @@ describe("ComposerComponent", () => {
         const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
         context.answer(MethodName.ProviderList, () => [providerOf(kind.id).toJson()]).answer(MethodName.TeammateList, () => [])
           .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+          .answer(MethodName.ProviderCheck, () => providerOf(kind.id).withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson())
           .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
         await prepare();
         remember(new ComposerSettings(kind.id, null, null, `${kind.id}-1`));
         await render();
         await ready();
 
-        expect(hint()).toBe(Resources.formatProviderNotSignedIn(kind.displayName));
+        await Wait.until(() => expect(hint()).toBe(Resources.formatProviderNotSignedIn(kind.displayName)));
         expect(context.parametersOf(MethodName.ProviderModelCatalog)).toEqual({ kind: kind.id, providerId: `${kind.id}-1`, refresh: false });
         expect(sent()).toEqual([]);
 
@@ -9100,13 +9145,14 @@ describe("ComposerComponent", () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
         .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
+        .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
       await prepare();
       remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
       const loads = context.count(MethodName.ProviderModelCatalog);
-      expect(hint()).toBe(Resources.formatProviderNotSignedIn(SampleData.codex.displayName));
+      await Wait.until(() => expect(hint()).toBe(Resources.formatProviderNotSignedIn(SampleData.codex.displayName)));
 
       context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, true));
       globalThis.dispatchEvent(new Event("focus"));
@@ -9124,12 +9170,14 @@ describe("ComposerComponent", () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
         .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
+        .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
       await prepare();
       remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
       await type("hello");
+      await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
       const loads = context.count(MethodName.ProviderModelCatalog);
       const reload = new DeferredResponse();
       context.answer(MethodName.ProviderModelCatalog, () => reload.promise);

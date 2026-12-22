@@ -1767,6 +1767,23 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async namesTheModelProviderOfCodexsOwnConfigurationThatRefusedTheTurnAndOffersNoSignInAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), { ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp" },
+      host.programs.wrap(host.starter));
+    try {
+      const result = await adapter.runTurn(host.createRequest("keyRefused", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Failed, result.outcome);
+      Assert.isNull(result.action);
+      Assert.isTrue(result.error?.startsWith(Resources.formatCodexModelProviderRefused("corp", "")) === true, result.error ?? "no error");
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async leavesTheKeyOutOfAProviderThatRunsOnAModelServerAsync(): Promise<void> {
     await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
@@ -2159,6 +2176,21 @@ export class CodexAdapterTests {
     Assert.areEqual(AuthStatus.Error, notFound.authStatus);
     Assert.isTrue(notFound.error?.includes("Codex CLI was not found") ?? false);
     Assert.isTrue(existsSync(host.directory.resolve("profile")));
+  }
+
+  @TestMethod
+  @TestData("none", "LoggedOut", true)
+  @TestData("noauth", "LoggedIn", false)
+  public async saysSignedOutOnlyWhenItsModelProviderNeedsTheOpenAiSignIn(account: string, status: string, isSignedOut: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account });
+    const provider = host.createProvider();
+
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${status} null 9.9.9 ${isSignedOut}`, `${check.authStatus} ${check.identity} ${check.harnessVersion} ${list.saysSignedOut}`);
   }
 
   @TestMethod

@@ -642,6 +642,22 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  @TestData("http://127.0.0.1:8080/v1", null, "The model server at http://127.0.0.1:8080/v1 refused Codex's request. TeamRun sends a model server no key, so choose a server that needs none.")
+  @TestData(null, "corp", "The model provider corp in Codex's config.toml refused the request: unexpected status 401 Unauthorized: No key")
+  public async namesTheServerThatRefusedATurnCodexsSignInDoesntReachAndOffersNoSignIn(server: string | null, provider: string | null,
+    expected: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const [retried, completed] = [CodexTurnTests.createTurn(listener, "t-1", null, server, provider), CodexTurnTests.createTurn(listener, "t-2", null, server, provider)];
+    const error = { message: "unexpected status 401 Unauthorized: No key", codexErrorInfo: "unauthorized" };
+
+    await retried.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
+    await completed.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-2", turn: { id: "turn-2", status: "failed", error } }));
+
+    Assert.areEqual(JSON.stringify([[expected, null], [expected, null]]), JSON.stringify([retried, completed].map(t => t.toResult(false)).map(t => [t.error, t.action])));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
   public async passesOnAFailureReadingAQuestionThatIsntOneOfItsReadFailures(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new CodexTurn("t-1", listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new FailingQuestionReader(), new DeltaStream(listener, 1));
@@ -652,9 +668,10 @@ export class CodexTurnTests {
     Assert.areEqual(FailingQuestionReader.failure, failure.message);
   }
 
-  private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null): CodexTurn {
+  private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null, serverAddress: string | null = null,
+    modelProvider: string | null = null): CodexTurn {
     return new CodexTurn(threadId, listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),
-      keyLabel);
+      keyLabel, serverAddress, modelProvider);
   }
 
   @TestMethod

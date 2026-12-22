@@ -1449,6 +1449,8 @@ export class Resources {
   public static readonly claudeMemoryCopyInfix: string = ".copy-";
   public static readonly claudeMemoryCopyHashLength: number = 8;
   public static readonly claudeSettingsFile: string = "settings.json";
+  public static readonly claudeFolderSettingsFiles: readonly string[] = [Resources.claudeSettingsFile, "settings.local.json"];
+  public static readonly claudeApiKeyHelperSetting: string = "apiKeyHelper";
   public static readonly claudeAutoMemoryDirectoryField: string = "autoMemoryDirectory";
   public static readonly claudeProjectNameCharacters: RegExp = /[^a-zA-Z0-9]/g;
   public static readonly claudeProjectNameReplacement: string = "-";
@@ -4137,6 +4139,14 @@ export class Resources {
 
   public static formatClaudeKeyRefused(label: string): string {
     return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
+  }
+
+  public static formatCodexServerRefused(address: string): string {
+    return `The model server at ${address} refused Codex's request. TeamRun sends a model server no key, so choose a server that needs none.`;
+  }
+
+  public static formatCodexModelProviderRefused(name: string, message: string): string {
+    return `The model provider ${name} in Codex's config.toml refused the request: ${message}`;
   }
 
   public static formatClaudeServerRefused(address: string): string {

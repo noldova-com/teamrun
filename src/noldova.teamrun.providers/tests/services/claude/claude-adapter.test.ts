@@ -3626,6 +3626,25 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async leavesItOpenWhetherASignedOutClaudeCanAnswerInAProjectWhoseOwnSettingsMayBringAKey(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const [plain, keyed] = [host.directory.resolve("plain"), host.directory.resolve("keyed")];
+    mkdirSync(join(plain, ".claude"), { recursive: true });
+    mkdirSync(join(keyed, ".claude"), { recursive: true });
+    writeFileSync(join(keyed, ".claude", "settings.json"), JSON.stringify({ apiKeyHelper: "./key.sh" }));
+    const read: string[] = [];
+
+    for (const folder of [null, plain, keyed]) {
+      host.factory.next.accountInfoResult = { tokenSource: "none", apiProvider: "firstParty" };
+      const list = await adapter.listModels(host.createProvider(), false, folder);
+      read.push(`${list.signedIn} ${list.saysSignedOut}`);
+    }
+
+    Assert.areEqual("false true,false true,null false", read.join(","));
+  }
+
+  @TestMethod
   public async readsWhetherItsAccountAnswerSaysItIsSignedIn(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

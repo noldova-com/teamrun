@@ -186,6 +186,7 @@ export class CursorAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, turn.outcome);
     Assert.areEqual(Resources.formatCursorSignIn(host.provider.profileDir, process.platform === "darwin"), turn.error);
     Assert.areEqual(AuthStatus.LoggedOut, check.authStatus);
+    Assert.isTrue((await adapter.listModels(host.provider)).saysSignedOut);
     Assert.isTrue(Resources.formatCursorSignIn("/p").includes("cursor-agent login"));
   }
 

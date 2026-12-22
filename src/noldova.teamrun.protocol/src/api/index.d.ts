@@ -15918,6 +15918,12 @@ export declare class ProviderModelList {
     modes?: readonly ProviderMode[], defaultMode?: string | null, defaultTakesListedEfforts?: boolean, planMode?: string | null, partial?: boolean);
 
   /**
+   * Whether the answer says no model can reply before a sign-in: the provider says it is signed out, or it doesn't tell and offers none of the models
+   * it lists by their sign-ins, as Pi does. False when the answer leaves it open.
+   */
+  public get saysSignedOut(): boolean;
+
+  /**
    * Decodes the list.
    * @param value Object with `models`, the nullable `signedIn`, and the optional `empty`, `planName`, `awaitsTurn`, `modes`, `defaultMode`,
    * `defaultTakesListedEfforts` and `planMode`, which default to false, null, false, none, null, false and null.

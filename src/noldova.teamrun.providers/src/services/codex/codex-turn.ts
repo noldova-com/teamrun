@@ -31,6 +31,8 @@ import { CodexSteers } from "./codex-steers.js";
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly threadId: string;
   public readonly keyLabel: string | null;
+  public readonly serverAddress: string | null;
+  public readonly modelProvider: string | null;
   public readonly steers: CodexSteers = new CodexSteers();
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
@@ -60,7 +62,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private held: PromiseWithResolvers<boolean> | null = null;
 
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel: string | null = null) {
+    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
 
     this.threadId = threadId;
@@ -69,6 +71,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.itemReader = itemReader;
     this.stream = stream;
     this.keyLabel = keyLabel;
+    this.serverAddress = serverAddress;
+    this.modelProvider = modelProvider;
   }
 
   public get turnId(): string | null {
@@ -336,7 +340,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const error = params.readObject(Resources.errorField);
     if (CodexTurn.isUnauthorized(error)) {
       this.stopping = true;
-      this.refuse();
+      this.refuse(error);
       return;
     }
     this.full ||= CodexTurn.isContextFull(error);
@@ -371,16 +375,20 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     else if (Object.isNull(error))
       this.settle(TurnOutcome.Failed, Resources.formatTurnStatus(status));
     else if (CodexTurn.isUnauthorized(error))
-      this.refuse();
+      this.refuse(error);
     else
       this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? error.readString(Resources.messageField) : CodexTurn.keyedTextOf(error));
   }
 
-  private refuse(): void {
-    if (Object.isNull(this.keyLabel))
-      this.settle(TurnOutcome.Failed, Resources.codexSignInRefused, ReplyAction.SignIn);
-    else
+  private refuse(error: JsonReader): void {
+    if (!Object.isNull(this.keyLabel))
       this.settle(TurnOutcome.Failed, Resources.formatCodexKeyRefused(this.keyLabel));
+    else if (!Object.isNull(this.serverAddress))
+      this.settle(TurnOutcome.Failed, Resources.formatCodexServerRefused(this.serverAddress));
+    else if (!Object.isNull(this.modelProvider))
+      this.settle(TurnOutcome.Failed, Resources.formatCodexModelProviderRefused(this.modelProvider, error.readString(Resources.messageField)));
+    else
+      this.settle(TurnOutcome.Failed, Resources.codexSignInRefused, ReplyAction.SignIn);
   }
 
   private static keyedTextOf(error: JsonReader): string {

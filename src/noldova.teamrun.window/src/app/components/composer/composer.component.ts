@@ -295,8 +295,8 @@ export class ComposerComponent {
   protected readonly chosenProvider: Signal<string | null>;
   private readonly ownProvider: Signal<string | null>;
   protected readonly needsProvider: Signal<boolean>;
-  private readonly signedOutMention: Signal<string | null>;
-  private readonly isChosenSignedOut: Signal<boolean>;
+  private readonly chosenStatus: Signal<AuthStatus | null>;
+  private readonly isSignedOut: Signal<boolean>;
   protected readonly chosenModel: Signal<string | null>;
   protected readonly chosenEffort: Signal<string | null>;
   protected readonly selectedModel: Signal<ProviderModel | undefined>;
@@ -375,7 +375,7 @@ export class ComposerComponent {
       return Object.isNull(id) || store.isTeammateUnavailable(id) ? null : id;
     });
     this.addressed = computed(() => [...new Set(MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => t.teammateId))]
-      .filter(t => !store.isTeammateUnavailable(t)).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
+      .filter(t => [null, TeammateStopReason.SignedOut].includes(store.teammateStopReason(t))).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
     this.several = computed(() => this.addressed().length > 1);
     this.settingsId = computed(() => {
@@ -417,14 +417,8 @@ export class ComposerComponent {
       const responder = this.responder();
       return Object.isNull(responder) ? this.ownProvider() : responder.providerId;
     });
-    this.signedOutMention = computed(() => {
-      const mentioned = new Set(MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => t.teammateId));
-      const stopped = [...mentioned].filter(t => store.teammateStopReason(t) === TeammateStopReason.SignedOut);
-      const kind = stopped.length === mentioned.size ? store.providers().find(t => t.id === store.teammate(stopped.at(0) ?? null)?.providerId)?.kind : undefined;
-      return Object.isUndefined(kind) ? null : store.kinds().find(t => t.id === kind)?.displayName ?? kind;
-    });
-    this.isChosenSignedOut = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.authStatus === AuthStatus.LoggedOut
-      || this.catalog().signedIn === false);
+    this.chosenStatus = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.authStatus ?? null);
+    this.isSignedOut = computed(() => !this.several() && this.chosenStatus() === AuthStatus.LoggedOut && this.catalog().saysSignedOut);
     this.needsProvider = computed(() => Object.isNull(this.responder()) && !Object.isNull(this.kind()) && Object.isNull(this.ownProvider()));
     this.chosenModel = computed(() => {
       const settings = this.responderSettings();
@@ -436,7 +430,7 @@ export class ComposerComponent {
     });
     this.thread = computed(() => this.threadOf(this.chosenKind(), this.chosenProvider(), this.responder()?.id ?? this.responderId(), this.chosenModel(),
       this.chosenEffort()));
-    this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true ? store.folderOf(this.conversationId()) : null);
+    this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true || this.chosenStatus() === AuthStatus.LoggedOut ? store.folderOf(this.conversationId()) : null);
     this.selectedModel = computed(() => ProviderModel.findIn(this.catalog().models, this.chosenModel()));
     this.providerDefaultChoice = computed(() => {
       const own = this.responder()?.model ?? null;
@@ -492,7 +486,7 @@ export class ComposerComponent {
     effect(() => {
       const teammates = [...this.memberTeammates(), ...this.addressed(), ...hasImages() ? parties() : []].flatMap(t => {
         const provider = store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) || store.isTeammateUnavailable(t.id) ? [] : [new CatalogSource(provider.kind, t.providerId)];
+        return Object.isUndefined(provider) || (store.isTeammateUnavailable(t.id) && !this.addressed().includes(t)) ? [] : [new CatalogSource(provider.kind, t.providerId)];
       });
       const kind = this.kind();
       const wanted: readonly CatalogSource[] = Object.isNull(this.responder()) || Object.isNull(kind) ? teammates : [...teammates, new CatalogSource(kind, this.ownProvider())];
@@ -532,9 +526,8 @@ export class ComposerComponent {
       if (this.needsProvider())
         return store.loaded() ? Resources.formatProviderNeeded(name) : null;
       const catalog = this.catalog();
-      const mentioned = this.signedOutMention();
-      if (!Object.isNull(mentioned) || this.isChosenSignedOut())
-        return Resources.formatProviderNotSignedIn(mentioned ?? name);
+      if (this.isSignedOut())
+        return Resources.formatProviderNotSignedIn(name);
       return !this.modelsLoading() && catalog.failed && catalog.models.length === 0 ? Resources.formatProviderModelsUnavailable(name) : null;
     });
     this.unlistedReason = computed(() => {
@@ -726,21 +719,23 @@ export class ComposerComponent {
       if (!Object.isNull(offer) && !this.restoring() && !this.preparing() && offer.conversationId === this.conversationId())
         untracked(() => this.receive(offer));
     });
-    const signedOut = computed(() => store.providers().find(t => t.id === this.chosenProvider() && t.authStatus === AuthStatus.LoggedOut)?.id ?? null);
-    let recheckedId: string | null = null;
+    const doubted = computed(() => this.chosenStatus() === AuthStatus.LoggedOut || this.catalog().signedIn === false ? this.chosenProvider() : null);
     effect(() => {
-      const id = signedOut();
-      const isBack = Object.isNull(id) && !Object.isNull(recheckedId) && recheckedId === this.chosenProvider();
-      recheckedId = id;
-      untracked(() => {
-        if (!Object.isNull(id))
-          void store.recheckSignIn(id);
-        else if (isBack && this.catalog().signedIn === false)
-          this.loadModels(true, true);
-      });
+      const id = doubted();
+      if (!Object.isNull(id))
+        untracked(() => void store.recheckSignIn(id));
+    });
+    let waiting: string | null = null;
+    effect(() => {
+      const id = this.chosenProvider();
+      const status = this.chosenStatus();
+      const isBack = status === AuthStatus.LoggedIn && !Object.isNull(id) && waiting === id;
+      waiting = Object.isNull(status) || status === AuthStatus.LoggedIn ? null : id;
+      if (isBack)
+        untracked(() => this.loadModels(true, true));
     });
     const refocused = (): void => {
-      const id = signedOut();
+      const id = doubted();
       if (!Object.isNull(id))
         void store.recheckSignIn(id);
       if (this.catalog().signedIn === false || this.chosenDescriptor()?.followsOwnConfig === true)
@@ -1887,10 +1882,6 @@ export class ComposerComponent {
       last = span.end;
     }
     return !Object.isNull(this.editing()) || this.attachments().length > 0 || (rest + text.slice(last)).trim().toLowerCase() !== command ? null : spans;
-  }
-
-  private isSignedOut(): boolean {
-    return !Object.isNull(this.signedOutMention()) || (this.isChosenSignedOut() && !this.several());
   }
 
   private isCommand(): boolean {

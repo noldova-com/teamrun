@@ -378,6 +378,7 @@ export class GrokAdapterTests {
       .map(t => readFileSync(join(provider.profileDir, t), "utf8"));
 
     Assert.areEqual(AuthStatus.LoggedOut, (await adapter.checkSignIn(provider)).authStatus);
+    Assert.isTrue((await adapter.listModels(provider)).saysSignedOut);
     await adapter.signIn(provider, new AbortController().signal);
     await adapter.signIn(provider, new AbortController().signal);
 

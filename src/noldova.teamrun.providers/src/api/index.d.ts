@@ -6312,6 +6312,14 @@ export declare class Resources {
    */
   public static readonly codexSignInRefused: string;
   /**
+   * The settings files a project's `.claude` folder can hold, which can bring Claude Code its own access.
+   */
+  public static readonly claudeFolderSettingsFiles: readonly string[];
+  /**
+   * The setting naming the command that gives Claude Code an API key.
+   */
+  public static readonly claudeApiKeyHelperSetting: string;
+  /**
    * The turn error when Anthropic refuses Claude Code's own sign-in; it comes with `ReplyAction.SignIn`.
    */
   public static readonly claudeSignInRefused: string;
@@ -9143,6 +9151,15 @@ export declare class Resources {
    */
   public static formatClaudeKeyRefused(label: string): string;
   /**
+   * The turn error when the model server a provider runs on refuses Codex's request, naming the server; such a provider has no sign-in to offer.
+   */
+  public static formatCodexServerRefused(address: string): string;
+  /**
+   * The turn error when a model provider of Codex's own config.toml refuses the request, with that provider's own words; Codex's sign-in doesn't
+   * reach it.
+   */
+  public static formatCodexModelProviderRefused(name: string, message: string): string;
+  /**
    * The turn error when the model server a provider runs on refuses Claude Code's request, naming the server rather than the provider's key or
    * sign-in, which a model server's turn never sends.
    */
@@ -9723,11 +9740,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /**
    * Lists the models Claude Code offers, with whether its account answer says it is signed in.
    * @param provider The provider, or `null` for the default profile.
-   * @returns The models from `supportedModels()`, and the sign-in state from `accountInfo()`, read on its own: `null` when it fails or misses the timeout.
+   * @param _refresh Not used: every call asks Claude Code.
+   * @param workingDirectory The chat's folder, whose own settings may bring the access the account lacks, or `null`.
+   * @returns The models from `supportedModels()`, and the sign-in state from `accountInfo()`, read on its own: `null` when it fails or misses the timeout,
+   * or when it says signed out and the folder may sign in (`ClaudeSignInReader.folderMaySignInAsync`).
    * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
    * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
-  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
 
   /**
    * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile in
@@ -10591,6 +10611,13 @@ export declare class ClaudeSignInReader {
    * source, and `null` when it names neither or another API provider signs in.
    */
   public signedIn(account: AccountInfo): boolean | null;
+
+  /**
+   * Reads whether a project's own Claude settings may bring the access the account lacks.
+   * @param folder The project's folder.
+   * @returns Whether `.claude/settings.json` or `.claude/settings.local.json` names an API key helper, sets environment variables or can't be read.
+   */
+  public folderMaySignInAsync(folder: string): Promise<boolean>;
 }
 
 /**
@@ -11738,8 +11765,8 @@ export declare class CodexAdapter implements IProviderAdapter {
   /**
    * Reads the profile's account through `account/read`.
    * @param provider The provider whose profile is checked; its directory is created when missing.
-   * @returns `LoggedIn` with the identity, `LoggedOut` when no account is reported, or `Error`
-   * when the executable is missing or the app-server fails.
+   * @returns `LoggedIn` with the identity, or with none when Codex's own model provider needs no OpenAI sign-in, `LoggedOut` when no account is
+   * reported and one is needed, or `Error` when the executable is missing or the app-server fails.
    */
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
 
@@ -12672,6 +12699,16 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public readonly keyLabel: string | null;
 
   /**
+   * The address of the model server the turn runs on, or `null`.
+   */
+  public readonly serverAddress: string | null;
+
+  /**
+   * The model provider of Codex's own configuration the thread runs on, or `null` when it is OpenAI, the only one Codex's sign-in reaches.
+   */
+  public readonly modelProvider: string | null;
+
+  /**
    * The messages steered into the turn that the model hasn't read.
    */
   public readonly steers: CodexSteers;
@@ -12684,10 +12721,12 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @param itemReader Converts items into details.
    * @param stream Accumulates the agent message deltas.
    * @param keyLabel The label of the API key the turn runs on, or `null` when it runs on the Codex sign-in or a model server.
+   * @param serverAddress The address of the model server the turn runs on, or `null`; defaults to `null`.
+   * @param modelProvider The model provider of Codex's own configuration, or `null` when it is OpenAI; defaults to `null`.
    * @throws ArgumentException when the thread id is blank.
    */
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel?: string | null);
+    keyLabel?: string | null, serverAddress?: string | null, modelProvider?: string | null);
 
   /**
    * The turn id once `turn/start` answered, or `null`.
