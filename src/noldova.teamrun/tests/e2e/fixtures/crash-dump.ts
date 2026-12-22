@@ -47,8 +47,14 @@ export class CrashDump {
       return new CrashDump(readFileSync(file)).describe();
     }
     catch (error) {
-      return `a crash file that couldn't be read: ${String(error)}`;
+      return `a crash file that couldn't be read: ${CrashDump.nameOf(error)}`;
     }
+  }
+
+  private static nameOf(error: unknown): string {
+    if (!(error instanceof Error))
+      return "unknown";
+    return "code" in error ? String(error.code) : error.name;
   }
 
   public describe(): string {

@@ -72,6 +72,7 @@ export class TeamRunApp {
   private static readonly STOP_AND_QUIT: string = "Stop the work and quit";
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
+  private static readonly OUTPUT_TIMEOUT: number = 1_000;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
@@ -455,6 +456,7 @@ export class TeamRunApp {
         LaunchedApps.remove(pid);
       if (this.child === child)
         this.hasExited = true;
+      void TeamRunApp.letGoAsync(child);
     });
     if (this.isTraced) {
       await application.context().tracing.start({ screenshots: true, snapshots: true });
@@ -859,6 +861,12 @@ export class TeamRunApp {
     process.stdout.write(`crashes of the app's processes:\n${body}\n`);
   }
 
+  public static async letGoAsync(child: ChildProcess): Promise<void> {
+    await TeamRunApp.withinAsync(new Promise<void>(resolve => child.once("close", () => resolve())), TeamRunApp.OUTPUT_TIMEOUT, undefined);
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }
+
   public static faultOf(code: number | null, signal: NodeJS.Signals | null): string | null {
     if (code === 0)
       return null;
@@ -972,16 +980,17 @@ export class TeamRunApp {
 
   private async endAppAsync(): Promise<void> {
     const application = this.application;
-    if (Object.isNull(application) || this.hasExited)
+    if (Object.isNull(application))
       return;
-    const closed = await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
+    const closed = this.hasExited || await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
     const pid = this.child?.pid;
     if (!closed && !this.hasExited && !Object.isUndefined(pid)) {
       ProcessControl.stopGroup(pid);
+      await this.waitForExitAsync();
+      return;
     }
     const code = await this.waitForExitAsync();
-    if (closed)
-      this.fault = TeamRunApp.faultOf(code, this.child?.signalCode ?? null);
+    this.fault = TeamRunApp.faultOf(code, this.child?.signalCode ?? null);
   }
 
   private isRuntime(status: ProcessStatus): boolean {
