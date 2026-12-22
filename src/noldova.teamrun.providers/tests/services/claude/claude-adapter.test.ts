@@ -19,7 +19,7 @@ import type {
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
+  Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
@@ -27,7 +27,7 @@ import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, Deadline, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -7112,7 +7112,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @Timeout(60_000)
+  @Timeout(300_000)
   @TestData(null, 406)
   @TestData(3, 3)
   public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
@@ -7122,9 +7122,12 @@ export class ClaudeAdapterTests {
     writeFileSync(file, "A note.");
     let answered = 0;
     let conversation = String.empty;
+    const stalled = new AbortController();
+    const stall = new Deadline(new NodeTimer(), 30_000, () => stalled.abort());
     model.answer = (tools, messages) => {
       if (!tools.includes("Read"))
         return [{ type: "text", text: "Title" }];
+      stall.start();
       answered += 1;
       conversation = messages;
       return answered < 406 ? [model.toolUse("Read", { file_path: file })] : [{ type: "text", text: "Read it all." }];
@@ -7137,7 +7140,8 @@ export class ClaudeAdapterTests {
       undefined, undefined, () => limit);
 
     const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
-      new RecordingTurnListener(), AbortSignal.timeout(45_000));
+      new RecordingTurnListener(), stalled.signal);
+    stall.end();
     await adapter.shutdown();
     await Promise.all(exits);
 

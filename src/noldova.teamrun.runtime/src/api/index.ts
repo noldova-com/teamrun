@@ -86,7 +86,6 @@ export { RuntimePart } from "../services/runtime-part.js";
 export { RuntimeProcessStarter } from "../services/runtime-process-starter.js";
 export { RuntimeCommandStarter } from "../services/runtime-command-starter.js";
 export { RuntimeScratchTrash } from "../services/runtime-scratch-trash.js";
-export type { ISystemTrash } from "../interfaces/i-system-trash.js";
 export { RuntimeToolSession } from "../services/runtime-tool-session.js";
 export { McpHttpEndpoint } from "../services/mcp-http-endpoint.js";
 export { McpHttpTransport } from "../services/mcp-http-transport.js";

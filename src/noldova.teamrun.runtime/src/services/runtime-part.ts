@@ -118,6 +118,7 @@ import { RuntimeCommandStarter } from "./runtime-command-starter.js";
 import { CommandStartTool } from "./command-start-tool.js";
 import { CommandTools } from "./command-tools.js";
 import { RuntimeRememberedAppGrants } from "./runtime-remembered-app-grants.js";
+import { RuntimeScratchTrash } from "./runtime-scratch-trash.js";
 import { McpHttpEndpoint } from "./mcp-http-endpoint.js";
 import { OutsideConnectionMethod } from "./outside-connection-method.js";
 import { OutsideSessions } from "./outside-sessions.js";
@@ -366,7 +367,7 @@ export class RuntimePart implements IRuntimePart {
     const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
-    const scratch = new ChatScratchService(database, chats, messages, engine, null, context.log);
+    const scratch = new ChatScratchService(database, chats, messages, engine, new RuntimeScratchTrash(context.trash), context.log);
     const scratchRules = new ScratchRulesService(database, scratch, context.log);
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),

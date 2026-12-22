@@ -20,6 +20,7 @@ import type {
   IModuleLog,
   IModuleSecrets,
   IModuleSettings,
+  IModuleTrash,
   IPermissionAnswerer,
   IPermissionDetail,
   IPermissionsContext,
@@ -4286,15 +4287,9 @@ export declare class RuntimePart implements IRuntimePart {
   public deactivateAsync(): Promise<void>;
 }
 
-/** The system's trash as the app gives it to a module. */
-export interface ISystemTrash {
-  /** Moves one item of a folder; rejects with a `MethodFailureException`, `NotFound` when the item isn't there. */
-  moveAsync(folder: string, name: string): Promise<void>;
-}
-
 /** Moves a scratch folder's items to the system's trash: an item that isn't there is `Gone`, and any other refusal of the app `Refused`. */
 export declare class RuntimeScratchTrash implements IScratchTrash {
-  public constructor(trash: ISystemTrash);
+  public constructor(trash: IModuleTrash);
   public moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
 }
 

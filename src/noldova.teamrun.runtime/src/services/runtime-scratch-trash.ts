@@ -7,16 +7,14 @@
  */
 
 import { FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException } from "@noldova/desktop.runtime";
+import { type IModuleTrash, MethodFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { type IScratchTrash, ScratchTrashOutcome } from "@noldova/teamrun.core";
 
-import type { ISystemTrash } from "../interfaces/i-system-trash.js";
-
 export class RuntimeScratchTrash implements IScratchTrash {
-  private readonly trash: ISystemTrash;
+  private readonly trash: IModuleTrash;
 
-  public constructor(trash: ISystemTrash) {
+  public constructor(trash: IModuleTrash) {
     this.trash = trash;
   }
 
