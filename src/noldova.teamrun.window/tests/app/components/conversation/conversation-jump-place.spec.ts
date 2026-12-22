@@ -10,6 +10,7 @@ import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { Chat, ChatListParams, DetailKind, EventName, Message, MessageAuthor, MessageStatus, MethodName, type WaitingMessage, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
@@ -58,6 +59,7 @@ describe("ConversationComponent's Jump to latest", () => {
 
   beforeEach(async () => {
     await page.viewport(900, 800);
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     context = SampleData.createContext();
     const messages = Array.from({ length: 30 }, (_, t) => new Message(`m${String(t)}`, "c1", t, MessageAuthor.User, null, MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, `Look at sign ${String(t)}.`)], null, at, null, at));
@@ -71,6 +73,7 @@ describe("ConversationComponent's Jump to latest", () => {
   afterEach(() => {
     ChatDetails.release(context);
     ChatStoreService.release(context);
+    AppearanceFixture.reset();
   });
 
   it("keeps its place just above the message box while messages start to wait, pile up until they scroll, and are sent", async () => {
