@@ -53,13 +53,13 @@ export class ClaudeReminders {
     }
     const repeats = !asked.hasField(Resources.claudeCronRecurringKey) || asked.readBoolean(Resources.claudeCronRecurringKey);
     const kept = this.reminderOf(JsonReader.fromValue(response).readNonBlankString(Resources.claudeCronIdKey),
-      asked.readNonBlankString(Resources.claudeCronScheduleKey), repeats, prompt, now);
+      asked.readNonBlankString(Resources.claudeCronScheduleKey), repeats, prompt, now, true);
     this.known = [...this.known, ...kept];
     return kept.length > 0;
   }
 
   public read(crons: readonly SessionCronSummary[], now: number): void {
-    this.known = crons.flatMap(t => this.reminderOf(t.id, t.schedule, t.recurring, t.prompt, now));
+    this.known = crons.flatMap(t => this.reminderOf(t.id, t.schedule, t.recurring, t.prompt, now, false));
   }
 
   public openFor(now: number): number {
@@ -67,14 +67,14 @@ export class ClaudeReminders {
       .map(t => t.dueAt + (t.repeats ? Resources.reminderRepeatGrace : Resources.reminderOnceGrace) - now));
   }
 
-  private reminderOf(id: string, schedule: string, repeats: boolean, shown: string, now: number): readonly TurnReminder[] {
+  private reminderOf(id: string, schedule: string, repeats: boolean, shown: string, now: number, isCreated: boolean): readonly TurnReminder[] {
     const known = this.known.find(t => t.id === id);
     const start = Resources.claudeCutPrompt.exec(shown)?.[1];
     const prompt = Object.isUndefined(start) ? shown
       : [...Object.isUndefined(known) ? [] : [known.prompt], ...this.wakeups].find(t => t.startsWith(start)) ?? start;
     const dueAt = (repeats ? null : known?.dueAt) ?? CronSchedule.parse(schedule)?.nextAfter(now);
     return Object.isNullOrUndefined(dueAt) || String.isNullOrWhitespace(prompt) ? []
-      : [new TurnReminder(id, schedule, repeats, prompt, known?.isRestored ?? !this.wakeups.has(prompt), dueAt,
+      : [new TurnReminder(id, schedule, repeats, prompt, isCreated || (known?.isRestored ?? !this.wakeups.has(prompt)), dueAt,
         repeats ? known?.lifetime ?? this.lifetime : null)];
   }
 }

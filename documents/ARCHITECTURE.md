@@ -1814,6 +1814,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   For a repeating reminder's missed run, the clock opens the session first: Claude Code 2.1.263 runs one missed run as it resumes, and 2.1.354 runs none.
   When no turn comes within two minutes, or the session can't be opened or ends before, TeamRun starts that run itself, once for all the runs that were missed.
   Claude Code runs a repeating reminder for 30 days when 2.1.330 or a later version set it, and for 7 days when an earlier one did, then once more; TeamRun keeps that limit with the reminder and drops it afterwards.
+  A session opened after that limit doesn't bring the reminder back, so TeamRun starts the last run itself, also when it is the first one.
+  Claude Code runs a due reminder only between turns and a repeating one up to 30 minutes late, so a report from after its time keeps that time until the run starts.
   A reminder goes with its chat, a session reset or its teammate leaving the chat.
 - **Stop and pause win over a reminder.**
   Stopping a teammate's reply holds its reminders until its next turn reports them again, and a provider that is off holds them while it is.

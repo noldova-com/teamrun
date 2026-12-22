@@ -150,6 +150,28 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  public async namesTheReminderInAWakeThatStartsAfterAReportFromAfterItsTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
+    const listener = host.adapter.lastListener;
+    host.adapter.sessionOpenedAt = () => 0;
+    await ReminderClockTests.passAsync(host, 20);
+
+    await listener?.onRemindersAsync?.(new ReminderReport(reply.provenance?.nativeSessionId ?? "none", 0, host.timer.now(),
+      [new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, 70 * ReminderClockTests.minute), ReminderClockTests.later]));
+    const due = Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt;
+    const wake = await listener?.onWakeAsync(new TurnWake(null, null));
+    wake?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(ReminderClockTests.due, due);
+    Assert.areEqual("Started by a reminder.", (await ReminderClockTests.messagesAsync(host, chat)).at(-1)?.details[0]?.text);
+    Assert.isTrue(Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt > host.timer.now());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async startsARepeatingRemindersMissedRunItselfWhenTheOpenedSessionDoesNotWithinTwoMinutes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -684,11 +706,32 @@ export class ReminderClockTests {
   }
 
   @TestMethod
-  public async dropsAReminderThatExpiredOrLostTheMessagesItStartsFrom(): Promise<void> {
+  public async startsAReminderWhoseFirstRunComesAfterItsLifetimeOnceAndThenDropsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await ReminderClockTests.setAsync(host, chat, null, new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, ReminderClockTests.due,
-      ReminderClockTests.due - 1), ReminderClockTests.once("lost"));
+      ReminderClockTests.due - 1));
+    const opened = ReminderClockTests.openedOn(host);
+
+    await ReminderClockTests.passAsync(host, 8);
+    const before = host.adapter.requests.length;
+    await ReminderClockTests.passAsync(host, 3);
+    await host.engine.waitForIdle();
+    const left = await ReminderClockTests.storedAsync(host);
+    await ReminderClockTests.passAsync(host, 120);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,2", [before, host.adapter.requests.length].join(","));
+    Assert.areEqual(0, opened.length);
+    Assert.areEqual("later", left);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async dropsAReminderThatLostTheMessagesItStartsFrom(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once("lost"));
     await host.context.database.connection.executeAsync(new SqlQuery(
       "UPDATE sessionReminders SET json = json_set(json, '$.sourceMessageId', 'gone', '$.setByMessageId', 'gone') WHERE json ->> '$.reminderId' = 'lost'"));
 

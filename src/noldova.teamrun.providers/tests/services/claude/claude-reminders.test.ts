@@ -89,6 +89,20 @@ export class ClaudeRemindersTests {
   }
 
   @TestMethod
+  public countsAReminderSetByCronCreateAsRestoredWhenAWakeupHadTheSamePrompt(): void {
+    const reminders = new ClaudeReminders();
+    const { now } = ClaudeRemindersTests;
+    reminders.noteTool("ScheduleWakeup", { delaySeconds: 600, prompt: "Look again" }, {}, now);
+
+    reminders.noteTool("CronCreate", { cron: "5 7 22 12 *", prompt: "Look again", recurring: false }, { id: "one" }, now);
+    const created = reminders.waiting.map(t => t.isRestored);
+    reminders.read([ClaudeRemindersTests.cron("one", "5 7 22 12 *", false, "Look again"),
+      ClaudeRemindersTests.cron("two", "10 7 22 12 *", false, "Look again")], now);
+
+    Assert.areEqual("true|true,false", [created.join(","), reminders.waiting.map(t => t.isRestored).join(",")].join("|"));
+  }
+
+  @TestMethod
   public readsTheListAtTheEndOfATurnWithTheWholePromptAndTheDueTimeItKnew(): void {
     const reminders = new ClaudeReminders();
     const { now, minute } = ClaudeRemindersTests;

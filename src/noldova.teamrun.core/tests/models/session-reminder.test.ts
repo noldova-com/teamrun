@@ -59,6 +59,27 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  public keepsTheDueTimeOfARunThatCameDueInTheOpenSessionUntilItIsTooLateToStart(): void {
+    const grace = 35 * 60_000;
+    const old = SessionReminderTests.reminder(true);
+    const kept = old.replacedBy(SessionReminderTests.reminder(true, true, 9_999_999, "Check the runs", null, 500 + grace), 0);
+    const last = old.replacedBy(SessionReminderTests.reminder(true, true, 9_999_999, "Check the runs", null, 499 + grace), 0);
+    const next = SessionReminderTests.reminder(true, true, 9_999_999, "Check the runs", null, 600 + grace);
+
+    Assert.areEqual("500,500,500,9999999", [kept, last, last.replacedBy(next, 0), kept.replacedBy(next, 0)].map(t => t.dueAt).join(","));
+  }
+
+  @TestMethod
+  public isNotHeldByASessionOpenedAfterItsLifetimeWhoseRunIsItsLast(): void {
+    const reminder = SessionReminderTests.reminder(true, true, 900, "Check the runs", 400);
+
+    Assert.areEqual("true,false", [500, 501].map(t => reminder.isHeldBy("s-1", t)).join(","));
+    Assert.isNull(reminder.nextRun(0));
+    Assert.isNull(SessionReminderTests.reminder(true, true, 500, "Check the runs", 400).nextRun(501));
+    Assert.isNotNull(SessionReminderTests.reminder(true, true, 500, "Check the runs", 400).nextRun(500));
+  }
+
+  @TestMethod
   public leavesAMissedRunToASessionOpenedLaterForTwoMinutesOnly(): void {
     const minute = 60_000;
 
@@ -89,8 +110,8 @@ export class SessionReminderTests {
   }
 
   private static reminder(repeats: boolean = false, isRestored: boolean = true, dueAt: number = 500, prompt: string = "Check the runs",
-    lifetime: number | null = null): SessionReminder {
-    return new SessionReminder("r-1", "c-1", null, "fake", "s-1", "m-1", "m-1", 0, 1, 100, 300,
+    lifetime: number | null = null, reportedAt: number = 300): SessionReminder {
+    return new SessionReminder("r-1", "c-1", null, "fake", "s-1", "m-1", "m-1", 0, 1, 100, reportedAt,
       new TurnReminder("c0ffee01", "0 7 * * *", repeats, prompt, isRestored, dueAt, lifetime));
   }
 }

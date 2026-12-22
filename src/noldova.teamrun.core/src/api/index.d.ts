@@ -14802,7 +14802,7 @@ export declare class SessionReminder {
   public get dueAt(): number;
 
   /**
-   * Tells whether an open session will start this reminder's turn itself.
+   * Tells whether an open session will start this reminder's turn itself; one opened after a repeating reminder's lifetime doesn't bring it back.
    * @param sessionId The open session.
    * @param openedAt When it was opened.
    */
@@ -14824,12 +14824,12 @@ export declare class SessionReminder {
    */
   public isDroppedBy(openedAt: number, readyAt: number): boolean;
 
-  /** Tells whether its next run comes after the time for which the provider keeps it. */
+  /** Tells whether its next run comes after the time for which the provider keeps it, which makes that run its last. */
   public get isExpired(): boolean;
 
   /**
    * The reminder after a newer report of it: it keeps its own id, the reply that set it, its whole prompt, its lifetime, a one-time reminder's due
-   * time and that of a repeating one's run that was missed before the session was opened.
+   * time and that of a repeating one's run that was missed before the session was opened, or that came due since then and hasn't started yet.
    * @param next The reminder as reported.
    * @param openedAt When the session that reported it was opened.
    */
@@ -14841,7 +14841,7 @@ export declare class SessionReminder {
   /** The reminder once the person stopped the teammate's reply. */
   public held(): SessionReminder;
 
-  /** A repeating reminder at its first time after both `now` and its own due time, or `null` when there is none. */
+  /** A repeating reminder at its first time after both `now` and its own due time, or `null` when there is none or its lifetime is over by then. */
   public nextRun(now: number): SessionReminder | null;
 
   public toJson(): JsonObject;

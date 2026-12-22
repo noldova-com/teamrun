@@ -119,14 +119,15 @@ export class ReminderClock {
       return false;
     const source = await this.services.messages.findAsync(reminder.sourceMessageId) ?? await this.services.messages.findAsync(reminder.setByMessageId);
     const openedAt = this.openedAtOf(reminder);
-    if (Object.isNull(source) || (reminder.isExpired && Object.isNull(openedAt))) {
+    if (Object.isNull(source)) {
       await this.reminders.removeAsync(reminder.id);
       return false;
     }
     if (!Object.isNull(openedAt) && reminder.isAwaitedFrom(reminder.sessionId, openedAt, now))
       return false;
     const refusal = reminder.isHeld ? Resources.reminderReplyStopped : await this.isProviderOffAsync(source) ? Resources.reminderProviderOff : null;
-    const isKept = !reminder.isMissed && reminder.reminder.isRestored && await this.sessionOfAsync(reminder, source) === reminder.sessionId;
+    const isKept = !reminder.isMissed && !reminder.isExpired && reminder.reminder.isRestored
+      && await this.sessionOfAsync(reminder, source) === reminder.sessionId;
     const canOpen = isKept && Object.isNull(openedAt) && this.tried.get(reminder.id) !== reminder.dueAt;
     if (now < reminder.dueAt + Resources.reminderLateness && !reminder.isMissed) {
       if (canOpen && Object.isNull(refusal) && now < reminder.dueAt)

@@ -1277,6 +1277,7 @@ export class Resources {
   public static readonly reminderLateness: number = 60_000;
   public static readonly reminderLateAfter: number = 120_000;
   public static readonly reminderRunWait: number = 120_000;
+  public static readonly reminderRunGrace: number = 2_100_000;
   public static readonly reminderChatWait: number = 600_000;
   public static readonly reminderNote: string = "Started by a reminder.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
