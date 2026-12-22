@@ -9,7 +9,7 @@
 import { setImmediate } from "node:timers/promises";
 
 import { SqlQuery } from "@noldova/context.data.sql";
-import type { TurnRequest, TurnSteer } from "@noldova/teamrun.core";
+import type { SteerOutcome, TurnRequest, TurnSteer } from "@noldova/teamrun.core";
 import { type Chat, ChatIdParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, type WaitingMessage, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
@@ -21,12 +21,12 @@ export class BusyChat {
   public static readonly wake: string = "wake";
   private static readonly outsider: string = "outsider";
   private readonly host: CoreHost;
-  private readonly other: Chat;
   private readonly gates: Map<string, PromiseWithResolvers<void>> = new Map();
   public readonly home: Chat;
+  public readonly other: Chat;
   public readonly ada: Teammate;
   public readonly bob: Teammate;
-  public steer: ((steer: TurnSteer) => Promise<boolean>) | null = null;
+  public steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   public duringTurn: ((label: string) => Promise<void>) | null = null;
 
   private constructor(host: CoreHost, home: Chat, other: Chat, ada: Teammate, bob: Teammate) {
@@ -61,16 +61,22 @@ export class BusyChat {
     return sent;
   }
 
-  public async startOutsiderAsync(): Promise<void> {
+  public async startOutsiderAsync(requested: RequestedSettings = new RequestedSettings("fake", null, null)): Promise<void> {
     this.hold(BusyChat.outsider);
-    await this.host.engine.sendAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, new RequestedSettings("fake", null, null),
+    await this.host.engine.sendAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, requested,
       (await this.host.providerOfAsync()).id));
     await this.startedAsync(BusyChat.outsider);
   }
 
-  public sendFromOtherAsync(label: string, teammate: Teammate = this.ada): Promise<MessageSendResult> {
+  public sendFromOtherAsync(label: string, teammate: Teammate = this.ada, isWaking: boolean = false): Promise<MessageSendResult> {
     return this.host.engine.sendAsync(new MessageSendParams(this.home.id, `@${teammate.name} #${label}`, null, null, [], [teammate.id], null,
-      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment)));
+      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment), isWaking));
+  }
+
+  public sendUrgentAsync(label: string, teammates: readonly Teammate[] = [this.ada], isWaking: boolean = false,
+    from: string = BusyChat.outsider): Promise<MessageSendResult> {
+    return this.host.engine.sendAsync(new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [],
+      teammates.map(t => t.id), null, SenderEnvironment.read(this.requestOf(from).environment), isWaking, [], true));
   }
 
   public writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
@@ -110,6 +116,11 @@ export class BusyChat {
     return Listed.at(this.host.adapter.requests.filter(t => BusyChat.labelOf(t) === label), 0);
   }
 
+  public async toldAsync(): Promise<readonly string[]> {
+    return (await this.host.messages.listAsync(new MessageListParams(this.other.id, null))).filter(t => t.author === MessageAuthor.User).slice(1)
+      .map(t => t.details.map(u => u.text).join());
+  }
+
   public async messagesAsync(): Promise<readonly Message[]> {
     return this.host.messages.listAsync(new MessageListParams(this.home.id, null));
   }
@@ -130,8 +141,9 @@ export class BusyChat {
 
   private async holdAsync(request: TurnRequest, signal: AbortSignal): Promise<void> {
     const label = BusyChat.labelOf(request);
-    if (!Object.isNull(this.steer) && label !== BusyChat.outsider)
-      this.host.adapter.lastListener?.onSteerable?.(this.steer);
+    const steer = this.steer;
+    if (!Object.isNull(steer) && label !== BusyChat.outsider)
+      this.host.adapter.lastListener?.onSteerable?.(t => ChangeSignal.after(steer(t)));
     ChangeSignal.notify();
     await this.duringTurn?.(label);
     const gate = this.gates.get(label);
@@ -143,7 +155,8 @@ export class BusyChat {
   }
 
   private paramsOf(label: string, teammates: readonly Teammate[]): MessageSendParams {
-    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [], teammates.map(t => t.id));
+    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`,
+      teammates.length === 0 ? new RequestedSettings("fake", null, null) : null, null, [], teammates.map(t => t.id));
   }
 
   private static labelOf(request: TurnRequest): string {

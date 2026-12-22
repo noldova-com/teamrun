@@ -5325,6 +5325,10 @@ export declare class Resources {
    */
   public static readonly claudeMessageStateType: "command_lifecycle";
   /**
+   * The state of a message Claude Code has in its queue: `queued`.
+   */
+  public static readonly claudeMessageQueuedState: string;
+  /**
    * The state of a message a Claude Code turn took: `started`.
    */
   public static readonly claudeMessageStartedState: string;

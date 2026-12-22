@@ -258,6 +258,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.refused;
   }
 
+  public get workLevel(): number {
+    const gated = this.gated;
+    if (!Object.isNull(gated) && this.itemOf(gated.path, gated).planning)
+      return Resources.handOffReadOnlyLevel;
+    return this.ceiling.isPlanning ? Resources.handOffUnrestrictedLevel : this.ceiling.level;
+  }
+
   public get steerHold(): SteerHold | null {
     return this.heldFor;
   }
@@ -885,7 +892,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
-  public async steer(steer: TurnSteer): Promise<SteerOutcome> {
+  public async steer(steer: TurnSteer, isAllowed: () => boolean = () => true): Promise<SteerOutcome> {
     const to = this.steerTo;
     if (Object.isNull(to))
       return Object.isNull(this.heldFor) ? SteerOutcome.Refused : SteerOutcome.Held;
@@ -897,7 +904,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (this.run.signal.aborted || this.steerTo !== to)
       return this.run.signal.aborted || (Object.isNull(this.steerTo) && Object.isNull(this.heldFor)) ? SteerOutcome.Refused : SteerOutcome.Held;
     if (this.modeGeneration !== verdict.generation)
-      return await this.steer(steer);
+      return await this.steer(steer, isAllowed);
+    if (!isAllowed())
+      return SteerOutcome.Refused;
     try {
       const answer = await to(steer);
       return answer === SteerOutcome.Held ? answer : answer ? SteerOutcome.Accepted : SteerOutcome.Refused;

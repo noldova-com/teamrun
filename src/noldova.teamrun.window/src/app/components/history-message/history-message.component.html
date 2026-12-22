@@ -57,6 +57,9 @@ LICENSE file in the root directory of this source tree.
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="header-chip sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
   }
+  @if (isUrgent()) {
+    <nol-chip nolMessageHeader class="header-chip urgent-chip" [kind]="taskKind">{{ resources.urgentChip }}</nol-chip>
+  }
   @if (statusLabel(); as label) {
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }

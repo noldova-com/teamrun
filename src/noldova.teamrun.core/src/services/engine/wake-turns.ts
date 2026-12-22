@@ -360,7 +360,7 @@ export class WakeTurns {
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
           [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.isQuiet ? wake.turnsSoFar : wake.turnsSoFar + 1,
-          [new WakeLink(source.id, reply.id)], null, null, wake.isQuiet, wake.recipientId), transaction));
+          [new WakeLink(source.id, reply.id)], null, null, wake.isQuiet, wake.recipientId, wake.askedId), transaction));
       isAwaited ||= !wake.isQuiet && wake.chatId !== reply.chatId;
     }
     return isAwaited;
