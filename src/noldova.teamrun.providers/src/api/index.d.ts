@@ -1302,13 +1302,51 @@ export interface IProcessTree {
    * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
-   * given to another process while the group has a process, so that includes what its processes started after it exited. It then waits, at most
-   * the grace, until those have ended.
+   * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
+   * started no later than `exited`: else the group may be a later process's. It then waits, at most the grace, until those have ended.
    * @param processId The process that exited.
    * @param launched A time no later than the process's start, in milliseconds since the epoch.
    * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
    */
   endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+}
+
+/**
+ * A process that has exited and may have left others running.
+ */
+export declare class LeftProcess {
+  /**
+   * The process's id.
+   */
+  public readonly processId: number;
+
+  /**
+   * A time no later than the process's start, in milliseconds since the epoch.
+   */
+  public readonly launched: number;
+
+  /**
+   * A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public readonly exited: number;
+
+  /**
+   * @param processId The process's id.
+   * @param launched A time no later than the process's start, in milliseconds since the epoch.
+   * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public constructor(processId: number, launched: number, exited: number);
+}
+
+/**
+ * Ends what many exited processes left running, with one listing.
+ */
+export interface ILeftoverSweep {
+  /**
+   * Ends what each of the processes left running, as {@link IProcessTree.endLeftovers} does for one, also long after they exited.
+   * @param exits The processes that exited.
+   */
+  endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 }
 
 /**
@@ -14274,7 +14312,7 @@ export declare class ProcessTerminator {
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as
  * one that has already ended, is skipped.
  */
-export declare class ProcessTree implements IProcessTree, IOrphanSweep {
+export declare class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   /**
    * @param platform The platform, as `process.platform`.
    * @param runner Runs the listing.
@@ -14305,6 +14343,9 @@ export declare class ProcessTree implements IProcessTree, IOrphanSweep {
 
   /** @inheritdoc */
   public endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+
+  /** @inheritdoc */
+  public endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 
   /** @inheritdoc */
   public endOrphaned(processId: number, isRunning: () => boolean, threadIds: readonly string[], stop: () => Promise<void>): Promise<readonly number[]>;
@@ -15177,16 +15218,19 @@ export declare class LocalAdapter implements IProviderAdapter {
    * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
    * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
-   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
-   * two minutes by default.
+   * @param commandTimeout How long, in milliseconds, a turn waits for one of the model's commands before the command goes on in the
+   * background and the model is told so; two minutes by default, and the model may ask for up to ten.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
    * @param timer Tells the time a command has run, for `commandTimeout`, the time servers have had to connect, for `connectTimeout`,
    * and the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
    * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
+   * @param tree Ends what the model's commands started: all of it when a command is stopped, and what an ended one left when its chat closes; a
+   * {@link ProcessTree} on `starter` by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
-    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number);
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number,
+    tree?: (IProcessTree & ILeftoverSweep) | null);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -15214,11 +15258,11 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
   /**
-   * Closes the shared MCP servers the sessions' chats keep connected.
+   * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
   /**
-   * Stops `llama-server` and closes every chat's shared MCP servers.
+   * Stops `llama-server`, closes every chat's shared MCP servers and stops their background commands.
    */
   public shutdown(): Promise<void>;
 }

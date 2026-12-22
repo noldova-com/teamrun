@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome,
+import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, SharedMcpSelection, TaskEnd, TaskStart, TurnDetail, TurnOutcome,
   TurnResult, TurnRetry, TurnStart, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, PlanWindow, PlanWindowName, ReplyUsage, SteerHold }
   from "@noldova/teamrun.protocol";
@@ -24,6 +24,19 @@ export class WakeTurnTests {
     [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Desktop app", "The window")], false, false, false)]);
   private static readonly answers: readonly QuestionAnswer[] = [new QuestionAnswer("platform", ["Desktop app"], null)];
   private static readonly result: TurnResult = new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null);
+
+  @TestMethod
+  public async picksNoSharedServersUntilItIsToldHowAsync(): Promise<void> {
+    const wake = new WakeTurn({});
+    const signal = new AbortController().signal;
+    const picked = new SharedMcpSelection([], ["One was left out."]);
+
+    const before = await wake.selectServersAsync(null, signal);
+    wake.selectServersWith(() => Promise.resolve(picked));
+
+    Assert.areEqual(SharedMcpSelection.none, before);
+    Assert.areEqual(picked, await wake.selectServersAsync(null, signal));
+  }
 
   @TestMethod
   public async keepsEveryReportUntilItsReplyFollowsAndForwardsTheRestAsTheyCome(): Promise<void> {

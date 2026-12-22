@@ -807,6 +807,13 @@ export class Resources {
   public static readonly deleteOpenReplyStepsByChat: string = "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly deleteOpenReplyStepsFromSequence: string =
     "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
+  public static readonly owedRemovalsMigrationId: string = "20261222200000_OwedRemovals";
+  public static readonly createOwedRemovals: string = "CREATE TABLE owedRemovals (kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name))";
+  public static readonly oweRemovals: string = "INSERT OR IGNORE INTO owedRemovals (kind, name) SELECT ?, value FROM json_each(?)";
+  public static readonly selectOwedRemovals: string = "SELECT name FROM owedRemovals WHERE kind = ? ORDER BY rowid";
+  public static readonly settleRemovals: string = "DELETE FROM owedRemovals WHERE kind = ? AND name IN (SELECT value FROM json_each(?))";
+  public static readonly attachmentNameSeparator: string = "/";
+  public static readonly outsideDataFolder: string = "It isn't a plain place in TeamRun's data folder, so it was left alone.";
   public static readonly owedReclaimsMigrationId: string = "20261213100000_OwedReclaims";
   public static readonly owedReclaimsTable: string = "owedReclaims";
   public static readonly workColumn: string = "work";
@@ -1048,10 +1055,15 @@ export class Resources {
   public static readonly partialFileSuffix: string = ".partial";
   public static readonly selectChatAttachmentPaths: string =
     `SELECT ${Resources.formatStoredPath("a")} AS path FROM messages m, ${Resources.formatStoredAttachments("m")} a WHERE m.chatId = ? AND typeof(${Resources.formatStoredPath("a")}) = 'text'`;
-  public static readonly sentPathBlank: string = "a message names a sent file by a blank path, so it may be any of them";
   public static readonly selectAttachmentPaths: string =
-    "SELECT json_extract(a.value, '$.path') AS path FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId "
-    + "CROSS JOIN json_each(m.json, '$.attachments') a WHERE f.hasAttachments = 1";
+    `SELECT ${Resources.formatStoredPath("a")} AS path FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId `
+    + `CROSS JOIN ${Resources.formatStoredAttachments("m")} a WHERE f.hasAttachments = 1 AND typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly selectDraftPaths: string =
+    `SELECT d.chatId AS chatId, ${Resources.formatStoredPath("a")} AS path FROM json_each(?) c CROSS JOIN drafts d ON d.chatId = c.value `
+    + `CROSS JOIN ${Resources.formatStoredAttachments("d")} a WHERE typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly selectWaitingPaths: string =
+    `SELECT w.chatId AS chatId, w.id AS id, ${Resources.formatStoredPath("a")} AS path FROM json_each(?) c CROSS JOIN waitingMessages w ON w.chatId = c.value `
+    + `CROSS JOIN json_each(${Resources.formatStoredJson("w")}, '$.message.attachments') a WHERE typeof(${Resources.formatStoredPath("a")}) = 'text'`;
   public static readonly selectMessageAttachment: string =
     `SELECT a.value AS json FROM messages m, ${Resources.formatStoredAttachments("m")} a `
     + `WHERE m.chatId = ? AND ${Resources.formatStoredPath("a")} = ? LIMIT 1`;
@@ -1257,7 +1269,6 @@ export class Resources {
   public static readonly selectWaitingMessage: string = "SELECT id, json FROM waitingMessages WHERE id = ?";
   public static readonly selectWaitingMessages: string = "SELECT id, json FROM waitingMessages WHERE chatId = ? ORDER BY CASE WHEN json_valid(json) THEN json_extract(json, '$.createdAt') END, rowid";
   public static readonly selectWaitingChatIds: string = "SELECT DISTINCT chatId AS id FROM waitingMessages ORDER BY chatId";
-  public static readonly selectWaitingIds: string = "SELECT id FROM waitingMessages";
   public static readonly deleteWaitingMessages: string = "DELETE FROM waitingMessages WHERE chatId = ?";
   public static readonly runOutputsMigrationId: string = "20261107000000_RunOutputs";
   public static readonly runOutputsTable: string = "runOutputs";
@@ -2633,14 +2644,6 @@ export class Resources {
     return `The sent files of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
   }
 
-  public static formatSentFilesNotSwept(reason: string): string {
-    return `The sent files no message names were not removed: ${reason}.`;
-  }
-
-  public static formatDraftNotRead(chatId: string, reason: string): string {
-    return `The draft of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" was not read, so its files were kept: ${reason}.`;
-  }
-
   public static formatEventListenerFailed(eventName: string, reason: string): string {
     return `A listener of the event "${eventName}" failed: ${reason}.`;
   }
@@ -3058,10 +3061,6 @@ export class Resources {
     return `The chat's folder holds ${files} ${files === 1 ? "file" : "files"} now, not the ${expected} counted before, so nothing changed.`;
   }
 
-  public static formatChatFoldersNotSwept(reason: string): string {
-    return `The chats' folders weren't checked for gone or moved chats: ${reason}.`;
-  }
-
   public static formatSharedImagesNotCleaned(reason: string): string {
     return `The shared images whose shares ended weren't removed: ${reason}.`;
   }
@@ -3082,10 +3081,6 @@ export class Resources {
     return `The restore of the chat ${chatId} that outlived its deadline ended: ${outcome}.`;
   }
 
-  public static formatScratchFoldersNotSwept(reason: string): string {
-    return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
-  }
-
   public static formatScratchItemNotMoved(chatId: string, reason: string): string {
     return `An item of the scratch folder of chat "${chatId}" wasn't moved to the Trash: ${reason}.`;
   }
@@ -3096,6 +3091,18 @@ export class Resources {
 
   public static formatScratchRulesFailed(reason: string): string {
     return `The cleanup rules for scratch folders weren't followed: ${reason}.`;
+  }
+
+  public static formatDraftNotRead(chatId: string, reason: string): string {
+    return `The draft of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" was not read, so its files were kept: ${reason}.`;
+  }
+
+  public static formatOwedFilesNotRemoved(reason: string): string {
+    return `Files that go with an earlier delete were not all removed, and the next start tries again: ${reason}.`;
+  }
+
+  public static formatOwedFoldersNotRead(reason: string): string {
+    return `The folders that go with an earlier delete were not read, and the next start tries again: ${reason}.`;
   }
 
   public static formatScratchFolderKept(chatId: string, reason: string): string {
