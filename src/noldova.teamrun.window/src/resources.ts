@@ -1013,6 +1013,7 @@ export class Resources {
     ["teamrun_list_providers", new ToolStepWords("Listing the providers", "Listed the providers", "list the providers")],
     ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
     ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
+    ["teamrun_own_settings", new ToolStepWords("Reading its own settings", "Read its own settings", "read its own settings")],
     ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
     ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
     ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],

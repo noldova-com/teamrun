@@ -50,7 +50,6 @@ export class ReplySettingsReader {
   private readonly replySustain: ReplySustain;
   private readonly teammateSettingsOfAsync: IEngineCallbacks["teammateSettingsOfAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
-  private readonly modeIn: IEngineCallbacks["modeIn"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replySustain: ReplySustain) {
     this.chats = services.chats;
@@ -62,7 +61,6 @@ export class ReplySettingsReader {
     this.replySustain = replySustain;
     this.teammateSettingsOfAsync = callbacks.teammateSettingsOfAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
-    this.modeIn = callbacks.modeIn;
   }
 
   public async listAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]> {
@@ -90,11 +88,12 @@ export class ReplySettingsReader {
     const { requested, observed } = run.running;
     const provider = turn.provider;
     const names = new ModelNames(await ReplySettingsReader.modelsOfAsync(requested.kind, provider?.id ?? null, models));
-    const model = observed.unavailableModel ? null : observed.model ?? requested.model;
-    const speed = observed.speed ?? requested.speed;
+    const model = ReplySettingsReader.modelOf(run.running);
+    const speed = Object.isNull(observed.speedUnavailable) ? observed.speed ?? requested.speed : observed.speed;
+    const mode = run.ceiling.name;
     return new RunningSettings(provider?.label ?? this.registry.get(requested.kind).descriptor.displayName, names.modelName(model),
       names.effortName(model, observed.effort ?? requested.effort), Object.isNull(speed) ? null : names.speedName(model, speed),
-      this.modeIn(requested)?.name ?? null);
+      mode === Resources.handOffModeUnknown ? null : mode);
   }
 
   private static async modelsOfAsync(kind: string, providerId: string | null, models: IKnownModels): Promise<readonly ProviderModel[]> {
@@ -147,19 +146,25 @@ export class ReplySettingsReader {
       Object.isNull(last) ? null : ReplySettingsReader.ranOf(last, next.requested, new ModelNames(known)));
   }
 
+  private static modelOf({ requested, observed }: Provenance): string | null {
+    return observed.model ?? (observed.unavailableModel ? null : requested.model);
+  }
+
   private static ranOf(last: Provenance, next: RequestedSettings, names: ModelNames): ChatMemberSettings | null {
     const { requested, observed } = last;
-    const model = observed.model ?? requested.model;
+    const model = ReplySettingsReader.modelOf(last);
     const effort = observed.effort ?? requested.effort;
-    const isSame = requested.kind === next.kind && ReplySettingsReader.isSameModel(last, model, next, names)
+    const isSame = requested.kind === next.kind && ReplySettingsReader.isSameModel(model, next, names)
       && ReplySettingsReader.isSameEffort(requested.effort, effort, next, names);
     return isSame || (Object.isNull(model) && Object.isNull(effort)) ? null : new ChatMemberSettings(model, effort);
   }
 
-  private static isSameModel(last: Provenance, model: string | null, next: RequestedSettings, names: ModelNames): boolean {
+  private static isSameModel(model: string | null, next: RequestedSettings, names: ModelNames): boolean {
+    if (Object.isNull(model))
+      return true;
     const ran = names.modelOf(model);
     const planned = names.modelOf(next.model);
-    return Object.isUndefined(ran) || Object.isUndefined(planned) ? last.requested.model === next.model && !last.observed.unavailableModel
+    return Object.isUndefined(ran) || Object.isUndefined(planned) ? model === next.model
       : (ran.resolvedModel ?? ran.id) === (planned.resolvedModel ?? planned.id);
   }
 

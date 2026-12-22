@@ -89,6 +89,20 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
+  public async givesOnlyTheFirstLineOfATeammatesRoleInItsTextAndItsJson(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const teammate = new Teammate("t1", "Alice", "Reviews pull requests\nHer own instructions", "a1", Harness.Provider, null, null, SampleData.time,
+      SampleData.time);
+    context.answer("teamrun.teammateList", () => [teammate.toJson()]);
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  role: Reviews pull requests", result.text.split("\n").filter(t => t.includes("role: ")).join("|"));
+    Assert.areEqual("Reviews pull requests", JsonReader.fromValue({ rows: result.value }).readObjectArray("rows")[0]?.readString("role"));
+    Assert.isFalse(`${result.text}${JSON.stringify(result.value)}`.includes("instructions"));
+  }
+
+  @TestMethod
   public async showsEachTeammateTheLimitsItsOwnModelShares(): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
     const usage = (pool: string, used: number): PlanUsage =>

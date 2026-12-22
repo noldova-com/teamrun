@@ -86,7 +86,7 @@ export class TeammatesCommand extends TeamRunCommand {
       rows.push({
         [Resources.idField]: teammate.id,
         [Resources.nameField]: teammate.name,
-        [Resources.roleField]: teammate.role,
+        [Resources.roleField]: Resources.publicRoleOf(teammate),
         [Resources.harnessField]: teammate.harness,
         [Resources.providerField]: Object.isNull(provider) ? null : TeammatesCommand.reported({
           [Resources.idField]: provider.id, [Resources.kindField]: provider.kind, [Resources.labelField]: provider.label,

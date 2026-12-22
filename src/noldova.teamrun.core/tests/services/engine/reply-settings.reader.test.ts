@@ -280,6 +280,88 @@ export class ReplySettingsReaderTests {
       JSON.stringify(listed));
   }
 
+  @TestMethod
+  public async namesTheModelAReplyWasReroutedToBeforeTheModelsAreReadAndWhenTheyDontListIt(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.observesRequested = false;
+    const chat = await host.createChatAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, "fake-small",
+      "high"));
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    const unread = await ReplySettingsReaderTests.ranAsync(host, chat);
+    host.adapter.models = ["fake-small"];
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", alice.providerId));
+
+    Assert.areEqual("fake-large high|fake-large high", `${String(unread)}|${String(await ReplySettingsReaderTests.ranAsync(host, chat))}`);
+  }
+
+  @TestMethod
+  public async namesNoModelAReplyRanWhenTheProviderRefusedTheAskedOne(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const ran: (string | null)[] = [];
+    host.adapter.holdTurn = async () => {
+      await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", null, null, null, true));
+      ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+      await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "high")));
+      ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("null|null medium", ran.map(t => String(t)).join("|"));
+  }
+
+  @TestMethod
+  public async readsTheModeAReplyWorksInOnceItsPlanIsApprovedAndPlanAgainOnceItReturnsToIt(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const modes: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment) ?? String.empty;
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      await host.adapter.lastListener?.onPlanLeftAsync("ask");
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      await host.engine.planFirstAsync(chat.id);
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("Plan|Ask first|Plan", modes.join("|"));
+  }
+
+  @TestMethod
+  public async readsNoSpeedTheProviderSaysIsUnavailableAndTheAskedOneUntilItReportsAny(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "high", "fast")));
+    const speeds: string[] = [];
+    host.adapter.holdTurn = async request => {
+      for (const reason of [null, "cooldown", "extra_usage_disabled"]) {
+        await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", null, null, null, false, null, reason));
+        const read = await ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty);
+        const settings = JsonReader.fromValue(read.payload);
+        speeds.push(settings.hasField("speed") ? settings.readString("speed") : "none");
+      }
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("Fast|none|none", speeds.join("|"));
+  }
+
+  private static async modeAsync(host: CoreHost, token: string): Promise<string> {
+    return JsonReader.fromValue((await ReplySettingsReaderTests.readAsync(host, token)).payload).readString("mode");
+  }
+
   private static async hostAsync(): Promise<CoreHost> {
     const host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];

@@ -413,6 +413,10 @@ export class Resources {
     return [model.id, model.displayName, efforts, ...model.isDefault ? [Resources.defaultModel] : []].join(Resources.columnSeparator);
   }
 
+  public static publicRoleOf(teammate: Teammate): string | null {
+    return teammate.role?.split(Resources.lineSeparator)[0] ?? null;
+  }
+
   public static formatTeammate(teammate: Teammate, provider: Provider | null, chats: readonly Chat[], answering: boolean): string {
     const account = Object.isNull(provider) ? null : ProviderIdentity.describeAccount(provider.authStatus, provider.identity);
     const named = Object.isNull(provider) ? Resources.deletedProvider : Object.isNull(account) ? provider.label : `${provider.label} (${account})`;
@@ -420,7 +424,8 @@ export class Resources {
     const own = [Resources.formatSetting(Resources.providerField, named, []), ...Resources.formatOwn(teammate, null)].join(Resources.listSeparator);
     const columns = [teammate.id, teammate.name, teammate.harness, own, joined,
       answering ? Resources.answeringState : Resources.idleState].join(Resources.columnSeparator);
-    return Object.isNull(teammate.role) ? columns : `${columns}${Resources.lineSeparator}${Resources.detailIndent}role: ${teammate.role.split(Resources.lineSeparator)[0]}`;
+    const role = Resources.publicRoleOf(teammate);
+    return Object.isNull(role) ? columns : `${columns}${Resources.lineSeparator}${Resources.detailIndent}role: ${role}`;
   }
 
   private static formatOwn(teammate: Teammate, contextWindow: number | null): readonly string[] {
@@ -470,7 +475,8 @@ export class Resources {
   public static formatOwnSettings(teammate: Teammate, provider: string): string {
     const own = [Resources.formatSetting(Resources.providerField, provider, []), ...Resources.formatOwn(teammate, teammate.contextWindow)]
       .join(Resources.listSeparator);
-    return `${teammate.name}'s own: ${own}${Object.isNull(teammate.role) ? "" : `; role: ${teammate.role.split(Resources.lineSeparator)[0]}`}`;
+    const role = Resources.publicRoleOf(teammate);
+    return `${teammate.name}'s own: ${own}${Object.isNull(role) ? "" : `; role: ${role}`}`;
   }
 
   public static formatRunningSettings(settings: RunningSettings): string {
