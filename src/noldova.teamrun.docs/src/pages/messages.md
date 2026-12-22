@@ -217,7 +217,8 @@ Once every reply in it ended, a line with such a reply has one check beside its 
 A line that counts a failed background task, such as **3 tasks · 1 failed**, has no check.
 A reply that failed, was stopped or still works doesn't count.
 Point at the check to see who answered, when and how long each took.
-Select it to open the group, where each empty reply has a row in its place, such as **Lead · Empty reply**, after its steps and what it thought; select the check or the line again to close the group.
+Select it to open the group; select the check or the line again to close it.
+The opened group shows the messages, the steps and what a teammate thought, and has no row for a reply that was empty.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
 A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.
@@ -226,7 +227,7 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 
 ![Three messages from Bob, Carol and Alice folded into one line with a check that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
 
-![An open line of three messages from Bob, Carol and Alice with one check beside its time, and a row for each of Lead's two empty replies among the messages](/screenshots/messages-grouped-check.png)
+![An open line of three messages from Bob, Carol and Alice with one check beside its time for Lead's two empty replies](/screenshots/messages-grouped-check.png)
 
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
 Once they ended, the name row's time worked and its buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
