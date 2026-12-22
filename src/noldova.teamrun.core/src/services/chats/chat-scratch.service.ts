@@ -55,10 +55,30 @@ export class ChatScratchService implements IChatScratchService {
     for (const chatId of this.context.chatScratch.list()) {
       signal?.throwIfAborted();
       const folder = this.context.chatScratch.findOwn(chatId);
-      if (!Object.isNull(folder) && await ScratchMeter.holdsAsync(folder) && !Object.isNull(await this.chats.findAsync(chatId)))
-        sizes.push(new ChatScratchSize(chatId, this.keptSizeOf(chatId)));
+      const usedAt = !Object.isNull(folder) && await ScratchMeter.holdsAsync(folder) ? await this.findLastUseAsync(chatId) : null;
+      if (!Object.isNull(usedAt))
+        sizes.push(new ChatScratchSize(chatId, this.keptSizeOf(chatId), usedAt));
     }
     return sizes;
+  }
+
+  public async findLastUseAsync(chatId: string): Promise<string | null> {
+    const chat = await this.chats.findAsync(chatId);
+    if (Object.isNull(chat))
+      return null;
+    return await this.isInUseAsync(chatId) ? new Date().toISOString() : await this.messages.findLastUseAsync(chatId) ?? chat.createdAt;
+  }
+
+  public async isInUseAsync(chatId: string): Promise<boolean> {
+    try {
+      await this.requireUnusedAsync(chatId);
+      return this.context.scratchActivity.isUsed(chatId);
+    }
+    catch (error) {
+      if (error instanceof ServiceException && error.info.name === ErrorCode.Conflict)
+        return true;
+      throw error;
+    }
   }
 
   public async readAsync(params: ChatIdParams): Promise<ChatScratch> {
@@ -98,9 +118,7 @@ export class ChatScratchService implements IChatScratchService {
     if (Object.isNull(release))
       throw ChatScratchService.inUse(params.chatId);
     try {
-      if (this.engine.owesWake(params.chatId) || !Object.isNull(await this.messages.findOpenReplyAsync(params.chatId)))
-        throw ChatScratchService.inUse(params.chatId);
-      await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatScratchCleanChange);
+      await this.requireUnusedAsync(params.chatId);
       return await this.moveAsync(this.trash, params);
     }
     finally {
@@ -108,6 +126,12 @@ export class ChatScratchService implements IChatScratchService {
       this.sizes.delete(params.chatId);
       release();
     }
+  }
+
+  private async requireUnusedAsync(chatId: string): Promise<void> {
+    if (this.engine.owesWake(chatId) || !Object.isNull(await this.messages.findOpenReplyAsync(chatId)))
+      throw ChatScratchService.inUse(chatId);
+    await this.engine.requireNothingRunningAsync(chatId, Resources.chatScratchCleanChange);
   }
 
   private async moveAsync(trash: IScratchTrash, params: ChatScratchCleanParams): Promise<ChatScratchCleanResult> {

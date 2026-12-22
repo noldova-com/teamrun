@@ -2148,6 +2148,13 @@ export interface IMessagesService {
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
+   * Finds when the conversation last changed by a message, a reply, a command or a sub-agent; TeamRun's own notes don't count.
+   * @param chatId The conversation id.
+   * @returns The ISO 8601 time, or `null` when it has none of them.
+   */
+  findLastUseAsync(chatId: string): Promise<string | null>;
+
+  /**
    * Finds a teammate's last reply in a chat before a sequence, however many other messages came between.
    * @param chatId The chat id.
    * @param teammateId The teammate's id, or `null` for the chat's default teammate.
@@ -12076,6 +12083,11 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public findLastUseAsync(chatId: string): Promise<string | null>;
+
+  /**
+   * @inheritdoc
+   */
   public findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
@@ -17669,8 +17681,16 @@ export interface IScratchTrash {
 
 /** The chats' scratch folders for the person: what they hold, how much, and moving it to the trash. */
 export interface IChatScratchService {
-  /** Lists the chats whose scratch folder holds something, with the size last counted. */
+  /** Lists the chats whose scratch folder holds something, with the size last counted and the chat's last use. */
   listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /**
+   * Finds when a chat was last used: its last message, reply, command or sub-agent, or now while one runs. What TeamRun notes itself, such as a
+   * session reset, a rename and a move don't count.
+   * @returns The ISO 8601 time, the chat's creation when nobody wrote in it, or `null` for an unknown chat.
+   */
+  findLastUseAsync(chatId: string): Promise<string | null>;
+  /** Whether a cleaning would be refused now, since a reply, a turn the provider owes, a command or a sub-agent may use the folder. */
+  isInUseAsync(chatId: string): Promise<boolean>;
   /** Reads what is at the top of a chat's scratch folder; a folder that is a link isn't read. */
   readAsync(params: ChatIdParams): Promise<ChatScratch>;
   /** Counts the bytes of a chat's scratch folder or of one item in it; a count of the whole folder answers for a minute. */
@@ -17688,6 +17708,8 @@ export declare class ChatScratchService implements IChatScratchService {
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
     log?: ILog | null, timer?: ITimer);
   public listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public findLastUseAsync(chatId: string): Promise<string | null>;
+  public isInUseAsync(chatId: string): Promise<boolean>;
   public readAsync(params: ChatIdParams): Promise<ChatScratch>;
   public measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
   public cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
@@ -17701,6 +17723,8 @@ export declare class ScratchActivity {
    * @returns Counts the run out; a second call does nothing.
    */
   public enterAsync(chatId: string, signal?: AbortSignal): Promise<() => void>;
+  /** Whether a run counts as a user of the chat's folder now. */
+  public isUsed(chatId: string): boolean;
   /**
    * Holds the folder for a cleaning.
    * @returns Lets the folder go, or `null` when a run or another cleaning has it.

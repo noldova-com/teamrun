@@ -389,6 +389,7 @@ export class Resources {
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
   public static readonly updatedAtField: string = "updatedAt";
+  public static readonly usedAtField: string = "usedAt";
   public static readonly parentField: string = "parent";
   public static readonly placementsField: string = "placements";
   public static readonly leaderIdField: string = "leaderId";

@@ -11,6 +11,8 @@ import type { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchClea
 
 export interface IChatScratchService {
   listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  findLastUseAsync(chatId: string): Promise<string | null>;
+  isInUseAsync(chatId: string): Promise<boolean>;
   readAsync(params: ChatIdParams): Promise<ChatScratch>;
   measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
   cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;

@@ -11,17 +11,21 @@ import { join } from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatScratchService, RequestDispatcher, Resources, ScratchMeter, TurnOutcome, type TurnRequest, TurnResult, TurnWake,
   type WakeTurn } from "@noldova/teamrun.core";
-import { ChatCreateParams, ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchMeasureParams, CommandStartParams, MessageSendParams, MethodName,
-  ObservedSettings, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, ChatMoveParams, ChatRenameParams, ChatScratch, ChatScratchCleanParams, ChatScratchMeasureParams,
+  ChatSessionResetParams, CommandStartParams, MessageSendParams, MethodName, ObservedSettings, Request, RequestedSettings, SenderEnvironment,
+  SubAgentStartParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class ChatScratchServiceTests {
+  private static readonly longAgo: string = "2020-01-02T03:04:05.000Z";
+
   @TestMethod
   public async readsWhatIsAtTheTopOfAChatsFolderWithALinkAsALink(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -111,9 +115,81 @@ export class ChatScratchServiceTests {
     host.context.chatScratch.prepare(empty.id);
     symlinkSync(host.context.chatScratch.pathOf(full.id), host.context.chatScratch.pathOf(linked.id), "junction");
 
-    Assert.areEqual(JSON.stringify([{ chatId: full.id, size: null }]),
+    Assert.areEqual(JSON.stringify([{ chatId: full.id, size: null, usedAt: full.createdAt }]),
       JSON.stringify(await ChatScratchServiceTests.answerAsync(host, MethodName.ChatScratchList, null)));
     await Assert.throwsAsync(() => host.scratch.listAsync(AbortSignal.abort()), Error);
+  }
+
+  @TestMethod
+  public async countsAMessageOfTodayAsTheLastUseOfAnOldChatButNoRenameMoveOrSessionReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const project = await host.openProjectAsync();
+    ChatScratchServiceTests.fill(host, id);
+    await ChatScratchServiceTests.sendAsync(host, id);
+    await host.engine.waitForIdle();
+    await ChatScratchServiceTests.ageAsync(host, id);
+
+    const old = await ChatScratchServiceTests.usedAtAsync(host);
+    await host.chats.renameAsync(new ChatRenameParams(id, "Trail notes"));
+    await host.chats.moveAsync(new ChatMoveParams(id, project.id));
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(id, null));
+    const untouched = await ChatScratchServiceTests.usedAtAsync(host);
+    const changed = (await host.chats.findAsync(id))?.updatedAt;
+    await ChatScratchServiceTests.ageAsync(host, id);
+    const before = new Date().toISOString();
+    await ChatScratchServiceTests.sendAsync(host, id);
+    await host.engine.waitForIdle();
+    const used = await ChatScratchServiceTests.usedAtAsync(host);
+
+    Assert.areEqual([ChatScratchServiceTests.longAgo, ChatScratchServiceTests.longAgo].join(), [old, untouched].join());
+    Assert.isTrue(changed !== ChatScratchServiceTests.longAgo);
+    Assert.isTrue(used >= before && used <= new Date().toISOString());
+  }
+
+  @TestMethod
+  public async countsACommandAsUseWhileItRunsAndUntilItEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    ChatScratchServiceTests.fill(host, id);
+    host.adapter.holdTurn = async (request: TurnRequest): Promise<void> => {
+      const token = SenderEnvironment.read(request.environment);
+      if (host.commands.started.length === 0 && !Object.isNull(token))
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
+    };
+    await ChatScratchServiceTests.sendAsync(host, id);
+    await host.engine.waitForIdle();
+    await ChatScratchServiceTests.ageAsync(host, id);
+    const before = new Date().toISOString();
+    const isInUse = await host.scratch.isInUseAsync(id);
+    const running = await ChatScratchServiceTests.usedAtAsync(host);
+    host.adapter.holdTurn = null;
+    host.commands.started[0]?.end(0);
+    await host.runsEndAsync();
+    await host.engine.waitForIdle();
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET updatedAt = ? WHERE chatId = ?", [ChatScratchServiceTests.longAgo, id]));
+    const ended = await ChatScratchServiceTests.usedAtAsync(host);
+
+    Assert.isTrue(isInUse);
+    Assert.isTrue(running >= before);
+    Assert.isTrue(ended >= running);
+    Assert.isFalse(await host.scratch.isInUseAsync(id));
+  }
+
+  @TestMethod
+  public async findsTheCreationOfAChatNobodyWroteInAndNoUseOfAnUnknownOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id, createdAt } = await host.chats.createAsync(new ChatCreateParams(null, null));
+
+    Assert.areEqual(createdAt, await host.scratch.findLastUseAsync(id));
+    Assert.isNull(await host.scratch.findLastUseAsync("x"));
+    const leave = await host.context.scratchActivity.enterAsync(id);
+    Assert.isTrue(await host.scratch.isInUseAsync(id));
+    leave();
+    Assert.isFalse(await host.scratch.isInUseAsync(id));
+    const failing = mock.method(host.messages, "findOpenReplyAsync", () => Promise.reject(new RangeError("closed")));
+    await Assert.throwsAsync(() => host.scratch.isInUseAsync(id), RangeError);
+    failing.mock.restore();
   }
 
   @TestMethod
@@ -385,6 +461,17 @@ export class ChatScratchServiceTests {
     writeFileSync(join(outside, "kept.txt"), "kept");
     symlinkSync(outside, join(folder, "link"), "junction");
     return folder;
+  }
+
+  private static async usedAtAsync(host: CoreHost): Promise<string> {
+    return (await host.scratch.listAsync()).map(t => t.usedAt).join();
+  }
+
+  private static async ageAsync(host: CoreHost, chatId: string): Promise<void> {
+    const old = ChatScratchServiceTests.longAgo;
+    const connection = host.context.database.connection;
+    await connection.executeAsync(new SqlQuery("UPDATE messages SET updatedAt = ? WHERE chatId = ?", [old, chatId]));
+    await connection.executeAsync(new SqlQuery("UPDATE chats SET updatedAt = ?, json = json_set(json, '$.updatedAt', ?) WHERE id = ?", [old, old, chatId]));
   }
 
   private static enteringAsync(host: CoreHost): Promise<void> {

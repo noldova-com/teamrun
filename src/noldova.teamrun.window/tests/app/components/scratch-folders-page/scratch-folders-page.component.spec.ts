@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { ScratchFoldersPageComponent } from "../../../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -53,8 +53,9 @@ describe("ScratchFoldersPageComponent", () => {
 
   it("lists each chat's folder, biggest first, with its project, size and last use, and all of them together", async () => {
     const today = new Date().toISOString();
-    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, today),
-      new Chat("c3", SampleData.project.id, "Newsletter", used, used)], () => {
+    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used),
+      new Chat("c3", SampleData.project.id, "Newsletter", used, today)], () => {
+      chat.uses = new Map([["c2", today]]);
       chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte], ["c3", 0], ["gone", 7]]);
       context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
     });
@@ -62,6 +63,39 @@ describe("ScratchFoldersPageComponent", () => {
 
     expect(rows()).toEqual(["Booking form | - | 2 GB | Today", `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]);
     expect(chat.counted).toEqual(["c1", "c2", "c3", "gone"]);
+  });
+
+  it("shows when a chat was last used, not when it was renamed or moved, and reads it again once a reply ends", async () => {
+    const today = new Date().toISOString();
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Running);
+    await createAsync([new Chat("c1", null, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, today)], () => {
+      chat.chats = new Map([["c1", 5], ["c2", 4]]);
+      context.answer(MethodName.MessageListOpen, () => [reply.toJson()]);
+    });
+    await Wait.until(() => expect(read(".nol-teamrun-scratch-total")).toBe("9 B in 2 chats"));
+    const during = rows();
+    chat.uses = new Map([["c1", today]]);
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(rows()).toEqual(["Trail notes | - | 5 B | Today", "Booking form | - | 4 B | Mar 5"]));
+
+    expect(during).toEqual(["Trail notes | - | 5 B | Reply running", "Booking form | - | 4 B | Mar 5"]);
+    expect(chat.counted).toEqual(["c1", "c2"]);
+  });
+
+  it("says why the last uses couldn't be read again", async () => {
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Running);
+    await createAsync([new Chat("c1", null, "Trail notes", used, used)], () => {
+      chat.chats = new Map([["c1", 5]]);
+      context.answer(MethodName.MessageListOpen, () => [reply.toJson()]);
+    });
+    await Wait.until(() => expect(rows()).toEqual(["Trail notes | - | 5 B | Reply running"]));
+    context.fail(MethodName.ChatScratchList, "The runtime is restarting.");
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
+
+    await Wait.until(() => expect(read(".nol-teamrun-error-text")).toBe("The runtime is restarting."));
+    expect(rows()).toEqual(["Trail notes | - | 5 B | Mar 5"]);
   });
 
   it("shows the ten biggest folders and the rest on Show more, counting them one after another until it closes", async () => {
