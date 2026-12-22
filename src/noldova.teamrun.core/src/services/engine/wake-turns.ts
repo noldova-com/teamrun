@@ -256,7 +256,7 @@ export class WakeTurns {
 
   private async isMessageNextAsync(chat: Chat, source: Message, transaction: SqlTransaction): Promise<boolean> {
     const later = await this.messages.listOutlinesAsync(chat.id, source.sequence, transaction);
-    if (later.some(t => t.author === MessageAuthor.Provider && t.teammateId === source.teammateId
+    if (later.some(t => t.author === MessageAuthor.Provider && t.teammateId === source.teammateId && t.inReplyTo !== source.id
       && (t.status === MessageStatus.Pending || t.status === MessageStatus.Running)))
       return true;
     const waiting = await this.waiting.listAsync(chat.id, transaction);

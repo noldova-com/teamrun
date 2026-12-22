@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeEnvironment } from "@noldova/teamrun.providers";
+import { ClaudeEnvironment, Resources } from "@noldova/teamrun.providers";
 
 @TestClass
 export class ClaudeEnvironmentTests {
@@ -121,6 +121,16 @@ export class ClaudeEnvironmentTests {
 
     Assert.areEqual(JSON.stringify([]), JSON.stringify(names.filter(t => t in chat)));
     Assert.areEqual("8000", chat["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]);
+  }
+
+  @TestMethod
+  public runsAModelServersOwnModelWhereverAPassedOnSettingNamesOne(): void {
+    const names = [...Resources.claudeSettingVariables].filter(t => t.endsWith("_MODEL")).toSorted();
+
+    const kept = names.filter(t => !Resources.claudeServerModelVariables.includes(t));
+
+    Assert.areEqual(JSON.stringify(["CLAUDE_CODE_AUTO_MODE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_WEB_SEARCH_MODEL"]), JSON.stringify(names));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(kept));
   }
 
   @TestMethod

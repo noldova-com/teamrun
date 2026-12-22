@@ -914,7 +914,7 @@ export class HistoryMessageComponent implements OnInit {
     && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waiting().length > 0)));
   protected readonly endsWithoutFooter: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && this.endsFolded() && this.noteLines().length === 0);
   protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsTools() && !this.hasFooter());
-  protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
+  protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
   protected readonly rowEnd: Signal<string | null> = computed(() =>
     Object.isNull(this.replyRow()) && !this.hasFooter() && this.endsFolded() && this.noteLines().length === 0 ? Resources.foldedRowEnd : null);
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);

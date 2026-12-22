@@ -248,6 +248,7 @@ export { FileChangeReader } from "../services/file-change.reader.js";
 export { ReplyStartReader } from "../services/reply-start.reader.js";
 export { PlainReplyReader } from "../services/plain-reply.reader.js";
 export { ImageHeader } from "../models/image-header.js";
+export { ShownSize } from "../models/shown-size.js";
 export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";
 export { Teammate } from "../models/teammate.js";

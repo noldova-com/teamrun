@@ -537,7 +537,8 @@ export class RuntimePartTests {
       localOf: () => stored,
       openAsync: () => Promise.resolve(new MentioningAdapter(join(directory.path, "usual"))),
       referencesOf: () => [],
-      removeFilesAsync: () => Promise.resolve()
+      removeFilesAsync: () => Promise.resolve(),
+      sweepAsync: () => Promise.resolve()
     };
     const firstRegistry = new ProviderKindRegistry();
     const secondRegistry = new ProviderKindRegistry();
