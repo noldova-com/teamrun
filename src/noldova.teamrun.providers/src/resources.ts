@@ -2771,7 +2771,7 @@ export class Resources {
   public static readonly claudeKeyRoute: Readonly<Record<string, string>> = ClaudeKeyResources.keyRoute;
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_WEB_SEARCH_MODEL"];
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;
