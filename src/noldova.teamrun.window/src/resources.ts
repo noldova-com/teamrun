@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
-  MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
+  MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
@@ -1014,6 +1014,7 @@ export class Resources {
     ["teamrun_list_providers", new ToolStepWords("Listing the providers", "Listed the providers", "list the providers")],
     ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
     ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
+    ["teamrun_own_settings", new ToolStepWords("Reading its own settings", "Read its own settings", "read its own settings")],
     ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
     ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
     ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],
@@ -4667,7 +4668,7 @@ export class Resources {
   }
 
   public static formatEffort(effort: string | null): string {
-    return Object.isNull(effort) ? Resources.modelDefaultEffort : effort.charAt(0).toUpperCase() + effort.slice(1);
+    return Object.isNull(effort) ? Resources.modelDefaultEffort : ModelNames.levelName(effort);
   }
 
   public static formatWithPlanChange(note: string, kind: string, profileDir: string | null): string {

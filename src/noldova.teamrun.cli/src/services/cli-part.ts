@@ -30,6 +30,7 @@ import { OpenFolderCommand } from "./open-folder-command.js";
 import { ProjectsCommand } from "./projects-command.js";
 import { ReadContentCommand } from "./read-content-command.js";
 import { ReadCutCommand } from "./read-cut-command.js";
+import { OwnSettingsCommand } from "./own-settings-command.js";
 import { RemoveFlagCommand } from "./remove-flag-command.js";
 import { RemoveProviderCommand } from "./remove-provider-command.js";
 import { RenameChatCommand } from "./rename-chat-command.js";
@@ -83,7 +84,8 @@ export class CliPart implements ICliPart {
       new LiveCheckCommand(client),
       new TeammatesCommand(client),
       new FlagForPersonCommand(client, token),
-      new RemoveFlagCommand(client, token)
+      new RemoveFlagCommand(client, token),
+      new OwnSettingsCommand(client, token)
     ];
     for (const command of commands)
       context.registerCommand(command.name, command);

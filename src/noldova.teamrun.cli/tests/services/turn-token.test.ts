@@ -20,7 +20,7 @@ export class TurnTokenTests {
     const flagged = await Assert.throwsAsync(() => context.runAsync("teamrun.flagForPerson", { line: ["Look"] }), UsageException);
     const removed = await Assert.throwsAsync(() => context.runAsync("teamrun.removeFlag", { flagId: "f1" }), UsageException);
 
-    Assert.areEqual("Only a teammate's running turn flags something for the person or removes a flag.", flagged.message);
+    Assert.areEqual("Only a teammate's running turn can run this command.", flagged.message);
     Assert.areEqual(flagged.message, removed.message);
     Assert.areEqual(0, context.requests.length);
   }
