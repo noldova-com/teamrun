@@ -113,7 +113,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly unpairedRecords: ToolCallRecord[] = [];
   private readonly deniedCalls: Set<string> = new Set();
   private readonly secretsByItem: Map<string, SecretMask> = new Map();
-  private readonly cancelledAskIds: Map<string, Promise<string | null>> = new Map();
+  private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
   private readonly runningTasks: Map<string, TaskStart> = new Map();
   private readonly stoppedTasks: Set<string> = new Set();
@@ -174,6 +174,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly planDecisions: Map<string | null, number> = new Map();
   private readonly notedServers: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly askedOutsidePlan: Set<string> = new Set();
   private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private readsAsync: () => Promise<readonly string[] | null> = () => Promise.resolve(null);
@@ -401,7 +402,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const gated = this.gated;
     const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.decisionPathOf(this.gate, gated, approval);
     for (;;) {
-      const verdict = await this.grantVerdictAsync(path, this.helperApprovals.get(approval.id) ?? null);
+      const helper = this.helperApprovals.get(approval.id) ?? null;
+      const verdict = await this.grantVerdictAsync(path, helper);
+      if (!Object.isNull(verdict.refusal) && verdict.refusalReason === ApprovalRefusal.Restricted && this.askedOutsidePlan.has(approval.id)
+        && !Object.isNull(gated) && this.itemOf(path, gated, helper).planning)
+        return new ModeGateVerdict(verdict.refusal, verdict.stops, verdict.generation, ApprovalRefusal.ModeChanged);
       if (!Object.isNull(verdict.refusal) || this.readOnlyAsks.has(approval.id))
         return verdict;
       const reads = await this.readsAsync();
@@ -671,14 +676,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async decideAsync(ask: PermissionAsk, signal: AbortSignal, readsOnly: boolean = false): Promise<PermissionAnswer | null> {
     if (signal.aborted)
       return null;
+    this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
       ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, false, [], [], ReplyRun.hiddenOf(ask));
     if (readsOnly)
       this.readOnlyAsks.add(approval.id);
     try {
-      const decision = this.awaitDecisionAsync(approval, signal);
-      this.cancelledAskIds.set(ask.id, decision.then(() => null, () => approval.id));
-      return Resources.permissionAnswers.get((await decision).optionId) ?? null;
+      return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
     catch {
       return null;
@@ -998,7 +1002,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       [ProtocolResources.riskField]: permission.risk,
       [ProtocolResources.decisionField]: permission.decision,
       [ProtocolResources.isRememberedField]: permission.isRemembered,
-      [ProtocolResources.isAskedField]: this.cancelledAskIds.has(permission.id)
+      [ProtocolResources.isAskedField]: this.askedIds.has(permission.id)
     };
   }
 
@@ -1415,6 +1419,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
+    if (!Object.isNull(this.gated) && !this.itemOf(ModeGatePath.ApprovalDecision, this.gated, this.helperApprovals.get(approval.id) ?? null).planning)
+      this.askedOutsidePlan.add(approval.id);
+    try {
+      return await this.waitForAnswerAsync(approval, signal);
+    }
+    finally {
+      this.askedOutsidePlan.delete(approval.id);
+    }
+  }
+
+  private async waitForAnswerAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
     if (!this.run.isOpen || this.run.isCancelled)
       return this.run.awaitDecision(approval.id);
     const decision = this.run.awaitDecision(approval.id);
@@ -1519,8 +1534,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private cancelledApproval(approval: Approval, now: string, signal?: AbortSignal): Approval {
     if (this.run.isCancelled)
       return approval.withRefusal(null, now, ApprovalRefusal.Stopped);
-    if (signal?.aborted && !this.run.signal.aborted && (approval.kind !== ApprovalKind.Permission || approval.nativeKind === Resources.sendMessageAction))
-      return approval.withRefusal(null, now, ApprovalRefusal.Withdrawn);
+    if (signal?.aborted && !this.run.signal.aborted) {
+      if (approval.kind !== ApprovalKind.Permission || approval.nativeKind === Resources.sendMessageAction || signal.reason === ApprovalRefusal.Withdrawn)
+        return approval.withRefusal(null, now, ApprovalRefusal.Withdrawn);
+      if (signal.reason === ApprovalRefusal.Expired)
+        return approval.withRefusal(null, now, ApprovalRefusal.Expired);
+    }
     return approval.withCancellation(now);
   }
 
@@ -1645,21 +1664,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.notePlanApprovedAsync(detail);
   }
 
-  private async confirmExpiryAsync(permission: ToolCallPermission): Promise<void> {
-    const id = await this.cancelledAskIds.get(permission.id);
-    if (Object.isUndefined(id) || Object.isNull(id))
-      return;
-    const saved = await this.approvals.findAsync(id);
-    if (Object.isNull(saved) || saved.status !== ApprovalStatus.Cancelled || !Object.isNull(saved.refusal) || Object.isNull(saved.decidedAt))
-      return;
-    const expired = saved.withRefusal(null, saved.decidedAt, ApprovalRefusal.Expired);
-    await this.approvals.updateAsync(expired);
-    this.events.publish(new Event(EventName.ApprovalUpdated, expired.toJson()));
-  }
-
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {
-    if (record.permission?.decision === ApprovalRefusal.Expired)
-      await this.confirmExpiryAsync(record.permission);
     const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && !this.isDenied(id, t.payload)
       && ReplyRun.isCallOf(record, t));
     const stored = Object.isUndefined(step) ? undefined : this.detailsByItem.get(step[0]);

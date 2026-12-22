@@ -1627,8 +1627,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each request's row under it is its toggle, with its Answer, Review, Allow or Deny right after it on the left: a permission's row keeps its heading, with the words of the oldest waiting one on lines of their own below it, and a question's row is its own words, whole while its card is open, then a 1rem arrow 0.25rem after them that points down while it's open.
   An answered request's row is one quiet line (`AnsweredRequest`): its words, without the shell a provider wraps around a command (`ShellCall`), a folder that isn't the chat's own, how it was answered, and the arrow; its card has the whole request and the time.
   The optional `Approval.refusal` records why TeamRun refused a request or why it ended without an answer, separately from the option sent to the provider.
-  The line and card identify TeamRun for a mode refusal. The card distinguishes a changed mode from an existing restriction and a stopped reply from a teammate withdrawal.
-  An abort alone cannot prove that a module request timed out. A matching tool result can confirm expiry after the cancellation is saved.
+  The line and card identify TeamRun for a mode refusal.
+  The card distinguishes a changed mode from an existing restriction and a stopped reply from a teammate withdrawal.
+  For a module request, the answerer's abort signal identifies expiry or withdrawal only when its reason is the corresponding Desktop decision.
+  A generic `AbortError` from an older runtime leaves the cause unknown.
   Unknown cancellations and answers saved without that field keep their original wording.
   Answered permissions in a row fold into one line that counts them by their answers (`AnswerLineGroup`) and lists them once opened, which the chat's `SourceChoices` keeps by any of its requests, so it stays open when an earlier one joins it or a card in it closes; a request that folds into a closed run without an answer from here passes its focus to the run's line; a question, and a request answered elsewhere first, stays on its own.
   In a history under 30rem wide the line leaves out the folder and "by you".

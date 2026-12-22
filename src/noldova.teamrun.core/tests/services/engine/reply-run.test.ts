@@ -3141,37 +3141,6 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public namesAnExpiryOnlyForTheMatchingCancelledPermission(matches: boolean): Promise<void> {
-    return ReplyRunTests.runAsync(async (host, tools, alice) => {
-      let id = "";
-      host.adapter.steps = [
-        async () => {
-          const created = host.listener.next(EventName.ApprovalCreated);
-          const controller = new AbortController();
-          const asking = host.engine.askPermissionAsync("session-1", "browser",
-            new PermissionAsk("browser.click", "Click Search", { module: "browser", subject: null, risk: "Low", details: [] }, false, null, null, "request-1"),
-            controller.signal);
-          await created;
-          const pending = (await host.approvals.listAsync(new ChatIdParams(tools.openings[0]?.chatId ?? ""))).find(t => t.status === ApprovalStatus.Pending);
-          Assert.isDefined(pending);
-          id = pending.id;
-          controller.abort();
-          tools.records[0]?.(new ToolCallRecord("browser_click", { element: "Search" }, {}, null,
-            new ToolCallPermission(matches ? "request-1" : "request-2", "Low", "Expired", false)));
-          await asking;
-        }
-      ];
-
-      await ReplyRunTests.replyAsync(host, alice);
-      const saved = await host.approvals.findAsync(id);
-      Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
-      Assert.areEqual(matches ? ApprovalRefusal.Expired : null, saved?.refusal);
-    });
-  }
-
-  @TestMethod
   public marksARecordsPermissionAsAskedOnlyWhenTheReplyShowedACardForIt(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       const click = (element: string): { servedTool: string; servedInput: { element: string } } => ({ servedTool: "browser_click", servedInput: { element } });
