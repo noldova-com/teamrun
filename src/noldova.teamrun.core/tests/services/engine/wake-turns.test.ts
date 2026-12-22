@@ -489,7 +489,8 @@ export class WakeTurnsTests {
     const heldId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
     const ahead = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-2", "npm test"));
     ahead.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
-    const aheadId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 1).id;
+    const [aheadId, behindId] = (await WakeTurnsTests.afterAsync(host, chat.id, own.sequence)).map(t => t.id);
+    Assert.isDefined(aheadId);
     await host.until("the wake that ran ahead", async () => (await host.messages.findAsync(aheadId))?.status === MessageStatus.Completed);
     const held = await WakeTurnsTests.messageAsync(host, heldId);
     const during = [held.status, held.startedAt, isFollowed];
@@ -498,6 +499,7 @@ export class WakeTurnsTests {
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
+    Assert.areEqual(heldId, behindId);
     Assert.areEqual(JSON.stringify([MessageStatus.Pending, null, false]), JSON.stringify(during));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(heldId))?.status);
   }

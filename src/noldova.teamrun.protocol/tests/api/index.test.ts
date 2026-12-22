@@ -202,6 +202,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageSearchHit);
     Assert.isDefined(api.MessageSearchResult);
     Assert.isDefined(api.ChatRewoundPayload);
+    Assert.isDefined(api.MessagesMovedPayload);
     Assert.isDefined(api.SignInLinkPayload);
     Assert.isDefined(api.ReplyRetryingPayload);
     Assert.isDefined(api.PanelRequestedPayload);

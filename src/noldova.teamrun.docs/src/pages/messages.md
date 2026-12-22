@@ -320,6 +320,7 @@ A message that couldn't be sent shows why in its place.
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
 Each has a row at the end of the chat that says it waits, such as **From Mira · waiting · The patch for item 2 is ready**, until its turn comes.
+What's answered or steered before it goes above it, so the chat always reads in the order things happened.
 The rows show while the line or name row they belong to is open.
 While it's closed, it counts them and says whose they are, such as **2 waiting from Mira and Bob**; click the count to show only the waiting ones, and again to hide them.
 In a narrow chat, or with more than two senders, it shows only the number, and pointing at it names the senders.
