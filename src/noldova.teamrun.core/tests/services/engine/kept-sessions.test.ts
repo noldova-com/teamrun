@@ -286,6 +286,22 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async leavesOutTheReplyThatWaitedForAnUrgentMessageTheRunningReplyRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(first.replies, 0);
+    for (const [index, payload] of [{ readBy: reply.id }, { source: "wake" }].entries())
+      await host.messages.insertAsync(new Message(`u${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Note, "Read.", payload, "t")], reply.provenance, "t", null, "t"));
+
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, null));
+
+    Assert.areEqual(2, scope.replies);
+  }
+
+  @TestMethod
   public async countsAWakesReplyThatSaysNothingWhenTheChatShowsAQuestionOrASteeredMessageWithIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));

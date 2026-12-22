@@ -20,6 +20,7 @@ export class ReplyWork {
   private readonly joined: Message[] = [];
   private readonly stood: Message[] = [];
   private readonly sending: Message[] = [];
+  private readonly taken: Message[] = [];
   private depth: number;
   private count: number;
   private chosen: Provider | null;
@@ -89,6 +90,10 @@ export class ReplyWork {
     return this.sending;
   }
 
+  public get takenIn(): readonly Message[] {
+    return this.taken;
+  }
+
   public get isStarted(): boolean {
     return this.started;
   }
@@ -117,6 +122,13 @@ export class ReplyWork {
     this.joined.push(handOff);
     this.depth = Math.max(this.depth, hop);
     this.count = Math.max(this.count, turns);
+  }
+
+  public takeIn(urgent: ReplyWork): void {
+    this.taken.push(urgent.trigger);
+    this.sending.push(...urgent.sentBy);
+    this.depth = Math.max(this.depth, urgent.hop);
+    this.count = Math.max(this.count, urgent.turns);
   }
 
   public recordSend(teammateIds: readonly string[]): void {
