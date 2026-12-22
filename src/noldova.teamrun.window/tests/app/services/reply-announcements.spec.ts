@@ -8,7 +8,7 @@
 
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { DetailKind, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer } from "@noldova/ui.components.angular";
 
 import { ReplyAnnouncements } from "../../../src/app/services/reply-announcements";
@@ -44,6 +44,14 @@ describe("ReplyAnnouncements", () => {
   it.each([MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted, MessageStatus.Pending])("says nothing when a reply of the chat on screen ends %s", status => {
     announcements.update("c1", true, [reply], [], none);
     announcements.ended(SampleData.withStatus(reply, status));
+
+    expect(said).toEqual([]);
+  });
+
+  it("says nothing when the reply that waited for an urgent message ends because the running reply read the message", () => {
+    announcements.update("c1", true, [reply], [], none);
+    announcements.ended(SampleData.withStatus(reply, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "The running reply read this message.", { readBy: "m9" }, SampleData.timestamp)]));
 
     expect(said).toEqual([]);
   });

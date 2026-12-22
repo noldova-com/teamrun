@@ -13,7 +13,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
   MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
-  type Provider, type RequestedSettings, type Teammate, TeammateFallback, TeammateMention } from "@noldova/teamrun.protocol";
+  type Provider, type RequestedSettings, Resources as ProtocolResources, type Teammate, TeammateFallback, TeammateMention, UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -46,6 +46,7 @@ import { CommandWrites } from "./command-writes.js";
 import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
 import type { PermissionAsks } from "./permission-asks.js";
+import { ReplyOrder } from "./reply-order.js";
 import { SendPlan } from "./send-plan.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
@@ -87,6 +88,7 @@ export class SendPlanner {
   private readonly requireUnmovedAsync: ISendPlannerCallbacks["requireUnmovedAsync"];
   private readonly sendQueuedAsync: ISendPlannerCallbacks["sendQueuedAsync"];
   private readonly settleWakesAsync: ISendPlannerCallbacks["settleWakesAsync"];
+  private readonly deliverUrgentAsync: ISendPlannerCallbacks["deliverUrgentAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, sends: ISendPlannerCallbacks, teammateReplies: TeammateReplies,
     permissions: PermissionAsks, titles: ChatTitles, organization: OrganizationService, wakes: ChatWakes, sustain: SustainRouter, completions: Map<string, Promise<void>>,
@@ -127,6 +129,7 @@ export class SendPlanner {
     this.requireUnmovedAsync = sends.requireUnmovedAsync;
     this.sendQueuedAsync = sends.sendQueuedAsync;
     this.settleWakesAsync = sends.settleWakesAsync;
+    this.deliverUrgentAsync = sends.deliverUrgentAsync;
   }
 
   private async organizationRoleAsync(chat: Chat, sender: MessageSender | null, transaction: SqlTransaction): Promise<JsonObject | null> {
@@ -229,7 +232,8 @@ export class SendPlanner {
         const { mentions, participants, called, defaultReply, providerId, hop, stopped } = used;
         const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);
         const opening = SendPlanner.openingOf(chat, sequence, params.text, attachments);
-        const told = Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
+        const told = params.urgent ? { [ProtocolResources.urgentField]: true }
+          : Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
         const question = new MessageDetail(0, DetailKind.Text, params.text, told, now);
         const details = String.isNullOrEmpty(params.text) ? [] : [question];
         const note = new MessageDetail(details.length, DetailKind.Note, used.stopNote, { source: Resources.handOffSource }, now);
@@ -285,8 +289,11 @@ export class SendPlanner {
         for (const item of pending)
           item.sendFrom(origin);
       const into = Object.isNull(joining) ? null : this.findGroup(chat.id);
+      if (!Object.isNull(into) && params.urgent)
+        for (const item of pending)
+          item.moveToPlace(0);
       if (!Object.isNull(into))
-        this.state.join(into, pending, place?.before ?? null);
+        this.state.join(into, pending, place?.before ?? (params.urgent ? ReplyOrder.firstAfterUrgent(into) : null));
       origin?.recordSend(used.participants.map(t => t.id));
       const addressed = Object.isNull(origin) ? null : used.called.map(t => t.id);
       if (Object.isNull(into) && pending.length > 0) {
@@ -307,7 +314,7 @@ export class SendPlanner {
       if (pending.length === 0 || !Object.isNull(into)) {
         this.titles.end(chat.id);
         this.context.projectActivity.leave(projectLease);
-        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed);
+        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed, params.urgent ? await this.deliverUrgentAsync(pending) : null);
       }
       const execution = this.executeRepliesAsync(pending, folder).finally(async () => {
         for (const item of pending) {
@@ -324,7 +331,7 @@ export class SendPlanner {
         await this.settleWakesAsync(message.chatId, pending);
       });
       void execution.then(() => completion.resolve(), error => completion.reject(error));
-      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed);
+      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed, params.urgent ? UrgentDelivery.NoRunningReply : null);
     }
     catch (error) {
       const chatId = sent?.chatId ?? null;

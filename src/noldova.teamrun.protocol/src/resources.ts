@@ -93,6 +93,8 @@ export class Resources {
   public static readonly answeredFlagIdsField: string = "answeredFlagIds";
   public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
+  public static readonly urgentField: string = "urgent";
+  public static readonly urgentFromTokenOnly: string = "Only a teammate's turn, by its sender token, sends an urgent message, and only with text; the person's goes in by itself.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
@@ -158,6 +160,7 @@ export class Resources {
   public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
   public static readonly defaultResponderField: string = "defaultResponder";
+  public static readonly ownFolderField: string = "ownFolder";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
@@ -405,6 +408,7 @@ export class Resources {
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
   public static readonly updatedAtField: string = "updatedAt";
+  public static readonly usedAtField: string = "usedAt";
   public static readonly parentField: string = "parent";
   public static readonly placementsField: string = "placements";
   public static readonly leaderIdField: string = "leaderId";
@@ -586,6 +590,8 @@ export class Resources {
   public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly readByField: string = "readBy";
+  public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
   public static readonly countField: string = "count";
@@ -689,6 +695,20 @@ export class Resources {
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
   public static readonly movedField: string = "moved";
+  public static readonly refusedField: string = "refused";
+  public static readonly namesField: string = "names";
+  public static readonly itemsField: string = "items";
+  public static readonly existsField: string = "exists";
+  public static readonly cleansUnusedField: string = "cleansUnused";
+  public static readonly unusedDaysField: string = "unusedDays";
+  public static readonly limitsTotalField: string = "limitsTotal";
+  public static readonly totalGigabytesField: string = "totalGigabytes";
+  public static readonly isAutomaticField: string = "isAutomatic";
+  public static readonly chatsField: string = "chats";
+  public static readonly cleanedField: string = "cleaned";
+  public static readonly keptField: string = "kept";
+  public static readonly scratchRuleDays: number = 30;
+  public static readonly scratchRuleGigabytes: number = 30;
   public static readonly failedField: string = "failed";
   public static readonly skippedField: string = "skipped";
   public static readonly unrecordedField: string = "unrecorded";

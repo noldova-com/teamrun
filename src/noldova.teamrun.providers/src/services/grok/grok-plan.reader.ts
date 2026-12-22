@@ -12,6 +12,7 @@ import type { JsonObject, JsonReader } from "@noldova/context.json";
 import type { IAcpPlanReader } from "../../interfaces/i-acp-plan.reader.js";
 import { AcpPlan } from "../../models/acp-plan.js";
 import { Resources } from "../../resources.js";
+import { PlanDetails } from "../plan-details.js";
 
 export class GrokPlanReader implements IAcpPlanReader {
   public readonly methods: readonly string[] = Resources.xaiExitPlanModeMethods;
@@ -19,8 +20,9 @@ export class GrokPlanReader implements IAcpPlanReader {
   public readonly leavesPlan: boolean = true;
 
   public read(params: JsonReader): AcpPlan | null {
-    const text = params.toJson()[Resources.xaiPlanContentField];
-    return Object.isString(text) && !String.isNullOrWhitespace(text) ? new AcpPlan(text, []) : null;
+    const request = params.toJson();
+    const text = request[Resources.xaiPlanContentField];
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? new AcpPlan(text, [], PlanDetails.further(request, Resources.planRequestOwnFields)) : null;
   }
 
   public reply(_params: JsonReader, approved: boolean | null): JsonObject {

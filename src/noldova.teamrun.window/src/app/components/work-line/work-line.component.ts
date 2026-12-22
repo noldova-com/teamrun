@@ -35,6 +35,7 @@ import { ReplyTools } from "../../models/reply-tools";
 import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import type { SourceRows } from "../../models/source-rows";
+import { StepPlace } from "../../models/step-place";
 import type { WaitingEntry } from "../../models/waiting-entry";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
@@ -83,6 +84,8 @@ export class WorkLineComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
+  private drawnMoves: number | undefined;
+  private stepPlaces: readonly StepPlace[] = [];
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
@@ -131,6 +134,8 @@ export class WorkLineComponent {
     const started = this.lines().startedIn(this.run(), this.workers());
     return Object.isNull(started) ? null : Math.max(0, this.now() - started);
   });
+  protected readonly saysWorking: Signal<boolean> = computed(() => this.headerGroups()?.isUnderReply(this.run()) === true && this.showsWork()
+    && !Object.isNull(this.workingFor()));
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
   protected readonly counted: Signal<readonly Message[]> = computed(() => this.working().filter(t => this.headerGroups()?.isCounted(t) !== true));
@@ -263,18 +268,32 @@ export class WorkLineComponent {
       for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
         untracked(() => this.clipped.loadShown(this, entry.message, false));
     });
-    afterRenderEffect(() => {
+    effect(() => {
+      const joined = new Set(this.shown().filter(t => t.steps.length > 1).map(t => t.key));
+      untracked(() => this.keepJoinedSteps(joined));
+    });
+    afterRenderEffect(onCleanup => {
+      const moves = this.rowReveal?.moves();
+      const drawn = new ResizeObserver(() => {
+        drawn.disconnect();
+        this.drawnMoves = moves;
+      });
+      drawn.observe(this.host);
+      onCleanup(() => drawn.disconnect());
+    });
+    afterRenderEffect(onCleanup => {
       this.shown();
       const list = this.list()?.nativeElement;
-      if (!Object.isUndefined(list))
-        untracked(() => this.measure(list));
-    });
-    effect(onCleanup => {
-      const list = this.list()?.nativeElement;
-      if (Object.isUndefined(list))
+      if (Object.isUndefined(list)) {
+        this.stepPlaces = [];
         return;
-      const sizes = new ResizeObserver(() => this.measure(list));
-      sizes.observe(list);
+      }
+      untracked(() => this.measure(list));
+      const sizes = new ResizeObserver(() => {
+        this.measure(list);
+        this.stepPlaces = [...list.querySelectorAll(Resources.loneStepSelector)].flatMap(t => StepPlace.of(t, this.host));
+      });
+      [this.host, list, ...list.children].forEach(t => sizes.observe(t));
       onCleanup(() => sizes.disconnect());
     });
     effect(onCleanup => {
@@ -317,6 +336,45 @@ export class WorkLineComponent {
           closed.observe(this.host);
         }
       }, { injector: this.injector });
+  }
+
+  private keepJoinedSteps(joined: ReadonlySet<string>): void {
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    const rows = this.rowReveal;
+    if (Object.isNull(viewport) || rows?.isReaderAtEnd() !== false)
+      return;
+    const places = this.stepPlaces.filter(t => joined.has(t.key));
+    if (places.length === 0)
+      return;
+    const moves = this.drawnMoves;
+    afterNextRender({
+      write: () => {
+        const scrolled = viewport.scrollTop;
+        const left = new AbortController();
+        const drawn = new ResizeObserver(() => {
+          left.abort();
+          if (rows.moves() === moves && !rows.isReaderAtEnd())
+            this.keepWords(rows, viewport.getBoundingClientRect(), places);
+        });
+        left.signal.addEventListener("abort", () => drawn.disconnect(), { once: true });
+        viewport.addEventListener("scroll", () => {
+          if (viewport.scrollTop !== scrolled)
+            left.abort();
+        }, { signal: left.signal });
+        drawn.observe(this.host);
+      }
+    }, { injector: this.injector });
+  }
+
+  private keepWords(rows: IRowReveal, view: DOMRect, places: readonly StepPlace[]): void {
+    const { top, bottom } = this.host.getBoundingClientRect();
+    const was = places.findLast(t => top + t.top < view.bottom);
+    if (Object.isUndefined(was) || !was.body.isConnected || bottom <= view.top)
+      return;
+    const isRead = top + was.bottom > view.top;
+    StepPlace.of(was.body, this.host).forEach(t =>
+      rows.placeAt(this.lines().hostOf(this.run()).sequence, top - view.top + (isRead ? was.top - t.top : was.end - t.end)));
+    this.drawnMoves = rows.moves();
   }
 
   private keepPlace(viewport: HTMLElement, end: number, pinnedAt: number): void {

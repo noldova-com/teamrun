@@ -494,7 +494,8 @@ export class RuntimePartTests {
       localOf: () => stored,
       openAsync: () => Promise.resolve(new MentioningAdapter(join(directory.path, "usual"))),
       referencesOf: () => [],
-      removeFilesAsync: () => Promise.resolve()
+      removeFilesAsync: () => Promise.resolve(),
+      sweepAsync: () => Promise.resolve()
     };
     const firstRegistry = new ProviderKindRegistry();
     const secondRegistry = new ProviderKindRegistry();
@@ -1718,6 +1719,36 @@ export class RuntimePartTests {
 
     Assert.areEqual(JSON.stringify(calls.map(() => FailureCode.Unauthorized)), JSON.stringify(codes));
     Assert.areEqual("Home", renamed.label);
+  }
+
+  @TestMethod
+  @TestData(ShellClients.commandLine)
+  @TestData("module/teamrun")
+  @TestData("teamrun.tools")
+  public async movesScratchFilesToTheSystemsTrashOnlyForTheAppsMainProcess(client: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.trash.answer("moveAsync", () => Promise.resolve());
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: null }));
+    const chatId = chat.readNonBlankString("id");
+    const folder = join(directory.path, "scratch", chatId);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "notes.md"), "notes");
+    const clean: JsonObject = { chatId, names: ["notes.md"] };
+
+    const refused = await RuntimePartTests.failureCodeAsync(context, "teamrun.chatScratchClean", clean, client);
+    const askedBefore = context.trash.callsOf("moveAsync").length;
+    const answer = await RuntimePartTests.callAsync(context, "teamrun.chatScratchClean", clean, ShellClients.mainProcess);
+    await part.deactivateAsync();
+
+    Assert.areEqual(FailureCode.Unauthorized, refused);
+    Assert.areEqual(0, askedBefore);
+    Assert.areEqual(JSON.stringify([[folder, "notes.md"]]), JSON.stringify(context.trash.callsOf("moveAsync")));
+    Assert.areEqual(JSON.stringify({ moved: ["notes.md"], refused: [] }), JSON.stringify(answer));
   }
 
   @TestMethod

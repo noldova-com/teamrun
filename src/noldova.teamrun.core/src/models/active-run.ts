@@ -12,6 +12,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { type ApprovalDecideParams, ErrorCode } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { ReplyEndedException } from "../exceptions/reply-ended.exception.js";
 import type { ReplyStop } from "./reply-stop.js";
 
 export class ActiveRun {
@@ -135,6 +136,7 @@ export class ActiveRun {
     this.cancelled = true;
     this.kept = false;
     this.afterTurnController?.abort();
+    this.controller.abort();
     this.close();
   }
 
@@ -145,7 +147,7 @@ export class ActiveRun {
   }
 
   public close(): void {
-    this.controller.abort();
+    this.controller.abort(new ReplyEndedException());
     if (!this.kept)
       this.release();
   }

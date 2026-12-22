@@ -26,7 +26,7 @@ export class AcpAgentsMigrationTests {
     Assert.areEqual(1, statements.length);
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"kind\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     const insert = new SqlQuery("INSERT INTO acpAgents (kind, name, json, createdAt, updatedAt) VALUES ('droid', 'Droid', '{}', 't', 't')");
     await context.database.connection.executeAsync(insert);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(insert), Error);

@@ -7,6 +7,118 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.35
+
+### Added
+
+- **Blue dot on a chat's tab:** a chat's tab shows the blue dot, **For you, no rush**, while a teammate has something for you there that can wait (#1454).
+  It fades in and out while a reply runs, and the amber dot comes before it while a reply waits for you.
+- **Remove from queue:** a teammate you asked that waits for its turn has a **Remove from queue** button after **Waiting** (#1568).
+- **See and clean a chat's scratch folder:** the chat's folder menu says how much its teammates keep there, and **Show contents…** lists it, biggest first (#1666).
+  Move what you no longer need to the Trash; nothing moves while a reply may still use it, and nothing is deleted for good.
+- **Settings › Scratch folders** lists every chat's scratch folder with its size (#1666).
+- **Settings › Scratch folders › Cleanup rules** clean the folders of chats nobody has used for a number of days, or keep all of them under a size (#1666).
+  They are off until you choose them, run when you click **Clean now…**, or once a day with **Clean automatically**, and only move files to the Trash.
+- **Shared MCP servers for local models:** a Local models teammate uses the MCP servers shared in TeamRun, both the ones that run on your computer and the ones at an address, with saved secrets and sign-ins (#1758).
+  In Ask, it asks before each call, and a saved secret in the text a server sends back is hidden from the model and the chat, except where it is a tool's or an argument's name or an allowed choice, which a call needs.
+- **Plan mode and checklists for local models:** with Plan first on, a Local models teammate hands in its plan for your approval before it changes anything, then carries it out (#1763).
+  Its steps show in the reply as a checklist, as other providers' do.
+- **Files for local models:** a text file you add to a message reaches a Local models teammate, and it opens a longer or other file itself, without asking you (#1765).
+- **Questions from other chats:** above the message box, a chat now also lists what its teammates flagged for you in other chats, each with that chat's name; a click opens it there (#1854).
+  Three show at first, and **Show more** opens the rest; Settings › TeamRun › Chat details › **Questions from other chats** sets how many.
+- **A teammate hears when its message goes unanswered:** when a reply to a message it sent to another chat fails or is stopped, the sender gets a new turn at once that says why, such as "failed: Out of disk" or "was stopped by the person" (#1865).
+  A reply stopped before it began names the message nobody read, so the sender can send it again, and one stop of several replies gives one notice.
+  A failed reply that a teammate's background task, sub-agent or wake started tells the teammate whose work it goes back to, or else the teammate's manager in the organization.
+  A teammate that lists a chat's messages now sees **Waiting for a reply** or **Not read** in place of **Completed** on such a message.
+  You see the reason first in the row under **1 message from Bob**, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing, and one stop as one row, **Bob · 3 replies stopped by you**, which opens to the messages they were for.
+- **Move Grok's command to the background:** a command that holds up a Grok reply now shows **Move to background**, as on Claude Code, so the reply carries on while the command runs (#1881).
+  Grok wakes the teammate when the command ends.
+- **Move Codex's command to the background:** a command that a Codex reply waits on shows **Move to background** too, and the reply goes on while the command runs (#1881).
+- **Ads and trackers are blocked in the browser:** a shield in the address field shows how many requests were blocked on the page and turns blocking off for a site (#1924).
+  It's on by default, and Settings' Browser page has its settings.
+  TeamRun downloads the public filter lists it uses once a day; the new Filter lists page shows them and updates them at once.
+  When only the small scripts that go with the lists can't be downloaded, the lists still block without them, and TeamRun tries again within an hour.
+
+### Changed
+
+- **Pull requests change the moment something happens on GitHub:** a push, a review, a merge or finished checks now show within seconds in the Work view, on the chats, on the teammates and in the Git view (#1452).
+  This needs access to GitHub's event streams, a preview GitHub grants to each account; without it TeamRun reads them on a timer as before.
+- **Pull requests on GitHub stay up to date however many are open:** TeamRun now reads all of them in one request (#1453).
+  Each open one is read about every 3 minutes, and about every minute while its checks run.
+- **Work view:** a repository GitHub doesn't show to your sign-in now says so, instead of looking like one without open pull requests (#1453).
+- **The Changes view is now the Work view:** it lists open pull requests by teammate, for the shown chat or for all chats, with their checks, review and lines (#1453).
+  A group with a failing check opens by itself, and a read that failed can be tried again on its own.
+- **Another GitHub account:** after you sign in with another account, the pull requests the former one could see no longer stay in the app (#1453).
+- **One green dot for what runs:** a running step has the green dot before it, and no spinner turns at its end (#1568).
+  While the step has the dot, the reply's name row doesn't repeat it; with the steps folded, or while no step runs, the dot is on the name row.
+- **Finding earlier pushes takes less work:** TeamRun reads a clone's push logs again only when they changed, while it looks for the branches your teammates pushed before 0.0.30 (#1572).
+- **Teammates open the Work view as `Work`:** `teamrun_open_panel` and `teamrun_close_panel` take the new name, and `Changes` still works for the same view (#1645).
+- **A chat's folder menu always shows its main folder:** the folder the teammates start in stands first with its full path, also for a chat in a project and for one in TeamRun's own folder, where **Attach a folder…** is under it (#1728).
+- **A smaller database:** long file changes, command output and tool results are now kept compressed, and the same text only once, so the database shrinks to about half its size (#1772).
+  Old chats shrink in the background after the update, a little at a time, and every message reads as before.
+  If TeamRun quits while this runs, it goes on where it stopped at the next start.
+  The first start of this version needs free disk space once, for a copy of the database made before the update: about 1.1 times the database's size on Windows and Linux.
+  On a Mac the copy takes almost no space at first and grows, while old chats shrink, to about the database's size; that space comes back once a later version changes the database again and Noldova Desktop replaces the copy.
+  Without enough space for the copy nothing is changed, and TeamRun says how much to free.
+- **Messages that wait their turn:** a waiting message from another teammate now says **waiting** on its row, and the count on a closed line says whose messages wait, such as **2 waiting from Mira and Bob** (#1830).
+- **Steer a message into Claude Code's running reply:** a message you steer to a Claude Code teammate now reaches it while it uses a tool, not only after the reply (#1831).
+  A running command, sub-agent or web search moves to the background and goes on there.
+  While Claude Code writes or waits for your answer, the message waits, and **Waiting** says for what.
+- **Codex's background commands wake the teammate:** when a command that Codex left running in the background ends, the teammate starts a reply with its result, as Claude Code and Grok do (#1881).
+  It doesn't when you stopped the command or the reply that waited on it, or when the running reply already learned of the end.
+- **Stopping a Codex reply ends the command it just started:** a command that the stopped reply still waited on no longer runs on unseen (#1881).
+- **Empty replies in an opened list:** an opened list of messages no longer has an **Empty reply** row for each reply that ended without a text (#1900).
+  The check beside the line's time still says how many there were, who answered and when.
+- **A plan reads like a plan when you approve it:** when Claude, Cursor, Grok or a local model asks to approve its plan, the card is titled "Approve the plan" and shows the plan formatted, with **Approve plan** and **Keep planning** (#1913).
+  Cursor's to-dos and phases show under its plan as a list of steps, each with its details and where it stands.
+  Before, the card said "Use a tool" and showed the plan as raw text.
+  **Show all** on any long request now opens it to 24 lines instead of 12, with a scroll bar in view.
+- **A chat scrolled fast has fewer empty moments:** TeamRun now lays out the names on all of a chat's new lines at once, so the messages arrive sooner (#1935).
+
+### Fixed
+
+- **Copying text across messages:** the copied text no longer holds the names of icons, such as "content_copy", or the letters in the teammates' circles (#1585).
+- **A Codex chat keeps its session when another one stops Codex:** when another teammate's message stops the Codex app-server they share, a reply that was resuming its session tries it once more before it starts a fresh one (#1600).
+- **Very large replies are saved faster:** saving a reply with tens of megabytes of output no longer searches its whole text again for each list that may show it (#1652).
+  Other chats wait less while such a reply is saved.
+- **Stopped by a permission change:** when TeamRun stops a reply that a teammate just began by itself, because its permissions no longer allow it, the stop is no longer lost if it comes before the reply can be interrupted (#1653).
+- **A moved file is one row:** among a reply's changed files, a file that was moved, also more than once or by several replies, now has one row, at its last path and with all its changes, instead of one for each place it was in (#1708).
+  A file moved away and back counts as edited, or not at all when no line changed.
+  A file deleted and added again counts as edited, and an open diff stays with its file wherever it moves.
+- **An opened step stays in place:** the output or thought you read no longer moves when the reply's next step joins its row (#1716).
+- **Plans of sub-agents on another provider:** when Plan first is on and a teammate starts one of another provider as its sub-agent, approving that one's plan now lets it carry the plan out; before, the approval was always refused (#1763).
+- **Keyboard focus in a chat:** when a reply ends while the focus is on the button of a group of messages below it, the focus stays on that group instead of leaving the chat (#1819).
+- **A narrow chat shows the whole time a reply is working:** the line under a teammate's name no longer cuts "working for 12m 40s"; when it doesn't fit beside what the reply does now, that step and Stop go to a row of their own (#1837).
+- **Message box:** while TeamRun loads its providers, a chat no longer briefly asks you to choose one, which also moved its messages up and back (#1854).
+- **A chat can follow its teammate again:** when a teammate has its own model, the model list no longer offers the provider's default as a way to reset the chat (#1866).
+  Choose the teammate's model again to clear the chat's model, effort and speed choices and follow later changes to the teammate.
+  Choosing settings that change nothing no longer adds a line to the chat.
+- **Claude's 1M context rows are always told apart:** when Claude Code lists a model and its 1M context under one name, the model list shows "(1M context)" on the second one (#1867).
+  A model saved under that name moves to the same one whatever the order of Claude Code's list.
+- **A browser step ends when its page closes:** a teammate's call to the browser no longer hangs when you close the page, its panel or its window while the page loads or waits for your answer (#1885).
+  The teammate hears at once that the page was closed.
+- **Stopping another chat's replies:** when a teammate stops a chat's replies, it now gets a short answer, which replies it stopped and whose they were, instead of an error although they had stopped (#1886).
+  A teammate also gets the answer when it reads long messages, long outputs or large pages; an answer over about 2 MB ends with a line that says the rest was left out.
+- **Stop with a message waiting:** when a background command of a Claude Code teammate ends right after you stop its reply, the teammate now answers your waiting message first, and no longer writes a reply of its own about the stop (#1904).
+- **Time beside a reply:** when you steered a message into a reply that goes on under the last one, the time in the margin now stands beside the reply's first line, not beside your message (#1907).
+- **Steered messages:** a message you steer into a running reply now has the same box height and time size as your other messages (#1908).
+- **The first message after a start on Windows no longer waits for the models as long:** on some computers TeamRun needed about half a minute to read Windows' environment variables, and the models waited for that; now it reads them at once (#1928).
+- **Plan first holds right after a plan's approval:** when you turn Plan first on just after you approve a plan, Claude Code goes back to planning before the reply goes on; before, it had already left its plan mode (#1933).
+- **A message sent while its chat opens is no longer lost:** a click on Send or an Enter right after a chat opens now always counts, and the message goes once the chat is ready (#1946).
+  For a moment after the models were read, Send was off, and the text stayed in the message box without a word.
+- **Readable pages in dark mode:** a web page that sets no background now stands on white, as in a web browser, and no longer shows black text on TeamRun's dark color (#1957).
+  This goes for pages in the browser and for pages a teammate shows.
+- **Faster page and canvas imports** reduce the time TeamRun spends checking large artboards for pictures (#1958).
+- **Claude Code uses a changed saved value at once:** after you add, replace or remove the saved value of a shared MCP server's variable, the chat's next message uses it; before, Claude Code kept the old one until its process ended (#1965).
+- **A background command says why it ended:** when a change, such as another model, a changed shared MCP server or a new saved value, makes TeamRun start Claude Code again, the reply that started a running background command says that the command ended and why (#1967).
+  The command's row in Background tasks says why too, and the next reply now does so for every such change, not only for changed tools or steps per reply.
+  A sign-out that ends a background command says so too.
+- **A message you send no longer comes back without a word:** a message sent while TeamRun still read the models came back to the message box, unsent, when TeamRun read the chat's teammates again at that moment (#1998).
+  It now waits for that read and then goes.
+  When a waiting message can't go, for example because a reply was stopped or the models couldn't be read, it's back in the message box and Message not sent says why.
+- **The first message after a restart is answered:** when a restart, or a changed setting, stopped several of a Claude Code teammate's background commands, its next message no longer fails with `error_during_execution` (#2029).
+  The notices of the stopped commands no longer add empty "Started when a background task ended." replies.
+
 ## 0.0.34
 
 ### Added

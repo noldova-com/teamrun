@@ -59,7 +59,7 @@ export class ReplyIdentityMigrationTests {
       await legacy.database.changeFeed.appendAsync("Message", "m2", ChangeOperation.Update, JSON.stringify(kept));
       await legacy.database.changeFeed.appendAsync("Provider", "a1", ChangeOperation.Update, JSON.stringify(provider));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const stored = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence")))
       .map(t => JsonReader.parseValue(t.readString(Resources.jsonColumn)));
     const changes = (await current.database.changeFeed.readAfterAsync(0)).map(t => JsonReader.parseValue(t.payload));
