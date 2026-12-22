@@ -28,7 +28,7 @@ export class AgentSdkQueryFactory implements IClaudeQueryFactory {
   public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery {
     return query({ prompt, options: { ...options, settingsDelivery: Resources.claudeSettingsDelivery,
       spawnClaudeCodeProcess: t => this.spawn(t, options.stderr, origin, secret) } }) as Query
-      & Pick<IClaudeQuery, "getSettings">;
+      & Pick<IClaudeQuery, "getSettings" | "cancelAsyncMessage">;
   }
 
   private spawn(options: SpawnOptions, stderr: ((data: string) => void) | undefined, origin: ProcessOrigin, secret: ProcessSecret | null): SpawnedProcess {

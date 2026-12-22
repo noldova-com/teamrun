@@ -42,7 +42,7 @@ describe("WorkLines", () => {
   const rowsOf = (messages: readonly Message[]): SourceRows => {
     const source = new ConversationHistorySource(new MessagePage(messages, false, false, messages.length), () => Promise.resolve([]));
     return new SourceRows(source, new SourceChoices(), store, TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)),
-      () => false, t => FormatterService.wakeReceivedOf(t), () => [], () => true);
+      () => false, t => FormatterService.wakeReceivedOf(t), () => [], () => true, () => false);
   };
 
   beforeEach(() => {

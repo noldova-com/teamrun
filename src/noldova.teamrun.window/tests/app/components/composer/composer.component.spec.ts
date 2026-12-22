@@ -8288,6 +8288,24 @@ describe("ComposerComponent", () => {
       expect(hinted()).toBeNull();
     });
 
+    it.each([{ title: "shows nothing after it when there is one", providers: [SampleData.provider], notice: undefined },
+      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatProviderNeeded("Codex") }])(
+      "asks for no provider while the providers load, with Send off, and $title", async ({ providers, notice }) => {
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ProviderList, () => answer.promise).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+        configure();
+        const store = ChatStoreService.of(context);
+        await render();
+        await Wait.until(() => expect(holds()).toContain(SendHold.NeedsProvider));
+
+        expect([store.loaded(), hint()]).toEqual([false, undefined]);
+
+        answer.resolve(providers.map(t => t.toJson()));
+        await Wait.until(() => expect(store.loaded()).toBe(true));
+        await ready();
+        expect(hint()).toBe(notice);
+      });
+
     it("asks for a provider, with Send off and no model list asked for, while the chat's kind has none, and offers Add provider in its place", async () => {
       context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
       await prepare();

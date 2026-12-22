@@ -29,6 +29,10 @@ export class ReplyOrder {
     return null;
   }
 
+  public static addresses(waiting: WaitingMessage, teammateId: string | null, chat: Chat, answered: readonly PersonFlag[]): boolean {
+    return Object.isNull(waiting.failure) && ReplyOrder.addressedBy(waiting, chat, answered).includes(teammateId);
+  }
+
   public static sortWakes(wakes: readonly ChatWake[]): readonly ChatWake[] {
     return wakes.toSorted((t, u) => ReplyOrder.placeOf(t) - ReplyOrder.placeOf(u) || ReplyOrder.rankOf(t) - ReplyOrder.rankOf(u));
   }
