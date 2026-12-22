@@ -256,12 +256,12 @@ export class CodexItemReaderTests {
     Assert.areEqual(DetailKind.FileChange, changes?.kind);
     Assert.areEqual("Edited a.ts, d.ts; Moved b.ts to c.ts", changes?.text);
     const expected = {
-      files: ["a.ts", "b.ts", "d.ts"],
+      files: ["a.ts", "b.ts", "c.ts", "d.ts"],
       status: "completed",
       title: "Edited 3 files",
       changes: [
         { path: "a.ts", kind: "update", diff: "-a +b" },
-        { path: "b.ts", kind: "move", diff: null },
+        { path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: null },
         { path: "d.ts", kind: "update", diff: null }
       ]
     };
@@ -296,7 +296,7 @@ export class CodexItemReaderTests {
 
     Assert.areEqual("Added .gitignore, heat_diffusion.py, requirements.txt", added?.text);
     Assert.areEqual("Added a.ts, g.ts; Edited b.ts; Moved c.ts to e.ts; Deleted d.ts, f.ts", mixed?.text);
-    Assert.areEqual("add,update,move,delete,delete,add", CodexItemReaderTests.kindsOf(mixed));
+    Assert.areEqual("add,update,{\"type\":\"update\",\"move_path\":\"e.ts\"},delete,delete,add", CodexItemReaderTests.kindsOf(mixed));
     Assert.areEqual("Changed a.ts; Edited b.ts, c.ts, d.ts", unknown?.text);
     Assert.areEqual("Changed files", read([])?.text);
     Assert.areEqual("rename,update,update,update", CodexItemReaderTests.kindsOf(unknown));
@@ -487,6 +487,7 @@ export class CodexItemReaderTests {
   }
 
   private static kindsOf(detail: TurnDetail | null): string {
-    return JsonReader.fromValue(CodexItemReaderTests.payloadOf(detail)).readObjectArray("changes").map(t => t.readString("kind")).join(",");
+    return JsonReader.fromValue(CodexItemReaderTests.payloadOf(detail)).readObjectArray("changes").map(t => t.readValue("kind"))
+      .map(t => typeof t === "string" ? t : JSON.stringify(t)).join(",");
   }
 }

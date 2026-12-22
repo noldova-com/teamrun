@@ -13,7 +13,7 @@ import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.com
 import { onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { JoinedFileEdit } from "../../../../src/app/models/joined-file-edit";
+import { CardFile } from "../../../../src/app/models/card-file";
 import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import { ExpandedStates } from "../../../fixtures/expanded-states.fixture";
@@ -219,7 +219,7 @@ describe("EditedFilesComponent", () => {
     expect(shown).toEqual([
       ["Added 2 files +4 -0", "a.ts Added +3 -0", "b.md Added +1 -0"],
       ["Added 1 file, edited 1 file, deleted 1 file +2 -3", "a.ts Added +1 -0", "b.ts Edited +1 -1", "c.ts Deleted +0 -2"],
-      ["Edited 1 file, moved 1 file +2 -1", "a.ts Edited +1 -1", "b.ts Moved +1 -0"]
+      ["Edited 1 file, moved 1 file +2 -1", "a.ts Edited +1 -1", "c.ts Moved +1 -0"]
     ]);
   });
 
@@ -239,13 +239,14 @@ describe("EditedFilesComponent", () => {
       const changes = order.split(" ").map(t => ({ path: "a.ts", kind: t === "move" ? { type: "update", move_path: "b.ts" } : "update", diff: "@@ -1 +1 @@\n-a\n+b" }));
       const counts = `+${changes.length} -${changes.length}`;
       const summaries = changes.flatMap(t => EditedFilesFixture.codexEdits([t])).map(t => FileChangeSummary.fromEdit(t));
-      for (const edits of [EditedFilesFixture.codexEdits(changes), JoinedFileEdit.of(changes.flatMap(t => EditedFilesFixture.codexEdits([t]))), JoinedFileEdit.of(summaries)]) {
+      const joined = [changes.map(t => EditedFilesFixture.codexEdits([t])), summaries.map(t => [t])].map(t => CardFile.of(t).map(u => u.edit));
+      for (const edits of [EditedFilesFixture.codexEdits(changes), ...joined]) {
         const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
         await files.clickAsync(files.button("button.header"));
 
-        expect(files.rowsShown()).toEqual([`Moved 1 file ${counts}`, `a.ts Moved ${counts}`]);
+        expect(files.rowsShown()).toEqual([`Moved 1 file ${counts}`, `b.ts Moved ${counts}`]);
         await expect.element(page.getByRole("button", { name: `Moved 1 file ${counts}`, exact: true })).toBeVisible();
-        await expect.element(page.getByRole("button", { name: `a.ts Moved ${counts}`, exact: true })).toBeVisible();
+        await expect.element(page.getByRole("button", { name: `b.ts Moved ${counts}`, exact: true })).toBeVisible();
         TestBed.resetTestingModule();
       }
     });
@@ -257,9 +258,9 @@ describe("EditedFilesComponent", () => {
       ["Added 1 file, deleted 1 file +1 -1", "a.ts Added +1 -0", "b.ts Deleted +0 -1"]],
     ["a picture and a text file", [{ path: "north.png", kind: "add" }, { path: "a.ts", kind: "add", diff: "x\n" }],
       ["Added 2 files +1 -0", "north.png Added", "a.ts Added +1 -0"]],
-    ["a moved file", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "" }], ["Moved 1 file", "b.ts Moved"]],
+    ["a moved file", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "" }], ["Moved 1 file", "c.ts Moved"]],
     ["only moved files", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "@@ -1 +1 @@\n-a\n+b" },
-      { path: "d.png", kind: { type: "update", move_path: "e.png" }, diff: "" }], ["Moved 2 files +1 -1", "b.ts Moved +1 -1", "d.png Moved"]],
+      { path: "d.png", kind: { type: "update", move_path: "e.png" }, diff: "" }], ["Moved 2 files +1 -1", "c.ts Moved +1 -1", "e.png Moved"]],
     ["an empty new file", [{ path: "empty.txt", kind: "add", diff: "" }], ["Added 1 file", "empty.txt Added"]]
   ])("shows line counts only where lines were counted, folded and opened, for a card with %s", async (_, changes, expected) => {
     const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes), null, new ReplyExpansion(), true);
@@ -340,8 +341,27 @@ describe("EditedFilesComponent", () => {
     await files.pressAsync("{Tab}");
 
     expect([reached, document.activeElement?.getAttribute("aria-label")]).toEqual(["Enable word wrap", "Collapse diff"]);
-    await expect.element(page.getByRole("button", { name: "a.ts Moved +1 -1", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "c.ts Moved +1 -1", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "b.ts Deleted +0 -1", exact: true })).toBeVisible();
+  });
+
+  it("keeps a file's diff open and wrapped when the file moves on, and closes it there, but opens none for a file added at its old path", async () => {
+    const lines = [new DiffLine(DiffLineKind.Added, "one")];
+    const expansion = new ReplyExpansion();
+    expansion.files.set(new Set(["a.ts"]));
+    expansion.wrappedFiles.set(new Set(["a.ts"]));
+    const files = EditedFilesFixture.render([new FileEdit("b.ts", "move", lines, ["a.ts"])], null, expansion);
+    const open = files.all(".diff.wrapped").length;
+
+    await files.clickAsync(files.button("button.wrap"));
+    await files.clickAsync(files.button("button.name"));
+    const closed = [files.all(".diff").length, expansion.files().size, expansion.wrappedFiles().size];
+    expansion.files.set(new Set(["a.ts"]));
+    TestBed.resetTestingModule();
+    const both = EditedFilesFixture.render([new FileEdit("b.ts", "move", lines, ["a.ts"]), new FileEdit("a.ts", "add", lines)], null, expansion);
+
+    expect([open, closed]).toEqual([1, [0, 0, 0]]);
+    expect(both.all(".file").map(t => t.classList.contains("open"))).toEqual([true, false]);
   });
 
   it("names a single file and offers each hidden file in the plural", () => {

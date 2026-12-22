@@ -31,6 +31,11 @@ export class JoinedFiles {
     return this.feed.all("nol-teamrun-edited-files .name").map(t => JoinedFiles.read(t, [".path", ".kind", ".added", ".removed"]));
   }
 
+  public get openFiles(): readonly string[] {
+    return this.feed.all("nol-teamrun-edited-files li:has(.file.open)")
+      .map(t => `${JoinedFiles.read(t, [".path"])}${Object.isNull(t.querySelector(".diff.wrapped")) ? "" : " wrapped"}`);
+  }
+
   public get lines(): readonly string[] {
     return this.feed.all("nol-teamrun-edited-files .diff > div").map(t => `${t.classList.contains("reply-start") ? "next reply: " : ""}${t.textContent}`);
   }
@@ -51,6 +56,12 @@ export class JoinedFiles {
   public static cut(path: string, diff: string, sequence: number = 0): MessageDetail {
     return new MessageDetail(sequence, DetailKind.FileChange, "Changed files", { changes: [{ path, kind: "update", diff: "@@" }] }, SampleData.timestamp, null,
       [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diff.length)]);
+  }
+
+  public static cutMove(path: string, movePath: string, diff: string, sequence: number = 0): MessageDetail {
+    const kind = { type: "update", move_path: movePath };
+    return new MessageDetail(sequence, DetailKind.FileChange, "Changed files", { changes: [{ path, kind, diff: "@@" }] },
+      SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diff.length)]);
   }
 
   public static cutList(path: string, length: number): MessageDetail {

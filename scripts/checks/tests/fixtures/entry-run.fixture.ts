@@ -10,10 +10,12 @@ export class EntryRun {
   public readonly exitCode: number;
   public readonly files: readonly string[];
   public readonly stoppedClaiming: boolean;
+  public readonly result: unknown;
 
-  public constructor(exitCode: number, files: readonly string[], stoppedClaiming: boolean) {
+  public constructor(exitCode: number, files: readonly string[], stoppedClaiming: boolean, result: unknown) {
     this.exitCode = exitCode;
     this.files = files;
     this.stoppedClaiming = stoppedClaiming;
+    this.result = result;
   }
 }

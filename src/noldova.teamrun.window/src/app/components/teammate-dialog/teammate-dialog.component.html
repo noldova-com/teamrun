@@ -31,7 +31,15 @@ LICENSE file in the root directory of this source tree.
           (click)="loadModels(true)">{{ loading() ? resources.loadingModelsLabel : resources.refreshModelsLabel }}</button>
       </div>
       <nol-select class="nol-teamrun-model" [label]="resources.modelLabel" [options]="modelOptions()" [value]="modelValue()"
-        [disabled]="saving() || loading() || !provider() || (unlistedReason() !== null && !model())" (valueChange)="changeModel($event)" />
+        [describedBy]="modelChats().length > 0 ? modelChatsId : null" [disabled]="saving() || loading() || !provider() || (unlistedReason() !== null && !model())"
+        (valueChange)="changeModel($event)" />
+      @if (modelChats().length > 0) {
+        <span [id]="modelChatsId" class="nol-teamrun-field nol-teamrun-muted nol-teamrun-model-chats">
+          @for (note of modelChats(); track $index) {
+            <span>{{ note }}</span>
+          }
+        </span>
+      }
     </div>
     @if (catalog()?.failed) {
       <span class="nol-teamrun-muted" role="status">{{ resources.modelCatalogUnavailable }}</span>
@@ -53,7 +61,15 @@ LICENSE file in the root directory of this source tree.
       <div class="nol-teamrun-field">
         <span class="nol-teamrun-field-label">{{ resources.effortLabel }}</span>
         <nol-select class="nol-teamrun-effort" [label]="resources.effortLabel" [options]="effortOptions()" [value]="effortValue()"
-          [disabled]="saving() || loading() || !provider() || (efforts().length === 0 && !effort())" (valueChange)="changeEffort($event)" />
+          [describedBy]="effortChats().length > 0 ? effortChatsId : null" [disabled]="saving() || loading() || !provider() || (efforts().length === 0 && !effort())"
+          (valueChange)="changeEffort($event)" />
+        @if (effortChats().length > 0) {
+          <span [id]="effortChatsId" class="nol-teamrun-field nol-teamrun-muted nol-teamrun-effort-chats">
+            @for (note of effortChats(); track $index) {
+              <span>{{ note }}</span>
+            }
+          </span>
+        }
       </div>
       @if (effortNote()) {
         <span class="nol-teamrun-muted nol-teamrun-effort-note" role="status">{{ effortNote() }}</span>
@@ -70,7 +86,14 @@ LICENSE file in the root directory of this source tree.
       <div class="nol-teamrun-field">
         <span class="nol-teamrun-field-label">{{ resources.speedLabel }}</span>
         <nol-select class="nol-teamrun-speed" [label]="resources.speedLabel" [options]="speedOptions()" [value]="speedValue()"
-          [disabled]="saving() || loading()" (valueChange)="changeSpeed($event)" />
+          [describedBy]="speedChats().length > 0 ? speedChatsId : null" [disabled]="saving() || loading()" (valueChange)="changeSpeed($event)" />
+        @if (speedChats().length > 0) {
+          <span [id]="speedChatsId" class="nol-teamrun-field nol-teamrun-muted nol-teamrun-speed-chats">
+            @for (note of speedChats(); track $index) {
+              <span>{{ note }}</span>
+            }
+          </span>
+        }
       </div>
     }
     @if (windowRefusal(); as reason) {
@@ -100,6 +123,13 @@ LICENSE file in the root directory of this source tree.
           [describedBy]="modeDescribedBy()" [disabled]="saving() || loading()" (valueChange)="changeMode($event)" />
         @if (selectedMode()?.description; as description) {
           <span [id]="resources.modeHintId" class="nol-teamrun-muted">{{ description }}</span>
+        }
+        @if (modeChats().length > 0) {
+          <span [id]="modeChatsId" class="nol-teamrun-field nol-teamrun-muted nol-teamrun-mode-chats">
+            @for (note of modeChats(); track $index) {
+              <span>{{ note }}</span>
+            }
+          </span>
         }
         @if (modeRefusal(); as reason) {
           <span class="nol-teamrun-muted nol-teamrun-refusal" [id]="modeRefusalId">{{ reason }}</span>

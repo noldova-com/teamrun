@@ -38,6 +38,7 @@ describe("LineWorkComponent", () => {
     store = ChatStoreService.of(context);
     fixture = TestBed.createComponent(LineWorkComponent);
     fixture.componentRef.setInput("replies", [running]);
+    fixture.componentRef.setInput("counted", []);
     fixture.autoDetectChanges();
     root = PartReads.elementOf(fixture.nativeElement);
   });
@@ -122,9 +123,13 @@ describe("LineWorkComponent", () => {
     expect([before, PartReads.one(root, ".work-stop").getAttribute("aria-disabled")]).toEqual([null, "true"]);
   });
 
-  it("says what still runs once every reply ended, with no dot and no Stop", async () => {
+  it("says what still runs in the replies it counts once every reply ended, with no dot and no Stop", async () => {
     vi.spyOn(TestBed.inject(BackgroundTaskStoreService), "runningCountOf").mockReturnValue(1);
-    fixture.componentRef.setInput("replies", [LineReplies.of("Ann", MessageStatus.Completed, LineSteps.ran)]);
+    const ended = [LineReplies.of("Ann", MessageStatus.Completed, LineSteps.ran)];
+    fixture.componentRef.setInput("replies", ended);
+    await fixture.whenStable();
+    expect(root.querySelectorAll(".nol-chip")).toHaveLength(0);
+    fixture.componentRef.setInput("counted", ended);
     await fixture.whenStable();
 
     expect([PartReads.text(root, ".nol-chip"), root.querySelectorAll(".work-dot, .work-words, .work-stop").length]).toEqual(["1 task running", 0]);

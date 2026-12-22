@@ -7,12 +7,14 @@
  */
 
 import "@noldova/context.core";
-import type { JsonReader } from "@noldova/context.json";
-import { type ITimer, type ITurnListener, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
+import type { JsonObject, JsonReader } from "@noldova/context.json";
+import { type ITimer, type ITurnListener, MovableCommand, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import { TaskException } from "../../exceptions/task.exception.js";
+import { ForegroundAcpCommand } from "../../models/foreground-acp-command.js";
 import { Resources } from "../../resources.js";
+import { UsageValues } from "../usage-values.js";
 
 export class AcpTasks {
   private readonly listener: ITurnListener;
@@ -21,18 +23,26 @@ export class AcpTasks {
   private readonly timer: ITimer;
   private readonly endTree: (processId: number, startedBy: number) => Promise<void>;
   private readonly expectWake: (wake: TurnWake) => void;
+  private readonly commandListener: () => ITurnListener;
+  private readonly moveCommand: (toolCallId: string) => Promise<void>;
+  private readonly moveWait: number;
+  private readonly foreground: Map<string, ForegroundAcpCommand> = new Map();
   private readonly running: Map<string, { command: string; output: string; process: { id: number; startedBy: number } | null; listed: boolean;
     stopping: boolean; }> = new Map();
   private readonly toolCalls: Map<string, string> = new Map();
 
   public constructor(listener: ITurnListener, sessionId: string, providerName: string, timer: ITimer,
-    endTree: (processId: number, startedBy: number) => Promise<void>, expectWake: (wake: TurnWake) => void) {
+    endTree: (processId: number, startedBy: number) => Promise<void>, expectWake: (wake: TurnWake) => void,
+    commandListener: () => ITurnListener, moveCommand: (toolCallId: string) => Promise<void>, moveWait: number) {
     this.listener = listener;
     this.sessionId = sessionId;
     this.providerName = providerName;
     this.timer = timer;
     this.endTree = endTree;
     this.expectWake = expectWake;
+    this.commandListener = commandListener;
+    this.moveCommand = moveCommand;
+    this.moveWait = moveWait;
   }
 
   public get isIdle(): boolean {
@@ -58,9 +68,12 @@ export class AcpTasks {
     }
     if (method !== Resources.acpSessionUpdate || kind !== Resources.acpToolUpdate)
       return false;
-    const taskId = this.toolCalls.get(update.readNonBlankString(Resources.acpToolCallIdField));
-    if (Object.isUndefined(taskId))
+    const toolCallId = update.readNonBlankString(Resources.acpToolCallIdField);
+    const taskId = this.toolCalls.get(toolCallId);
+    if (Object.isUndefined(taskId)) {
+      this.followCommand(toolCallId, update.toJson());
       return false;
+    }
     if (update.hasField(Resources.statusField)) {
       this.readProcess(taskId, update);
       return false;
@@ -74,6 +87,8 @@ export class AcpTasks {
   }
 
   public async endAllAsync(): Promise<void> {
+    for (const toolCallId of [...this.foreground.keys()])
+      this.settle(toolCallId, false);
     for (const taskId of [...this.running.keys()]) {
       const task = this.running.get(taskId);
       if (!Object.isUndefined(task))
@@ -81,13 +96,55 @@ export class AcpTasks {
     }
   }
 
+  private followCommand(toolCallId: string, update: JsonObject): void {
+    const status = update[Resources.statusField];
+    if (status === Resources.acpCompletedStatus || status === Resources.acpFailedStatus)
+      this.settle(toolCallId, false);
+    else if (status === Resources.acpInProgressStatus && !this.foreground.has(toolCallId)
+      && UsageValues.fieldOf(update, Resources.acpRawOutputField, Resources.typeField) === Resources.xaiCommandOutput)
+      this.offer(toolCallId);
+  }
+
+  private offer(toolCallId: string): void {
+    const command = new ForegroundAcpCommand(this.commandListener());
+    this.foreground.set(toolCallId, command);
+    command.listener.onCommandMovable?.(new MovableCommand(toolCallId, () => this.moveAsync(toolCallId, command)));
+  }
+
+  private settle(toolCallId: string, moved: boolean): void {
+    const command = this.foreground.get(toolCallId);
+    if (Object.isUndefined(command))
+      return;
+    this.foreground.delete(toolCallId);
+    command.listener.onCommandSettled?.(toolCallId);
+    command.settled.resolve(moved);
+  }
+
+  private async moveAsync(toolCallId: string, command: ForegroundAcpCommand): Promise<boolean> {
+    const waited = new AbortController();
+    try {
+      return await Promise.race([command.settled.promise, this.requestMoveAsync(toolCallId, waited.signal)]);
+    }
+    finally {
+      waited.abort();
+    }
+  }
+
+  private async requestMoveAsync(toolCallId: string, signal: AbortSignal): Promise<never> {
+    await this.moveCommand(toolCallId);
+    await this.timer.delayAsync(this.moveWait, signal);
+    throw new TaskException(Resources.formatCommandMoveUnconfirmed(this.providerName));
+  }
+
   private async startAsync(update: JsonReader): Promise<void> {
+    const toolCallId = update.readOptionalString(Resources.xaiToolCallIdField);
+    if (!Object.isUndefined(toolCallId))
+      this.settle(toolCallId, true);
     const taskId = update.readNonBlankString(Resources.xaiTaskIdField);
     if (this.running.has(taskId))
       return;
     const command = update.readNonBlankString(Resources.commandField);
     this.running.set(taskId, { command, output: String.empty, process: null, listed: false, stopping: false });
-    const toolCallId = update.readOptionalString(Resources.xaiToolCallIdField);
     if (!Object.isUndefined(toolCallId))
       this.toolCalls.set(toolCallId, taskId);
     await this.listener.onTaskStartedAsync(new TaskStart(taskId, command, () => this.stop(taskId)));

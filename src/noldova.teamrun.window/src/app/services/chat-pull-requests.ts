@@ -23,7 +23,10 @@ import type { ChatPullRequest } from "../models/chat-pull-request";
 import { ChatPullRequestList } from "../models/chat-pull-request-list";
 import { ChatPullRequestsEntry } from "../models/chat-pull-requests-entry";
 import { CreatedPullRequestChange } from "../models/created-pull-request-change";
+import { FollowedBranch } from "../models/followed-branch";
 import { PullRequestBranch } from "../models/pull-request-branch";
+import { SourceFailure } from "../models/source-failure";
+import { ChatOpenPullRequests } from "./chat-open-pull-requests";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
 import { GitHubReferenceLinks } from "./github-reference-links";
@@ -83,6 +86,7 @@ export class ChatPullRequests {
     if (!Object.isUndefined(lists))
       lists.stop();
     TeammateOpenPullRequests.release(context);
+    ChatOpenPullRequests.release(context);
     PullRequestWatch.release(context);
   }
 
@@ -110,6 +114,11 @@ export class ChatPullRequests {
     this.drop(entry);
   }
 
+  public readCreatedAgain(): void {
+    for (const entry of this.entries.values())
+      void this.refreshAsync(entry, null, Resources.createdFailureKey);
+  }
+
   public checkFolders(chatId: string): void {
     const key = this.foldersOf(chatId).join(Resources.pullRequestFolderKeySeparator);
     const entry = this.entries.get(chatId);
@@ -135,30 +144,33 @@ export class ChatPullRequests {
     const access = this.access.state();
     const repositories = entry.repositories();
     if (access !== TeammateSourceState.Shown)
-      return new ChatPullRequestList(access, [], repositories, this.access.failure());
+      return new ChatPullRequestList(access, [], repositories, [], ChatPullRequests.listed(Resources.accessFailureKey, this.access.failure(),
+        () => this.access.readAgain()), access === TeammateSourceState.Reading);
     if (!entry.sourced())
-      return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories);
-    const reads = entry.reads().map(t => t());
+      return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories, [], [], true);
     const items = new Map<string, ChatPullRequest>();
-    for (const read of reads)
-      if (!Object.isNull(read) && !Object.isNull(read.pullRequest) && !items.has(read.pullRequest.item.url))
-        items.set(read.pullRequest.item.url, read.pullRequest);
+    const failures = [...entry.failures(), ...ChatPullRequests.listed(Resources.createdFailureKey, this.createdFailure(), () => this.readCreatedAgain())];
+    let isPending = false;
+    for (const { branch, read } of entry.followed()) {
+      const answer = read();
+      if (Object.isNull(answer)) {
+        isPending = true;
+        continue;
+      }
+      if (!Object.isNull(answer.pullRequest) && !items.has(answer.pullRequest.item.url))
+        items.set(answer.pullRequest.item.url, answer.pullRequest);
+      failures.push(...ChatPullRequests.listed(Resources.formatFailureKey(Resources.branchFailureSource, branch.key), answer.failure,
+        () => this.watch.readAgain(branch)));
+    }
     const sorted = [...items.values()].sort((a, b) => ChatPullRequests.compare(a, b));
-    const failure = ChatPullRequests.failureOf([...entry.failures(), ...ChatPullRequests.listed(this.createdFailure()),
-      ...reads.flatMap(t => Object.isNull(t) ? [] : ChatPullRequests.listed(t.failure))]);
-    if (reads.some(t => Object.isNull(t)) && sorted.length === 0)
-      return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories);
-    if (sorted.length === 0 && !Object.isNull(failure))
-      return new ChatPullRequestList(TeammateSourceState.Failed, [], repositories, failure);
-    return new ChatPullRequestList(TeammateSourceState.Shown, sorted, repositories, failure);
+    const branches = entry.followed().map(t => t.branch);
+    const state = sorted.length > 0 ? TeammateSourceState.Shown : isPending ? TeammateSourceState.Reading
+      : failures.length > 0 ? TeammateSourceState.Failed : TeammateSourceState.Shown;
+    return new ChatPullRequestList(state, sorted, repositories, branches, failures, isPending);
   }
 
-  private static failureOf(failures: readonly string[]): string | null {
-    return failures.length === 0 ? null : [...new Set(failures)].join(Resources.chatPullRequestFailureSeparator);
-  }
-
-  private static listed(failure: string | null): readonly string[] {
-    return Object.isNull(failure) ? [] : [failure];
+  private static listed(key: string, failure: string | null, retry: () => void): readonly SourceFailure[] {
+    return Object.isNull(failure) ? [] : [new SourceFailure(key, failure, retry)];
   }
 
   private onMessage(message: Message): void {
@@ -216,35 +228,43 @@ export class ChatPullRequests {
 
   private drop(entry: ChatPullRequestsEntry): void {
     entry.reading++;
-    for (const branch of entry.branches())
+    for (const { branch } of entry.followed())
       this.watch.unfollow(branch);
-    entry.branches.set([]);
-    entry.reads.set([]);
+    entry.followed.set([]);
     this.entries.delete(entry.chatId);
   }
 
-  private async refreshAsync(entry: ChatPullRequestsEntry, messageId: string | null): Promise<void> {
+  private retry(entry: ChatPullRequestsEntry, key: string): void {
+    if (this.entries.get(entry.chatId) === entry)
+      void this.refreshAsync(entry, null, key);
+  }
+
+  private async refreshAsync(entry: ChatPullRequestsEntry, messageId: string | null, retried: string | null = null): Promise<void> {
     const reading = ++entry.reading;
-    const failures: string[] = [];
-    const written = await this.readWrittenAsync(entry, messageId, failures);
-    await this.readCreatedAsync();
+    const kept = new Map(entry.failures().filter(t => !Object.isNull(retried) && t.key !== retried).map(t => [t.key, t]));
+    if (Object.isNull(retried))
+      entry.heads.clear();
+    const failures: SourceFailure[] = [];
+    const written = await this.readWrittenAsync(entry, messageId, failures, kept);
+    if (Object.isNull(retried) || retried === Resources.createdFailureKey || !Object.isNull(this.createdRead))
+      await this.readCreatedAsync();
     if (reading !== entry.reading)
       return;
     entry.written = written;
     const own = this.foldersOf(entry.chatId);
     entry.folderKey = own.join(Resources.pullRequestFolderKeySeparator);
-    const folders = [...new Set([...own, ...written])];
+    const folders = [...new Set([...own, ...Object.isNull(written) ? [] : written])];
     const repositories: string[] = [];
     for (const folder of folders) {
       if (repositories.some(t => ChatPullRequests.isWithin(folder, t)))
         continue;
-      const root = await this.rootOfAsync(folder, failures);
+      const root = await this.rootOfAsync(entry, folder, failures, kept);
       if (!Object.isNull(root) && !repositories.includes(root))
         repositories.push(root);
     }
     const branches = new Map<string, PullRequestBranch>();
     for (const repository of repositories) {
-      const branch = await this.branchOfAsync(repository, failures);
+      const branch = await this.branchOfAsync(entry, repository, failures, kept);
       if (!Object.isNull(branch))
         branches.set(branch.key, branch);
     }
@@ -261,18 +281,26 @@ export class ChatPullRequests {
   }
 
   private followBranches(entry: ChatPullRequestsEntry, branches: readonly PullRequestBranch[]): void {
-    const previous = entry.branches();
-    const reads = branches.map(t => this.watch.follow(t));
-    for (const branch of previous)
+    const previous = entry.followed();
+    entry.followed.set(branches.map(t => new FollowedBranch(t, this.watch.follow(t))));
+    for (const { branch } of previous)
       this.watch.unfollow(branch);
-    entry.branches.set(branches);
-    entry.reads.set(reads);
   }
 
-  private async readWrittenAsync(entry: ChatPullRequestsEntry, messageId: string | null, failures: string[]): Promise<readonly string[]> {
+  private static isHeld(key: string, failures: SourceFailure[], kept: ReadonlyMap<string, SourceFailure>): boolean {
+    const failure = kept.get(key);
+    if (Object.isUndefined(failure))
+      return false;
+    failures.push(failure);
+    return true;
+  }
+
+  private async readWrittenAsync(entry: ChatPullRequestsEntry, messageId: string | null, failures: SourceFailure[],
+    kept: ReadonlyMap<string, SourceFailure>): Promise<readonly string[] | null> {
     const known = entry.written;
+    const key = Resources.formatFailureKey(Resources.writtenFailureSource, entry.chatId);
     const asked = Object.isNull(known) ? null : messageId;
-    if (!Object.isNull(known) && Object.isNull(asked))
+    if (ChatPullRequests.isHeld(key, failures, kept) || !Object.isNull(known) && Object.isNull(asked))
       return known;
     try {
       const folders = ChatWrittenFolders.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatWrittenFolders),
@@ -282,8 +310,11 @@ export class ChatPullRequests {
     catch (error) {
       if (!ChatPullRequests.isReadFailure(error))
         throw error;
-      failures.push(this.logged(Resources.formatChatPullRequestFoldersUnread(error.message)));
-      return known ?? [];
+      failures.push(new SourceFailure(key, this.logged(Resources.formatChatPullRequestFoldersUnread(error.message)), () => {
+        entry.written = null;
+        this.retry(entry, key);
+      }));
+      return known;
     }
   }
 
@@ -321,7 +352,11 @@ export class ChatPullRequests {
     }
   }
 
-  private async rootOfAsync(folder: string, failures: string[]): Promise<string | null> {
+  private async rootOfAsync(entry: ChatPullRequestsEntry, folder: string, failures: SourceFailure[],
+    kept: ReadonlyMap<string, SourceFailure>): Promise<string | null> {
+    const key = Resources.formatFailureKey(Resources.folderFailureSource, folder);
+    if (ChatPullRequests.isHeld(key, failures, kept))
+      return null;
     let root = this.roots.get(folder);
     if (Object.isUndefined(root)) {
       root = this.scanAsync(folder);
@@ -334,7 +369,7 @@ export class ChatPullRequests {
       this.roots.delete(folder);
       if (!ChatPullRequests.isReadFailure(error))
         throw error;
-      failures.push(this.logged(Resources.formatChatRepositoryUnread(folder, error.message)));
+      failures.push(new SourceFailure(key, this.logged(Resources.formatChatRepositoryUnread(folder, error.message)), () => this.retry(entry, key)));
       return null;
     }
   }
@@ -346,19 +381,28 @@ export class ChatPullRequests {
     return scan.end === ScanEnd.Repository ? scan.repositories[0] ?? folder : null;
   }
 
-  private async branchOfAsync(repository: string, failures: string[]): Promise<PullRequestBranch | null> {
+  private async branchOfAsync(entry: ChatPullRequestsEntry, repository: string, failures: SourceFailure[],
+    kept: ReadonlyMap<string, SourceFailure>): Promise<PullRequestBranch | null> {
+    const key = Resources.formatFailureKey(Resources.headFailureSource, repository);
+    const known = entry.heads.get(repository);
+    if (!Object.isUndefined(known))
+      return known;
+    if (ChatPullRequests.isHeld(key, failures, kept))
+      return null;
     let read = this.branchReads.get(repository);
     if (Object.isUndefined(read)) {
       read = this.readBranchAsync(repository).finally(() => this.branchReads.delete(repository));
       this.branchReads.set(repository, read);
     }
     try {
-      return await read;
+      const branch = await read;
+      entry.heads.set(repository, branch);
+      return branch;
     }
     catch (error) {
       if (!ChatPullRequests.isReadFailure(error))
         throw error;
-      failures.push(this.logged(Resources.formatChatBranchUnread(repository, error.message)));
+      failures.push(new SourceFailure(key, this.logged(Resources.formatChatBranchUnread(repository, error.message)), () => this.retry(entry, key)));
       return null;
     }
   }

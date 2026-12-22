@@ -35,6 +35,10 @@ export class FakeTeammatesService implements ITeammatesService {
     return Promise.reject(new Error(FakeTeammatesService.UNUSED));
   }
 
+  public keepExactModelsAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
+  }
+
   public clearUnlistedAsync(): Promise<never> {
     return Promise.reject(new Error(FakeTeammatesService.UNUSED));
   }

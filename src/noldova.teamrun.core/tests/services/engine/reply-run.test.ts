@@ -456,6 +456,26 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async showsAReachedStepLimitsOwnWordsAloneAndOffersNoNewSessionWhenTheNextReplyReachesItToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = (await host.providerOfAsync()).id;
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Claude Code stopped after 400 steps.";
+    host.adapter.action = ReplyAction.RaiseStepLimit;
+    const errors: string[] = [];
+    for (const text of ["one", "two"]) {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      await host.engine.waitForIdle();
+      const error = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.details.find(t => t.kind === DetailKind.Error);
+      errors.push(`${error?.text}|${JSON.stringify(error?.payload)}`);
+    }
+
+    const said = `Claude Code stopped after 400 steps.|${JSON.stringify({ action: ReplyAction.RaiseStepLimit })}`;
+    Assert.areEqual([said, said].join("\n"), errors.join("\n"));
+  }
+
+  @TestMethod
   public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedInHoweverManyMessagesCameBetween(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -1522,6 +1542,31 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify({ kind: DetailKind.Note, text: "You moved the command to the background.",
       payload: { source: "commandMoved", movedToolUseId: "tu1", byName: null } }),
       JSON.stringify({ kind: stored?.details[2]?.kind, text: stored?.details[2]?.text, payload: stored?.details[2]?.payload }));
+  }
+
+  @TestMethod
+  public async movesAnAgentClientProtocolStepsCommandByItsToolCallIdAndMarksItOnlyWhileItIsOffered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.onCommandMovable(new MovableCommand("call-1", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolCallId: "call-1" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run build", { toolCallId: "call-2" }, "item-2"));
+    run.onCommandMovable(new MovableCommand("call-2", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { toolCallId: 3 }, "item-3"));
+
+    await run.moveCommandAsync(0, null);
+    const unknown = await Assert.throwsAsync(() => run.moveCommandAsync(2, null), ServiceException);
+    await run.endStoppedAsync();
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 2), unknown.message);
+    Assert.areEqual(JSON.stringify([{ toolCallId: "call-1" }, { toolCallId: "call-2", movable: true }, { toolCallId: 3 }]),
+      JSON.stringify(stored?.details.slice(0, 3).map(t => t.payload)));
+    Assert.areEqual(JSON.stringify({ source: "commandMoved", movedToolUseId: "call-1", byName: null }), JSON.stringify(stored?.details[3]?.payload));
   }
 
   @TestMethod
