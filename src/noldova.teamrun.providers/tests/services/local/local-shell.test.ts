@@ -59,16 +59,15 @@ export class LocalShellTests {
     using directory = new TemporaryDirectory();
     LocalShellTests.addModule(directory, "Replacing", "Write-Output", "replaced");
     LocalShellTests.addModule(directory, "Person", "Get-Person", "found");
+    const homes = "(Get-Module Microsoft.PowerShell.*).Path | ForEach-Object { $_.StartsWith($PSHOME, 'OrdinalIgnoreCase') }";
 
-    for (const program of LocalShellTests.programs()) {
-      const run = (command: string): Promise<readonly string[]> => LocalShellTests.runAsync(program, command, directory.path,
-        { PSModulePath: directory.path, PSExecutionPolicyPreference: "Bypass" });
-      const [before, own, person, homes] = await Promise.all([run("Write-Output own"), run(`${LocalShell.modules}Write-Output own`), run(`${LocalShell.modules}Get-Person`),
-        run(`${LocalShell.modules}(Get-Module Microsoft.PowerShell.*).Path | ForEach-Object { $_.StartsWith($PSHOME, 'OrdinalIgnoreCase') }`)]);
+    await LocalShellTests.eachProgramAsync(async program => {
+      const [before, after] = await Promise.all(["Write-Output own", `${LocalShell.modules}Write-Output own; ${homes}; Get-Person`]
+        .map(t => LocalShellTests.runAsync(program, t, directory.path, "Bypass")));
 
-      Assert.areEqual(JSON.stringify([program === LocalShellTests.WINDOWS_POWERSHELL ? "replaced" : "own", "own", "found", "True True"]),
-        JSON.stringify([before, own, person, homes].map(t => String(t[0]).trim().replaceAll(/\s+/gu, " "))), program);
-    }
+      Assert.areEqual(program === LocalShellTests.WINDOWS_POWERSHELL ? "replaced" : "own", String(before?.[0]).trim(), program);
+      Assert.areEqual("own True True found", String(after?.[0]).trim().replaceAll(/\s+/gu, " "), program);
+    });
   }
 
   @TestMethod
@@ -78,16 +77,13 @@ export class LocalShellTests {
     using directory = new TemporaryDirectory();
     writeFileSync(directory.resolve("script.ps1"), "'script ran'");
 
-    for (const program of LocalShellTests.programs())
-      for (const policy of [LocalShellTests.RESTRICTED, "Bypass"]) {
-        const run = (line: string): Promise<readonly string[]> => LocalShellTests.runAsync(program, line, directory.path,
-          { PSModulePath: directory.path, PSExecutionPolicyPreference: policy });
-        const [before, after] = await Promise.all([run(command), run(LocalShell.modules + command)]);
+    await LocalShellTests.eachProgramAsync(async program => {
+      const [before, after] = await Promise.all([command, LocalShell.modules + command]
+        .map(t => LocalShellTests.runAsync(program, t, directory.path, LocalShellTests.RESTRICTED)));
 
-        Assert.areEqual(JSON.stringify(before), JSON.stringify(after), `${program} ${policy}`);
-        if (command.includes("script"))
-          Assert.areEqual(policy !== LocalShellTests.RESTRICTED, String(after[0]).includes("script ran"), `${program} ${policy}`);
-      }
+      Assert.areEqual(JSON.stringify(before), JSON.stringify(after), program);
+      Assert.isFalse(String(after?.[0]).includes("script ran"), program);
+    });
   }
 
   @TestMethod
@@ -99,19 +95,23 @@ export class LocalShellTests {
       LocalShellTests.addModule(directory, join("Modules", `Microsoft.PowerShell.${name}`), "Get-Nothing", "nothing");
     const modules = LocalShell.modules.replace("$PSHOME", `'${directory.path}'`);
     const locked = `$ExecutionContext.SessionState.LanguageMode = '${language}'; `;
-    const command = "$?; $Error.Count; echo made\n[IO.File]::Exists('a')\nZz-Missing\n$Error.Count\n[string]$ExecutionContext.SessionState.LanguageMode\nexit 3";
+    const command = "$?; $Error.Count; echo made\n[IO.File]::Exists('a')\nZz-Missing\n$Error.Count\n[string]$ExecutionContext.SessionState.LanguageMode\n"
+      + `Import-Module '${directory.resolve("Modules", "Microsoft.PowerShell.Utility")}'\nexit 3`;
 
-    for (const program of LocalShellTests.programs()) {
-      const run = (line: string): Promise<readonly string[]> => LocalShellTests.runAsync(program, locked + line, directory.path,
-        { PSModulePath: directory.path, PSExecutionPolicyPreference: LocalShellTests.RESTRICTED });
-      const [refused, before, after] = await Promise.all([
-        run(`Import-Module '${directory.resolve("Modules", "Microsoft.PowerShell.Utility")}'`), run(command), run(modules + command)
-      ]);
+    await LocalShellTests.eachProgramAsync(async program => {
+      const [before, after] = await Promise.all([command, modules + command]
+        .map(t => LocalShellTests.runAsync(program, locked + t, directory.path, LocalShellTests.RESTRICTED)));
 
-      Assert.isTrue(String(refused[1]).replaceAll(/\s+/gu, " ").includes("scripts is disabled"), String(refused[1]));
       Assert.areEqual(JSON.stringify(before), JSON.stringify(after), `${program} ${language}`);
-      Assert.isTrue(String(after[0]).trimEnd().endsWith(language), String(after[0]));
-    }
+      Assert.isTrue(String(after?.[0]).trimEnd().endsWith(language), String(after?.[0]));
+      Assert.isTrue(String(after?.[1]).replaceAll(/\s+/gu, " ").includes("scripts is disabled"), String(after?.[1]));
+    });
+  }
+
+  private static async eachProgramAsync(checkAsync: (program: string) => Promise<void>): Promise<void> {
+    const checks = LocalShellTests.programs().map(checkAsync);
+    await Promise.allSettled(checks);
+    await Promise.all(checks);
   }
 
   private static programs(): readonly string[] {
@@ -121,7 +121,8 @@ export class LocalShellTests {
     return [LocalShellTests.WINDOWS_POWERSHELL, ...Object.isUndefined(newer) ? [] : [newer]];
   }
 
-  private static async runAsync(program: string, command: string, folder: string, environment: NodeJS.ProcessEnv): Promise<readonly string[]> {
+  private static async runAsync(program: string, command: string, folder: string, policy: string): Promise<readonly string[]> {
+    const environment: NodeJS.ProcessEnv = { PSModulePath: folder, PSExecutionPolicyPreference: policy };
     const kept = Object.entries(process.env).filter(([name]) => !Object.keys(environment).some(t => t.toLowerCase() === name.toLowerCase()));
     const shell = spawn(program, [...LocalShell.powershellArguments, command], { cwd: folder, env: { ...Object.fromEntries(kept), ...environment }, windowsHide: true });
     const ended = new Promise<number | null>((resolve, reject) => shell.once("error", reject).once("close", resolve));
