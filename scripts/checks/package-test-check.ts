@@ -43,6 +43,7 @@ import { ShardResults } from "./shard-results.ts";
 
 export class PackageTestCheck implements ISelectableCheck {
   public static readonly RUNNER: string = "package";
+  public static readonly TOTALS_TITLE: string = "Package tests";
 
   private static readonly ENTRY_SEGMENTS: readonly string[] = ["scripts", "checks", "package-test-entry.ts"];
   private static readonly COVERAGE_SEGMENTS: readonly string[] = ["_build", "coverage"];
@@ -59,7 +60,6 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly SOURCE_EXTENSION: RegExp = /\.ts$/u;
   private static readonly COMPILED_EXTENSION: string = ".js";
   private static readonly NO_EXCLUSIONS: string = "[]";
-  public static readonly TOTALS_TITLE: string = "Package tests";
   private static readonly RESULTS_SEGMENTS: readonly string[] = ["_build", "package-test-results.json"];
   private static readonly RERUNNING: string = "Running the failed package tests once more.\n";
   private static readonly RESULTS_ENCODING: BufferEncoding = "utf8";
