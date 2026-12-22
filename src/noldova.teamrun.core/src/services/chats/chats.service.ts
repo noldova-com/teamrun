@@ -482,7 +482,7 @@ export class ChatsService implements IChatsService {
       await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
     for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectApprovalsByChat, [chat.id], MessageReach.none), transaction))
       await this.context.recordDeletionAsync(ChangeEntity.Approval, record.readString(Resources.idColumn), transaction);
-    for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectMessagesByChat, [chat.id, -1], MessageReach.ofChat(chat.id)), transaction))
+    for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectMessageIdsByChat, [chat.id], MessageReach.none), transaction))
       await this.context.recordDeletionAsync(ChangeEntity.Message, record.readString(Resources.idColumn), transaction);
     await this.table.executeAsync(new MessageQuery(Resources.deleteApprovalsByChat, [chat.id], MessageReach.none), transaction);
     await this.table.deleteByChatAsync(chat.id, transaction);

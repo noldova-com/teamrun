@@ -288,7 +288,7 @@ export class ReplyTurns {
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {
     try {
-      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && t.watchedIds.includes(reply.id));
+      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && !t.isQuiet && t.watchedIds.includes(reply.id));
     }
     catch (error) {
       this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));

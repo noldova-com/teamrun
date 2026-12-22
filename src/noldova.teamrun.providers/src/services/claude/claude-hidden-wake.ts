@@ -8,9 +8,9 @@
 
 
 import "@noldova/context.core";
-import { type ApprovalAsk, type ITurnListener, type MovableCommand, type QuestionAsk, type SharedMcpFailure, type TaskEnd, type TaskStart, type TurnDetail,
-  type TurnResult, type TurnRetry, type TurnStart, type TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
+import { type ApprovalAsk, type ITurnListener, type MovableCommand, type QuestionAsk, type SharedMcpFailure, type SteerOutcome, type TaskEnd, type TaskStart,
+  type TurnDetail, type TurnResult, type TurnRetry, type TurnStart, type TurnSteer, type TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
+import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
 import type { ClaudeDiagnostics } from "./claude-diagnostics.js";
 
@@ -73,6 +73,10 @@ export class ClaudeHiddenWake extends WakeTurn {
 
   public override onRetrying(retry: TurnRetry | null): void {
     this.#hidden.onRetrying?.(retry);
+  }
+
+  public override onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
+    this.#hidden.onSteerable?.(steer, hold);
   }
 
   public override onCommandMovable(command: MovableCommand): void {

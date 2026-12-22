@@ -65,7 +65,7 @@ export class LastingWorks {
     for (const run of subAgents)
       work.push(new LastingWork(LastingWorkKind.SubAgent, Resources.lastingSubAgentKey + run.id, Resources.formatLastingSubAgent(await this.workerOfAsync(run.messageId), run.current.description),
         () => this.childRuns.stopSubAgentAsync(run)));
-    for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
+    for (const wake of (await this.wakes.listAsync(ChatWakeState.Waiting)).filter(t => !t.isQuiet))
       work.push(new LastingWork(LastingWorkKind.Wait, Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
     for (const [key, held] of this.heldWakes)
       if (Object.isNull(await this.chats.findAsync(held.chatId)))

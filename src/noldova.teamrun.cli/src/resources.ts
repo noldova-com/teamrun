@@ -27,6 +27,9 @@ export class Resources {
   public static readonly newChatCommand: string = "teamrun.newChat";
   public static readonly renameChatCommand: string = "teamrun.renameChat";
   public static readonly deleteChatCommand: string = "teamrun.deleteChat";
+  public static readonly waitingStatus: string = "Waiting for a reply";
+  public static readonly unreadStatus: string = "Not read";
+  public static readonly followingLimit: number = 50;
   public static readonly messagesCommand: string = "teamrun.listMessages";
   public static readonly sendCommand: string = "teamrun.send";
   public static readonly chatCommand: string = "teamrun.chat";
@@ -284,8 +287,8 @@ export class Resources {
     return `${text}${Resources.lineSeparator}The live check's chat ${chatId} stays; delete-chat ${chatId} removes it.`;
   }
 
-  public static formatMessage(message: Message, author: string, text: string): string {
-    return `#${message.sequence} ${author} (${message.status}): ${text}`;
+  public static formatMessage(message: Message, status: string, author: string, text: string): string {
+    return `#${message.sequence} ${author} (${status}): ${text}`;
   }
 
   public static formatReplyHeader(author: string): string {

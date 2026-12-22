@@ -41,6 +41,14 @@ export class ConversationActions {
       store.focusMessage(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
   }
 
+  public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[]): Promise<void> {
+    const newest = flags.at(-1);
+    if (Object.isUndefined(newest))
+      return;
+    store.leaveOrganization();
+    await ConversationActions.showFlagAsync(context, store, newest);
+  }
+
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,
     teammateId: string | null = null, report?: (message: string) => void): Promise<Chat | null> {
     return CommandTargetsService.of(context).startOneAtATime(() => ConversationActions.startNext(context, store, projectId, teammateId, report));

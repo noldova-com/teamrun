@@ -111,7 +111,13 @@ A name in the middle of a sentence only mentions that teammate: it starts no one
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
 Click **›** or press Enter on it to open a list with a row for each message and its time, such as **From Bob** and the reply's first words, and again to fold it.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
-A reply that failed or was stopped says so in its row.
+A reply that failed or was stopped says so in its row, with the reason, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing.
+Several replies that one stop ended share one row, such as **Bob · 3 replies stopped by you**, or the name of the teammate that stopped them.
+Open such a row to read the messages the replies were for; one the teammate never read ends in **(not read)**.
+The asking teammate hears of such a reply at once, whether or not it asked to be woken, while the other replies to its message go on.
+
+![An opened line of messages from Alice and Bob: Alice · Failed: Out of disk, and Bob · 3 replies stopped by you, opened to the three messages they were for, two of them not read](/screenshots/messages-reply-unfinished.png)
+
 Select a chat named in the opened reply to go there.
 If the work never came back, its row says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
@@ -270,19 +276,33 @@ While a reply runs, the Send button turns into a button that names Enter's way, 
 Its arrow opens **Other ways to send**, which lists each way with its key.
 **Stop** stops the reply without sending what you wrote.
 
-Codex, Grok and Pi take a steered message into the running reply.
+Codex, Claude Code, Grok and Pi take a steered message into the running reply.
+Claude Code takes one while it uses a tool.
+A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
+While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
+This needs Claude Code 2.1.286 or later; on an earlier one, the message waits for the reply to end.
 fx should too, though no one has seen it yet; on fx, one with an image waits for the reply to end.
 On other providers, a steered message waits as a queued one, and the list says why.
+
+![A working reply whose command says Moved to the background, with the steered message under it and the reply going on after it](/screenshots/messages-steer-moved.png)
 
 ### Waiting messages
 
 Messages waiting their turn show above the box, each as your message with **Waiting** under it.
 A message with files also shows how many beside it, and one with only files shows the count as its text.
-Point at **Waiting** to see how it goes: queued, steered, or why a steered message waits for the reply to end.
+Point at **Waiting** to see how it goes: queued, steered, or what a steered message still waits for.
+While a message is listed there, you can edit it, remove it or send it at once with **Send now**.
+A steered message leaves the list once TeamRun hands it to the reply, and from then on you can't take it back.
 A message that couldn't be sent shows why in its place.
+
+![A waiting steered message with the tip of its Waiting open: it waits until Claude Code uses a tool or the reply ends](/screenshots/messages-waiting-reason.png)
 
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
+Each has a row at the end of the chat that says it waits, such as **From Mira · waiting · The patch for item 2 is ready**, until its turn comes.
+The rows show while the line or name row they belong to is open.
+While it's closed, it counts them and says whose they are, such as **2 waiting from Mira and Bob**; click the count to show only the waiting ones, and again to hide them.
+In a narrow chat, or with more than two senders, it shows only the number, and pointing at it names the senders.
 A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
@@ -361,6 +381,12 @@ The line shows above the message box:
 
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
+
+A flag that a teammate of this chat raised in another chat shows there too, under the chat's own, with that chat's name in front.
+Click it to open that chat at the message it came with, where you can answer it or choose **Done**.
+The newest three show, and **Show 2 more** opens the rest in place; [Questions from other chats](settings.md#chat-details) sets how many.
+
+![A teammate's question above the message box, and under it three from other chats, each with its chat's name, then Show 2 more](/screenshots/messages-flags-other-chats.png)
 
 You can also answer in your own words: with each message, the teammate gets its open flags in that chat, and removes those you answered.
 A teammate has at most five open flags, and can take one back once it no longer matters.

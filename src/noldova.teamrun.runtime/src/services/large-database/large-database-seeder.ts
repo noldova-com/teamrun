@@ -13,7 +13,7 @@ import type { Writable } from "node:stream";
 
 import { type DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desktop.runtime";
 import { ApprovalsService, AttachmentStore, ChatsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService,
-  Resources as CoreResources }
+  Resources as CoreResources, StoredValues }
   from "@noldova/teamrun.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
@@ -60,11 +60,12 @@ export class LargeDatabaseSeeder {
       resources.use(OwnershipLock.acquire(this.directory));
       const database = resources.use(await ModuleDatabase.openAsync(this.directory, LargeDatabaseResources.moduleId, HostedMigrations.all, new Date(), this.output));
       const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource(Resources.dataSourceName, folder));
-      const context = resources.use(DatabaseContext.attach(options, folder));
+      const context = resources.use(DatabaseContext.attach(options, folder, null, new NodeTimer(), new StoredValues(Number.POSITIVE_INFINITY)));
       const day = new Date().toISOString().slice(0, LargeDatabaseResources.dayLength);
       const copier = new ChatCopier(database, day);
       const templates = await this.writeTemplatesAsync(context, folder, day, copier);
       this.copyUntil(bytes, templates, copier, started);
+      database.run(CoreResources.oweCompaction);
       this.output.write(LargeDatabaseResources.formatSeeded(file, copier.size, templates.length + copier.copies, Date.now() - started));
     }
     finally {

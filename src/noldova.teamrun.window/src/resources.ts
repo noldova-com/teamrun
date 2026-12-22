@@ -10,7 +10,7 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -24,6 +24,7 @@ import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
 import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
+import type { AskedMessage } from "./app/models/asked-message";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -32,11 +33,14 @@ import { PanStep } from "./app/models/pan-step";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
 import { ToolStepWords } from "./app/models/tool-step-words";
+import type { WakeEnding } from "./app/models/wake-ending";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
+  public static readonly workWaits: string = " · waiting";
+  public static readonly waitingNamesShown: number = 2;
   public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
@@ -76,6 +80,7 @@ export class Resources {
   public static readonly textControlSelector: string = "a, button, input, pre, summary, [role=button], .nol-markdown-mention, nol-code-block";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
+  public static readonly cutNamesSlack: number = 0.02;
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
@@ -276,6 +281,9 @@ export class Resources {
   public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
+  public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
+  public static readonly defaultOtherChatFlags: number = 3;
+  public static readonly otherChatFlagsLabel: string = "For you in other chats";
   public static readonly messageFooterSetting: string = "teamrun.messageFooter";
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
@@ -658,6 +666,8 @@ export class Resources {
     [MessageDelivery.Queue]: "library_add",
     [MessageDelivery.StopAndSend]: "arrow_upward"
   };
+  public static readonly stepDetachedNote: string = "Moved to the background";
+  public static readonly steererName: string = "the teammate";
   public static readonly steerTurnAction: string = "read a message during its reply";
   public static readonly deliveryLabels: Readonly<Record<MessageDelivery, string>> = {
     [MessageDelivery.Steer]: "Steer",
@@ -959,6 +969,7 @@ export class Resources {
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly wakeOutcomeSeparator: string = " · ";
   public static readonly lastNameSeparator: string = " and ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
@@ -2763,6 +2774,10 @@ export class Resources {
     return `${gap}${Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], name, String.empty)}`;
   }
 
+  public static formatOtherChatFlag(title: string, line: string): string {
+    return `${title}: ${line}`;
+  }
+
   public static formatMoreFlags(count: number): string {
     return `${count} more`;
   }
@@ -3088,13 +3103,23 @@ export class Resources {
     return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
-  public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null): string {
-    if (status === MessageStatus.Cancelled)
-      return `${name}'s reply was cancelled.`;
-    if (status === MessageStatus.Failed)
-      return `${name}'s reply failed.`;
-    if (status === MessageStatus.Interrupted)
-      return `${name}'s reply was interrupted.`;
+  public static formatWakeReplyOutcome(status: MessageStatus, ending: WakeEnding | null): string {
+    if (ending?.isStop === true) {
+      const by = `by ${ending.stoppedBy ?? "you"}`;
+      return ending.count === 1 ? `Stopped ${by}` : `${ending.count} replies stopped ${by}`;
+    }
+    const words = status === MessageStatus.Completed ? "Didn't start" : status;
+    return Object.isNullOrUndefined(ending?.reason) ? words : `${words}: ${ending.reason}`;
+  }
+
+  public static formatAskedMessages(asked: readonly AskedMessage[]): string {
+    const lines = asked.map(t => `- ${t.text.replace(Resources.markdownPunctuationPattern, Resources.markdownPunctuationEscape)}${t.isUnread ? " (not read)" : String.empty}`);
+    return `${asked.length === 1 ? "For the message:" : "For the messages:"}${Resources.paragraphSeparator}${lines.join(Resources.lineSeparator)}`;
+  }
+
+  public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null, ending: WakeEnding | null = null): string {
+    if (status !== MessageStatus.Completed || !Object.isNull(ending))
+      return `${name}${Resources.wakeOutcomeSeparator}${Resources.formatWakeReplyOutcome(status, ending)}`;
     return Object.isNull(text) ? `${name} replied without text.` : `${name} replied:`;
   }
 
@@ -4229,6 +4254,17 @@ export class Resources {
 
   public static formatSteerWaits(refusal: string): string {
     return `Waits for the reply to end. ${refusal}`;
+  }
+
+  public static formatSteerHeld(hold: SteerHold, provider: string): string {
+    switch (hold) {
+      case SteerHold.Tool:
+        return `Waits until ${provider} uses a tool or the reply ends.`;
+      case SteerHold.Question:
+        return "Waits until the question is answered.";
+      case SteerHold.ReplyEnd:
+        return Resources.formatSteerWaits(`This version of ${provider} can't read a message during its reply.`);
+    }
   }
 
   public static formatProviderMenu(label: string): string {

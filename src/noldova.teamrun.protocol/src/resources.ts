@@ -228,6 +228,10 @@ export class Resources {
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly endingField: string = "ending";
+  public static readonly stopField: string = "stop";
+  public static readonly stoppedByField: string = "stoppedBy";
+  public static readonly askedField: string = "asked";
+  public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
   public static readonly wakeLostOpening: string = "TeamRun restarted before the work you sent to chat ";
@@ -249,6 +253,8 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
+  public static readonly detachedField: string = "detached";
+  public static readonly holdField: string = "hold";
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly moveKind: string = "move";
   public static readonly jsonObjectStart: string = "{";
