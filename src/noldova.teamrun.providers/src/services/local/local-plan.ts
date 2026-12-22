@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, PlanStepStatus } from "@noldova/teamrun.protocol";
+import { ApprovalKind, PlanStepStatus } from "@noldova/teamrun.protocol";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
@@ -77,13 +77,12 @@ export class LocalPlan {
   public async reviewAsync(call: LocalToolCall, leave: () => void): Promise<boolean | null> {
     const text = call.input[LocalPlan.planField];
     const shown = PlanDetails.text(text);
-    if (Object.isNull(shown))
+    if (Object.isNull(shown) || !Object.isString(text))
       return null;
     await this.listener.onDetailAsync(shown);
-    const choice = await this.listener.onApprovalRequested(new ApprovalAsk(call.id, ApprovalKind.Tool, LocalResources.submitPlan, shown.text,
-      { tool: call.name, input: call.input }, [
-        new ApprovalOption(Resources.acpApprovePlanOption, Resources.approvePlanLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
-        new ApprovalOption(Resources.acpKeepPlanningOption, Resources.keepPlanningLabel, ApprovalOutcome.Denied, ApprovalScope.Once)]), this.signal);
+    const choice = await this.listener.onApprovalRequested(new ApprovalAsk(call.id, ApprovalKind.Plan, LocalResources.submitPlan, shown.text,
+      { [Resources.planField]: text, ...PlanDetails.further(call.input, [LocalPlan.planField]) },
+      PlanDetails.decisions(Resources.acpApprovePlanOption, Resources.acpKeepPlanningOption)), this.signal);
     const chosen = choice === Resources.acpApprovePlanOption;
     this.track(chosen);
     const approved = chosen && await this.listener.onPlanLeavingAsync?.() === true && !this.replans;

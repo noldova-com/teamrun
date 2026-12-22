@@ -837,6 +837,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.keptSessions.countProjectCheckpointsAsync(project);
   }
 
+  public owesWake(chatId: string): boolean {
+    return this.owedWakes.owesChat(chatId);
+  }
+
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void> {
     return this.runningWork.requireNothingRunningAsync(chatId, change);
   }
@@ -1175,6 +1179,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.folderLeaves.close();
     this.owedWakes.clear();
     this.context.projectActivity.releaseWaiting();
+    this.context.scratchActivity.releaseWaiting();
     for (const run of this.state.runs.values())
       run.cancel();
     this.state.agentStops.resume();
@@ -1621,7 +1626,13 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       item.beginTurn(item.run.startOnce(new Date().toISOString()));
       await this.messages.updateAsync(item.message);
       this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
-      await this.replyTurns.runTurnAsync(item, work, folder, context);
+      const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
+      try {
+        await this.replyTurns.runTurnAsync(item, work, folder, context);
+      }
+      finally {
+        leaveScratch();
+      }
     }
     catch (error) {
       const wasContinuing = this.state.continuing.delete(reply.id);

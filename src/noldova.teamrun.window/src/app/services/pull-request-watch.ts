@@ -11,7 +11,7 @@ import type { Signal } from "@angular/core";
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
-import { HostingProtocolException, ReferenceState } from "@noldova/git.hosting.protocol";
+import { HostingProtocolException, type HostReference, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { PullRequestDeniedException } from "../exceptions/pull-request-denied.exception";
@@ -23,6 +23,7 @@ import { PullRequestRead } from "../models/pull-request-read";
 import { PullRequestWatchEntry } from "../models/pull-request-watch-entry";
 import { RateLimit } from "../models/rate-limit";
 import { GitHubAccount } from "./github-account";
+import { LivePullRequests } from "./live-pull-requests";
 import { PullRequestReads } from "./pull-request-reads";
 import { PullRequestTimer } from "./pull-request-timer";
 
@@ -33,6 +34,7 @@ export class PullRequestWatch {
 
   private readonly timer: IPullRequestTimer;
   private readonly reads: PullRequestReads;
+  private readonly live: LivePullRequests;
   private readonly entries: Map<string, PullRequestWatchEntry> = new Map();
   private readonly releases: readonly (() => void)[];
   private limit: RateLimit = new RateLimit();
@@ -42,9 +44,12 @@ export class PullRequestWatch {
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
     this.timer = timer;
     this.reads = new PullRequestReads(context);
+    this.live = new LivePullRequests(context, t => this.onChanged(t), () => this.paceSoon());
     this.releases = [
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
-      timer.onShown(() => this.onShown())
+      timer.onShown(() => this.onShown()),
+      timer.onHidden(() => this.showLive()),
+      timer.onBack(() => this.onChanged(t => this.live.isLive(t)))
     ];
   }
 
@@ -78,6 +83,7 @@ export class PullRequestWatch {
     else if (entry.holders === 1)
       this.wait(entry, entry.dueAt - this.timer.now());
     this.paceSoon();
+    queueMicrotask(() => this.showLive());
     return entry.read.asReadonly();
   }
 
@@ -100,6 +106,7 @@ export class PullRequestWatch {
     entry.reading++;
     this.forget(t => this.isLapsed(t));
     this.paceSoon();
+    queueMicrotask(() => this.showLive());
   }
 
   public readAgain(branch: PullRequestBranch): void {
@@ -146,6 +153,7 @@ export class PullRequestWatch {
       entry.reading++;
     }
     this.entries.clear();
+    this.live.stop();
   }
 
   private onSignIn(isSame: boolean): void {
@@ -167,6 +175,22 @@ export class PullRequestWatch {
     for (const entry of this.entries.values())
       if (entry.isOwed)
         void this.readAsync(entry);
+    this.showLive();
+  }
+
+  private onChanged(isNamed: (reference: HostReference) => boolean): void {
+    for (const entry of this.entries.values())
+      if (PullRequestWatch.openOf(entry).some(t => isNamed(t.item.reference))) {
+        entry.isUnsettled = true;
+        void this.readAsync(entry);
+      }
+  }
+
+  private showLive(): void {
+    const open = this.timer.isHidden() ? [] : [...this.entries.values()].flatMap(t => PullRequestWatch.openOf(t));
+    const shown = new Map(open.sort((a, b) => Number(b.isChecking) - Number(a.isChecking) || b.item.createdAt - a.item.createdAt)
+      .map(t => [t.item.url, t.item.reference]));
+    this.live.show([...shown.values()]);
   }
 
   private forget(isForgotten: (entry: PullRequestWatchEntry) => boolean): void {
@@ -216,6 +240,7 @@ export class PullRequestWatch {
       return;
     entry.read.set(read);
     this.schedule(entry, read);
+    this.showLive();
     if (PullRequestWatch.pendingOf(entry, read).length > 0)
       void this.readAsync(entry);
   }
@@ -307,7 +332,7 @@ export class PullRequestWatch {
   }
 
   private intervalOf(entry: PullRequestWatchEntry): number {
-    const usual = PullRequestWatch.usualOf(entry);
+    const usual = this.usualOf(entry);
     const own = PullRequestWatch.delayOf(usual, entry.failures, this.timer.isFocused());
     if (entry.branch.isBatched)
       return own;
@@ -316,7 +341,7 @@ export class PullRequestWatch {
   }
 
   private hourlyRequests(): number {
-    return [...this.entries.values()].filter(t => t.holders > 0 && !t.branch.isBatched).map(t => PullRequestWatch.hourlyRequestsOf(t))
+    return [...this.entries.values()].filter(t => t.holders > 0 && !t.branch.isBatched).map(t => this.hourlyRequestsOf(t))
       .reduce((sum, t) => sum + t, 0);
   }
 
@@ -338,11 +363,45 @@ export class PullRequestWatch {
   }
 
   private readDue(due: PullRequestWatchEntry): void {
-    void this.readAsync(due);
+    this.readSettled(due);
     if (due.branch.isBatched)
       for (const entry of this.entries.values())
         if (entry.branch.isBatched && !Object.isNull(entry.cancel) && this.timer.now() - entry.readAt >= this.intervalOf(entry) / 2)
-          void this.readAsync(entry);
+          this.readSettled(entry);
+  }
+
+  private readSettled(entry: PullRequestWatchEntry): void {
+    entry.isUnsettled = false;
+    void this.readAsync(entry);
+  }
+
+  private hourlyRequestsOf(entry: PullRequestWatchEntry): number {
+    return PullRequestWatch.requestsOf(entry) * Resources.millisecondsPerHour / this.usualOf(entry);
+  }
+
+  private usualOf(entry: PullRequestWatchEntry): number {
+    const read = entry.read();
+    if (Object.isNull(read))
+      return Resources.pullRequestOpenReadInterval;
+    const pullRequest = read.pullRequest;
+    if (Object.isNull(pullRequest))
+      return Resources.pullRequestBranchReadInterval;
+    if (PullRequestWatch.settledStates.includes(pullRequest.item.state))
+      return Resources.pullRequestSettledReadInterval;
+    if (this.isLive(entry))
+      return pullRequest.isChecking ? Resources.pullRequestLiveCheckingReadInterval : Resources.pullRequestLiveReadInterval;
+    return pullRequest.isChecking ? Resources.pullRequestCheckingReadInterval : Resources.pullRequestOpenReadInterval;
+  }
+
+  private isLive(entry: PullRequestWatchEntry): boolean {
+    const open = PullRequestWatch.openOf(entry);
+    return !entry.isUnsettled && !entry.hasFailure && open.length > 0 && open.every(t => this.live.isLive(t.item.reference));
+  }
+
+  private static openOf(entry: PullRequestWatchEntry): readonly ChatPullRequest[] {
+    const read = entry.read();
+    return entry.holders === 0 || !entry.branch.isBatched || Object.isNull(read) ? []
+      : [...Object.isNull(read.pullRequest) ? [] : [read.pullRequest], ...read.others].filter(t => t.isOpen);
   }
 
   private static pendingOf(entry: PullRequestWatchEntry, read: PullRequestRead): readonly number[] {
@@ -354,25 +413,11 @@ export class PullRequestWatch {
     return !Object.isNull(number) && entry.numbers.get(number) === 1 && !Object.isNull(read) && Object.isNull(read.numbered(number));
   }
 
-  private static hourlyRequestsOf(entry: PullRequestWatchEntry): number {
-    return PullRequestWatch.requestsOf(entry) * Resources.millisecondsPerHour / PullRequestWatch.usualOf(entry);
-  }
-
   private static requestsOf(entry: PullRequestWatchEntry): number {
     const read = entry.read();
     if (Object.isNull(read))
       return Resources.pullRequestReadRequests;
     return (Object.isNull(read.pullRequest) ? 1 : Resources.pullRequestReadRequests) + read.others.length * Resources.pullRequestNumberRequests;
-  }
-
-  private static usualOf(entry: PullRequestWatchEntry): number {
-    const read = entry.read();
-    if (Object.isNull(read))
-      return Resources.pullRequestOpenReadInterval;
-    const pullRequest = read.pullRequest;
-    return Object.isNull(pullRequest) ? Resources.pullRequestBranchReadInterval
-      : PullRequestWatch.settledStates.includes(pullRequest.item.state) ? Resources.pullRequestSettledReadInterval
-        : pullRequest.isChecking ? Resources.pullRequestCheckingReadInterval : Resources.pullRequestOpenReadInterval;
   }
 
   private static delayOf(usual: number, failures: number, focused: boolean): number {

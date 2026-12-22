@@ -37,7 +37,7 @@ export class MessageFactsMigrationTests {
       Assert.isTrue(await MessageFactsMigrationTests.countJsonReadsAsync(released.database.connection, other) > 0);
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     const saved = await StoredFacts.readSavedAsync(connection);
 
@@ -62,7 +62,7 @@ export class MessageFactsMigrationTests {
       await using reopened = await LegacyDatabaseContext.openAsync(directory.path, MessageFactsMigrationTests.released);
       after = await MessageFactsMigrationTests.readStateAsync(reopened.database.connection);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual(before, after);
     Assert.areEqual(await StoredFacts.readToldByIndexesAsync(current.database.connection), await StoredFacts.readSavedAsync(current.database.connection));
@@ -71,7 +71,7 @@ export class MessageFactsMigrationTests {
   @TestMethod
   public async leavesNoIndexOfMessagesThatReadsTheirJson(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
 
     const reading = await context.database.connection.queryAsync(new SqlQuery(
       "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages' AND sql LIKE '%json%'"));

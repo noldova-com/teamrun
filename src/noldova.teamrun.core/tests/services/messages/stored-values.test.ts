@@ -33,6 +33,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { LongPayloads } from "../../fixtures/long-payloads.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
+import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
 import { ReplyReads } from "../../fixtures/reply-reads.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
@@ -571,7 +572,7 @@ export class StoredValuesTests {
 
     await connection.executeAsync(new SqlQuery("DELETE FROM messageText"));
     await connection.executeAsync(new SqlQuery(Resources.oweIndex));
-    Assert.isTrue(await new SearchIndexRebuild(connection).runAsync(new AbortController().signal));
+    Assert.isTrue(await new SearchIndexRebuild(connection, RecordedRests.pace()).runAsync(new AbortController().signal));
 
     Assert.areEqual(known, await StoredFacts.readSavedAsync(connection));
   }

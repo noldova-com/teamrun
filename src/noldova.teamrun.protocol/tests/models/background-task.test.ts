@@ -17,7 +17,7 @@ export class BackgroundTaskTests {
   private static readonly running: object = {
     id: "task-1", chatId: "conv-1", messageId: "msg-1", kind: "codex", command: "npm run dev", status: "Running", exitCode: null,
     startedAt: "2026-10-21T10:00:00.000Z", endedAt: null, output: "ready\n", subAgentId: null, commandCut: false,
-    description: null
+    description: null, endReason: null
   };
 
   @TestMethod
@@ -47,6 +47,21 @@ export class BackgroundTaskTests {
     Assert.isNull(BackgroundTask.fromJson({ ...BackgroundTaskTests.running, description: "  " }).description);
     Assert.isNull(BackgroundTask.fromJson(JSON.parse(JSON.stringify({ ...BackgroundTaskTests.running, description: undefined }))).description);
     Assert.throws(() => BackgroundTask.fromJson({ ...BackgroundTaskTests.running, description: 7 }), JsonException);
+  }
+
+  @TestMethod
+  public keepsWhyItEndedThroughJsonAndEveryCopyAndReadsABlankOrMissingReasonAsNone(): void {
+    const reason = "TeamRun started Claude Code again because the model changed.";
+    const ended = BackgroundTask.fromJson({ ...BackgroundTaskTests.running, command: `${"a".repeat(Resources.maximumListedCommand)}b` })
+      .withEnd(BackgroundTaskStatus.Ended, null, "2026-10-21T10:01:00.000Z", reason);
+
+    const copies = [ended, BackgroundTask.fromJson(ended.toJson()), ended.withOutput("x"), ended.withoutOutput(), ended.withCommandCut()];
+
+    Assert.isTrue(copies.every(t => t.endReason === reason));
+    Assert.isNull(ended.withEnd(BackgroundTaskStatus.Stopped, null, "2026-10-21T10:01:00.000Z").endReason);
+    Assert.isNull(BackgroundTask.fromJson({ ...ended.toJson(), endReason: "  " }).endReason);
+    Assert.isNull(BackgroundTask.fromJson(JSON.parse(JSON.stringify({ ...ended.toJson(), endReason: undefined }))).endReason);
+    Assert.throws(() => BackgroundTask.fromJson({ ...ended.toJson(), endReason: 7 }), JsonException);
   }
 
   @TestMethod

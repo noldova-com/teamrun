@@ -247,7 +247,6 @@ export class PagesStore {
   }
 
   private static withPictures(file: PageFile, folders: PageFolders, current: string): string {
-    KeptPictures.requireAsRead(file.html);
     const html = new KeptPictures(current).expand(PageImages.embed(file, folders));
     KeptPictures.requireSize(html);
     return html;

@@ -23,7 +23,7 @@ export class ClearedPlansMigrationTests {
     migration.apply(builder);
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual("20261205090000_ClearedPlans", migration.id);
     Assert.areEqual(2, statements.length);

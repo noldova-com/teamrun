@@ -28,7 +28,7 @@ export class DraftsMigrationTests {
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"conversationId\") REFERENCES \"conversations\" (\"id\")") ?? false);
     Assert.isFalse(statements[0]?.includes("\"json\" TEXT NOT NULL") ?? true);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery(
       "INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES ('missing', '{}', 1, 't')")), Error);
   }

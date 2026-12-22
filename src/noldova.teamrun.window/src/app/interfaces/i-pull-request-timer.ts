@@ -11,5 +11,7 @@ export interface IPullRequestTimer {
   isFocused(): boolean;
   isHidden(): boolean;
   onShown(listener: () => void): () => void;
+  onHidden(listener: () => void): () => void;
+  onBack(listener: () => void): () => void;
   after(milliseconds: number, tick: () => void): () => void;
 }
