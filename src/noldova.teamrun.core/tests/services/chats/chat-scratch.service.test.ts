@@ -320,7 +320,8 @@ export class ChatScratchServiceTests {
     return response.payload;
   }
 
-  private static async refusalAsync(host: CoreHost, method: MethodName, params: { toJson(): unknown }): Promise<string> {
+  private static async refusalAsync(host: CoreHost, method: MethodName,
+    params: ChatIdParams | ChatScratchCleanParams | ChatScratchMeasureParams): Promise<string> {
     return (await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(params.toJson())))).info?.name ?? "none";
   }
 }

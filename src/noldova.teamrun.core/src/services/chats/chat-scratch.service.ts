@@ -21,6 +21,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IScratchTrash } from "../../interfaces/i-scratch-trash.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { CountedSize } from "../../models/counted-size.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { NodeTimer } from "../node-timer.js";
@@ -35,7 +36,7 @@ export class ChatScratchService implements IChatScratchService {
   private readonly log: ILog | null;
   private readonly timer: ITimer;
   private readonly meter: ScratchMeter = new ScratchMeter();
-  private readonly sizes: Map<string, { readonly size: number; readonly countedAt: number }> = new Map();
+  private readonly sizes: Map<string, CountedSize> = new Map();
   private cleanings: number = 0;
 
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
@@ -83,7 +84,7 @@ export class ChatScratchService implements IChatScratchService {
     const cleanings = this.cleanings;
     const size = await this.meter.measureAsync(folder, signal);
     if (cleanings === this.cleanings)
-      this.sizes.set(params.chatId, { size, countedAt: this.timer.now() });
+      this.sizes.set(params.chatId, new CountedSize(size, this.timer.now()));
     return size;
   }
 
