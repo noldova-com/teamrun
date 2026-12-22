@@ -13,11 +13,11 @@ import { Resources } from "../../resources.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalShell {
+  public static readonly powershellArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
   private static readonly quotedLength: number = 69;
   public static readonly modules: string = "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { 'Utility', 'Management' | ForEach-Object { "
     + "try { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $_) -ErrorAction Ignore } catch { } }; $Error.Clear() }; "
     + " ".repeat(LocalShell.quotedLength);
-  public static readonly powershellArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
   private static readonly firstWords: ReadonlyMap<string, string> = new Map<string, string>([
     ["using", String.empty], ["param", "("], ["begin", "{"], ["process", "{"], ["end", "{"], ["dynamicparam", "{"]
   ]);
