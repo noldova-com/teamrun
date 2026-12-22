@@ -56,6 +56,7 @@
       "services/engine/project-image.reader.test.ts",
       "services/engine/shared-images.test.ts",
       "services/engine/written-image-links.test.ts",
+      "services/projects/picture-file.test.ts",
       "services/providers/providers.service.test.ts"
     ]
   }
