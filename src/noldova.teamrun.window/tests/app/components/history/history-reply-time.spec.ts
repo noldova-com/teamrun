@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
@@ -89,6 +91,29 @@ describe("HistoryComponent with a later reply's time", () => {
     const time = timeOf("m2").getBoundingClientRect();
 
     expect([time.top >= start.top - 2, time.bottom <= start.top + 40]).toEqual([true, true]);
+  });
+
+  it.each([
+    ["with a steered message", true, ThemeMode.Light], ["with a steered message", true, ThemeMode.Dark],
+    ["without one", false, ThemeMode.Light], ["without one", false, ThemeMode.Dark]
+  ] as const)("shows level with the reply's own first line %s: %s, %s", async (_, isSteered, mode) => {
+    feed = new OtherChatsFeed("1200px").set(Resources.showLastTextOnlySetting, false).own("Check the links.", 1).reply("They are right.", 1)
+      .reply("I check the pictures next.", 3);
+    if (isSteered)
+      feed.steer("Skip the large ones.", 4, "m2");
+    AppearanceFixture.apply(FixtureTheme.theme, mode);
+    await feed.openAsync();
+    await Wait.until(() => expect(rowOf("m2").querySelectorAll(".nol-markdown-paragraph")).toHaveLength(isSteered ? 2 : 1), MarkdownWait.coldImport);
+    const first = Required.of(rowOf("m2").querySelector<HTMLElement>(".nol-markdown-paragraph"));
+    await userEvent.hover(first);
+    await Wait.until(() => expect(shown()).toHaveLength(1));
+    const named = [...rowOf("m2").querySelectorAll(".steered-message, .steered-message *")]
+      .filter(t => getComputedStyle(t).getPropertyValue("anchor-name").includes("--nol-teamrun-"));
+
+    expect(first.closest(".steered-message")).toBeNull();
+    expect(rowOf("m2").querySelectorAll(".steered-message .nol-message-footer button").length > 0).toBe(isSteered);
+    expect(Math.abs(Required.of(wordsOf(timeOf("m2"))[0]).bottom - Required.of(wordsOf(first)[0]).bottom)).toBeLessThan(5);
+    expect(named).toEqual([]);
   });
 
   it("shows for a reply still being written and for one under a line from another chat, and never beside a name row or a line that has its time", async () => {
