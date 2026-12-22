@@ -690,6 +690,13 @@ The fixture reads that log once the app has ended, and a spec that passed fails 
 The "Antigravity latest" workflow, `.github/workflows/antigravity-latest.yml`, runs each day at 05:17 UTC and when a member starts it, with only `contents: read`, on the Linux x64 runner the organization's shared `versions.yml` names.
 It builds TeamRun, then `node scripts/live/antigravity-latest-check.ts` reads this computer's manifest from Google's Antigravity CLI update feed as the app does, installs that CLI with TeamRun's own installer and its checks, starts `agy acp` with TeamRun's ACP client and checks that `initialize` reports the manifest's version and that, with no account signed in, `session/list` answers `-32000`, then reports whether `session/new` asks for a sign-in too; anything else fails the run, so a CLI that breaks TeamRun shows red before a person meets it.
 
+### Outside packages
+
+The "Outside packages" workflow, `.github/workflows/outside-packages.yml`, runs each Monday at 06:43 UTC and when a member starts it.
+Its first job, with only `contents: read`, runs `npm run outside-packages`, which reads the version of every package that isn't Noldova's from the `package.json` files, and of Grok's and Cursor's programs from the providers' `resources.ts`, asks npm, x.ai and cursor.com for the newest stable one, and lists what is behind.
+Its second job, with only `issues: write`, keeps that list in one open issue, "Outside packages are behind": it opens the issue when something is behind and none is open, rewrites its list after that, and closes it when nothing is behind but what must wait.
+A package that another one holds back is in `OutsidePackagesCommand.HOLDS` with the reason; the list names it apart, and it opens no issue by itself.
+
 ### Flake proof
 
 The "Flake proof" workflow, `.github/workflows/flake-proof.yml`, calls the organization's shared flake proof, which the `.github` repository's README describes under "Proving flakes", pinned to a full commit SHA; it runs an npm script, `npm test` by default, many times on the organization's runners, the ones the organization's shared `versions.yml` names, as "Build and test" does, to show that a fix holds a flaky test steady.

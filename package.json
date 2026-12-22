@@ -28,6 +28,7 @@
     "install:app": "node scripts/app.ts install",
     "install:root": "node scripts/installs/root-install.ts --with-scripts",
     "lock:app": "node scripts/app.ts lock",
+    "outside-packages": "node scripts/outside-packages.ts",
     "package:app": "node scripts/app.ts package",
     "package:smoke": "node scripts/app.ts package-smoke",
     "relock:app": "npm run install:root && npm run build && npm run lock:app",
