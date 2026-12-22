@@ -3472,6 +3472,9 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
+  public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /** @inheritdoc */
   public hasChatAsync(chatId: string): Promise<boolean>;
 
   /** @inheritdoc */
@@ -4563,6 +4566,15 @@ export interface IPagesHost {
    * @returns The author.
    */
   authorOf(call: ToolCall): PageAuthor;
+
+  /**
+   * Finds files Pages may remove: a plain place in the data folder, whose top folder may be a link the person made.
+   * @param dataDirectory The data folder.
+   * @param names The names below it, the top folder first.
+   * @returns The path; `null` when it is missing.
+   * @throws {Error} When a name leads out of the folder, or a link stands on the way below the top folder.
+   */
+  findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
 
   /**
    * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.

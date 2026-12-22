@@ -69,7 +69,6 @@ export class DailyPathsTests {
   ];
 
   private static readonly SMALL: readonly AllowedRead[] = [
-    new AllowedRead("messageFacts", CoreResources.selectAttachmentPaths, "IX_messageFacts_chatId_sequence_attachments"),
     new AllowedRead("messages", CoreResources.selectOpenReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.endUnreadReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectUnjoinedReplies, "IX_messages_chatId_sequence_open"),

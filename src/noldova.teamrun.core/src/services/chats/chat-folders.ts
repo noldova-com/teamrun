@@ -29,10 +29,6 @@ export class ChatFolders {
     return join(this.root, chatId);
   }
 
-  public exists(chatId: string): boolean {
-    return existsSync(this.pathOf(chatId));
-  }
-
   public find(chatId: string): string | null {
     return OwnFiles.find(dirname(this.root), [Resources.chatsDirectoryName, chatId]);
   }

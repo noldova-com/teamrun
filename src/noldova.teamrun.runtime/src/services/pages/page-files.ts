@@ -10,14 +10,16 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
-import { OwnFiles } from "@noldova/teamrun.core";
 
+import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
 import { PagesResources } from "./pages-resources.js";
 
 export class PageFiles {
   private readonly root: string;
+  private readonly host: IPagesHost;
 
-  public constructor(dataDirectory: string) {
+  public constructor(dataDirectory: string, host: IPagesHost) {
+    this.host = host;
     this.root = join(dataDirectory, PagesResources.directoryName);
   }
 
@@ -31,7 +33,7 @@ export class PageFiles {
   }
 
   public remove(chatId: string): void {
-    const folder = OwnFiles.find(dirname(this.root), [PagesResources.directoryName, chatId]);
+    const folder = this.host.findOwnFiles(dirname(this.root), [PagesResources.directoryName, chatId]);
     if (!Object.isNull(folder))
       rmSync(folder, { recursive: true, force: true, maxRetries: PagesResources.removeRetries });
   }

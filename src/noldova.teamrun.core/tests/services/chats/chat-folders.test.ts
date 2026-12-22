@@ -43,7 +43,7 @@ export class ChatFoldersTests {
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);
 
-    Assert.isFalse(folders.exists("c1"));
+    Assert.isNull(folders.find("c1"));
     const path = folders.prepare("c1");
     writeFileSync(join(path, "notes.md"), "kept");
     writeFileSync(join(path, ".git", "HEAD"), "ref: refs/heads/other\n");
@@ -51,7 +51,7 @@ export class ChatFoldersTests {
 
     Assert.areEqual(join(directory.path, "chats", "c1"), path);
     Assert.areEqual(path, folders.pathOf("c1"));
-    Assert.isTrue(folders.exists("c1"));
+    Assert.areEqual(path, folders.find("c1"));
     Assert.areEqual("c1", readdirSync(join(directory.path, "chats")).join(","));
     Assert.areEqual("kept", readFileSync(join(path, "notes.md"), "utf8"));
     Assert.areEqual("ref: refs/heads/other\n", readFileSync(join(path, ".git", "HEAD"), "utf8"));

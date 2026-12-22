@@ -9,7 +9,7 @@
 import type { ToolCall } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { OwedRemovalKind, type OwedRemovalStore, Resources as CoreResources } from "@noldova/teamrun.core";
+import { OwedRemovalKind, type OwedRemovalStore, OwnFiles, Resources as CoreResources } from "@noldova/teamrun.core";
 import { PageAuthor } from "@noldova/teamrun.protocol";
 
 import type { IChatLookup } from "../interfaces/i-chat-lookup.js";
@@ -42,6 +42,10 @@ export class TeamRunPagesHost implements IPagesHost {
     const scoped = call.scope.slice(call.scope.indexOf(CoreResources.toolScopeSeparator) + CoreResources.toolScopeSeparator.length);
     return new PageAuthor(scoped === CoreResources.defaultToolScope ? null : scoped,
       JsonReader.fromValue(call.bindings).readNonBlankString(Resources.browserAgentBinding));
+  }
+
+  public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null {
+    return OwnFiles.find(dataDirectory, names);
   }
 
   public async hasChatAsync(chatId: string): Promise<boolean> {

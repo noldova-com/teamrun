@@ -11834,12 +11834,6 @@ export declare class ChatFolders {
 
   /**
    * @param chatId The conversation id.
-   * @returns Whether the folder exists.
-   */
-  public exists(chatId: string): boolean;
-
-  /**
-   * @param chatId The conversation id.
    * @returns The folder's path; `null` when it is missing.
    * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    */

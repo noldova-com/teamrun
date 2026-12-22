@@ -253,6 +253,27 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async logsTheCopiesOfALostSteerThatCannotBeRemovedAndGoesOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.offerSteer(host, () => Promise.reject(new Error("The answer came too late")));
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Unanswered", prepared), MessageDelivery.Steer));
+    await host.until("the uncertain steer", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages[0]?.failure === Resources.steerUncertain);
+    host.attachments.discard = () => {
+      throw new Error("The file is busy");
+    };
+
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatWaitingFilesNotRemoved(added.id, "Error")).length, host.log.lines.join("|"));
+    Assert.areEqual(added.id, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.id).join());
+  }
+
+  @TestMethod
   public async keepsASteerTheReplyNeverAnsweredForThePersonAndNeverSendsItByItself(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

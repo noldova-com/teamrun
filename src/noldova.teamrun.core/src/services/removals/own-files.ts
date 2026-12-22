@@ -21,9 +21,9 @@ export class OwnFiles {
   }
 
   public static find(dataDirectory: string, names: readonly string[]): string | null {
+    names.forEach(t => OwnFiles.requireName(t));
     let path = dataDirectory;
     for (const [index, name] of names.entries()) {
-      OwnFiles.requireName(name);
       path = join(path, name);
       const found = lstatSync(path, { throwIfNoEntry: false });
       if (Object.isUndefined(found))

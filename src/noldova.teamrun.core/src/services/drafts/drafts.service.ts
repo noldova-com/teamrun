@@ -140,7 +140,8 @@ export class DraftsService implements IDraftsService {
 
   private discardWritten(chatId: string, written: readonly MessageAttachment[]): void {
     try {
-      this.attachments.discard(written);
+      for (const name of AttachmentNames.draft(chatId, written.map(t => t.path)))
+        this.attachments.remove(name);
     }
     catch (error) {
       this.log.write(Resources.formatDraftFilesNotRemoved(chatId, Resources.formatFailureReason(error)));

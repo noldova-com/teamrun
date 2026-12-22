@@ -452,6 +452,7 @@ export class RuntimePartTests {
 
   @TestMethod
   public async finishesAtAStartTheRemovalsADeleteWroteDownForEachKindOfFile(): Promise<void> {
+    using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -478,6 +479,7 @@ export class RuntimePartTests {
 
   @TestMethod
   public async writesADiscardedDraftItCannotReadToTheModuleLog(): Promise<void> {
+    using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
