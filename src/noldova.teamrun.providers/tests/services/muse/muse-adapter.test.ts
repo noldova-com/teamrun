@@ -264,6 +264,17 @@ export class MuseAdapterTests {
   }
 
   @TestMethod
+  public async endsWhatItsStoppedAgentLeftThroughTheProcessTreeItWasGiven(): Promise<void> {
+    await using host = new MuseTestHost();
+    const adapter = host.createAdapter();
+
+    await adapter.runTurn(host.request("hello"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.isTrue(host.tree.asked.includes("endLeftovers"), host.tree.asked.join(","));
+  }
+
+  @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
     await using host = new MuseTestHost();
     const adapter = host.createAdapter();

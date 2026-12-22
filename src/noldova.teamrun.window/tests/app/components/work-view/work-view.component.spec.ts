@@ -13,6 +13,8 @@ import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, H
 import { DiffTotals, GitChanged, GitDiffParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
   PushedRepository, Teammate, TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { WorkViewComponent } from "../../../../src/app/components/work-view/work-view.component";
 import { WorkScope } from "../../../../src/app/enums/work-scope";
@@ -22,7 +24,9 @@ import { PullRequestWatch } from "../../../../src/app/services/pull-request-watc
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
 import { WorkPanelState } from "../../../../src/app/services/work-panel-state";
+import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
@@ -30,6 +34,7 @@ import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixtu
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
 import { RanCommand } from "../../../fixtures/ran-command.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -88,6 +93,8 @@ describe("WorkViewComponent", () => {
     .map(t => [...t.querySelectorAll(".repository, .number, .lines")].map(u => u.textContent.trim()).join(" "));
   const headOf = (shown: PullRequestViewPage<WorkViewComponent>, name: string): HTMLButtonElement =>
     PartReads.one(shown.element, `.group[aria-label="${name}"] .head`) as HTMLButtonElement;
+  const signsOf = (shown: PullRequestViewPage<WorkViewComponent>): (string | null)[] => [...shown.element.querySelectorAll(".head")]
+    .map(t => t.querySelector(".chat, .nol-avatar-byline")?.textContent.trim() ?? null);
   const action = (shown: PullRequestViewPage<WorkViewComponent>, label: string): void => {
     const button = [...shown.element.querySelectorAll<HTMLButtonElement>(".action")].find(t => t.textContent.trim() === label);
     expect(button, label).toBeDefined();
@@ -163,7 +170,9 @@ describe("WorkViewComponent", () => {
       expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/7", "https://github.com/noldova-com/app/actions/runs/1"]);
       headOf(shown, "Scout").click();
       await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: 1 failed, 1", "First: Change 5, Change 6"]));
-      expect([...shown.element.querySelectorAll(".head .nol-avatar-byline")].map(t => t.textContent.trim())).toEqual(["S", "F"]);
+      expect(signsOf(shown)).toEqual(["S", Resources.workChatIcon]);
+      expect(PartReads.one(headOf(shown, "First"), ".chat").getAttribute("aria-hidden")).toBe("true");
+      expect(headOf(shown, "First").getAttribute("aria-label")).toBe("First");
       expect(headOf(shown, "Scout").getAttribute("aria-label")).toBe("Scout: 1 pull request, 1 failing");
       headOf(shown, "Scout").click();
       await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7"));
@@ -195,6 +204,7 @@ describe("WorkViewComponent", () => {
     choose(shown, "All chats");
 
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "Builder: 1", "First: 1", "Untitled: 1"]));
+    expect(signsOf(shown)).toEqual(["S", "B", Resources.workChatIcon, Resources.workChatIcon]);
     await Wait.until(() => expect(shown.texts(".heading")).toEqual(["Uncommitted changes · This chat"]));
     headOf(shown, "Builder").click();
     await Wait.until(() => expect(shownGroups(shown)[1]).toBe("Builder: Change 5"));
@@ -219,6 +229,7 @@ describe("WorkViewComponent", () => {
     created.push(PullRequestSamples.created("c1", "web", 5, "page"));
     const shown = await showAsync();
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "Default: Change 5"]));
+    expect(signsOf(shown)).toEqual(["S", "D"]);
 
     choose(shown, "All chats");
     await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7"));
@@ -591,5 +602,35 @@ describe("WorkViewComponent", () => {
     headOf(shown, "Scout").click();
     headOf(shown, "Builder").click();
     await Wait.until(() => expect(names(shown)).toEqual([`Try again: Builder: ${unread}`, `Try again: Scout: ${unread}`, `Try again: ${folder}`]));
+  });
+
+  describe.each([
+    { look: "the fixture theme", mode: ThemeMode.Light, forcedColors: "none" },
+    { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },
+    { look: "forced colors", mode: ThemeMode.Light, forcedColors: "active" }
+  ])("in $look", ({ mode, forcedColors }) => {
+    beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
+
+    beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
+
+    afterEach(() => AppearanceFixture.reset());
+
+    afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("puts a chat's sign in the place of a teammate's avatar, as wide, centred on its line and muted, or in the text's colour when forced", async () => {
+      const shown = await showAsync();
+      await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+      const sign = PartReads.one(headOf(shown, "First"), ".chat");
+      const avatarBox = PartReads.one(headOf(shown, "Scout"), ".nol-avatar-byline").getBoundingClientRect();
+      const signBox = sign.getBoundingClientRect();
+      const headBox = headOf(shown, "First").getBoundingClientRect();
+
+      AppearanceFixture.expectPixels(signBox.left, avatarBox.left);
+      AppearanceFixture.expectPixels(signBox.width, avatarBox.width);
+      AppearanceFixture.expectPixels(signBox.height, AppearanceFixture.measureLook("icon"));
+      AppearanceFixture.expectPixels(signBox.top + signBox.height / 2, headBox.top + headBox.height / 2);
+      const text = PartReads.one(headOf(shown, "First"), ".name");
+      expect(getComputedStyle(sign).color).toBe(forcedColors === "active" ? getComputedStyle(text).color : TokenColor.read("--nol-text-muted", sign));
+    });
   });
 });

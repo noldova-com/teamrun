@@ -9,7 +9,7 @@
 import { DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StepPace, StoredValues } from "@noldova/teamrun.core";
+import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
@@ -177,7 +177,7 @@ export class MessageCompactionTests {
     const signal = new AbortController().signal;
     const room = new ShrinkingDiskRoom(host.context.dataDirectory, 1);
 
-    await Assert.throwsAsync(() => new MessageCompaction(host.connection, new StoredValues(), room, new StepPace(new RecordedRests())).runAsync(signal), DiskRoomException);
+    await Assert.throwsAsync(() => new MessageCompaction(host.connection, new StoredValues(), room, RecordedRests.pace()).runAsync(signal), DiskRoomException);
     const position = await MessageCompactionTests.readPositionAsync(host);
     const between = (await host.readMessagesAsync()).map(t => StoredValues.isStored(t));
     const isDone = await MessageCompactionTests.compactionOf(host).runAsync(signal);
@@ -343,7 +343,7 @@ export class MessageCompactionTests {
   }
 
   private static compactionOf(host: MessageChangeHost, reserve?: number): MessageCompaction {
-    return new MessageCompaction(host.connection, new StoredValues(), new DiskRoom(host.context.dataDirectory, reserve), new StepPace(new RecordedRests()));
+    return new MessageCompaction(host.connection, new StoredValues(), new DiskRoom(host.context.dataDirectory, reserve), RecordedRests.pace());
   }
 
   private static jsonOf(id: string): string {

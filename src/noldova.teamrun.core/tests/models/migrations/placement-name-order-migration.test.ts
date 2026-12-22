@@ -62,7 +62,7 @@ export class PlacementNameOrderMigrationTests {
       }
       await legacy.database.changeFeed.appendAsync(ChangeEntity.TeammatePlacement, "my-organization/t5", ChangeOperation.Update, earlier);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const [organization] = await new OrganizationService(current).listAsync();
     const feed = (await current.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.TeammatePlacement);
 

@@ -8,7 +8,7 @@
 
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings, ShownSize } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageAttachmentTests {
@@ -37,6 +37,20 @@ export class MessageAttachmentTests {
     Assert.isNull(older.width);
     Assert.isNull(older.height);
     Assert.isNull(MessageAttachment.fromJson({ ...json, width: null, height: null }).width);
+  }
+
+  @TestMethod
+  public keepsTheSizeAnImageShowsAtAndReadsADamagedOneAsNone(): void {
+    const image = new MessageAttachment("picture.png", "image/png", 10, "/picture.png", 641, 480, new ShownSize(320.5, 240));
+    const json = { name: "picture.png", mediaType: "image/png", size: 10, path: "/picture.png", width: 641, height: 480, shownWidth: 320.5, shownHeight: 240 };
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(image.toJson()));
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(MessageAttachment.fromJson(json).toJson()));
+
+    for (const damaged of [{ ...json, shownWidth: "320" }, { ...json, shownHeight: null }, { ...json, shownWidth: 0 }]) {
+      const read = MessageAttachment.fromJson(damaged);
+      Assert.isNull(read.shownSize);
+      Assert.areEqual(641, read.width);
+    }
   }
 
   @TestMethod

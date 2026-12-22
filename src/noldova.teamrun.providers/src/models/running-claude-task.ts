@@ -17,6 +17,7 @@ export class RunningClaudeTask {
   public readonly stop: () => Promise<void>;
   public readonly listener: ITurnListener;
   public follower: TaskOutputFollower | null = null;
+  private asked: boolean = false;
 
   public constructor(command: string, description: string | null, toolUseId: string | undefined, stop: () => Promise<void>, listener: ITurnListener) {
     this.command = command;
@@ -24,5 +25,20 @@ export class RunningClaudeTask {
     this.toolUseId = toolUseId;
     this.stop = stop;
     this.listener = listener;
+  }
+
+  public get isStopAsked(): boolean {
+    return this.asked;
+  }
+
+  public async stopAskedAsync(): Promise<void> {
+    this.asked = true;
+    try {
+      await this.stop();
+    }
+    catch (error) {
+      this.asked = false;
+      throw error;
+    }
   }
 }

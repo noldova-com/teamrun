@@ -12,6 +12,7 @@ import { type ILog, type IProviderKindInstallation, type ITimer, type ITurnListe
 import type { PlanWindow, Provider } from "@noldova/teamrun.protocol";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
+import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import { AcpLimitStop } from "../../models/acp-limit-stop.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
 import type { AntigravityServer } from "../../models/antigravity-server.js";
@@ -40,10 +41,10 @@ export class AntigravityAdapter extends AcpAdapter {
 
   public constructor(locate: (chosen: string | null) => readonly AntigravityServer[], installation: IProviderKindInstallation, platform: string,
     environment: NodeJS.ProcessEnv, defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer: ITimer = new NodeTimer(), log: ILog | null = null) {
+    timings: ProviderTimings, timer: ITimer = new NodeTimer(), log: ILog | null = null, processTree?: IProcessTree) {
     const choice = new AntigravityServerChoice(locate);
     const agent = new AntigravityAgent(choice.locate.bind(choice), platform, environment, defaultProfileDirectory, tempRoot, log);
-    super(agent, clientInfo, starter, timings, timer, null, log);
+    super(agent, clientInfo, starter, timings, timer, null, log, processTree);
 
     this.antigravity = agent;
     this.runner = new CommandRunner(starter, undefined, timer);

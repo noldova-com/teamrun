@@ -8,6 +8,7 @@
 
 import {
   Component,
+  DestroyRef,
   type InputSignal,
   type OutputEmitterRef,
   type Signal,
@@ -50,6 +51,7 @@ import { Resources } from "../../../resources";
 import { AbilityRefusal } from "../../models/ability-refusal";
 import { ChatOwnChoices } from "../../models/chat-own-choices";
 import { ProviderChoice } from "../../models/provider-choice";
+import { CatalogReads } from "../../models/catalog-reads";
 import { ModelCatalog } from "../../models/model-catalog";
 import { RefusedMode } from "../../models/refused-mode";
 import type { ChatStoreService } from "../../services/chat-store.service";
@@ -286,14 +288,15 @@ export class TeammateDialogComponent {
       t === recommended ? Resources.recommendedEffortTag : null))];
   });
 
-  private catalogGeneration: number = 0;
+  private readonly catalogReads: CatalogReads = new CatalogReads();
   private reconcileProvider: string | null = null;
   private reconcileKind: string | undefined;
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.catalogReads.release());
     effect(() => {
       this.providerId();
-      untracked(() => void this.loadModels());
+      untracked(() => this.loadModels());
     });
     effect(() => {
       const teammate = this.teammate();
@@ -301,7 +304,7 @@ export class TeammateDialogComponent {
     });
     effect(onCleanup => onCleanup(this.store().onReplyEnded(t => {
       if (this.catalog()?.awaitsTurn === true && t.provenance?.providerId === this.providerId())
-        void this.loadModels(true, true);
+        this.loadModels(true, true);
     })));
   }
 
@@ -365,8 +368,8 @@ export class TeammateDialogComponent {
     this.effort.set(value);
   }
 
-  protected async loadModels(refresh: boolean = false, quiet: boolean = false): Promise<void> {
-    const generation = ++this.catalogGeneration;
+  protected loadModels(refresh: boolean = false, quiet: boolean = false): void {
+    this.catalogReads.release();
     const provider = this.provider();
     if (!refresh)
       this.catalog.set(null);
@@ -375,10 +378,11 @@ export class TeammateDialogComponent {
       return;
 
     this.loading.set(!quiet);
-    const catalog = await this.store().modelCatalogs.load(provider.kind, provider.id, refresh);
-    if (generation !== this.catalogGeneration)
-      return;
+    const read = this.store().modelCatalogs.load(provider.kind, provider.id, refresh);
+    this.catalogReads.follow(provider.id, read, t => this.applyModels(provider, t));
+  }
 
+  private applyModels(provider: Provider, catalog: ModelCatalog): void {
     this.catalog.set(catalog);
     this.loading.set(false);
     this.model.set(catalog.exactModelOf(this.model()));

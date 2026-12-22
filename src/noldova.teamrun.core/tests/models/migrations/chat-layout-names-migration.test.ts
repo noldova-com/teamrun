@@ -54,7 +54,7 @@ export class ChatLayoutNamesMigrationTests {
       await legacy.database.changeFeed.appendAsync("Preference", Resources.projectsLayoutPreference, ChangeOperation.Update, JSON.stringify(ChatLayoutNamesMigrationTests.earlier));
       await legacy.database.changeFeed.appendAsync("Preference", "other", ChangeOperation.Update, JSON.stringify(ChatLayoutNamesMigrationTests.other));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const json = async (name: string): Promise<unknown> => JsonReader.parseValue((await current.database.connection
       .queryAsync(new SqlQuery(Resources.selectPreference, [name])))[0]?.readString(Resources.jsonColumn) ?? "null");
     const changes = await current.database.changeFeed.readAfterAsync(0);
@@ -94,7 +94,7 @@ export class ChatLayoutNamesMigrationTests {
         [Resources.projectsLayoutPreference, JSON.stringify(layout)]));
       await legacy.database.changeFeed.appendAsync("Preference", Resources.projectsLayoutPreference, ChangeOperation.Update, JSON.stringify(layout));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const json = (await current.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.projectsLayoutPreference])))[0]?.readString(Resources.jsonColumn);
     return [JSON.stringify(JsonReader.parseValue(json ?? "null")), (await current.database.changeFeed.readAfterAsync(0))[0]?.payload];
   }

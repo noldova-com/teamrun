@@ -22,6 +22,7 @@ export class DocsShot {
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
   private static readonly ABOVE: number = 12;
+  private static readonly MARGIN: number = 16;
   private static readonly AROUND: number = 4;
 
   public static get folder(): string | null {
@@ -38,6 +39,14 @@ export class DocsShot {
     await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
       ? page.screenshot({ animations: "disabled", caret: "hide" })
       : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }));
+  }
+
+  public static async takeAroundAsync(page: Page, name: string, target: Locator): Promise<void> {
+    await DocsShot.shootAsync(page, name, null, async () => {
+      const { x, y, width, height } = await DocsShot.insideAsync(target);
+      return page.screenshot({ animations: "disabled", caret: "hide",
+        clip: { x: x - DocsShot.MARGIN, y: y - DocsShot.MARGIN, width: width + 2 * DocsShot.MARGIN, height: height + 2 * DocsShot.MARGIN } });
+    });
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {

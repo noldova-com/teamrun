@@ -26,6 +26,7 @@ import { FoldedReply } from "../../models/folded-reply.js";
 import { HeldContent } from "../../models/held-content.js";
 import { CutEntry } from "../../models/cut-entry.js";
 import { HeldCut } from "../../models/held-cut.js";
+import { MessagePageRead } from "../../models/message-page-read.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
@@ -33,6 +34,8 @@ import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { StepPace } from "../step-pace.js";
+import { DatabaseDamage } from "./database-damage.js";
+import { MessagePagesReader } from "./message-pages.reader.js";
 import type { MessageTable } from "./message-table.js";
 import { StoredValues } from "./stored-values.js";
 
@@ -41,6 +44,7 @@ export class MessagesService implements IMessagesService {
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
+  private readonly pages: MessagePagesReader;
   private held: HeldContent | null = null;
   private heldCut: HeldCut | null = null;
   private writes: number = 0;
@@ -48,6 +52,7 @@ export class MessagesService implements IMessagesService {
   public constructor(context: DatabaseContext) {
     this.context = context;
     this.table = context.messageTable;
+    this.pages = new MessagePagesReader(context);
   }
 
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {
@@ -62,7 +67,7 @@ export class MessagesService implements IMessagesService {
     if (params.kinds.length > 0)
       return this.listAsync(params);
     const after = Object.isNull(params.afterSequence) ? -1 : params.afterSequence;
-    return this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, params.chatId, after, -1));
+    return this.table.reader.readAll(await this.pages.readAsync(new MessagePageRead(params.chatId, null, after, -1)));
   }
 
   public async listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]> {
@@ -74,19 +79,18 @@ export class MessagesService implements IMessagesService {
   public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal: AbortSignal = new AbortController().signal): Promise<MessagePage> {
     if (Object.isUndefined(transaction)) {
       await StepPace.hearStopAsync(signal);
-      return this.context.database.connection.runInTransactionAsync(t => this.pageAsync(params, t, signal));
+      return DatabaseDamage.recoverAsync(() => this.context.database.connection.runInTransactionAsync(t => this.readPageAsync(params, t, signal)),
+        () => this.readPageAsync(params, undefined, signal));
     }
+    return this.readPageAsync(params, transaction, signal);
+  }
+
+  private async readPageAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<MessagePage> {
     signal.throwIfAborted();
     const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
     const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
-    const read = !Object.isNull(params.afterSequence)
-      ? await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, params.chatId, params.afterSequence, params.limit,
-        length, most), transaction, signal)
-      : (Object.isNull(params.beforeSequence)
-        ? await this.listInAsync(MessageQuery.ofPage(Resources.selectNewestMessagesByChat, params.chatId, null, params.limit, length, most),
-          transaction, signal)
-        : await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesBeforeSequence, params.chatId, params.beforeSequence, params.limit,
-          length, most), transaction, signal));
+    const read = this.table.reader.readAll(await this.recordsAsync(new MessagePageRead(params.chatId, params.beforeSequence, params.afterSequence,
+      params.limit, length, most), transaction, signal));
     const found = params.shortensSteps ? [...read, ...await this.listFoldedAsync(params, read, transaction, signal)] : read;
     await StepPace.hearStopAsync(signal);
     const messages = Object.isNull(params.afterSequence) ? found.toReversed() : found;
@@ -121,7 +125,7 @@ export class MessagesService implements IMessagesService {
       [chatId, beforeSequence, teammateId, endedAfter], MessageReach.ofChat(chatId)), transaction));
   }
 
-  private async existsAsync(query: MessageQuery, transaction: SqlTransaction): Promise<boolean> {
+  private async existsAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<boolean> {
     return (await this.table.queryAsync(query, transaction)).length > 0;
   }
 
@@ -281,6 +285,11 @@ export class MessagesService implements IMessagesService {
 
   public async findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null> {
     return this.findOneAsync(new MessageQuery(Resources.selectOpenReplyByChat, [chatId], MessageReach.ofChat(chatId)), transaction);
+  }
+
+  public async findLastUseAsync(chatId: string): Promise<string | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastUseByChat, [chatId, chatId], MessageReach.ofChat(chatId)));
+    return record?.readNullableString(Resources.usedAtColumn) ?? null;
   }
 
   public async findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null> {
@@ -469,11 +478,11 @@ export class MessagesService implements IMessagesService {
     return record.readNullableString(Resources.folderColumn) ?? this.context.chatFolders.pathOf(chatId);
   }
 
-  private async listInAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly Message[]> {
-    return this.table.reader.readAll(await this.table.queryAsync(query, transaction, signal));
+  private recordsAsync(read: MessagePageRead, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<readonly DataRecord[]> {
+    return Object.isUndefined(transaction) ? this.pages.readAsync(read, signal) : this.table.queryAsync(read.query, transaction, signal);
   }
 
-  private async listFoldedAsync(params: MessagePageParams, read: readonly Message[], transaction: SqlTransaction,
+  private async listFoldedAsync(params: MessagePageParams, read: readonly Message[], transaction: SqlTransaction | undefined,
     signal: AbortSignal): Promise<readonly Message[]> {
     const edge = read.at(-1);
     if (Object.isUndefined(edge) || read.length >= params.limit)
@@ -482,9 +491,8 @@ export class MessagesService implements IMessagesService {
     let { sequence } = edge;
     for (let left = params.limit - read.length, length = 0; left > 0 && length < Resources.foldedReadLength; left--) {
       await StepPace.hearStopAsync(signal);
-      const [record] = await this.table.queryAsync(MessageQuery.ofPage(
-        Object.isNull(params.afterSequence) ? Resources.selectMessagesBeforeSequence : Resources.selectMessagesAfterSequenceLimited,
-        params.chatId, sequence, 1), transaction, signal);
+      const [record] = await this.recordsAsync(Object.isNull(params.afterSequence) ? new MessagePageRead(params.chatId, sequence, null, 1)
+        : new MessagePageRead(params.chatId, null, sequence, 1), transaction, signal);
       if (Object.isUndefined(record))
         break;
       sequence = record.readInteger(Resources.sequenceColumn);

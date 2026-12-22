@@ -40,6 +40,14 @@ import type {
   AttachmentInput,
   AttachmentReadParams,
   AuthStatus,
+  ChatScratch,
+  ChatScratchCleanParams,
+  ChatScratchCleanResult,
+  ChatScratchMeasureParams,
+  ChatScratchSize,
+  ScratchRules,
+  ScratchRulesResult,
+  ScratchRulesRunParams,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -627,6 +635,28 @@ export declare class GuidFormatException extends CoreException {
    * Initializes the exception, with a message saying which form a Guid takes.
    */
   public constructor();
+}
+
+/**
+ * The reason a reply's signal aborts with once the reply ended by itself, which tells that end from a stop.
+ */
+export declare class ReplyEndedException extends CoreException {
+  /**
+   * The exception's name, `"ReplyEndedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception.
+   */
+  public constructor();
+
+  /**
+   * Whether a reply was stopped, rather than ended by itself.
+   * @param signal The reply's signal.
+   * @returns True once the signal aborted for any reason but the reply's own end.
+   */
+  public static hasStopped(signal: AbortSignal): boolean;
 }
 
 /**
@@ -2203,6 +2233,13 @@ export interface IMessagesService {
   findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
+   * Finds when the conversation last changed by a message, a reply, a command or a sub-agent; TeamRun's own notes don't count.
+   * @param chatId The conversation id.
+   * @returns The ISO 8601 time, or `null` when it has none of them.
+   */
+  findLastUseAsync(chatId: string): Promise<string | null>;
+
+  /**
    * Finds a teammate's last reply in a chat before a sequence, however many other messages came between.
    * @param chatId The chat id.
    * @param teammateId The teammate's id, or `null` for the chat's default teammate.
@@ -3392,6 +3429,12 @@ export interface IChatEngine {
    * report is deeper under the teammate, or `Resources.formatNotYourReport` when it isn't under the teammate at all.
    */
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+
+  /**
+   * Tells whether a finished reply's provider will still start a turn in a chat on its own, for a background sub-agent's or task's end.
+   * @param chatId The conversation id.
+   */
+  owesWake(chatId: string): boolean;
 
   /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
@@ -4835,6 +4878,8 @@ export declare class Resources {
   public static readonly contentField: string;
   /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
   public static readonly unreadableField: string;
+  /** The field that holds a step whose stored values can't be found or read though its short form is whole, so the step says that data is missing. */
+  public static readonly missingField: string;
   /** A stored value's field that holds its path in its detail, as names and indexes. */
   public static readonly pathField: string;
   /** The `messageContents` column that holds the SHA-256 of a value's text. */
@@ -5002,6 +5047,7 @@ export declare class Resources {
   public static formatAcpAgentAlreadyAdded(id: string): string;
   public static formatAcpAgentNotListed(id: string): string;
   public static formatAcpAgentInUse(name: string): string;
+  public static formatAcpAgentRemoving(id: string): string;
   public static formatAcpAgentInstalling(name: string): string;
   public static formatAcpAgentSecretKept(kind: string, reason: string): string;
   public static readonly chatWakesTable: string;
@@ -6212,6 +6258,10 @@ export declare class Resources {
   public static readonly storedWithoutId: string;
   /** What a saved step TeamRun can't read says instead. */
   public static readonly storedStepUnreadable: string;
+  /** What a saved step says instead when a value it was stored without can't be found or read. */
+  public static readonly storedStepIncomplete: string;
+  /** What stands in the place of a message that is on a damaged part of the database. */
+  public static readonly storedMessageDamaged: string;
   /** What a saved message TeamRun can't read says instead. */
   public static readonly storedMessageUnreadable: string;
   /**
@@ -6241,6 +6291,20 @@ export declare class Resources {
    * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
+  /** How many codes SQLite's primary result codes take: an extended code's rest by it is its primary code. */
+  public static readonly sqlitePrimaryCodes: number;
+  /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
+  public static readonly sqliteDamageCodes: readonly number[];
+  /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
+  public static readonly timedIdPattern: RegExp;
+  /** Selects one message of a chat: `chatId`, `sequence`. */
+  public static readonly selectMessageBySequence: string;
+  /** Selects the sequences of a chat's messages before one, newest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesBefore: string;
+  /** Selects the sequences of a chat's messages after one, oldest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesAfter: string;
+  /** Selects the ids and sequences of a chat's messages without the messages table: `chatId`. */
+  public static readonly selectMessageFactIds: string;
   /** Selects the ids of a chat's messages in sequence order, for its delete, which reads nothing else of them: `chatId`. */
   public static readonly selectMessageIdsByChat: string;
   /**
@@ -6597,6 +6661,8 @@ export declare class Resources {
    * The `source` of the note that tells a command of the reply moved to the background, and who moved it.
    */
   public static readonly commandMovedSource: string;
+  /** The `source` of the note that says why TeamRun ended a background task. */
+  public static readonly taskEndedSource: string;
   /**
    * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
    */
@@ -6676,6 +6742,58 @@ export declare class Resources {
    */
   public static readonly chatDetachChange: string;
   /**
+   * What a refused cleaning of a scratch folder says the chat can't do.
+   */
+  public static readonly chatScratchCleanChange: string;
+  /**
+   * The refusal of a cleaning while a reply, or another cleaning, uses the chat's scratch folder.
+   */
+  public static readonly scratchInUse: string;
+  /**
+   * The refusal of a cleaning in an app without a trash.
+   */
+  public static readonly scratchTrashUnavailable: string;
+  /**
+   * The refusal of a name that is a path, or no name at all.
+   */
+  public static readonly scratchNameInvalid: string;
+  /**
+   * How many items of a scratch folder are read at a time: 8.
+   */
+  public static readonly scratchReadsAtOnce: number;
+  /**
+   * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
+   */
+  public static readonly scratchSizeKeptTime: number;
+  /**
+   * The preference that keeps the cleanup rules: `scratchRules`.
+   */
+  public static readonly scratchRulesPreference: string;
+  /**
+   * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
+   */
+  public static readonly scratchFollowedPreference: string;
+  /**
+   * Name of that preference's field, in milliseconds since 1970: `followedAt`.
+   */
+  public static readonly scratchFollowedField: string;
+  /**
+   * How long after the start the rules are first looked at, in milliseconds: 600,000.
+   */
+  public static readonly scratchRulesStartWait: number;
+  /**
+   * How long until they are looked at again, in milliseconds: 3,600,000.
+   */
+  public static readonly scratchRulesCheckWait: number;
+  /**
+   * The milliseconds of a day.
+   */
+  public static readonly millisecondsPerDay: number;
+  /**
+   * The bytes of a gigabyte, as sizes are shown: 1,073,741,824.
+   */
+  public static readonly bytesPerGigabyte: number;
+  /**
    * Lines kept of an added file's diff.
    */
   public static readonly maximumDiffLines: number;
@@ -6695,6 +6813,10 @@ export declare class Resources {
    * How long a count of a project's checkpoints may take, in milliseconds: 10 seconds.
    */
   public static readonly checkpointListDeadline: number;
+  /**
+   * The message of the `ReplyEndedException` a reply's signal aborts with once the reply ended.
+   */
+  public static readonly replyEnded: string;
   /**
    * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
    */
@@ -8265,6 +8387,14 @@ export declare class Resources {
   public static formatMessagePageQuery(condition: string, direction: string): string;
 
   /**
+   * Composes the id of a message whose own id can't be read.
+   * @param chatId The chat.
+   * @param sequence The message's sequence in it.
+   * @returns The id.
+   */
+  public static formatMessagePlace(chatId: string, sequence: number): string;
+
+  /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
    * @param panel The panel whose replies to select.
    * @param ascending Whether to read toward newer replies from an after-sequence cursor.
@@ -8359,6 +8489,23 @@ export declare class Resources {
    * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
    */
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
+   * @param chatId The chat.
+   * @param failureKind The kind of the failure.
+   * @returns The line.
+   */
+  public static formatTaskEndNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the note a reply gets when TeamRun ended a background task it started: "The background task `npm start` ended." and why.
+   * @param description What the task is for, which names it, or `null`.
+   * @param command The task's command, whose first line names it when it has no description.
+   * @param reason Why, as a sentence.
+   * @returns The note.
+   */
+  public static formatTaskEndedNote(description: string | null, command: string, reason: string): string;
 
   /**
    * Composes the message for a reply that waits on no command that can move to the background.
@@ -9066,6 +9213,29 @@ export declare class Resources {
   public static formatScratchFolderKept(chatId: string, reason: string): string;
 
   /**
+   * The log line of an item of a chat's scratch folder that the trash didn't take; it never names the item.
+   * @param chatId The conversation id.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchItemNotMoved(chatId: string, reason: string): string;
+
+  /**
+   * The log line of the cleanup rules followed by themselves.
+   * @param cleaned The number of chats cleaned.
+   * @param kept The number of chats left, or cleaned only in part.
+   * @returns The line.
+   */
+  public static formatScratchRulesFollowed(cleaned: number, kept: number): string;
+
+  /**
+   * The log line of the cleanup rules that couldn't be followed by themselves.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchRulesFailed(reason: string): string;
+
+  /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
    * @param chatId The conversation id.
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
@@ -9367,7 +9537,7 @@ export declare class ActiveRun {
   public cancelAfterTurn(): Promise<void>;
 
   /**
-   * Closes the turn: aborts the signal and, unless {@link keepOpen} came first, closes the decisions as {@link release} does.
+   * Closes the turn: aborts the signal, with a `ReplyEndedException` as its reason unless {@link cancel} came first, and, unless {@link keepOpen} came first, closes the decisions as {@link release} does.
    * Does not mark a completed run as user-cancelled; safe to call repeatedly.
    */
   public close(): void;
@@ -10810,15 +10980,17 @@ export declare class StoredValues {
   public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
 
   /**
-   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged, or whose
-   * short JSON isn't the one its `Resources.storedHashField` was made of, comes in `Resources.unreadableField`, so the message's reader shows
-   * it as unreadable, and a row that isn't JSON comes as it is.
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged comes in
+   * `Resources.missingField`, and one whose short JSON isn't the one its `Resources.storedHashField` was made of in `Resources.unreadableField`,
+   * so the message's reader says which. A row that isn't JSON comes as it is.
    * @param records The rows read.
-   * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
+   * @param source The transaction the rows were read in, so nothing writes between the two reads, or the connection.
    * @param signal Stops the read before its stored values are read, once it is aborted.
+   * @param recovers Whether the values are read one by one on a damaged database, so only those on the damaged part are missing; false by default,
+   * since an error ends a transaction.
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
-  public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  public expandAsync(records: readonly DataRecord[], source: SqlConnection | SqlTransaction, signal?: AbortSignal, recovers?: boolean): Promise<readonly DataRecord[]>;
 
   /**
    * Puts the stored values back in one detail.
@@ -11276,10 +11448,10 @@ export declare class WakeTurn implements ITurnListener {
   public adoptSender(token: string): boolean;
 
   /**
-   * Sets how the provider interrupts the turn, for a Stop on its reply.
-   * @param interrupt Interrupts the provider's turn.
+   * Sets how the provider interrupts the turn, for a Stop on its reply, and for its reply's end.
+   * @param interrupt Interrupts the provider's turn, given the reason of the reply's signal, a `ReplyEndedException` when the reply ended by itself.
    */
-  public onInterrupt(interrupt: () => void): void;
+  public onInterrupt(interrupt: (reason?: unknown) => void): void;
 
   /**
    * Hears the tools TeamRun opens for the turn once its reply follows it, or at once when they are open, so the provider can adopt
@@ -11306,8 +11478,9 @@ export declare class WakeTurn implements ITurnListener {
 
   /**
    * Interrupts the provider's turn, as for a reply stopped before it started.
+   * @param reason The reason of the reply's signal; left out for a stop.
    */
-  public cancel(): void;
+  public cancel(reason?: unknown): void;
 
   /**
    * Ends the turn with the provider's result.
@@ -11679,15 +11852,20 @@ export declare class TaskEnd {
    * The reported exit code, or `null` when the provider reports none.
    */
   public readonly exitCode: number | null;
+  /**
+   * Why TeamRun ended the task itself, as a sentence a person reads, which its row and a note in the reply that started it show, or `null`.
+   */
+  public readonly reason: string | null;
 
   /**
    * Initializes the end.
    * @param taskId The provider's id of the task.
    * @param status How the task ended.
    * @param exitCode The reported exit code; `null` by default.
+   * @param reason Why TeamRun ended the task itself; `null` by default.
    * @throws ArgumentException when `taskId` is blank or `status` is `Running`.
    */
-  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode?: number | null);
+  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode?: number | null, reason?: string | null);
 }
 
 /**
@@ -11705,6 +11883,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Coordinates operations on overlapping projects in this runtime.
    */
   public readonly projectActivity: ProjectActivity;
+  /**
+   * Keeps a cleaning of a chat's scratch folder and the replies that use it apart.
+   */
+  public readonly scratchActivity: ScratchActivity;
   /**
    * The data directory the database lives in.
    */
@@ -12690,6 +12872,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findLastUseAsync(chatId: string): Promise<string | null>;
 
   /**
    * @inheritdoc
@@ -14708,6 +14895,12 @@ export declare class OwedWakes {
   public owes(messageId: string): boolean;
 
   /**
+   * Tells whether any reply of a chat still holds a mark.
+   * @param chatId The chat.
+   */
+  public owesChat(chatId: string): boolean;
+
+  /**
    * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
    * @param chatId The chat.
    * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
@@ -14942,6 +15135,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    */
   public get messageId(): string;
 
+  /**
+   * The reply with every step the run gave it, also one that couldn't be saved.
+   */
+  public get latest(): Message;
   /**
    * Whether the run's turn or wake has reached its provider.
    */
@@ -15756,6 +15953,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
 
   /**
+   * See {@link IConversationEngine.owesWake}.
+   */
+  public owesWake(chatId: string): boolean;
+
+  /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
    */
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
@@ -15870,6 +16072,8 @@ export declare class RequestDispatcher {
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
    * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
+   * @param scratch The chats' scratch folders for the person; without them the `ChatScratch` methods are unknown.
+   * @param scratchRules The cleanup rules for those folders; without them the `ScratchRules` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -15895,7 +16099,9 @@ export declare class RequestDispatcher {
     apiKeys?: IApiKeysService | null,
     instructions?: IInstructionsService | null,
     personFlags?: IPersonFlagsService | null,
-    branchPushes?: IBranchPushesService | null);
+    branchPushes?: IBranchPushesService | null,
+    scratch?: IChatScratchService | null,
+    scratchRules?: IScratchRulesService | null);
 
   /**
    * Answers one request; never throws.
@@ -17948,6 +18154,8 @@ export declare class StoredMessageReader {
   public readApprovals(records: readonly DataRecord[]): readonly Approval[];
   /** Reads a row's approval, or null when it can't be read. */
   public readApproval(record: DataRecord): Approval | null;
+  /** Names a message or approval that can't be read in the log, once. */
+  public noteUnreadable(name: string, error: unknown): void;
 }
 
 /**
@@ -17981,6 +18189,12 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
+  /**
+   * Reads rows of a damaged database: the running replies within the query's reach stay as they are when they can't be written whole, and a stored
+   * value that can't be read is missing from its step.
+   * @returns The rows, with the stored values that can be read put back.
+   */
+  public queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.
@@ -18415,6 +18629,117 @@ export declare class BranchPushStore {
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 }
 
+/** What the trash did with an item of a scratch folder. */
+export declare enum ScratchTrashOutcome {
+  /** The trash took it. */
+  Moved = "Moved",
+  /** It wasn't there any more. */
+  Gone = "Gone",
+  /** The trash didn't take it, so it stays where it was. */
+  Refused = "Refused"
+}
+
+/** The system's trash, for the items of a scratch folder. */
+export interface IScratchTrash {
+  /**
+   * Moves one item, a link itself and never what it points to; never deletes it for good.
+   * @param folder The scratch folder's path.
+   * @param name The item's name in it.
+   */
+  moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
+}
+
+/** The chats' scratch folders for the person: what they hold, how much, and moving it to the trash. */
+export interface IChatScratchService {
+  /** Lists the chats whose scratch folder holds something, with the size last counted and the chat's last use. */
+  listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /**
+   * Finds when a chat was last used: its last message, reply, command or sub-agent, or now while one runs. What TeamRun notes itself, such as a
+   * session reset, a rename and a move don't count.
+   * @returns The ISO 8601 time, the chat's creation when nobody wrote in it, or `null` for an unknown chat.
+   */
+  findLastUseAsync(chatId: string): Promise<string | null>;
+  /** Whether a cleaning would be refused now, since a reply, a turn the provider owes, a command or a sub-agent may use the folder. */
+  isInUseAsync(chatId: string): Promise<boolean>;
+  /** Reads what is at the top of a chat's scratch folder; a folder that is a link isn't read. */
+  readAsync(params: ChatIdParams): Promise<ChatScratch>;
+  /** Counts the bytes of a chat's scratch folder or of one item in it; a count of the whole folder answers for a minute. */
+  measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
+  /** Moves the named items to the trash, one at a time, while no reply and nothing a reply left running can use them. */
+  cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** Answers from the folders on the disk; keeps only the counted sizes, in memory. */
+export declare class ChatScratchService implements IChatScratchService {
+  /**
+   * @param trash The system's trash; without it `cleanAsync` fails with `Unavailable`.
+   * @param log Where an item the trash failed on is noted, without its name.
+   */
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
+    log?: ILog | null, timer?: ITimer);
+  public listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public findLastUseAsync(chatId: string): Promise<string | null>;
+  public isInUseAsync(chatId: string): Promise<boolean>;
+  public readAsync(params: ChatIdParams): Promise<ChatScratch>;
+  public measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
+  public cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** The person's rules for cleaning the chats' scratch folders. */
+export interface IScratchRulesService {
+  /** Reads the rules; until the person chooses, none cleans anything. */
+  readAsync(): Promise<ScratchRules>;
+  /** Keeps the rules. */
+  saveAsync(rules: ScratchRules): Promise<ScratchRules>;
+  /** Lists the chats the rules would clean now, the one used longest ago first, without moving anything. */
+  planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /** Cleans the given chats, of those the rules still choose and nobody used since the plan that listed them. */
+  runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+}
+
+/** Keeps the rules among the preferences and cleans through the scratch folders' service, so the same guards hold. */
+export declare class ScratchRulesService implements IScratchRulesService {
+  /** @param log Where each time the rules are followed by themselves is noted, with counts only. */
+  public constructor(context: DatabaseContext, scratch: IChatScratchService, log?: ILog | null, timer?: ITimer);
+  public readAsync(): Promise<ScratchRules>;
+  public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
+  public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
+  public followAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** Keeps a cleaning of a chat's scratch folder and the runs that use the folder apart. */
+export declare class ScratchActivity {
+  /**
+   * Counts a run in, after the cleaning that holds the folder ends. An aborted run doesn't wait: it is on its way to its end.
+   * @param signal Ends the wait. Without one, `releaseWaiting` does.
+   * @returns Counts the run out; a second call does nothing.
+   */
+  public enterAsync(chatId: string, signal?: AbortSignal): Promise<() => void>;
+  /** Whether a run counts as a user of the chat's folder now. */
+  public isUsed(chatId: string): boolean;
+  /**
+   * Holds the folder for a cleaning.
+   * @returns Lets the folder go, or `null` when a run or another cleaning has it.
+   */
+  public tryClean(chatId: string): (() => void) | null;
+  /** Lets in the runs that wait now without a signal of their own, as the engine stops. */
+  public releaseWaiting(): void;
+}
+
+/** Counts what folders hold, one count at a time and a few items at once, without following links. */
+export declare class ScratchMeter {
+  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
+  /** Reads what is at a path, a link itself, or `null` when it can't be read. */
+  public static statAsync(path: string): Promise<Stats | null>;
+  /** Whether a folder can be read and holds something. */
+  public static holdsAsync(folder: string): Promise<boolean>;
+  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then. */
+  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<void>;
+}
+
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
 export interface IBranchPushesService {
   /** Lists the repositories teammates pushed to or have pull requests in. */
@@ -18582,8 +18907,10 @@ export interface IAcpAgentCatalog {
   openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter>;
   /** The saved secrets the stored agent refers to. */
   referencesOf(stored: AcpStoredAgent): readonly string[];
-  /** Removes the stored agent's installed files as far as it can. */
+  /** Removes the stored agent's installed files: all of them leave their place in one step, or all stay when they can't be moved. */
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+  /** Removes what an earlier removal left when it was cut short, as far as it can; never rejects. */
+  sweepAsync(): Promise<void>;
 }
 
 /** The API keys the person added, by vendor, and the key each provider runs on. */

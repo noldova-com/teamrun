@@ -110,6 +110,7 @@ export interface IChatEngine {
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+  owesWake(chatId: string): boolean;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;
