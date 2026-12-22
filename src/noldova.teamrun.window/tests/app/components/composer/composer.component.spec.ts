@@ -1565,6 +1565,7 @@ describe("ComposerComponent", () => {
     expect([choice()?.model, context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort])
       .toEqual(["gpt-5", 0, "gpt-5", "high"]);
     await choose("gpt-5-mini");
+    await choose("Medium");
     expect(chatSettings()).toHaveLength(2);
     await choose();
     expect(item(Resources.formatMakeDefault("Alice")).getAttribute("aria-disabled")).not.toBe("true");
