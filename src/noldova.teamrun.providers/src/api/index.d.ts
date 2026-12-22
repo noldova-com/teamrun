@@ -8500,6 +8500,10 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string;
+  /** Why a stop failed: the process still ran that long after it was killed. */
+  public static formatProcessOutlivedKill(processId: number, milliseconds: number): string;
+  /** Why a program was refused, and that stopping it failed. */
+  public static formatRefusedStillRunning(reason: string, error: Error): string;
   public static formatProcessEnvironmentPath(processId: number): string;
 
   /**
@@ -14115,7 +14119,8 @@ export declare class NodeProcessStarter implements IProcessStarter {
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for this platform.
    * @param directory The program's working directory, or `null` for this process's.
    * @param signal Stops the program when aborted; a secret is refused once it is, also while its write is pending, or when it can't be written, and
-   * the program is stopped with `ProcessTerminator.stopAsync` before the failure is reported, and its close after that.
+   * the program is stopped with `ProcessTerminator.stopAsync` before the failure is reported, which says so if it still runs then, and its close
+   * after that.
    * @returns The process.
    */
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
@@ -14160,8 +14165,9 @@ export declare class ProcessTerminator {
    * Initializes the terminator.
    * @param platform The platform, as `process.platform`.
    * @param stopGrace How long `stopAsync` waits for the process to exit after each step, in milliseconds; `Resources.processStopGrace` by default.
+   * @param timer Waits out that grace; the system's by default.
    */
-  public constructor(platform: string, stopGrace?: number);
+  public constructor(platform: string, stopGrace?: number, timer?: ITimer);
 
   /**
    * Terminates the process; a process that never started or already exited is left alone.
@@ -14171,8 +14177,9 @@ export declare class ProcessTerminator {
 
   /**
    * Terminates the process and waits for it to exit; one still running after the grace is killed, and waited for once more for the grace. A
-   * process that never started or already exited is left alone.
+   * process that never started or already exited is left alone. It returns only once the process has exited.
    * @param child The process.
+   * @throws InvalidOperationException The killed process is still running after the grace.
    */
   public stopAsync(child: ChildProcess): Promise<void>;
 }
