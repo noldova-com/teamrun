@@ -6528,6 +6528,7 @@ export declare class Resources {
   public static readonly claudeMcpToolPrefix: string;
   public static readonly claudeWebTools: readonly string[];
   public static readonly claudeDetachedCallField: "detachedToolCall";
+  public static readonly claudeMovedCommandField: string;
   public static readonly claudeSteerNow: "now";
   public static readonly claudeSteerNext: "next";
   public static readonly claudePersonOrigin: "human";
@@ -10467,6 +10468,27 @@ export declare class ClaudeTasks {
   public noteResult(toolUseId: string, text: string): void;
 
   /**
+   * Finds the tool call that started a running task.
+   * @param taskId The task's id.
+   * @returns The tool call's id, or `null` for a task that isn't shown running or that no tool call started.
+   */
+  public callOf(taskId: string): string | null;
+
+  /**
+   * Tells whether a shown task that a tool call started is still running.
+   * @param toolUseId The tool call's id.
+   * @returns Whether one is.
+   */
+  public isRunningCall(toolUseId: string): boolean;
+
+  /**
+   * Tells, once for each call, whether an MCP tool's call moved to the background.
+   * @param toolUseId The tool call's id.
+   * @returns Whether it moved since it was last asked for.
+   */
+  public takeMoved(toolUseId: string): boolean;
+
+  /**
    * Handles a `task_started` message: a backgrounded shell task starts, an MCP tool moved to the background starts too, a foreground one waits until it moves
    * to the background, and offers the listener its move through the query's `backgroundTasks` with its tool use id.
    * @param message The message.
@@ -10567,6 +10589,13 @@ export declare class ClaudeSubAgents {
    * @returns The sub-agent, or `undefined`.
    */
   public of(toolUseId: string): IClaudeSubAgent | undefined;
+
+  /**
+   * Tells, once for each call, whether a sub-agent moved to the background after it had started outside it.
+   * @param toolUseId The id of the tool call that started it.
+   * @returns Whether it moved since it was last asked for.
+   */
+  public takeMoved(toolUseId: string): boolean;
 
   /**
    * Finds a sub-agent by its task's id, or by the agent id its tool's result gave.
@@ -11218,6 +11247,13 @@ export declare class ClaudeTurn {
    * @param message The result.
    */
   public settleResult(message: import("@anthropic-ai/claude-agent-sdk").SDKResultMessage): void;
+
+  /**
+   * Reports again the result of a call that moved to the background and has now ended, as no longer running; does nothing for another call.
+   * @param toolUseId The tool call's id.
+   * @returns A promise that settles once the listener took the result.
+   */
+  public endMovedAsync(toolUseId: string): Promise<void>;
 
   /**
    * Tells whether a tool result only says that the call moved to the background, as a web search's does when a message arrives.

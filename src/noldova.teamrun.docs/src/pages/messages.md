@@ -266,19 +266,24 @@ Its arrow opens **Other ways to send**, which lists each way with its key.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
 Claude Code takes one while it uses a tool.
-A command, sub-agent or web search that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
+A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
 While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
 This needs Claude Code 2.1.286 or later; on an earlier one, the message waits for the reply to end.
 fx should too, though no one has seen it yet; on fx, one with an image waits for the reply to end.
 On other providers, a steered message waits as a queued one, and the list says why.
+
+![A working reply whose command says Moved to the background, with the steered message under it and the reply going on after it](/screenshots/messages-steer-moved.png)
 
 ### Waiting messages
 
 Messages waiting their turn show above the box, each as your message with **Waiting** under it.
 A message with files also shows how many beside it, and one with only files shows the count as its text.
 Point at **Waiting** to see how it goes: queued, steered, or what a steered message still waits for.
-Until it goes into the reply, you can edit it, remove it or send it at once with **Send now**.
+While a message is listed there, you can edit it, remove it or send it at once with **Send now**.
+A steered message leaves the list once TeamRun hands it to the reply, and from then on you can't take it back.
 A message that couldn't be sent shows why in its place.
+
+![A waiting steered message with the tip of its Waiting open: it waits until Claude Code uses a tool or the reply ends](/screenshots/messages-waiting-reason.png)
 
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.

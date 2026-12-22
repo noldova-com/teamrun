@@ -72,6 +72,15 @@ export class SteeredClaude implements AsyncDisposable {
     return new StampedStep({ ...SdkMessages.success(SteeredClaude.session, text), modelUsage }, inputs);
   }
 
+  public static wakes(text: string): readonly FakeQueryStep[] {
+    return [
+      SdkMessages.messageStart(SteeredClaude.session, SteeredClaude.first),
+      SdkMessages.assistant(SteeredClaude.first, [SdkMessages.text(text)], "claude-opus-5"),
+      SdkMessages.messageStop(SteeredClaude.session, SteeredClaude.first),
+      SdkMessages.success(SteeredClaude.session, text)
+    ];
+  }
+
   public static returns(id: string, text: string = "Moved to the background", structured?: unknown): FakeQueryStep {
     const blocks: readonly ContentBlockParam[] = [SdkMessages.toolResult(id, text)];
     return SdkMessages.user(SteeredClaude.result, blocks, null, structured);

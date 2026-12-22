@@ -83,6 +83,7 @@ export class ClaudeTurn {
   private readonly denied: Set<string> = new Set();
   private readonly allowed: Set<string> = new Set();
   private readonly terminalCalls: Map<string, TerminalToolCall> = new Map();
+  private readonly moved: Map<string, () => Promise<void>> = new Map();
   private readonly unkeptResults: Map<string, TypedCall> = new Map();
   private streamOrdinal: number = 0;
   private deliveredBlocks: number = 0;
@@ -530,10 +531,26 @@ export class ClaudeTurn {
     await this.subAgents.noteResultAsync(block.tool_use_id, isError, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = result.slice(0, Resources.maximumToolResultLength);
-    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, {
-      toolUseId: block.tool_use_id, isError,
-      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {},
-      ...ClaudeTurn.isDetached(structured) ? { [ProtocolResources.detachedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
+    const reportAsync = (detached: boolean | null): Promise<void> => this.listener.onDetailAsync(new TurnDetail(DetailKind.Note,
+      String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError,
+        ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {},
+        ...Object.isNull(detached) ? {} : { [ProtocolResources.detachedField]: detached }, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
+    const detached = this.detachedOf(block.tool_use_id, structured);
+    if (detached === true && !Object.isNull(id))
+      this.moved.set(block.tool_use_id, () => reportAsync(false));
+    await reportAsync(detached);
+  }
+
+  public async endMovedAsync(toolUseId: string): Promise<void> {
+    const report = this.moved.get(toolUseId);
+    this.moved.delete(toolUseId);
+    await report?.();
+  }
+
+  private detachedOf(toolUseId: string, structured: unknown): boolean | null {
+    if (ClaudeTurn.isDetached(structured) || this.subAgents.takeMoved(toolUseId))
+      return true;
+    return this.tasks.takeMoved(toolUseId) || ClaudeTurn.isMarked(structured, Resources.claudeMovedCommandField) ? this.tasks.isRunningCall(toolUseId) : null;
   }
 
   private async reportPlanAsync(plan: TurnDetail | null, parent: IClaudeSubAgent | null = null): Promise<void> {
@@ -587,7 +604,11 @@ export class ClaudeTurn {
   }
 
   public static isDetached(structured: unknown): boolean {
-    return Object.isObject(structured) && Resources.claudeDetachedCallField in structured && structured[Resources.claudeDetachedCallField] === true;
+    return ClaudeTurn.isMarked(structured, Resources.claudeDetachedCallField);
+  }
+
+  private static isMarked(structured: unknown, field: string): boolean {
+    return Object.isObject(structured) && (structured as Readonly<Record<string, unknown>>)[field] === true;
   }
 
   private windowNoteOf(window: number, chosen: number): string {

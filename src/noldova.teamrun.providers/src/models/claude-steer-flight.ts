@@ -8,10 +8,12 @@
 
 import type { UUID } from "node:crypto";
 
+import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { SteerOutcome, TurnSteer } from "@noldova/teamrun.core";
 
 export class ClaudeSteerFlight {
   public readonly steer: TurnSteer;
+  public readonly message: SDKUserMessage;
   public readonly answer: PromiseWithResolvers<SteerOutcome> = Promise.withResolvers<SteerOutcome>();
   public uuid: UUID;
   public isNow: boolean;
@@ -20,8 +22,9 @@ export class ClaudeSteerFlight {
   public isDropped: boolean = false;
   public returned: Promise<void> = Promise.resolve();
 
-  public constructor(steer: TurnSteer, uuid: UUID, isNow: boolean) {
+  public constructor(steer: TurnSteer, message: SDKUserMessage, uuid: UUID, isNow: boolean) {
     this.steer = steer;
+    this.message = message;
     this.uuid = uuid;
     this.isNow = isNow;
   }

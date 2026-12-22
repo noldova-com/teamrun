@@ -2402,7 +2402,7 @@ export declare class Resources {
    */
   public static readonly deniedField: string;
   /**
-   * Name of the field a provider sets to `true` on the result of a call that moved to the background and still runs: `detached`.
+   * Name of the field a provider sets on the result of a call that moved to the background: `true` while the call still runs and `false` once it ended: `detached`.
    */
   public static readonly detachedField: string;
   /**

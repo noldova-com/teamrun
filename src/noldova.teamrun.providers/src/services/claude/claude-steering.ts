@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomUUID, type UUID } from "node:crypto";
 
 import type { SDKAssistantMessage, SDKPartialAssistantMessage, SDKUserMessage, SDKUserMessageReplay } from "@anthropic-ai/claude-agent-sdk";
 
@@ -219,16 +219,17 @@ export class ClaudeSteering {
       return false;
     if (this.listener !== listener || !Object.isNull(this.hold) || !Object.isNull(this.flight))
       return SteerOutcome.Held;
-    const flight = new ClaudeSteerFlight(steer, randomUUID(), this.movesNow(steer));
+    const uuid = randomUUID();
     let message: SDKUserMessage;
     try {
-      message = ClaudeSteering.messageOf(flight);
+      message = ClaudeSteering.messageOf(steer, uuid);
     }
     catch {
       return false;
     }
+    const flight = new ClaudeSteerFlight(steer, message, uuid, this.movesNow(steer));
     this.flight = flight;
-    this.hand(flight, message);
+    this.hand(flight);
     const outcome = await flight.answer.promise;
     return outcome === SteerOutcome.Held ? outcome : outcome === SteerOutcome.Accepted;
   }
@@ -249,7 +250,7 @@ export class ClaudeSteering {
     flight.uuid = randomUUID();
     flight.isNow = this.movesNow(flight.steer);
     flight.isDropped = false;
-    this.hand(flight, ClaudeSteering.messageOf(flight));
+    this.hand(flight);
   }
 
   private async recallAsync(flight: ClaudeSteerFlight): Promise<void> {
@@ -268,16 +269,14 @@ export class ClaudeSteering {
     flight.answer.reject(new InvalidOperationException(Resources.claudeSteerUnanswered));
   }
 
-  private hand(flight: ClaudeSteerFlight, message: SDKUserMessage): void {
-    this.send(message);
+  private hand(flight: ClaudeSteerFlight): void {
+    this.send({ ...flight.message, uuid: flight.uuid, priority: flight.isNow ? Resources.claudeSteerNow : Resources.claudeSteerNext });
     if (!flight.isNow)
       this.reading.start();
   }
 
-  private static messageOf(flight: ClaudeSteerFlight): SDKUserMessage {
-    const { steer } = flight;
-    return { ...ClaudePrompt.of(steer.text, steer.attachments, flight.uuid), priority: flight.isNow ? Resources.claudeSteerNow : Resources.claudeSteerNext,
-      ...steer.isPersonsOwn ? { origin: { kind: Resources.claudePersonOrigin } } : {} };
+  private static messageOf(steer: TurnSteer, uuid: UUID): SDKUserMessage {
+    return { ...ClaudePrompt.of(steer.text, steer.attachments, uuid), ...steer.isPersonsOwn ? { origin: { kind: Resources.claudePersonOrigin } } : {} };
   }
 
   private async cancelAsync(uuid: string): Promise<boolean> {

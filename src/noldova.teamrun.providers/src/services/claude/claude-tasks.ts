@@ -26,6 +26,7 @@ export class ClaudeTasks {
   private readonly commands: Map<string, string> = new Map();
   private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
   private readonly running: Map<string, RunningClaudeTask> = new Map();
+  private readonly movedCalls: Set<string> = new Set();
   private activity: (() => void) | null = null;
 
   public constructor(timer: ITimer = new NodeTimer(), interval: number = Resources.taskOutputFollowInterval) {
@@ -60,8 +61,22 @@ export class ClaudeTasks {
     }
   }
 
+  public callOf(taskId: string): string | null {
+    return this.running.get(taskId)?.toolUseId ?? null;
+  }
+
+  public isRunningCall(toolUseId: string): boolean {
+    return [...this.running.values()].some(t => t.toolUseId === toolUseId);
+  }
+
+  public takeMoved(toolUseId: string): boolean {
+    return this.movedCalls.delete(toolUseId);
+  }
+
   public async handleStartedAsync(message: SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void> {
     if (message.task_type === Resources.claudeMcpTaskType) {
+      if (!Object.isUndefined(message.tool_use_id))
+        this.movedCalls.add(message.tool_use_id);
       await this.startAsync(message, query, listener);
       return;
     }

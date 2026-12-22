@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { renameSync, writeFileSync } from "node:fs";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SteerOutcome, TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
@@ -654,5 +656,269 @@ export class ClaudeSteeringTests {
     const note = listener.details.find(t => t.text === "Still running");
     Assert.areEqual(JSON.stringify({ toolUseId: "tu-1", isError: false, [ProtocolResources.detachedField]: true }), JSON.stringify(note?.payload));
     Assert.areEqual(0, claude.query.closeCount);
+  }
+
+  @TestMethod
+  @TestData("Bash", "local_bash")
+  @TestData("mcp__slow__wait", "mcp_task")
+  public async saysACommandOrMcpToolThatMovedStillRunsUntilItsTaskEnds(tool: string, taskType: string): Promise<void> {
+    const isMcp = taskType === "mcp_task";
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", tool]]),
+      ...isMcp ? [] : [SteeredClaude.reports("tu-1", taskType)],
+      new WaitForInputStep(),
+      isMcp ? SteeredClaude.reports("tu-1", taskType) : SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
+      SteeredClaude.returns("tu-1", "Moved", isMcp ? [] : { [Resources.claudeMovedCommandField]: true }),
+      new MessageStateStep("started"),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-tu-1", "completed", "missing.output"),
+      ...SteeredClaude.says("42", [0, 1]),
+      SteeredClaude.ends("42", [0, 1]),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    claude.start(listener);
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    await claude.steerAsync();
+    await claude.endAsync();
+
+    const moved = listener.details.filter(t => t.text === "Moved");
+    Assert.areEqual(JSON.stringify([true, false].map(t => ({ toolUseId: "tu-1", isError: false, [ProtocolResources.detachedField]: t }))),
+      JSON.stringify(moved.map(t => t.payload)));
+    Assert.areEqual(1, new Set(moved.map(t => t.providerItemId)).size);
+  }
+
+  @TestMethod
+  public async saysACommandThatMovedAndEndedBeforeItsResultNoLongerRuns(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      SteeredClaude.reports("tu-1"),
+      new WaitForInputStep(),
+      SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-tu-1", "completed", "missing.output"),
+      SteeredClaude.returns("tu-1", "Moved", { [Resources.claudeMovedCommandField]: true }),
+      new MessageStateStep("started"),
+      ...SteeredClaude.says("42", [0, 1]),
+      SteeredClaude.ends("42", [0, 1]),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    claude.start(listener);
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    await claude.steerAsync();
+    await claude.endAsync();
+
+    Assert.areEqual(JSON.stringify([{ toolUseId: "tu-1", isError: false, [ProtocolResources.detachedField]: false }]),
+      JSON.stringify(listener.details.filter(t => t.text === "Moved").map(t => t.payload)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async saysASubAgentMovedOnlyWhenItWasNotStartedInTheBackground(isLaunchedThere: boolean): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", "Agent"]]),
+      SteeredClaude.reports("tu-1", "local_agent", isLaunchedThere),
+      new WaitForInputStep(),
+      SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
+      SteeredClaude.returns("tu-1", "Launched", { status: "async_launched", agentId: "task-tu-1" }),
+      new MessageStateStep("started"),
+      ...SteeredClaude.says("42", [0, 1]),
+      SteeredClaude.ends("42", [0, 1]),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    claude.start(listener);
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    await claude.steerAsync();
+    await claude.endAsync();
+
+    Assert.areEqual(JSON.stringify([{ toolUseId: "tu-1", isError: false, ...isLaunchedThere ? {} : { [ProtocolResources.detachedField]: true } }]),
+      JSON.stringify(listener.details.filter(t => t.text === "Launched").map(t => t.payload)));
+  }
+
+  @TestMethod
+  @TestData("cancelled")
+  @TestData("idle")
+  @TestData("close")
+  public async endsAReplyClaudeStartedItselfWithItsOwnResultWhenTheMessageIsNotRead(end: string): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      SteeredClaude.reports("server", "local_bash", true),
+      ...SteeredClaude.says("Started", [0]),
+      SteeredClaude.ends("Started", [0]),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-server", "completed", "missing.output"),
+      SdkMessages.messageStart(SteeredClaude.session, "33333333-3333-3333-3333-333333333333"),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-1", "WebFetch", {})], "claude-opus-5"),
+      SdkMessages.messageStop(SteeredClaude.session, "33333333-3333-3333-3333-333333333333"),
+      new WaitForInputStep(),
+      SteeredClaude.returns("tu-1", "Found"),
+      ...SteeredClaude.wakes("The page says yes"),
+      ...end === "cancelled" ? [new MessageStateStep("cancelled"), new WaitForCloseStep()]
+        : end === "idle" ? [SdkMessages.sessionState(SteeredClaude.session, "idle"), new WaitForCloseStep()] : []
+    ]);
+    const first = new RecordingTurnListener();
+    const reply = claude.follow(new RecordingTurnListener());
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(reply, new AbortController().signal);
+    claude.start(first);
+    await claude.endAsync();
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    void claude.steerAsync().catch(() => null);
+    const result = await woken;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null]), JSON.stringify([result.outcome, result.error]));
+    Assert.isTrue(reply.texts.includes("The page says yes"));
+  }
+
+  @TestMethod
+  public async goesOnInAReplyClaudeStartedItselfWhenTheMessageIsReadAfterItsFirstResult(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      SteeredClaude.reports("server", "local_bash", true),
+      ...SteeredClaude.says("Started", [0]),
+      SteeredClaude.ends("Started", [0]),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-server", "completed", "missing.output"),
+      SdkMessages.messageStart(SteeredClaude.session, "33333333-3333-3333-3333-333333333333"),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-1", "Bash", {})], "claude-opus-5"),
+      SdkMessages.messageStop(SteeredClaude.session, "33333333-3333-3333-3333-333333333333"),
+      new WaitForInputStep(),
+      SteeredClaude.reports("tu-1"),
+      new WaitForInputStep(),
+      SdkMessages.taskUpdated(SteeredClaude.session, "task-tu-1", true),
+      SteeredClaude.returns("tu-1", "Moved", { [Resources.claudeMovedCommandField]: true }),
+      ...SteeredClaude.wakes("The build goes on"),
+      new MessageStateStep("started"),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-tu-1", "completed", "missing.output"),
+      ...SteeredClaude.says("42", [2]),
+      SteeredClaude.ends("42", [2]),
+      new WaitForCloseStep()
+    ]);
+    const first = new RecordingTurnListener();
+    const reply = claude.follow(new RecordingTurnListener());
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(reply, new AbortController().signal);
+    claude.start(first);
+    await claude.endAsync();
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    const taken = await claude.steerAsync();
+    const result = await woken;
+
+    Assert.areEqual(true, taken);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null]), JSON.stringify([result.outcome, result.error]));
+    Assert.areEqual("none,next,now", claude.priorities());
+    Assert.areEqual("The build goes on,42", reply.texts.filter(t => t === "The build goes on" || t === "42").join());
+    Assert.areEqual(JSON.stringify([true, false].map(t => ({ toolUseId: "tu-1", isError: false, [ProtocolResources.detachedField]: t }))),
+      JSON.stringify(reply.details.filter(t => t.text === "Moved").map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async keepsItsChatOpenForWebCallsThatMovedPastAnotherWakeUntilClaudeCodeIsIdle(): Promise<void> {
+    const idle = new GateStep();
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      SteeredClaude.reports("server", "local_bash", true),
+      ...SteeredClaude.uses([["tu-1", "WebSearch"], ["tu-2", "WebSearch"]]),
+      new WaitForInputStep(),
+      SteeredClaude.returns("tu-1", "Still running", { [Resources.claudeDetachedCallField]: true }),
+      SteeredClaude.returns("tu-2", "Still running", { [Resources.claudeDetachedCallField]: true }),
+      new MessageStateStep("started"),
+      ...SteeredClaude.says("42", [0, 1]),
+      SteeredClaude.ends("42", [0, 1]),
+      SdkMessages.taskNotification(SteeredClaude.session, "task-server", "completed", "missing.output"),
+      ...SteeredClaude.wakes("The server ended"),
+      idle,
+      SdkMessages.sessionState(SteeredClaude.session, "idle"),
+      new WaitForCloseStep()
+    ]);
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    claude.start(first);
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+    await claude.steerAsync();
+    await claude.endAsync();
+    await woken;
+    await idle.reached;
+
+    await claude.passAsync(claude.host.timings.idleLimit);
+    const closedWhileRunning = claude.query.closeCount;
+    idle.open();
+    await claude.passAsync(0);
+    await claude.passAsync(claude.host.timings.idleLimit);
+
+    Assert.areEqual(0, closedWhileRunning);
+    Assert.areEqual(1, claude.query.closeCount);
+  }
+
+  @TestMethod
+  public async waitsNoLongerForAWebCallThatMovedOnceThePersonStopsTheReply(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", "WebSearch"]]),
+      new WaitForInputStep(),
+      SteeredClaude.returns("tu-1", "Still running", { [Resources.claudeDetachedCallField]: true }),
+      new MessageStateStep("started"),
+      new WaitForInterruptStep(),
+      SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]),
+      new WaitForCloseStep()
+    ]);
+    claude.start(new RecordingTurnListener());
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    await claude.steerAsync();
+    claude.stop.abort();
+    const result = await claude.endAsync();
+    await claude.passAsync(0);
+    await claude.passAsync(claude.host.timings.idleLimit);
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual(1, claude.query.closeCount);
+  }
+
+  @TestMethod
+  public async sendsAMessageAgainWithThePictureItReadFirstWhenTheFileIsGoneSince(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      new WaitForInputStep(),
+      SteeredClaude.reports("tu-1"),
+      new WaitForInputStep(),
+      SteeredClaude.returns("tu-1"),
+      new MessageStateStep("started"),
+      ...SteeredClaude.says("42", [0, 2]),
+      SteeredClaude.ends("42", [0, 2]),
+      new WaitForCloseStep()
+    ]);
+    const path = claude.host.directory.resolve("map.png");
+    writeFileSync(path, "map");
+    claude.start(new RecordingTurnListener());
+    await claude.offeredAsync(SteeredClaude.open);
+    const takeBack = Promise.withResolvers<boolean>();
+    claude.query.takeBack = takeBack.promise;
+
+    const steered = claude.steerAsync("Look", true, [new MessageAttachment("map.png", "image/png", 3, path)]);
+    await claude.sentAsync(2);
+    renameSync(path, `${path}.gone`);
+    takeBack.resolve(true);
+
+    Assert.areEqual(true, await steered);
+    Assert.areEqual(TurnOutcome.Completed, (await claude.endAsync()).outcome);
+    Assert.areEqual("none,next,now", claude.priorities());
+    Assert.areEqual(JSON.stringify(claude.query.inputs[1]?.message), JSON.stringify(claude.query.inputs[2]?.message));
   }
 }

@@ -2523,6 +2523,7 @@ export class Resources {
   public static readonly claudeMcpToolPrefix: string = "mcp__";
   public static readonly claudeWebTools: readonly string[] = ["WebSearch", "WebFetch"];
   public static readonly claudeDetachedCallField: "detachedToolCall" = "detachedToolCall";
+  public static readonly claudeMovedCommandField: string = "backgroundedToDeliverMessage";
   public static readonly claudeSteerNow: "now" = "now";
   public static readonly claudeSteerNext: "next" = "next";
   public static readonly claudePersonOrigin: "human" = "human";
