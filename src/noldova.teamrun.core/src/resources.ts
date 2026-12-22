@@ -861,7 +861,7 @@ export class Resources {
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
-  public static readonly providerUpdatesMigrationId: string = "20261222210000_ProviderUpdates";
+  public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
   public static readonly providerUpdatesTable: string = "providerUpdates";
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
   public static readonly saveProviderUpdate: string =

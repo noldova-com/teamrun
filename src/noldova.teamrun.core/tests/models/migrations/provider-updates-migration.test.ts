@@ -21,7 +21,7 @@ export class ProviderUpdatesMigrationTests {
     migration.apply(builder);
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
 
-    Assert.areEqual("20261222210000_ProviderUpdates", migration.id);
+    Assert.areEqual("20261222220000_ProviderUpdates", migration.id);
     Assert.areEqual(1, statements.length);
     Assert.isTrue(statements[0]?.includes("CREATE TABLE \"providerUpdates\"") ?? false);
   }
