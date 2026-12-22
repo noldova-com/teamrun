@@ -1768,9 +1768,6 @@ export class Resources {
   public static readonly unreadMessageLength: number = 200;
   public static readonly replyNotStartedEnding: string = "didn't start";
   public static readonly unknownTeammate: string = "a teammate";
-  private static readonly endingSpacePattern: RegExp = /\s+/gu;
-  private static readonly endingStopPattern: RegExp = /[.\s]+$/u;
-  private static readonly turnFailedOpening: string = "The provider's turn failed: ";
   public static readonly wakeReadWhole: string = "Read a message whole with `teamrun_list_messages`.";
   public static readonly unfinishedReplyEndings: ReadonlyMap<MessageStatus, string> = new Map([[MessageStatus.Cancelled, "was cancelled"],
     [MessageStatus.Failed, "failed"], [MessageStatus.Interrupted, "was interrupted"]]);
@@ -1978,6 +1975,9 @@ export class Resources {
   public static readonly contextWindowUnavailable: string = "This model doesn't take a chosen context window.";
   public static readonly sustainEntryProviderMissing: string = "That provider no longer exists.";
   private static foldTable: ReadonlyMap<string, string> | null = null;
+  private static readonly endingSpacePattern: RegExp = /\s+/gu;
+  private static readonly endingStopPattern: RegExp = /[.\s]+$/u;
+  private static readonly turnFailedOpening: string = "The provider's turn failed: ";
   private static readonly activityReplyPredicate: string =
     `EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') NOT IN ('${DetailKind.Text}', '${DetailKind.Error}', '${DetailKind.Plan}') `
     + "AND json_type(d.value, '$.parentSequence') IS NULL AND coalesce(json_extract(d.value, '$.payload.itemType'), '') != 'imageGeneration' "
