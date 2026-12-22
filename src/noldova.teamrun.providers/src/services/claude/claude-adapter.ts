@@ -1047,7 +1047,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return JSON.stringify([command.executable, request.provider?.id ?? null, request.provider?.apiKeyId ?? null, profileDir, request.workingDirectory,
       request.instructions, request.requested.model, effort, request.requested.speed, request.requested.mode, request.requested.planFirst,
       request.requested.contextWindow, environment,
-      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
+      request.sharedServers.map(t => [t.toJson(), request.sharedValues.fingerprintOf(t.name)]), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
       request.extraDirectories, request.memory?.followsTeammate ?? null, Object.isNull(request.provider) ? null : request.provider.serverAddress]);
   }
 
