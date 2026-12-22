@@ -5284,7 +5284,7 @@ export class ClaudeAdapterTests {
   @TestData("before", "default")
   @TestData("after", "default")
   @TestData("never", "")
-  @TestData("always", "default,plan,default")
+  @TestData("always", "default,plan,default,default")
   public async returnsAPlanChosenDirectlyToPlanEachTimePlanFirstIsTurnedOnAfterClaudeLeftIt(told: string, expected: string): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
