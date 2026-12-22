@@ -693,7 +693,7 @@ export declare enum MethodName {
   ChatSetMemberMode = "ChatSetMemberMode",
   /**
    * Sets a teammate's model, effort and speed in one chat, or `null` to follow the teammate's own; it applies from the teammate's next reply in the chat.
-   * A value the teammate's provider doesn't offer is refused with `invalidParams`, naming it and what the provider offers; the chat gets a line,
+   * A value the teammate's provider doesn't offer is refused with `invalidParams`, naming it and what the provider offers. Only a change to the stored choice adds a line,
    * a note whose `source` is `memberSettingsSource`, saying who set what. With a `senderToken`, the teammate whose turn holds it sets them, in
    * that turn's chat only.
    * Parameters: `ChatMemberSettingsParams`. Result: `ChatMember`.

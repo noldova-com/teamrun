@@ -22,6 +22,28 @@ import { StoredEffort } from "../../fixtures/stored-effort.fixture.js";
 @TestClass
 export class MemberSettingsTests {
   @TestMethod
+  public async skipsHistoryAndMessageEventsWhenTheStoredChoiceIsUnchanged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.speeds = { "fake-large": ["fast"] };
+    const chat = await host.createChatAsync();
+    const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const before = host.listener.count(EventName.MessageCreated);
+    const choices = [null, new ChatMemberSettings(null, null), new ChatMemberSettings("fake-large", null),
+      new ChatMemberSettings("fake-large", "high"), new ChatMemberSettings("fake-large", "high", "fast"), null];
+
+    for (const choice of choices) {
+      const params = new ChatMemberSettingsParams(chat.id, alice.id, choice);
+      const member = await host.engine.setMemberSettingsAsync(params);
+      const repeated = ChatMember.fromJson((await MemberSettingsTests.dispatchAsync(host, params)).payload);
+      Assert.areEqual(JSON.stringify(member.toJson()), JSON.stringify(repeated.toJson()));
+    }
+
+    Assert.areEqual(4, host.listener.count(EventName.MessageCreated) - before);
+    Assert.areEqual(4, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
+  }
+
+  @TestMethod
   public async setsATeammatesModelAndEffortForTheChatPostsALineAndRunsItsNextTurnWithThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-large": ["fast"] };
@@ -206,6 +228,8 @@ export class MemberSettingsTests {
       if (Object.isNull(token) || request.instructions?.startsWith("Alice") !== true)
         return;
       await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null), token));
+      const repeated = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null), token));
+      Assert.areEqual("fake-large", ChatMember.fromJson(repeated.payload).settings?.model);
       for (const params of [new ChatMemberSettingsParams(other.id, bob.id, new ChatMemberSettings("fake-large", null), token),
         new ChatMemberSettingsParams(chat.id, carol.id, new ChatMemberSettings("fake-large", null), token),
         new ChatMemberSettingsParams(chat.id, "nobody", new ChatMemberSettings("fake-large", null), token)])
@@ -222,6 +246,7 @@ export class MemberSettingsTests {
     Assert.areEqual(JSON.stringify({ source: ProtocolResources.memberSettingsSource, teammateId: bob.id, teammateName: "Bob", byTeammateId: alice.id, byName: "Alice",
       settings: { model: "fake-large", effort: null, speed: null } }), JSON.stringify(line?.details[0]?.payload));
     Assert.areEqual("Alice set Bob's model fake-large for this chat.", line?.details[0]?.text);
+    Assert.areEqual(1, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound].join(","), refusals.join(","));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
     Assert.areEqual("fake-large", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.settings?.model);
@@ -240,6 +265,8 @@ export class MemberSettingsTests {
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob write the release notes", alice, bob);
 
     const member = ChatMember.fromJson((await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("opus", "high")))).payload);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("opus-5", "high")));
+    Assert.areEqual(1, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
     const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
     host.adapter.models = ["opus-6", "opus-5"];
     host.adapter.movingIds = { "opus-6": ["opus"] };

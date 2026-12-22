@@ -1168,7 +1168,7 @@ export class ComposerComponent {
     const teammate = this.responder();
     if (!Object.isNull(teammate)) {
       const own = model === teammate.model;
-      if (model !== this.chosenModel())
+      if (model !== this.chosenModel() || (own && !Object.isNull(model) && this.memberSettings()?.model === model))
         void this.chooseForChat(teammate, model, own ? teammate.effort : null, own ? teammate.speed : null);
       return;
     }
