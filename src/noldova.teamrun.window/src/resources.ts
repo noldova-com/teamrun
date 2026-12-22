@@ -316,6 +316,10 @@ export class Resources {
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
   public static readonly gitHubReferenceHost: string = "github.com";
+  public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
+  public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
+  public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
+  public static readonly gitHubRepositoryUnseen: string = "GitHub finds no such repository for your sign-in.";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly terminalOwnerField: string = "owner";
@@ -325,6 +329,9 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
+  public static readonly focusedLineSelector: string = "nol-teamrun-work-line .work-open:focus";
+  public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
@@ -550,15 +557,29 @@ export class Resources {
     [ReferenceState.ClosedNotPlanned]: "Closed"
   };
   public static readonly chatChangesViewName: string = "teamrun.chatChanges";
-  public static readonly chatChangesTitle: string = "Changes";
+  public static readonly chatChangesTitle: string = "Work";
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
-  public static readonly chatUncommittedHeading: string = "Uncommitted";
-  public static readonly chatNoPullRequestsText: string = "This chat hasn't opened or touched a pull request.";
-  public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
-  public static readonly chatNoUncommittedText: string = "No uncommitted changes";
-  public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
-  public static readonly chatPullRequestFailureSeparator: string = "\n";
+  public static readonly chatUncommittedHeading: string = "Uncommitted changes";
+  public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
+  public static readonly workScopeLabel: string = "Chats";
+  public static readonly workThisChatLabel: string = "This chat";
+  public static readonly workAllChatsLabel: string = "All chats";
+  public static readonly workNothingOpenText: string = "No open pull requests.";
+  public static readonly workSignedOutText: string = "You're signed out of GitHub.";
+  public static readonly workSignInLabel: string = "Sign in";
+  public static readonly chatLinesUnreadText: string = "Couldn't read changes.";
+  public static readonly everyChatKey: string = "*";
+  public static readonly accessFailureKey: string = "access";
+  public static readonly createdFailureKey: string = "created";
+  public static readonly teammateFailureSource: string = "teammate";
+  public static readonly repositoryFailureSource: string = "repository";
+  public static readonly branchFailureSource: string = "branch";
+  public static readonly numberFailureSource: string = "number";
+  public static readonly pushLogFailureSource: string = "pushLog";
+  public static readonly writtenFailureSource: string = "written";
+  public static readonly folderFailureSource: string = "folder";
+  public static readonly headFailureSource: string = "head";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -709,6 +730,7 @@ export class Resources {
   public static readonly followIgnoreFilesHint: string = "Leaves out build output and other ignored files, so the folder fits";
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
+  public static readonly gitAccountsSettingsPage: string = "git.accounts";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";
@@ -2575,6 +2597,14 @@ export class Resources {
     return count === 1 ? "Show 1 more pull request" : `Show ${count} more pull requests`;
   }
 
+  public static formatFailedCount(count: number): string {
+    return `${count} failed`;
+  }
+
+  public static formatWorkGroupKey(scope: string, id: string): string {
+    return `${scope}:${id}`;
+  }
+
   public static formatCheckFailed(name: string): string {
     return `${name} failed`;
   }
@@ -2582,7 +2612,19 @@ export class Resources {
   public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
       ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
-    return `${name}: ${counts.join(", ")}`;
+    return counts.length === 0 ? name : `${name}: ${counts.join(", ")}`;
+  }
+
+  public static formatFailureKey(source: string, id: string): string {
+    return `${source}:${id}`;
+  }
+
+  public static formatNamedFailure(name: string, failure: string): string {
+    return `${name}: ${failure}`;
+  }
+
+  public static formatTryAgain(source: string): string {
+    return `${Resources.tryAgainLabel}: ${source}`;
   }
 
   public static formatNumberedPullRequest(repository: string, number: number): string {
@@ -2649,6 +2691,10 @@ export class Resources {
 
   public static formatLightDark(light: string, dark: string): string {
     return `light-dark(${light}, ${dark})`;
+  }
+
+  public static formatGitHubSignInKey(host: string | null, login: string): string {
+    return `${host ?? Resources.gitHubReferenceHost}/${login.toLowerCase()}`;
   }
 
   public static formatPullRequestRepositoryKey(host: string, path: string): string {
@@ -3976,6 +4022,10 @@ export class Resources {
 
   public static formatStepSelector(step: number): string {
     return `li[data-step="${step}"]`;
+  }
+
+  public static formatGroupButtonSelector(sequence: number): string {
+    return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
   }
 
   public static formatRunNoteSelector(step: number): string {

@@ -139,7 +139,7 @@ export class WorkLineComponent {
     || this.working().some(t => this.formatter.canStop(t)));
   protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
     || this.runningKinds() > 0 && this.waiting().length > 0);
-  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
+  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().listed : [],
     ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.flatMap(t => t.entries) : []]);
   private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
     const live = this.state.liveIn(this.working());

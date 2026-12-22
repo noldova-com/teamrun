@@ -10,6 +10,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import { AngularSpecs } from "../parts/angular-specs.ts";
 import type { SpecPart } from "../parts/spec-part.ts";
 import { AngularProject } from "../angular/angular-project.ts";
 import type { AngularTestRun } from "../angular/angular-test-run.ts";
@@ -89,9 +90,9 @@ export class AngularTestCheck implements ISelectableCheck {
         return await this.totalAsync(await this.project.mergeAsync(this.mergedParts, output), await this.project.specFilesAsync(), null, true, output);
       await this.project.prepareAsync(output);
       if (!Object.isNull(this.part)) {
-        const files = await this.project.partFilesAsync(this.part);
-        output.write(`Running part ${this.part.label} of the Angular tests: ${files.length} spec files, chosen by size.\n`);
-        return await this.totalAsync(await this.project.testPartAsync(files, output), files, this.part.label, true, output);
+        const specs = await this.project.partSpecsAsync(this.part);
+        output.write(`Running part ${this.part.label} of the Angular tests: ${specs.files.length} spec files, about ${Math.round(specs.seconds)} s of tests by ${AngularSpecs.TIMES_FILE}, ${specs.untimed.length} of them by their size.\n`);
+        return await this.totalAsync(await this.project.testPartAsync(specs.files, output), specs.files, this.part.label, true, output);
       }
       const run = await this.project.testAsync(include, !Object.isNull(this.flaky), output);
       await this.flaky?.addAsync(run.retried.map(t => new FlakyTest(AngularTestCheck.TOTALS_TITLE, t.file, t.name, t.failure)), output);

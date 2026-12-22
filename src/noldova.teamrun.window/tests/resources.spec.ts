@@ -111,10 +111,11 @@ describe("Resources", () => {
   });
 
   it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
+    const gitSettingsPageNeverShown = "git.accounts";
     const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 
     expect(all.length).toBeGreaterThan(400);
-    expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon)).toEqual([]);
+    expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon && t !== gitSettingsPageNeverShown)).toEqual([]);
   });
 
   it("names a provider choice once when its label repeats the kind's name", () => {

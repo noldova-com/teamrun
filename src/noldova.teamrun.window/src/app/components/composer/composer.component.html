@@ -181,10 +181,11 @@ LICENSE file in the root directory of this source tree.
         @if (!selectedModel() && chosenModel(); as model) {
           <button type="button" nol-menu-item [label]="resources.formatUnlistedModel(model)" [checked]="true" [disabled]="true"></button>
         }
-        @if (chosenDescriptor(); as descriptor) {
+        @let defaultChoice = providerDefaultChoice();
+        @if (defaultChoice !== undefined && chosenDescriptor(); as descriptor) {
           <button type="button" nol-menu-item [label]="resources.formatProviderDefault(descriptor.displayName, defaultModelName())"
             [checked]="chosenModel() === null || catalog().isAlias(selectedModel())" [disabled]="modelsLoading() || locked()"
-            (triggered)="selectModel(null)"></button>
+            (triggered)="selectModel(defaultChoice)"></button>
         }
         @for (choice of catalog().choices; track choice.id) {
           @if (choice.unavailableReason; as reason) {

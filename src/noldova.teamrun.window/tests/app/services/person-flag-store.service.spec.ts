@@ -11,8 +11,10 @@ import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatRewoundPayload, EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList } from "@noldova/teamrun.protocol";
 
 import { PersonFlagStoreService } from "../../../src/app/services/person-flag-store.service";
+import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { NotedTab } from "../../fixtures/noted-tab.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { ResyncCase } from "../../fixtures/resync-case.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -260,6 +262,38 @@ describe("PersonFlagStoreService", () => {
 
     expect([left, ids(store.elsewhereOf("c3", ["alice"])), ids(store.ofTeammate("alice"))])
       .toEqual([["f7", "f8"], ["f7", "f8", "f10"], ["f7", "f8", "f10"]]);
+  });
+
+  it("notes the tab of each chat with an open flag once, from the first read until its last flag goes or the store is released", async () => {
+    const noted = (): readonly (string | undefined)[] => context.notedTabs.map(t => t.instance);
+    const store = await listen(branch, price, other);
+    const read = [...context.notedTabs];
+
+    await store.endAsync(branch);
+    const oneLeft = [...context.notedTabs];
+    await store.endAsync(price);
+    const settled = noted();
+    SampleFlags.emitIn(context, "c1", branch);
+    const again = noted();
+    SampleFlags.emitIn(context, "c2");
+    const removed = noted();
+    PersonFlagStoreService.release(context);
+
+    expect(read).toEqual(["c1", "c2"].map(t => new NotedTab(Resources.conversationDocumentName, "For you, no rush", t)));
+    expect([oneLeft.length, oneLeft[0] === read[0], settled, again, removed, noted()]).toEqual([2, true, ["c2"], ["c2", "c1"], ["c1"], []]);
+  });
+
+  it("notes no tab once released, also when the person's done with a flag only answers afterwards", async () => {
+    const answer = new DeferredResponse();
+    const store = await listen(branch, other);
+    context.answer(MethodName.PersonFlagDone, () => answer.promise);
+
+    const ended = store.endAsync(other);
+    PersonFlagStoreService.release(context);
+    answer.resolve(null);
+    await ended;
+
+    expect([ids(store.flags()), context.notedTabs]).toEqual([["f1", "f3"], []]);
   });
 
   it("ends a flag at once when the person is done with it, and keeps it when that fails", async () => {
