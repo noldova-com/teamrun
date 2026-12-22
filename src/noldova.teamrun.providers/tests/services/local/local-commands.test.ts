@@ -23,19 +23,25 @@ import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-serve
 @TestClass
 export class LocalCommandsTests {
   private static readonly PATIENCE: number = 30_000;
+  private static readonly LIMIT: number = 120_000;
 
   @TestMethod
   public async goesOnInTheBackgroundPastItsLimitAndTellsTheModelTheEndInANewReplyAsync(): Promise<void> {
-    await using chat = await SharedChat.startWithCommandLimitAsync(1, LocalCommandsTests.run("begun", "finished"), { text: "Waiting." }, { text: "It finished." });
+    await using chat = await SharedChat.startWithCommandLimitAsync(LocalCommandsTests.LIMIT, LocalCommandsTests.run("begun", "finished"), { text: "Waiting." }, { text: "It finished." });
     const wake = new WakeTurn({ WAKE: "1" });
     chat.listener.wakeTurns.push(wake);
 
-    const first = await chat.runAsync([], { mode: "allow-all" });
+    const replying = chat.runAsync([], { mode: "allow-all" });
+    await Wait.untilOrSettled(() => chat.listener.movables.length === 1, replying);
+    const early = chat.timer.pendingWithin(LocalCommandsTests.LIMIT - 1);
+    chat.timer.advance(LocalCommandsTests.LIMIT);
+    const first = await replying;
     const running = chat.listener.taskStarts.length;
     LocalCommandsTests.release(chat);
     await LocalCommandsTests.endedAsync(chat);
     const woken = await LocalCommandsTests.followAsync(wake);
 
+    Assert.areEqual(0, early);
     const told = chat.toldAt(1);
     Assert.areEqual(TurnOutcome.Completed, first.outcome);
     Assert.areEqual(1, running);
@@ -52,11 +58,16 @@ export class LocalCommandsTests {
 
   @TestMethod
   public async waitsAsLongAsTheModelAsksForACommandsResultAsync(): Promise<void> {
-    await using chat = await SharedChat.startWithCommandLimitAsync(1, SharedChat.call("run_command", { command: "echo done", wait_seconds: 600 }));
+    await using chat = await SharedChat.startWithCommandLimitAsync(LocalCommandsTests.LIMIT, LocalCommandsTests.run("begun", "finished", { wait_seconds: 600 }));
 
-    await chat.runAsync([], { mode: "allow-all" });
+    const running = chat.runAsync([], { mode: "allow-all" });
+    await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
+    const waits = [chat.timer.pendingWithin(599_999), chat.timer.pendingWithin(600_000)];
+    LocalCommandsTests.release(chat);
+    await running;
 
-    Assert.areEqual("done\n[exit code 0]", chat.toldAt(1).replaceAll("\r", String.empty));
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify(waits));
+    Assert.areEqual("begun\nfinished\n[exit code 0]", chat.toldAt(1).replaceAll("\r", String.empty));
     Assert.areEqual(0, chat.listener.taskStarts.length);
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([chat.listener.movables.length, chat.listener.settledCommands.length]));
   }

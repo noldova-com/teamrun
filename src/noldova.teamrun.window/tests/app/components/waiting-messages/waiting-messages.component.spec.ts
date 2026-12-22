@@ -14,6 +14,7 @@ import {
   MessageSendParams,
   MessageStatus,
   MethodName,
+  SteerHold,
   WaitingMessage,
   WaitingNotice,
   WaitingNoticeKind
@@ -30,6 +31,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { TextCover } from "../../../fixtures/text-cover.fixture";
 import { WaitingMessagesFixture as Waiting } from "../../../fixtures/waiting-messages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -99,6 +101,31 @@ describe("WaitingMessagesComponent", () => {
     expect(list.section).toBeNull();
   });
 
+  describe.each([["wide", 900], ["narrow", 360]])("in a %s chat", (_, width) => {
+    afterEach(() => AppearanceFixture.reset());
+
+    it.each([
+      ["one line", "Skip the slow tests.", ThemeMode.Light], ["one line", "Skip the slow tests.", ThemeMode.Dark],
+      ["many lines", "Skip the slow tests, then list every failure. ".repeat(12), ThemeMode.Light],
+      ["many lines", "Skip the slow tests, then list every failure. ".repeat(12), ThemeMode.Dark]
+    ])("puts a waiting message's button under its box in the row of Waiting, over no text, with %s: %s, %s", async (_lines, text, mode) => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      await list.renderAsync();
+      list.root.style.width = `${width}px`;
+      await list.listAsync("c1", Waiting.waiting("w1", text), Waiting.waiting("w2", text, MessageDelivery.Steer));
+      await Wait.until(() => expect(list.bubbles.map(t => t.querySelector(".nol-markdown-view")?.textContent?.trim())).toEqual([text.trim(), text.trim()]),
+        MarkdownWait.coldImport);
+      const texts = list.bubbles.map(t => Waiting.present(t.querySelector(".nol-markdown-view")));
+      const buttons = [...list.root.querySelectorAll(".nol-teamrun-waiting-menu")];
+
+      expect(texts.map(t => TextCover.lineCountOf(t) > 1)).toEqual([text.length > 40, text.length > 40]);
+      expect(buttons).toHaveLength(2);
+      expect(buttons.map((t, index) => TextCover.isUnder(t, Waiting.present(list.bubbles[index]?.querySelector(".nol-message-content"))))).toEqual([true, true]);
+      expect(buttons.map((t, index) => TextCover.areInOneRow([t, Waiting.present(list.states[index])]))).toEqual([true, true]);
+      expect(TextCover.of(buttons, texts)).toEqual([]);
+    });
+  });
+
   it("names a message's way in Waiting's tooltip, or why a Steer message waits while the reply's provider can't steer, until the reply ends, and shows a failure in its place", async () => {
     context.answer(MethodName.ProviderKindList, () => [Waiting.steerless.toJson(), SampleData.claude.toJson()]);
     await list.renderAsync();
@@ -122,6 +149,18 @@ describe("WaitingMessagesComponent", () => {
 
     context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
     await Wait.until(() => expect(list.states.map(t => Waiting.describedBy(t))).toEqual(["Steer", "Queue", ""]));
+  });
+
+  it("says why a Steer message still waits while the reply's provider takes one at other times, by the provider's name", async () => {
+    await list.renderAsync();
+    const steered = Waiting.waiting("w1", "look again", MessageDelivery.Steer);
+    const name = ChatStoreService.of(context).kinds().find(t => t.id === ChatStoreService.of(context).runningReplyOf("c1")?.provenance?.requested.kind)?.displayName;
+    await list.listAsync("c1", steered.withHold(SteerHold.Tool), steered.withHold(SteerHold.Question), steered.withHold(SteerHold.ReplyEnd), steered);
+
+    await Wait.until(() => expect(list.states.map(t => Waiting.describedBy(t))).toEqual([`Waits until ${name} uses a tool or the reply ends.`,
+      "Waits until the question is answered.", `Waits for the reply to end. This version of ${name} can't read a message during its reply.`, "Steer"]));
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(Waiting.describedBy(Waiting.present(list.states[0]))).toBe("Waits until the teammate uses a tool or the reply ends."));
   });
 
   it("offers Edit, Send now and then Remove past a divider, sends or removes the one asked, and offers Edit only while it may", async () => {

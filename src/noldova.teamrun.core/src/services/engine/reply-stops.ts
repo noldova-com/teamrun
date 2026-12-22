@@ -13,6 +13,7 @@ import { type ChatIdParams, DetailKind, ErrorCode, Event, EventName, type Messag
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import { ReplyStop } from "../../models/reply-stop.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { EngineServices } from "./engine-services.js";
@@ -45,6 +46,7 @@ export class ReplyStops {
     if (Object.isUndefined(item) || Object.isUndefined(completion) || item.isEnded)
       return this.cancelAfterTurnAsync(await this.requireMessageAsync(params.messageId));
 
+    item.run.noteStopper(new ReplyStop());
     await this.stopAsync(item);
     await item.ended;
     if (group.every(t => t.isEnded))
@@ -52,7 +54,7 @@ export class ReplyStops {
     return this.requireMessageAsync(params.messageId);
   }
 
-  public async cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]> {
+  public async cancelChatAsync(params: ChatIdParams, teammateName: string | null = null): Promise<readonly Message[]> {
     const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
     if (Object.isUndefined(group) || Object.isUndefined(completion))
@@ -60,6 +62,9 @@ export class ReplyStops {
 
     const open = group.filter(t => !t.isEnded && !t.run.isCancelled);
     const known = new Set(group);
+    const stop = new ReplyStop(teammateName);
+    for (const item of open)
+      item.run.noteStopper(stop);
     await Promise.all(group.map(t => this.stopAsync(t)));
     await completion;
     const listed = [...open, ...group.filter(t => !known.has(t))].filter(t => !this.listedByStop.has(t));
@@ -72,6 +77,9 @@ export class ReplyStops {
     const ids = new Set(params.messageIds);
     const running = [...this.state.groups.values()].flat()
       .filter(t => ids.has(t.message.id) && t.isStarted && !t.isEnded && (t.run.isCancelled || this.isWorking(t)));
+    const stop = new ReplyStop();
+    for (const item of running)
+      item.run.noteStopper(stop);
     await Promise.all(running.filter(t => !t.run.isCancelled).map(t => this.stopAsync(t)));
     await Promise.all(running.map(t => this.waitForEndAsync(t)));
     return Promise.all(running.map(t => this.requireMessageAsync(t.message.id)));

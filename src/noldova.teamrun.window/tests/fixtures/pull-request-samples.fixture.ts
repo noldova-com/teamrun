@@ -9,8 +9,8 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, CheckState, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestHead, HostPullRequestHeads, HostReference, ReferenceKind,
-  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestHead,
+  HostPullRequestHeads, HostReference, HostSignIn, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { CreatedPullRequest, Message, MessageAuthor, MessageStatus, PullRequestHead, TeammatePullRequest } from "@noldova/teamrun.protocol";
 
 import { ChatPullRequest } from "../../src/app/models/chat-pull-request";
@@ -54,6 +54,11 @@ export class PullRequestSamples {
 
   public static names(list: ChatPullRequestList): readonly string[] {
     return list.items.map(t => `${t.item.reference.repository} ${t.item.reference.number}`);
+  }
+
+  public static accounts(...logins: readonly string[]): JsonValue {
+    return new HostAccountList(logins.map((t, index) => new HostAccountEntry(index + 1,
+      HostSignIn.signedIn(new HostAccount(t, null, null, ["repo"]))))).toJson();
   }
 
   public static failure(message: string): RuntimeRequestException {

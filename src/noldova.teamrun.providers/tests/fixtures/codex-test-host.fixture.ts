@@ -9,15 +9,16 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { type ILog, type ITimer, TurnRequest } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
+import { AuthStatus, DetailKind, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type IOrphanSweep, NodeProcessStarter, ProcessCommand, ProcessTerminator,
   ProviderTimings } from "@noldova/teamrun.providers";
 
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
+import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
@@ -74,6 +75,13 @@ export class CodexTestHost implements AsyncDisposable {
   public createRequest(prompt: string, provider: Provider | null = null, resume: string | null = null, model: string | null = null, effort: string | null = null,
     speed: string | null = null, mode: string | null = null, contextWindow: number | null = null): TurnRequest {
     return new TurnRequest(provider, this.directory.path, prompt, new RequestedSettings("codex", model, effort, speed, mode, false, contextWindow), resume);
+  }
+
+  public async readTerminatesAsync(adapter: CodexAdapter, result: TurnResult): Promise<string> {
+    const listener = new RecordingTurnListener();
+    await adapter.runTurn(new TurnRequest(null, this.directory.path, "role-payload", new RequestedSettings("codex", null, null), result.nativeSessionId), listener,
+      new AbortController().signal);
+    return JSON.stringify(JSON.parse(String(listener.details.find(t => t.kind === DetailKind.Text)?.text)).terminates);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

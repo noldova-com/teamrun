@@ -7,6 +7,79 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.34
+
+### Added
+
+- **Open pull requests beside each teammate:** the chat's teammates show how many open pull requests they have and whether a check fails (#1453).
+  Point at the number or reach it with the keyboard to see each one's title, repository and checks, whichever chat it came from.
+- **Steps per reply:** Settings › TeamRun › Replies now sets how many steps one Claude reply may take, or **Unlimited** (#1864).
+  It starts at 400, the limit replies already had, which no setting showed.
+  A reply that reaches it says so in plain words and names the setting, and your next message continues it.
+
+### Changed
+
+- **Allow longer commands from a manager's chat.**
+  A waiting teammate's request now has its own lines under what it asks for, up to four, so **Allow** shows for most commands without opening the card.
+  A longer one still gets **Review** (#1527).
+- **Less work for the processor while teammates work:** the pulsing dots, the spinner and the dots that travel along the lines of the Organization tree now move in small steps, 20 a second, and no longer make the window draw for every frame of the screen (#1740).
+  The travelling dots also stop while their view is hidden.
+- **Show only a reply's last text is on by default:** under each name, the last text shows and everything before it folds under the name row, unless you turned the setting off (#1788).
+  A choice you made before, on or off, stays as it is; turn it off under Settings › TeamRun › Chat details to see every text in its place.
+- **Answered permission requests take one quiet line in the manager's chat.**
+  It names the request and your answer, and several in a row fold into one line that opens to list them (#1795).
+- **Every reply keeps its last text:** with Show only a reply's last text on, every finished reply under one name shows its last text, and only its steps and earlier texts fold under the name row (#1804).
+  Before, a group of replies woken by other chats' messages or background commands showed only the last of them, and the texts of the replies between were hidden until the row opened.
+  The answer to your own message and whatever needs you still stay in view, and the row's counts, its time and how it opens and closes are as before.
+  A text listed under Treat as an empty reply is skipped, however many a reply ended with, and the text before it shows; a reply whose texts are all listed shows none, also when it answers your own message.
+  The name row opens whenever anything under it is folded, also a reply with several texts and no steps.
+- **Whose work a line holds:** a line of another teammate's work under a name now says whose it is, such as **Lead worked for 40s** or **1 message from Bob · Lead worked for 40s** (#1852).
+
+### Fixed
+
+- **Show whitespace changes in every window:** the choice now also reaches a diff that is already open in another window (#1639).
+  That diff used to keep the old choice until you opened it again.
+- **Changed lines that start with ++ or --:** the files of a reply now count and color such lines as added or removed, such as a removed SQL comment (#1701).
+  They used to be taken for a header of the diff, left out of the counts and shown in its muted color.
+  A line break at the end of an ACP agent's edit no longer counts as one more line, and a merge's combined diff counts each of its lines once.
+- **An Enter while TeamRun reads the models counts:** the message goes once they are read, where it used to stay in the message box without a word (#1714).
+  It comes back to the box when a reply is stopped, the provider, teammate, model or its settings change or the models can't be read meanwhile, and when whoever answers turns out to work without asking.
+- **Scroll bar inside the waiting message's corners:** the scroll bar beside the messages waiting above the message box is shorter, so it no longer sticks out past their rounded corners at the top and bottom (#1773).
+- **A found step or plan stays in view** when the messages near the end of a chat get shorter as it is brought into view (#1779).
+  On a slow computer the chat could stop short of it.
+- **Woken replies under one name:** a teammate's replies that messages from other chats woke now stand under one avatar and name while their background tasks run, as they do once the tasks end (#1782).
+  One count, such as **2 tasks running**, shows on the name row for all of them, whether **Show only a reply's last text** is on or off, and opens the tasks of each.
+  A message from you or another sender, a new day or a pause longer than **Group messages within** still starts a new name.
+  Beside it the name row says **Working for** since the first of these replies started, and that time stays whole: the counts of messages and commands are left out first, and the running work moves to the next line, under the name, when both don't fit.
+  A name row speaks only for its own teammate: a line with another teammate's reply stays in view under it and keeps that reply's time, count and **Stop**.
+- **Attaching a folder another chat works in:** attaching a folder now works at once while another chat's reply runs there, and that reply and its checkpoints go on as they were (#1789).
+  A rewind of the folder makes the attach wait and then finish by itself.
+  Detaching a folder, moving a chat between projects and deleting a chat no longer refuse while another chat's reply runs in the same folder, and wait for a rewind there in the same way.
+  While a rewind's file restore is still finishing past its deadline, each of them is refused as before rather than waiting.
+  A rewind can't start in a chat's folders between that wait and the change, including the folder a chat inherits from its organization.
+- **Stop and Show stats each in their own place:** on a reply's name row with little room, such as beside **1 agent running** in a narrow chat, **Stop** no longer covers **Show stats** (#1798).
+- **No separator at the start of a wrapped name row:** when what a reply's name row says moves to a row of its own, that row starts at the name's edge, without the **·** before it (#1799).
+- **Working for on a name row:** a name row says "Working for" from the first start while any of its replies still works, asks for a permission or has a background command or task running, as a line of messages from other chats does (#1806).
+  Before, it said "Worked for" once the replies ended, even while a background command one of them started still ran.
+  Once every reply and its background work ended, it says "Worked for" with their total time.
+  While a later reply still runs, the time also counts from the first start, so it doesn't jump when that reply ends while a command goes on.
+  A reply with only text gets a name row with its time while its background work runs.
+- **A reply's answer shows as it ends:** with **Show only a reply's last text** on, a reply that ends while you are scrolled up shows its answer at once, instead of only once you scroll back to the end (#1807).
+- **A picked model stays the version you picked:** a teammate set to Opus 5.5 stays on Opus 5.5 when a Claude Code update brings a newer Opus (#1820).
+  Only Default model follows the newest.
+  The same holds for a chat's own model, the take-over list, the default teammate and the Title model setting, and what was saved before keeps the version it shows when TeamRun first reads the models after this update.
+- **Edit teammate says when a chat uses something else:** under Permission mode, Model, Effort and Speed, the dialog now names each chat of the teammate that keeps its own choice, and which one (#1821).
+  Before, it showed only the teammate's own mode, which read as if TeamRun had changed the chat's.
+- **Far fewer GitHub requests for pull requests:** all pull requests a window shows now share about 600 requests an hour (#1841).
+  A few are read as often as before.
+  With many open ones, each count and check is updated less often, with 30 about every 12 minutes.
+  Opening a teammate's card reads that teammate's pull requests again if they are over a minute old.
+  A hidden window reads none, and choosing a chat again no longer reads all its pull requests again.
+- **A command with many spaces no longer holds up TeamRun.**
+  A PowerShell command from Codex with a long run of spaces could stop every chat for seconds while TeamRun looked for its first line (#1843).
+- **The message box shows what a chat really runs on:** where a chat keeps only an effort or only a speed for a teammate, the picker now shows the teammate's own model and effort for the rest, as replies there use, and making the chat's choice the teammate's default no longer clears them (#1856).
+- **Buttons of a steered message:** Rewind and Copy of a message you steer into a running reply stand under its box, next to its time, and no longer lie over its text (#1884).
+
 ## 0.0.33
 
 ### Added

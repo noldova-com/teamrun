@@ -206,19 +206,20 @@ export class OrganizationChats {
     return new PlacePeople(Object.isNull(department.leaderId) ? members : [department.leaderId, ...members], department.leaderId);
   }
 
+  public async openInAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<OrganizationChatOpening> {
+    const teammate = await this.requireTeammateAsync(chat.teammateId, transaction);
+    if (Object.isNull(await this.organization.findAsync(chat.organizationId, transaction)))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(chat.organizationId), [chat.organizationId]);
+    const known = await this.chats.findOrganizationChatAsync(chat, transaction);
+    if (!Object.isNull(known))
+      return new OrganizationChatOpening(known, false);
+    const made = await this.chats.createAsync(new ChatCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat);
+    const answered = await this.chats.setResponderAsync(new ChatResponderParams(made.id, new ChatResponder(teammate.id)), transaction);
+    return new OrganizationChatOpening(answered, true);
+  }
+
   private async openAsync(chat: OrganizationChat): Promise<OrganizationChatOpening> {
-    const teammate = await this.requireTeammateAsync(chat.teammateId);
-    const opening = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      if (Object.isNull(await this.organization.findAsync(chat.organizationId, transaction)))
-        throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(chat.organizationId), [chat.organizationId]);
-      const known = await this.chats.findOrganizationChatAsync(chat, transaction);
-      if (!Object.isNull(known))
-        return new OrganizationChatOpening(known, false);
-      const made = await this.chats.createAsync(new ChatCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id),
-        transaction, chat);
-      const answered = await this.chats.setResponderAsync(new ChatResponderParams(made.id, new ChatResponder(teammate.id)), transaction);
-      return new OrganizationChatOpening(answered, true);
-    });
+    const opening = await this.context.database.connection.runInTransactionAsync(t => this.openInAsync(chat, t));
     if (opening.made)
       this.events.publish(new Event(EventName.StateInvalidated, null));
     return opening;

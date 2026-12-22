@@ -63,9 +63,9 @@ export class LocalAdapter implements IProviderAdapter {
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform: string = process.platform,
     serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout,
     commandTimeout: number = LocalResources.commandTimeout, connectTimeout: number = LocalResources.mcpConnectTimeout,
-    idleTimer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit) {
-    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout);
-    this.shared = new LocalMcpServers(this.sources, clientInfo, connectTimeout, idleTimer, idleLimit);
+    timer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit) {
+    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout, timer);
+    this.shared = new LocalMcpServers(this.sources, clientInfo, connectTimeout, timer, idleLimit);
     this.commands = new LocalCommands(this.sources, this.runTurn.bind(this));
     process.once("exit", () => {
       void this.stopServerAsync();
@@ -145,7 +145,9 @@ export class LocalAdapter implements IProviderAdapter {
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
-        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared, this.commands.beginTurn(sessionId, request, listener));
+        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
+        async stop => await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop),
+        this.commands.beginTurn(sessionId, request, listener));
       this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);

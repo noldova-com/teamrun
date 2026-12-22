@@ -63,7 +63,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await DocsShot.takeAsync("messages-grouped-working", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
-  it("shows the one check of an open line whose replies were empty, each with a row in its place, in light and dark", async () => {
+  it("shows the one check of an open line whose replies were empty, with no row for them, in light and dark", async () => {
     feed = new OtherChatsFeed("480px", "Trail notes").set(Resources.emptyRepliesSetting, ["."]).from("Bob", "The Ridge loop is open again.", 2).reply(".", 2)
       .from("Carol", "Car park B is full.", 3).reply("", 3)
       .from("Alice", "The lake path is dry.", 4);
@@ -71,7 +71,8 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await feed.openAsync();
     await feed.clickAsync(".empty-reply");
 
-    await Wait.until(() => expect(feed.lines().filter(t => t.endsWith("Lead · Empty reply"))).toHaveLength(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.lines()).toEqual(["3 messages from Bob, Carol, Alice · 12:02–12:04 PM", "12:02 PM | From Bob · The Ridge loop is open again.",
+      "12:03 PM | From Carol · Car park B is full.", "12:04 PM | From Alice · The lake path is dry."]), MarkdownWait.coldImport);
     expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
     await DocsShot.takeAsync("messages-grouped-check", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
@@ -88,6 +89,33 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .nol-chip")).toEqual(["1 task running"]), MarkdownWait.coldImport);
     expect(feed.shownTexts(".work-live .work-words")).toEqual(["Running a command…"]);
     await DocsShot.takeAsync("messages-grouped-task", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows a name row's count of all its replies' running tasks over a working line with its own Stop, in light and dark", async () => {
+    await page.viewport(1600, viewportHeight);
+    feed = new OtherChatsFeed("760px", "Trail notes").own("Check the release notes.", 1).reply("I asked Bob, and the build runs meanwhile.", 1).from("Bob", "The Windows link is new.", 3)
+      .put(3, "m2", LineSteps.at(LineSteps.ran.slice(0, 2), OtherChatsFeed.at(3)), MessageStatus.Running, 3);
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(["m1", "m3"].map(t => new BackgroundTask(`b${t}`, "c1", t, "claude", "npm run build",
+      BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, ""))));
+    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
+    await feed.openAsync();
+    await feed.passAsync(5.5 * Resources.minuteMilliseconds);
+
+    await Wait.until(() => expect(feed.shownTexts(".nol-message-header .nol-teamrun-running-tasks")).toEqual(["2 tasks running"]), MarkdownWait.coldImport);
+    expect([feed.shownTexts(".work-live .work-words"), feed.shownTexts("nol-teamrun-work-line .nol-chip"), feed.all(".work-live .work-stop").length])
+      .toEqual([["Running a command…"], [], 1]);
+    await DocsShot.takeAsync("messages-grouped-name", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows whose work a line holds under another teammate's name, in light and dark", async () => {
+    await page.viewport(1600, viewportHeight);
+    feed = new OtherChatsFeed("640px", "Trail notes").own("Check the release notes.", 1).reply("The links work. I asked Bob about the pictures.", 1, "Ada")
+      .from("Bob", "The pictures are new.", 2).replyWith(LineSteps.at(LineSteps.ran, OtherChatsFeed.at(2)), 2).lasted(40).reply("The notes are ready.", 3, "Ada");
+    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .work-worker")).toEqual(["Lead"]), MarkdownWait.coldImport);
+    await DocsShot.takeAsync("messages-grouped-other", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
   it("shows an open line with a working reply's steps between its texts and the running step last, in light and dark", async () => {

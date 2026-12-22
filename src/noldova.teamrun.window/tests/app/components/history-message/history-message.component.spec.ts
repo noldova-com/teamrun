@@ -3163,7 +3163,7 @@ describe("HistoryMessageComponent", () => {
     await show(woken("c1", failed));
     expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Carol", "from First", "false"]);
     await click(one(".wake-toggle"));
-    expect([...element().querySelectorAll(".wake-reply-heading, .wake-reply-text")].map(t => t.textContent?.trim())).toEqual(["Carol's reply failed."]);
+    expect([...element().querySelectorAll(".wake-reply-heading, .wake-reply-text")].map(t => t.textContent?.trim())).toEqual(["Carol · Failed"]);
     expect(shown()).not.toMatch(/\bc1\b|teamrun_list_messages/);
     await click(one(".wake-chat"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });

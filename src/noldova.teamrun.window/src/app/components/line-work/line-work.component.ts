@@ -14,16 +14,18 @@ import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.an
 import { Resources } from "../../../resources";
 import { LiveState } from "../../models/live-state";
 import { MessageHeaders } from "../../models/message-headers";
+import type { WaitingEntry } from "../../models/waiting-entry";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
 import { RunningWorkComponent } from "../running-work/running-work.component";
 import { TextClickDirective } from "../text-click.directive";
+import { WaitingCountComponent } from "../waiting-count/waiting-count.component";
 
 @Component({
   selector: "nol-teamrun-line-work",
-  imports: [IconButtonComponent, RunningWorkComponent, TextClickDirective, TooltipDirective],
+  imports: [IconButtonComponent, RunningWorkComponent, TextClickDirective, TooltipDirective, WaitingCountComponent],
   templateUrl: "./line-work.component.html",
   styleUrls: ["../running-dot.css", "./line-work.component.css"]
 })
@@ -34,8 +36,9 @@ export class LineWorkComponent {
   private readonly state: LiveState = new LiveState(this.store, this.formatter);
 
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
+  public readonly counted: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
 
-  public readonly waiting: InputSignal<number> = input(0);
+  public readonly waiting: InputSignal<readonly WaitingEntry[]> = input<readonly WaitingEntry[]>([]);
   public readonly isWaitingOpen: InputSignal<boolean> = input(false);
   public readonly isListed: InputSignal<boolean> = input(false);
   public readonly line: InputSignal<HTMLElement | null> = input<HTMLElement | null>(null);
@@ -54,7 +57,7 @@ export class LineWorkComponent {
     const live = this.live();
     return Object.isNull(live) || !ChatDetails.liveStep() ? null : this.state.writtenOf(live);
   });
-  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.replies()).length > 0);
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.counted()).length > 0);
   protected readonly words: Signal<string | null> = computed(() => {
     const live = this.live();
     return Object.isNull(live) || this.isListed() && !this.stopping() ? null

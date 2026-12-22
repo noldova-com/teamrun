@@ -24,13 +24,14 @@ import type { PullRequestIconGroup } from "../../models/pull-request-icon-group"
 import { PullRequestSection } from "../../models/pull-request-section";
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
+import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
 import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
 
 @Component({
   selector: "nol-teamrun-teammate-pull-requests",
   templateUrl: "./teammate-pull-requests.component.html",
   styleUrl: "./teammate-pull-requests.component.css",
-  imports: [IconButtonComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent, TooltipDirective]
+  imports: [IconButtonComponent, NumberedPullRequestRowComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent, TooltipDirective]
 })
 export class TeammatePullRequestsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -53,7 +54,10 @@ export class TeammatePullRequestsComponent {
   protected readonly failing: Signal<readonly ChatPullRequest[]> = computed(() => this.items().filter(t => t.isFailing));
   protected readonly running: Signal<number> = computed(() => this.items().filter(t => t.isChecking).length);
   protected readonly isShown: Signal<boolean> = computed(() => this.list().total > 0 || this.list().failures.length > 0);
+  protected readonly isCounted: Signal<boolean> = computed(() => !this.list().isPending && this.list().total > 0);
   protected readonly label: Signal<string> = computed(() => {
+    if (this.list().isPending)
+      return Resources.formatTeammateCounts(this.name(), 0, 0, 0, this.list().failures.length > 0);
     const failing = this.failing().length;
     return Resources.formatTeammateCounts(this.name(), this.list().total, failing, failing > 0 ? 0 : this.running(), this.list().failures.length > 0);
   });
@@ -78,10 +82,6 @@ export class TeammatePullRequestsComponent {
   protected startCard(): void {
     this.isOpen.set(false);
     this.lists.readRecent(this.teammateId());
-  }
-
-  protected openPage(url: string): void {
-    void this.context.openLinkAsync(url);
   }
 
   protected showChanges(trigger: PopoverTriggerDirective): void {

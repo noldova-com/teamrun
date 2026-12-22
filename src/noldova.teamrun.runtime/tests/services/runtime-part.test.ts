@@ -202,7 +202,7 @@ import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 @TestClass
 export class RuntimePartTests {
   private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5,
-    fx: 3, pi: 3, local: 3 };
+    fx: 3, pi: 3, local: 4 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
@@ -350,6 +350,7 @@ export class RuntimePartTests {
     Assert.areEqual(directory.path, registries.dataDirectory);
     Assert.isTrue(registries.log === context.log);
     Assert.isTrue(registries.apiKeys instanceof ApiKeyStore);
+    Assert.areEqual(400, registries.readStepLimit?.());
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
     Assert.areEqual(part.migrations, HostedMigrations.all);
@@ -2789,6 +2790,7 @@ export class RuntimePartTests {
   @TestData("local", 0)
   @TestData("local", 1)
   @TestData("local", 2)
+  @TestData("local", 3)
   public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
@@ -3419,13 +3421,15 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   public dataDirectory: string | null = null;
   public log: ILog | null | undefined = undefined;
   public apiKeys: IProviderApiKeys | null | undefined = undefined;
+  public readStepLimit: (() => number | null) | undefined = undefined;
 
   public constructor(registry: ProviderKindRegistry) {
     this.registry = registry;
   }
 
   public create(productVersion: string, dataDirectory: string, _starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry {
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry {
+    this.readStepLimit = readStepLimit;
     this.productVersion = productVersion;
     this.dataDirectory = dataDirectory;
     this.log = log;

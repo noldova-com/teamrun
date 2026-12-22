@@ -41,6 +41,12 @@ A row can also say:
 
 ![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out, Hand off to and Role](/screenshots/teammates-dialog.png)
 
+**Default model** follows the provider: when an update brings a newer default, the teammate moves to it.
+A model you pick by its version stays that version after an update, until you pick another one.
+A teammate you saved before TeamRun kept versions stays on the version it shows when TeamRun first reads the provider's models.
+
+![The Model list: Default model, now GPT-5.5-Codex, is chosen, and GPT-5.5-Codex, GPT-5.5 and GPT-5.5-Mini can be picked by version](/screenshots/teammates-model.png)
+
 The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
 Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
 
@@ -51,6 +57,11 @@ Each teammate gets an avatar colour of its own, given in turn in the order you m
 - **Change:** choose **Edit** on its row, change what you need, and **Save**.
 - **Delete:** choose **Delete teammate** on its row and confirm.
   It leaves every chat and every organization; its earlier messages keep its name.
+
+A chat can keep its own permission mode, model, effort or speed for a teammate, chosen under its message box.
+A change here doesn't reach that chat, so Edit teammate names it under the setting, with what it uses there.
+
+![Permission mode in Edit teammate for Reviewer, with a note that the chat Trail notes keeps its own choice: Read Only](/screenshots/teammates-chat-choice.png)
 
 You rename a teammate here only, not in the Organization view.
 

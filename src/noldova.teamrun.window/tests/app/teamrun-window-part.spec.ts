@@ -28,7 +28,6 @@ import { ActivityViewComponent } from "../../src/app/components/activity-view/ac
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { PagesViewComponent } from "../../src/app/components/pages/pages-view/pages-view.component";
 import { ChangesViewComponent } from "../../src/app/components/changes-view/changes-view.component";
-import { ChatChangesViewComponent } from "../../src/app/components/chat-changes-view/chat-changes-view.component";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
@@ -46,6 +45,7 @@ import { ProjectsViewComponent } from "../../src/app/components/projects-view/pr
 import { SubAgentsViewComponent } from "../../src/app/components/sub-agents-view/sub-agents-view.component";
 import { OrganizationViewComponent } from "../../src/app/components/organization-view/organization-view.component";
 import { TeammatesViewComponent } from "../../src/app/components/teammates-view/teammates-view.component";
+import { WorkViewComponent } from "../../src/app/components/work-view/work-view.component";
 import { BackgroundTaskStoreService } from "../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -69,6 +69,7 @@ import { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixt
 import { RecordingWindowPartContext } from "../fixtures/recording-window-part-context.fixture";
 import { RootPaint } from "../fixtures/root-paint.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { SampleFlags } from "../fixtures/sample-flags.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
 describe("TeamRun's window part", () => {
@@ -132,7 +133,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.projects", "Explorer", "folder_open", DockSide.Left, 0, 10, true],
       ["teamrun.backgroundTasks", "Background tasks", "pending_actions", DockSide.Right, 0, 10, true],
       ["teamrun.pages", "Pages", "web_asset", DockSide.Right, 0, 15, true],
-      ["teamrun.chatChanges", "Changes", "merge", DockSide.Right, 0, 20, true],
+      ["teamrun.chatChanges", "Work", "merge", DockSide.Right, 0, 20, true],
       ["teamrun.plan", "Plans", "checklist", DockSide.Right, 1, 10, true],
       ["teamrun.subAgents", "Sub-agents", "device_hub", DockSide.Right, 1, 20, true],
       ["teamrun.activity", "Activity", "list_alt", DockSide.Bottom, 0, 10, true],
@@ -140,7 +141,7 @@ describe("TeamRun's window part", () => {
     ]);
     expect(context.views.map(t => t.padding)).toEqual(Array.from({ length: 8 }, () => ContentPadding.None));
     expect(await Promise.all(context.views.map(t => t.loadComponent())))
-      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, ChatChangesViewComponent, PlanViewComponent,
+      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, WorkViewComponent, PlanViewComponent,
       SubAgentsViewComponent, ActivityViewComponent, ChangesViewComponent]);
   });
 
@@ -350,6 +351,18 @@ describe("TeamRun's window part", () => {
     expect(SubAgentsBadge.of(context)).toBeNull();
   });
 
+  it("notes the tab of a chat with an open flag from activation, before any view opens, and clears it when deactivated", async () => {
+    const context = SampleData.createContext();
+    SampleFlags.listIn(context, SampleFlags.of("f1", "Which branch should I release from?"));
+    const part = createPart();
+
+    await part.activateAsync(context);
+    await Wait.until(() => expect(context.notedTabs.map(t => [t.instance, t.note])).toEqual([["c1", "For you, no rush"]]));
+    await part.deactivateAsync();
+
+    expect(context.notedTabs).toEqual([]);
+  });
+
   it("writes times in Noldova Desktop's formats from activation, and in the defaults again once deactivated", async () => {
     const context = SampleData.createContext();
     context.changeSetting("desktop.timeFormat", "HH:mm");
@@ -388,6 +401,11 @@ describe("TeamRun's window part", () => {
     minutes.push(ChatDetails.groupMinutes());
     context.changeSetting(Resources.groupMinutesSetting, 0);
     minutes.push(ChatDetails.groupMinutes());
+    const flags = [ChatDetails.otherChatFlags()];
+    for (const value of [5, 0, 1, 2.5]) {
+      context.changeSetting(Resources.otherChatFlagsSetting, value);
+      flags.push(ChatDetails.otherChatFlags());
+    }
     const footer = [ChatDetails.footerAlways()];
     context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
     footer.push(ChatDetails.footerAlways());
@@ -403,6 +421,7 @@ describe("TeamRun's window part", () => {
       ChatDetails.otherChatsOpen()];
 
     expect(others).toEqual([[], [".", "ok"], []]);
+    expect([flags, ChatDetails.otherChatFlags(), context.watchedSettings.includes(Resources.otherChatFlagsSetting)]).toEqual([[3, 5, 3, 1, 3], 3, false]);
     expect([before, active, changed, after,
       context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
         || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
@@ -549,6 +568,15 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.groupMinutes");
   });
 
+  it("declares Questions from other chats on the TeamRun page's Chat details, a whole number from 1, 3 by default", () => {
+    const flags = settings.settings.find(t => t.name === "teamrun.otherChatFlags");
+
+    expect([flags?.title, flags?.type, flags?.default, flags?.locality, flags?.page, flags?.group, flags?.description]).toEqual(["Questions from other chats",
+      { kind: "Number", minimum: 1, maximum: 100, step: 1 }, 3, "Shared", "TeamRun", "Chat details",
+      "Above the message box, a chat lists the questions its teammates left for you in other chats. This is how many show before Show more, which opens the rest."]);
+    expect(declaration.contributes.settings).toContain("teamrun.otherChatFlags");
+  });
+
   it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100 or Unlimited, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
     const limit = settings.settings.find(t => t.name === "teamrun.chainHopLimit");
 
@@ -567,6 +595,17 @@ describe("TeamRun's window part", () => {
       .toEqual(["teamrun.chainHopLimit", "Teammate turns", { kind: "Number", minimum: 1, maximum: 500, step: 1 }, 50, "Shared", "TeamRun", "Replies"]);
     expect(limit?.description).toContain("keep sending each other work");
     expect(declaration.contributes.settings).toContain("teamrun.chainTurnLimit");
+  });
+
+  it("declares the step limit of one reply right after the turn limit, a whole number from 1 to 10,000 or Unlimited, 400 by default, telling a step from a teammate's turn and naming Claude", () => {
+    const index = settings.settings.findIndex(t => t.name === "teamrun.replyStepLimit");
+    const limit = settings.settings[index];
+
+    expect([settings.settings[index - 1]?.name, limit?.title, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
+      .toEqual(["teamrun.chainTurnLimit", "Steps per reply", { kind: "Number", minimum: 1, maximum: 10000, step: 1, unlimited: true }, 400, "Shared", "TeamRun", "Replies"]);
+    expect(limit?.description).toContain("How many steps one Claude reply may take: a step is one answer of the model with the tools it calls");
+    expect(limit?.description).toContain("while Teammate turns bounds how many replies may follow one another");
+    expect(declaration.contributes.settings).toContain("teamrun.replyStepLimit");
   });
 
   it("is tested against a window that, like the real one, refuses a view TeamRun's module.json doesn't declare", () => {
@@ -701,19 +740,19 @@ describe("TeamRun's window part", () => {
       .toThrowError("TeamRun's module.json does not declare the command teamrun.undeclared.");
   });
 
-  it("reads only the open replies again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
+  it("reads only the open replies and the open flags again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
     const part = createPart();
     const context = SampleData.createContext();
     await part.activateAsync(context);
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
-    expect(context.count(MethodName.MessageListOpen)).toBe(2);
+    expect([MethodName.MessageListOpen, MethodName.PersonFlagList].map(t => context.count(t))).toEqual([2, 2]);
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([6, 0]);
+      .toEqual([8, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -731,7 +770,7 @@ describe("TeamRun's window part", () => {
     expect(context.workingMarks).toEqual([]);
     expect(context.count(MethodName.WindowFocused)).toBe(1);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([3, 0]);
+      .toEqual([4, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

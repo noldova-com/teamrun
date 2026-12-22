@@ -23,6 +23,17 @@
       "group": "Replies"
     },
     {
+      "name": "teamrun.replyStepLimit",
+      "title": "Steps per reply",
+      "description": "How many steps one Claude reply may take: a step is one answer of the model with the tools it calls, so a long task takes hundreds. At the limit the reply stops, and your next message continues it. Unlimited lets a reply run until it's done. This bounds the work inside one reply, while Teammate turns bounds how many replies may follow one another. TeamRun sets no such limit for other providers. A change applies from the next message; a reply that a background task wakes before it keeps the earlier limit.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 10000, "step": 1, "unlimited": true },
+      "default": 400,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Replies"
+    },
+    {
       "name": "teamrun.preventSleep",
       "title": "Prevent sleeping",
       "description": "Keeps this computer from going to sleep on its own while any teammate is replying, including while a reply waits for you to answer a permission card, and lets it sleep again as soon as the last reply ends. Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock. Off, the computer sleeps on its own schedule even while teammates work.",
@@ -122,6 +133,17 @@
       "description": "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own.",
       "type": { "kind": "Number", "minimum": 0, "maximum": 60, "step": 1 },
       "default": 10,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.otherChatFlags",
+      "title": "Questions from other chats",
+      "description": "Above the message box, a chat lists the questions its teammates left for you in other chats. This is how many show before Show more, which opens the rest.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 100, "step": 1 },
+      "default": 3,
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",

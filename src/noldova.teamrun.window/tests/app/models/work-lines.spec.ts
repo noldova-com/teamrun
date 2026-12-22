@@ -42,7 +42,7 @@ describe("WorkLines", () => {
   const rowsOf = (messages: readonly Message[]): SourceRows => {
     const source = new ConversationHistorySource(new MessagePage(messages, false, false, messages.length), () => Promise.resolve([]));
     return new SourceRows(source, new SourceChoices(), store, TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)),
-      () => false, t => FormatterService.wakeReceivedOf(t), () => [], () => true);
+      () => false, t => FormatterService.wakeReceivedOf(t), () => [], () => true, () => false);
   };
 
   beforeEach(() => {
@@ -101,6 +101,18 @@ describe("WorkLines", () => {
     const wake = HistorySamples.chatWake("m0", 0, null);
 
     expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => t.key)).toEqual(["m0:from:0", "s1:from:0"]);
+  });
+
+  it("holds how an unfinished reply ended as its entry's whole text, above what it wrote, so a long reason can be opened, and says when a finished one wrote nothing", () => {
+    const wake = HistorySamples.chatWakeOf("m0", 0, [{ name: "Bob", status: MessageStatus.Failed, text: null, ending: "failed: The disk is full", reason: "The disk is full" },
+      { name: "Carol", status: MessageStatus.Cancelled, text: "Half done.", ending: "was stopped by the person", stop: "s1", stoppedBy: null }, { name: "Dave", status: MessageStatus.Failed, text: null },
+      { name: "Eve", status: MessageStatus.Completed, text: null }]);
+
+    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.lead, t.rest, t.text, t.isOpenable, t.isWhole])).toEqual([
+      ["Bob", "Failed: The disk is full", "Failed: The disk is full", true, true],
+      ["Carol", "Stopped by you", "Stopped by you\n\nHalf done.", true, false],
+      ["Dave", "Failed", null, false, true],
+      ["From Eve", "Eve replied without text.", null, false, true]]);
   });
 
   it("counts the chats that never answered a wake in its line", () => {

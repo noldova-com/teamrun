@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import type { FlowBox } from "./flow-box";
 import type { FlowNode } from "./flow.node";
 import type { FlowPoint } from "./flow-point";
+import { FlowSegment } from "./flow-segment";
 
 export class FlowRoute {
   public readonly points: readonly FlowPoint[];
@@ -23,6 +24,10 @@ export class FlowRoute {
 
   public get path(): string {
     return this.points.map((t, u) => `${u === 0 ? "M" : "L"} ${FlowRoute.round(t.x)} ${FlowRoute.round(t.y)}`).join(" ");
+  }
+
+  public get segments(): readonly FlowSegment[] {
+    return FlowSegment.along(this.points);
   }
 
   public static between(nodes: ReadonlyMap<string, FlowNode>, fromKey: string, toKey: string): FlowRoute | null {

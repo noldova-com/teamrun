@@ -45,13 +45,22 @@ describe("npm test's Angular tests in a job of their own", () => {
     assert.equal(run.stopped, "Angular cdk copy rules, Packages, Same archives, Copy list, Package tests and coverage, Script types, Script tests");
   });
 
+  it("runs every check in part 1 and only the package tests in a later part", async () => {
+    const first = await folders.runAsync(["--shard=1/2"], { NOLDOVA_SEPARATE_TEST: "angular" });
+    const second = await folders.runAsync(["--shard=2/2"], { NOLDOVA_SEPARATE_TEST: "angular" });
+
+    assert.equal(first.stopped, "Angular cdk copy rules, Packages, Same archives, Copy list, Package tests and coverage, Script types, Script tests");
+    assert.match(second.text, /^Part 2\/2 runs its share of the package tests; part 1 runs the other checks\.\n\nPackage tests and coverage\n/u);
+    assert.match(second.text, /\n\d of 1 checks passed\.\n/u);
+  });
+
   it("refuses a NOLDOVA_SEPARATE_TEST other than angular before any check runs", async () => {
     const run = await folders.runAsync([], { NOLDOVA_SEPARATE_TEST: "docs" });
 
     assert.equal(run.exitCode, 2);
     assert.equal(run.text, "NOLDOVA_SEPARATE_TEST names the tests that run in a job of their own, which npm test leaves out; it takes only angular, not \"docs\".\n"
       + "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
-      + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n");
+      + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--shard=<part>/<parts>] [--skip-test-details] [--skip-coverage-details]]\n");
   });
 
   it("refuses angular with another option", async () => {

@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { NodeTimer } from "@noldova/teamrun.core";
+import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
 import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -32,13 +32,14 @@ export class LocalSources {
   public readonly environment: NodeJS.ProcessEnv;
   public readonly startTimeout: number;
   public readonly commandTimeout: number;
+  public readonly timer: ITimer;
   public readonly starter: IProcessStarter;
   public readonly runner: CommandRunner;
   public readonly tree: IProcessTree;
   private readonly command: ProcessCommand | null;
 
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string, command: ProcessCommand | null, startTimeout: number,
-    commandTimeout: number) {
+    commandTimeout: number, timer: ITimer) {
     this.environment = environment;
     this.starter = starter;
     this.runner = new CommandRunner(starter);
@@ -48,6 +49,7 @@ export class LocalSources {
     this.command = command;
     this.startTimeout = startTimeout;
     this.commandTimeout = commandTimeout;
+    this.timer = timer;
     const named = environment[LocalResources.folderVariable];
     this.folder = Object.isUndefined(named) || named.trim().length === 0 ? join(homedir(), ...LocalResources.folderSegments) : named;
   }

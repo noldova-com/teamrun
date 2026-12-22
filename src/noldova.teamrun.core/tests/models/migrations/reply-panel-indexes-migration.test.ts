@@ -9,11 +9,10 @@
 import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MigrationCatalog, Resources, ReplyPanelIndexesMigration } from "@noldova/teamrun.core";
+import { MessageFactsMigration, MigrationCatalog, ReplyPanelIndexesMigration, Resources } from "@noldova/teamrun.core";
 
 import { LegacyDatabaseContext } from "../../fixtures/legacy-database-context.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
-import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
 export class ReplyPanelIndexesMigrationTests {
@@ -40,7 +39,8 @@ export class ReplyPanelIndexesMigrationTests {
       const before = await ReplyPanelIndexesMigrationTests.listIndexesAsync(legacy.database.connection);
       Assert.isFalse(ReplyPanelIndexesMigrationTests.indexes.some(t => before.includes(t)));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await LegacyDatabaseContext.openAsync(directory.path,
+      MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof MessageFactsMigration)));
 
     const after = await ReplyPanelIndexesMigrationTests.listIndexesAsync(current.database.connection);
     Assert.isTrue(ReplyPanelIndexesMigrationTests.indexes.every(t => after.includes(t)), after.join());

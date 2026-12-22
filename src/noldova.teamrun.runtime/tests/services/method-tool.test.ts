@@ -22,7 +22,26 @@ import {
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import type { IOrganizationService } from "@noldova/teamrun.core";
-import { Chat, Department, ErrorCode, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import {
+  Chat,
+  Department,
+  DetailKind,
+  ErrorCode,
+  Harness,
+  Message,
+  MessageAuthor,
+  MessageDetail,
+  MessageStatus,
+  MethodName,
+  NodeType,
+  ObservedSettings,
+  Organization,
+  OrganizationParent,
+  Provenance,
+  RequestedSettings,
+  Teammate,
+  TeammatePlacement
+} from "@noldova/teamrun.protocol";
 import { MethodTool, Resources as RuntimeResources, TeamRunChanges } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -301,6 +320,21 @@ export class MethodToolTests {
   }
 
   @TestMethod
+  @TestData("token-1", "token-1")
+  @TestData(null, null)
+  public async sendsTheCallingTurnsTokenWithAStopSoThatItNamesTheTeammate(token: string | null, sent: string | null): Promise<void> {
+    const services = new ChangeServices();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const change = TeamRunChanges.all.find(t => t.method === MethodName.ChatCancel);
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService, null, null, { senderTokenOf: () => token });
+
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c1" }, new ScriptedPermissions(() => PermissionDecision.Denied)));
+
+    Assert.areEqual(JSON.stringify([{ chatId: "c1", ...Object.isNull(sent) ? {} : { senderToken: sent } }]), JSON.stringify(handler.payloads));
+  }
+
+  @TestMethod
   public async stopsTheRepliesOfItsOwnChatWithoutAsking(): Promise<void> {
     const permissions = new ScriptedPermissions(() => PermissionDecision.Denied);
     const handler = new RecordingMethod(() => Promise.resolve(null));
@@ -310,6 +344,22 @@ export class MethodToolTests {
 
     Assert.areEqual(0, permissions.requests.length);
     Assert.areEqual(JSON.stringify([{ chatId: "c1" }]), JSON.stringify(handler.payloads));
+  }
+
+  @TestMethod
+  public async answersACancelWithTheIdAndTeammateOfEachStoppedReplyWithoutItsSteps(): Promise<void> {
+    const steps = Array.from({ length: 3_000 }, (_, index) => new MessageDetail(index, DetailKind.Command, `$ step ${index}`, { output: "line ".repeat(200) }, "t"));
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const stopped = [
+      new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Cancelled, steps, provenance, "t", "t", "t", [], "t2", "Bob"),
+      new Message("r2", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Cancelled, [], provenance, "t", null, "t")
+    ];
+
+    const result = await MethodToolTests.toolOf("teamrun_cancel_replies", new ChangeServices(), RecordingMethod.answering(stopped.map(t => t.toJson())))
+      .handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c1" }, new ScriptedPermissions(() => PermissionDecision.Denied)));
+
+    Assert.areEqual(JSON.stringify({ stopped: [{ id: "r1", teammateId: "t2", teammateName: "Bob" }, { id: "r2", teammateId: null, teammateName: null }] }),
+      result.content.map(t => t.value).join("+"));
   }
 
   @TestMethod

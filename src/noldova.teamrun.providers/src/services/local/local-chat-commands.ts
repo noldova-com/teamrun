@@ -13,6 +13,7 @@ import type { JsonReader } from "@noldova/context.json";
 import { type ITurnListener, MovableCommand, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
 
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalCommand } from "./local-command.js";
 import { LocalResources } from "./local-resources.js";
@@ -65,7 +66,7 @@ export class LocalChatCommands {
       if (name === LocalTools.stopCommand)
         await command.stopAsync();
       else if (input.hasField(LocalTools.waitField))
-        await LocalChatCommands.waitAsync(command, LocalChatCommands.waitOf(input, 0), [], signal);
+        await this.waitAsync(command, LocalChatCommands.waitOf(input, 0), [], signal);
       return this.read(command);
     }
     catch (error) {
@@ -99,7 +100,7 @@ export class LocalChatCommands {
       moved.resolve();
       return Promise.resolve(!command.hasEnded);
     }));
-    await LocalChatCommands.waitAsync(command, LocalChatCommands.waitOf(input, this.sources.commandTimeout), [moved.promise], signal);
+    await this.waitAsync(command, LocalChatCommands.waitOf(input, this.sources.commandTimeout), [moved.promise], signal);
     listener.onCommandSettled?.(toolUseId);
     if (signal.aborted)
       await command.stopAsync();
@@ -107,6 +108,20 @@ export class LocalChatCommands {
       return command.result;
     const id = await this.keepAsync(command);
     return LocalToolResult.ok(LocalResources.formatMovedToBackground(id, command.takeUnread()));
+  }
+
+  private async waitAsync(command: LocalCommand, limit: number, others: readonly Promise<void>[], signal: AbortSignal): Promise<void> {
+    const settled = new AbortController();
+    const passed = Promise.withResolvers<void>();
+    const deadline = new Deadline(this.sources.timer, limit, passed.resolve);
+    deadline.start();
+    try {
+      await Promise.race([command.ended, passed.promise, ...others, once(signal, LocalResources.abortEvent, { signal: settled.signal })]);
+    }
+    finally {
+      deadline.end();
+      settled.abort();
+    }
   }
 
   private read(command: LocalCommand): LocalToolResult {
@@ -153,17 +168,6 @@ export class LocalChatCommands {
   private static waitOf(input: JsonReader, otherwise: number): number {
     return input.hasField(LocalTools.waitField)
       ? Math.max(0, Math.min(LocalResources.longestWait, input.readInteger(LocalTools.waitField) * 1000)) : otherwise;
-  }
-
-  private static async waitAsync(command: LocalCommand, limit: number, others: readonly Promise<void>[], signal: AbortSignal): Promise<void> {
-    const settled = new AbortController();
-    try {
-      await Promise.race([command.ended, ...others,
-        once(AbortSignal.any([signal, AbortSignal.timeout(limit)]), LocalResources.abortEvent, { signal: settled.signal })]);
-    }
-    finally {
-      settled.abort();
-    }
   }
 
   private static failed(): boolean {

@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
-import { SharedMcpValues, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
+import { SharedMcpSelection, SharedMcpValues, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, Provider, RequestedSettings, type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, LocalAdapter } from "@noldova/teamrun.providers";
@@ -58,12 +58,17 @@ export class SharedChat implements AsyncDisposable {
 
   public runAsync(servers: readonly SharedMcpServerDefinition[], options: ISharedTurnOptions = {}): Promise<TurnResult> {
     const key = options.key ?? "saved-value";
-    const values = new SharedMcpValues(new Map(servers.map(t => [t.name, new Map([["SHARED_KEY", options.keys?.[t.name] ?? key], ["SHARED_TOKEN", options.token ?? "saved-token"]])])));
+    const planned = options.plannedServers ?? [];
+    const values = new SharedMcpValues(new Map([...servers, ...planned].map(t => [t.name, new Map([["SHARED_KEY", options.keys?.[t.name] ?? key], ["SHARED_TOKEN", options.token ?? "saved-token"]])])));
     const provider = options.providerless === true ? null : new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null,
       "2026-12-20T00:00:00Z", true, false, null, null, this.server.address);
     const request = new TurnRequest(provider, this.directory.path, "Go.", new RequestedSettings("local", null, null, null,
       Object.isUndefined(options.mode) ? "ask" : options.mode, options.planFirst === true),
-      options.resume ?? null, [], null, null, {}, false, null, servers, null, undefined, values, null, options.isolated === true);
+      options.resume ?? null, [], null, null, {}, false, options.tools ?? null, servers, null, undefined, values, null, options.isolated === true, null, false, null, [], null,
+      true, undefined, async () => {
+        await options.onSelecting?.();
+        return new SharedMcpSelection(planned, [], values);
+      });
     return this.adapter.runTurn(request, options.listener ?? this.listener, options.signal ?? new AbortController().signal);
   }
 

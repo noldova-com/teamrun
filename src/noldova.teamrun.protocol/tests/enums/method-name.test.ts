@@ -157,6 +157,7 @@ export class MethodNameTests {
     Assert.areEqual("OrganizationLayoutRead", MethodName.OrganizationLayoutRead);
     Assert.areEqual("OrganizationLayoutSave", MethodName.OrganizationLayoutSave);
     Assert.areEqual("TeammateWorkRead", MethodName.TeammateWorkRead);
+    Assert.areEqual("TeammateChatSettingsList", MethodName.TeammateChatSettingsList);
   }
 
   @TestMethod

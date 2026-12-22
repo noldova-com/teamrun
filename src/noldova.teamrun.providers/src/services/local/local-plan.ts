@@ -31,6 +31,8 @@ export class LocalPlan {
   };
   private readonly listener: ITurnListener;
   private readonly signal: AbortSignal;
+  private leaving: boolean = false;
+  private replans: boolean = false;
 
   public constructor(listener: ITurnListener, signal: AbortSignal) {
     this.listener = listener;
@@ -56,6 +58,8 @@ export class LocalPlan {
     try {
       const steps = JsonReader.fromValue(input).readObjectArray(LocalPlan.stepsField).map(t => PlanDetails.step(t.readString(LocalPlan.stepField),
         PlanDetails.statusOf(LocalPlan.statuses, t.hasField(LocalPlan.statusField) ? t.readValue(LocalPlan.statusField) : null, PlanStepStatus.Pending), null));
+      if (steps.every(t => Object.isNull(t)))
+        return LocalToolResult.failed(LocalResources.planStepsMissing);
       await this.listener.onDetailAsync(PlanDetails.detail(steps, undefined, Resources.planDetailId));
       return LocalToolResult.ok(LocalResources.planShown);
     }
@@ -66,7 +70,11 @@ export class LocalPlan {
     }
   }
 
-  public async reviewAsync(call: LocalToolCall): Promise<boolean | null> {
+  public planAgain(): void {
+    this.replans = this.leaving;
+  }
+
+  public async reviewAsync(call: LocalToolCall, leave: () => void): Promise<boolean | null> {
     const text = call.input[LocalPlan.planField];
     const shown = PlanDetails.text(text);
     if (Object.isNull(shown))
@@ -76,10 +84,27 @@ export class LocalPlan {
       { tool: call.name, input: call.input }, [
         new ApprovalOption(Resources.acpApprovePlanOption, Resources.approvePlanLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
         new ApprovalOption(Resources.acpKeepPlanningOption, Resources.keepPlanningLabel, ApprovalOutcome.Denied, ApprovalScope.Once)]), this.signal);
-    const approved = choice === Resources.acpApprovePlanOption && await this.listener.onPlanLeavingAsync?.() === true;
+    const chosen = choice === Resources.acpApprovePlanOption;
+    this.track(chosen);
+    const approved = chosen && await this.listener.onPlanLeavingAsync?.() === true && !this.replans;
+    await this.decideAsync(text, approved);
+    const left = approved && await this.listener.onPlanLeavingAsync?.() === true && !this.replans;
+    this.track(false);
+    if (left)
+      leave();
+    else if (approved)
+      await this.decideAsync(text, false);
+    return left;
+  }
+
+  private track(leaving: boolean): void {
+    this.leaving = leaving;
+    this.replans = false;
+  }
+
+  private async decideAsync(text: unknown, approved: boolean): Promise<void> {
     const decided = PlanDetails.text(text, !approved, approved);
     if (!Object.isNull(decided))
       await this.listener.onDetailAsync(decided);
-    return approved;
   }
 }

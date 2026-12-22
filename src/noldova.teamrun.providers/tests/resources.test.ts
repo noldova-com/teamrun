@@ -33,6 +33,10 @@ export class ResourcesTests {
     Assert.areEqual("Apply file changes: why (grant root /r)", Resources.formatFileChangeApproval("why", "/r"));
     Assert.areEqual("subtype", Resources.formatClaudeFailure("subtype", []));
     Assert.areEqual("subtype: a; b", Resources.formatClaudeFailure("subtype", ["a", "b"]));
+    Assert.areEqual("Claude Code stopped after 400 steps, the most one reply may take. Send a message to continue, or raise Steps per reply in Settings › TeamRun › Replies.",
+      Resources.formatStepLimitReached("Claude Code", 400));
+    Assert.areEqual("Claude Code stopped after 1 step, the most one reply may take. Send a message to continue, or raise Steps per reply in Settings › TeamRun › Replies.",
+      Resources.formatStepLimitReached("Claude Code", 1));
     Assert.areEqual("Bash: ls", Resources.formatToolWithCommand("Bash", "ls"));
     Assert.areEqual("Read (a, b)", Resources.formatToolWithKeys("Read", "a, b"));
     Assert.areEqual("Codex rerouted the model from a to b (why).", Resources.formatModelRerouted("a", "b", "why"));
@@ -70,6 +74,17 @@ export class ResourcesTests {
     Assert.areEqual("TeamRun couldn't move the new Grok into place at p (EBUSY), as something such as a virus scanner still held it, so Grok was kept as it was. "
       + "Install again in a moment.", Resources.formatGrokNotReady("p", "EBUSY", true));
     Assert.areEqual("TeamRun couldn't move the new Grok into place at p, so Grok was kept as it was.", Resources.formatGrokNotReady("p", String.empty, false));
+  }
+
+  @TestMethod
+  public quotesACodexCommandsOutputOnOneNamedLineAndOnlyItsEndWhenItIsLong(): void {
+    const long = Resources.formatCodexCommandResult("npm test", null, `${"a".repeat(10)}${"b".repeat(Resources.maximumCodexResultLength)}`);
+
+    Assert.areEqual("The background command \"cd src npm test\" ended with exit code 1. Its output:\n> one\n> two",
+      Resources.formatCodexCommandResult("cd src\n  npm test", 1, "one\ntwo\n"));
+    Assert.areEqual("The background command \"npm test\" ended with exit code 0, without output.", Resources.formatCodexCommandResult("npm test", 0, " \n"));
+    Assert.areEqual(`The background command "npm test" ended. The last 8000 characters of its output, of 8010:\n> ${"b".repeat(8000)}`, long);
+    Assert.areEqual(`"${"x".repeat(Resources.maximumInputValueLength)}"`, Resources.formatCodexCommandName("x".repeat(300)));
   }
 
   @TestMethod

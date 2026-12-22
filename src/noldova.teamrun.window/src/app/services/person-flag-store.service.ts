@@ -14,6 +14,7 @@ import { type IWindowPartContext, RuntimeRequestException } from "@noldova/deskt
 import { EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList, PersonFlagsPayload } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { TeammateStatus } from "../enums/teammate-status";
 import { TakenOutFlag } from "../models/taken-out-flag";
 import { EngineResync } from "./engine-resync";
 
@@ -23,12 +24,14 @@ export class PersonFlagStoreService {
   private readonly context: IWindowPartContext;
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
   private readonly releases: readonly (() => void)[];
+  private readonly notedTabs: Map<string, () => void> = new Map();
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
   private readonly unread: Map<string, readonly PersonFlag[]> = new Map();
   private readonly takenOut: Map<string, readonly TakenOutFlag[]> = new Map();
   private readonly texts: Map<string, string> = new Map();
   private version: number = 0;
   private reading: boolean = false;
+  private released: boolean = false;
 
   public readonly flags: Signal<readonly PersonFlag[]> = this.flagsSignal.asReadonly();
 
@@ -56,8 +59,10 @@ export class PersonFlagStoreService {
     PersonFlagStoreService.stores.delete(context);
     if (Object.isUndefined(store))
       return;
-    for (const release of store.releases)
+    store.released = true;
+    for (const release of [...store.releases, ...store.notedTabs.values()])
       release();
+    store.notedTabs.clear();
   }
 
   public ofTeammate(teammateId: string): readonly PersonFlag[] {
@@ -66,6 +71,10 @@ export class PersonFlagStoreService {
 
   public ofChat(chatId: string | null): readonly PersonFlag[] {
     return this.flags().filter(t => t.chatId === chatId);
+  }
+
+  public elsewhereOf(chatId: string | null, teammateIds: readonly string[]): readonly PersonFlag[] {
+    return Object.isNull(chatId) ? [] : this.flags().filter(t => t.chatId !== chatId && !Object.isNull(t.teammateId) && teammateIds.includes(t.teammateId));
   }
 
   public answer(flag: PersonFlag, text: string): boolean {
@@ -177,13 +186,27 @@ export class PersonFlagStoreService {
 
   private onChanged(payload: PersonFlagsPayload): void {
     this.version++;
-    this.show([...this.flags().filter(t => t.chatId !== payload.chatId), ...payload.flags]);
+    const shown = this.flags();
+    this.show([...shown.flatMap(t => t.chatId === payload.chatId ? payload.flags.filter(u => u.id === t.id) : [t]),
+      ...payload.flags.filter(t => !shown.some(u => u.id === t.id))]);
   }
 
   private show(flags: readonly PersonFlag[]): void {
-    this.flagsSignal.set(flags);
+    if (this.released)
+      return;
+    this.flagsSignal.set(flags.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    this.noteTabs(new Set(flags.map(t => t.chatId)));
     for (const chatId of [...this.texts.keys()].filter(t => !flags.some(u => u.chatId === t)))
       this.forgetAnswered(chatId);
+  }
+
+  private noteTabs(chatIds: ReadonlySet<string>): void {
+    for (const [chatId, clear] of [...this.notedTabs].filter(([t]) => !chatIds.has(t))) {
+      clear();
+      this.notedTabs.delete(chatId);
+    }
+    for (const chatId of [...chatIds].filter(t => !this.notedTabs.has(t)))
+      this.notedTabs.set(chatId, this.context.markNote(Resources.conversationDocumentName, Resources.teammateStatusLabels[TeammateStatus.ForYou], chatId));
   }
 
   private read(): void {
