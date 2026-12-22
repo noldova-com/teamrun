@@ -125,6 +125,14 @@ export class BusyChat {
     return this.host.messages.listAsync(new MessageListParams(this.home.id, null));
   }
 
+  public async rowsAsync(): Promise<string> {
+    const messages = await this.messagesAsync();
+    const labelOf = (id: string | null): string => messages.filter(t => t.id === id)
+      .map(t => t.author === MessageAuthor.Provider ? labelOf(t.inReplyTo) : t.details[0]?.text.split("#").at(-1) ?? "").join();
+    return messages.map((t, index) => `${t.sequence === index ? "" : `${t.sequence}?`}${t.author === MessageAuthor.Provider ? `${labelOf(t.inReplyTo)}>` : labelOf(t.id)}`)
+      .join();
+  }
+
   public async replyToAsync(label: string): Promise<Message> {
     const messages = await this.messagesAsync();
     const asked = messages.find(t => t.author === MessageAuthor.User && t.details[0]?.text.endsWith(`#${label}`) === true);

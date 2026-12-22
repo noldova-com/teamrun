@@ -62,6 +62,10 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+ ChatReplySettings,
+ ProviderModel,
+ RunningSettings,
+ RunningSettingsParams,
   ChatMember,
   ChatMemberModeParams,
   ChatMemberSettings,
@@ -1397,6 +1401,13 @@ export interface ITurnListener {
    * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanReturned?(): void;
+
+  /**
+   * Notes the mode the turn's session says it works in once it left its plan mode by itself. It only names the mode: what the turn and its
+   * sub-agents may do doesn't change, which `onPlanLeftAsync` alone does. Absent on a listener that doesn't track it.
+   * @param mode The id of the mode, as the adapter lists it.
+   */
+  onWorkingMode?(mode: string): void;
 }
 
 /**
@@ -2327,6 +2338,13 @@ export interface IMessagesService {
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * Finds what a teammate's last reply in a chat ran with, without loading the reply.
+   * @param teammateId The teammate, or null for the chat's default one.
+   * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
+   */
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat.
    */
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
@@ -2377,6 +2395,27 @@ export interface IMessagesService {
    * @returns The next sequence.
    */
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * Finds the place before a chat's waiting replies: those still `Pending`, each with the person's or another chat's message it answers
+   * while none of that message's replies has started.
+   * @param chatId The conversation id.
+   * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
+   * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
+   * @param transaction The transaction to read in.
+   * @returns The place; the chat's end when nothing waits.
+   */
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
+   * sequence in its row, its stored form, its facts and the chat's reading position, and logs an update.
+   * @param place The place `findWaitingPlaceAsync` gave in the same transaction.
+   * @param count How many messages the caller inserts at the place.
+   * @param transaction The transaction to work in.
+   * @returns What moved; empty when nothing had to.
+   */
+  makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
 
   /**
    * Inserts a message and logs the insert.
@@ -2844,9 +2883,26 @@ export interface IProvidersService {
 }
 
 /**
+ * The models of the providers: those last read, or read now.
+ */
+export interface IKnownModels {
+  /**
+   * The models of a provider's last whole list, without asking the provider.
+   * @param providerId The provider, or null for the usual account of a kind, whose list isn't kept.
+   * @returns The models; none before the first read.
+   */
+  knownModelsOf(providerId: string | null): readonly ProviderModel[];
+
+  /**
+   * Reads a provider's models, efforts and modes now.
+   */
+  modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+}
+
+/**
  * The provider methods of the catalog over the registered adapters.
  */
-export interface IProviderKindsService {
+export interface IProviderKindsService extends IKnownModels {
   /**
    * Lists the registered kinds, each saying whether it can name a chat.
    * @returns Their descriptors.
@@ -3559,6 +3615,22 @@ export interface IChatEngine {
    * @throws ServiceException `Unauthorized` for a token of no running turn.
    */
   runningReplyOf(senderToken: string): Message;
+
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
+   * @param params The project, or null for the chats without one.
+   * @param models The providers' models.
+   * @returns One entry for a chat's default teammate once it was chosen there, and one for each teammate in a chat whose provider can run.
+   */
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees.
+   * @param params The turn's sender token.
+   * @param models The providers' models, read now for a provider whose list isn't kept.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }
 
 /**
@@ -5656,7 +5728,7 @@ export declare class Resources {
    */
   public static readonly nativeSessionIdColumn: string;
   /**
-   * Selects the latest compatible native session using the conversation sequence index.
+   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -11542,6 +11614,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeft(): void;
   /** @inheritdoc */
   public onPlanReturned(): void;
+  /** @inheritdoc */
+  public onWorkingMode(mode: string): void;
 
   /**
    * @inheritdoc
@@ -12942,6 +13016,11 @@ export declare class MessagesService implements IMessagesService {
   public listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * See {@link IMessagesService.findLastProvenanceAsync}.
+   */
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
    * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
@@ -13005,6 +13084,16 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * @inheritdoc
+   */
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * @inheritdoc
+   */
+  public makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
 
   /**
    * @inheritdoc
@@ -13316,6 +13405,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * See {@link IKnownModels.knownModelsOf}.
+   */
+  public knownModelsOf(providerId: string | null): readonly ProviderModel[];
 
   /**
    * @inheritdoc
@@ -15066,6 +15160,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * What the reply runs with as of now: the settings it launched with, and what its provider has said it uses.
+   */
+  public get running(): Provenance;
+
+  /**
    * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
    * plan. While that mode isn't known yet, the highest level.
    */
@@ -15247,6 +15346,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * exit as one from planning, and that exit leaves plan mode again.
    */
   public onPlanReturned(): void;
+
+  /**
+   * Notes the mode the reply's session says it left its plan mode for, as `ModeCeiling.noteMode`, without lifting its mode ceiling.
+   * @param mode The id of the mode.
+   */
+  public onWorkingMode(mode: string): void;
 
   /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
@@ -16010,6 +16115,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.runningReplyOf}.
    */
   public runningReplyOf(senderToken: string): Message;
+
+  /**
+   * See {@link IChatEngine.listReplySettingsAsync}.
+   */
+  public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * See {@link IChatEngine.readRunningSettingsAsync}.
+   */
+  public readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 
   /**
    * @inheritdoc
@@ -16954,6 +17069,12 @@ export declare class ModeCeiling {
   public get name(): string;
 
   /**
+   * The name of the mode the turn works in now: the plan mode while it plans, whether Plan was chosen directly or it plans first, then the mode it
+   * left it for. It differs from `name` for a turn that left a plan mode chosen directly, whose ceiling stays read-only.
+   */
+  public get runningName(): string;
+
+  /**
    * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
    * none of the adapters is, is read-only.
    * @param adapters The registered provider kinds.
@@ -16990,11 +17111,20 @@ export declare class ModeCeiling {
    * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
    * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
-   * doesn't list, so the ceiling stays read-only.
+   * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public leavePlan(mode: string, grant: number): void;
+
+  /**
+   * Notes the mode the turn's session says it left its plan mode for, which changes `runningName` alone and never the level. Nothing when the
+   * turn already runs in another mode than the plan mode, Plan first was turned on again since the grant, or the mode is the plan mode or one the
+   * provider doesn't list.
+   * @param mode The id of the mode.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
+   */
+  public noteMode(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.
@@ -18092,6 +18222,51 @@ export declare class MessageReach {
   public includes(reply: SteppedReply): boolean;
 }
 
+/** A message's place in its chat. */
+export declare class MessageRow {
+  public readonly messageId: string;
+  public readonly sequence: number;
+  public constructor(messageId: string, sequence: number);
+}
+
+/** A message's move from one sequence to another. */
+export declare class MessageMove {
+  public readonly messageId: string;
+  public readonly from: number;
+  public readonly to: number;
+  public constructor(messageId: string, from: number, to: number);
+}
+
+/** The place before a chat's waiting replies, where whatever overtakes them goes. */
+export declare class WaitingPlace {
+  public readonly chatId: string;
+  /** The sequence the first message inserted at the place takes. */
+  public readonly sequence: number;
+  /**
+   * @param chatId The conversation id.
+   * @param first The sequence of the first of the rows, or the chat's next one when there are none.
+   * @param settled The rows from there on that don't wait, in the order they keep.
+   * @param waiting The rows that wait, in the order they keep.
+   */
+  public constructor(chatId: string, first: number, settled?: readonly MessageRow[], waiting?: readonly MessageRow[]);
+  /** The moves that put the waiting rows last, with room for `count` messages before them; a row that stays is left out. */
+  public movesFor(count: number): readonly MessageMove[];
+}
+
+/** What a move of a chat's waiting replies changed. */
+export declare class MovedMessages {
+  public readonly chatId: string;
+  /** The stored messages from the first changed place to the chat's end, without the ones the caller inserts. */
+  public readonly messages: readonly Message[];
+  /** Whether nothing moved. */
+  public readonly isEmpty: boolean;
+  public constructor(chatId: string, moves: readonly MessageMove[], messages: readonly Message[]);
+  /** The message at its new sequence, or the message itself when it didn't move. */
+  public placed(message: Message): Message;
+  /** A place among the messages, such as a wake's, kept behind every message it was behind before the move. */
+  public placeOf(place: number): number;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -18194,6 +18369,11 @@ export declare class MessageTable {
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
    */
   public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a chat's messages to other sequences, in their rows, their stored forms, their facts and the chat's reading position, and adds each
+   * one's `Update` to the change feed. The caller gives each sequence to one message only.
+   */
+  public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -19646,6 +19826,12 @@ export declare class ReplyWork {
   public get sentTo(): ReadonlySet<string>;
 
   /**
+   * Takes the new sequences of the reply, of the message it answers and of its place after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.
    * @param handOff The handing reply, with its mentions.
    * @param hop The hand-off's chain length: the handing reply's `hop` and one.
@@ -20178,13 +20364,21 @@ export declare class ParticipantContext {
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
 
   /**
-   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
-   * turn that was running or queued when the reset landed doesn't save its session.
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply that opened the session, by a divider later in the
+   * chat, so a turn that was running when the reset landed doesn't save its session. A background task's reply goes on in the session of the
+   * reply it continues, so that one's place counts.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
    * @param before Only dividers before this sequence count; every later one by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

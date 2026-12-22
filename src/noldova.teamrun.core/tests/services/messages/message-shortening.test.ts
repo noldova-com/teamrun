@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, type IMessagePreparer, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
+import { DiskRoom, type IMessagePreparer, MessageMove, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
 import { ControlledPreparer } from "../../fixtures/controlled-preparer.fixture.js";
 import { DamagedPages } from "../../fixtures/damaged-pages.fixture.js";
@@ -79,6 +79,26 @@ export class MessageShorteningTests {
     Assert.areEqual(2, preparer.count);
     Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
     Assert.areEqual(changed, await MessageShorteningTests.readWholeAsync(host));
+  }
+
+  @TestMethod
+  public async keepsTheNumberOfAMessageThatMovesWhileItIsPreparedAndOnceItIsShort(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    const preparer = new ControlledPreparer(async count => {
+      if (count === 1)
+        await MessageShorteningTests.moveAsync(host, 1, 3);
+    });
+
+    await MessageShorteningTests.runAsync(host, preparer);
+    const moved = await MessageShorteningTests.readWholeAsync(host);
+    await MessageShorteningTests.moveAsync(host, 3, 12);
+    const shortened = await MessageShorteningTests.readWholeAsync(host);
+
+    Assert.areEqual(2, preparer.count);
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 3).toJson()), JSON.stringify(JSON.parse(moved)));
+    Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 12).toJson()), JSON.stringify(JSON.parse(shortened)));
   }
 
   @TestMethod
@@ -262,6 +282,10 @@ export class MessageShorteningTests {
   private static async saveAsync(host: MessageChangeHost, id: string, sequence: number, output?: string): Promise<void> {
     await host.saveAsync(id, sequence, LongReply.jsonOf(id, output));
     await host.connection.executeAsync(new SqlQuery(Resources.markUnshortened, [id]));
+  }
+
+  private static async moveAsync(host: MessageChangeHost, from: number, to: number): Promise<void> {
+    await host.connection.runInTransactionAsync(t => host.context.messageTable.moveAsync("c1", [new MessageMove("m1", from, to)], t));
   }
 
   private static noiseOf(name: string): string {

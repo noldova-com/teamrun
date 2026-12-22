@@ -8,6 +8,7 @@
 import "@noldova/context.core";
 import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
 
+import { LocalShell } from "../../src/services/local/local-shell.js";
 import { OpenPrograms } from "./open-programs.fixture.js";
 import { PlayedCommand } from "./played-command.fixture.js";
 
@@ -27,7 +28,7 @@ export class TrackedProcessStarter implements IProcessStarter {
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
     const isServer = command.executable === process.execPath;
     const started = this.endsCommands && !isServer ? this.ended()
-      : this.playsCommands && !isServer ? new PlayedCommand(String(command.arguments.at(-1)), t => this.signalOf(t).promise)
+      : this.playsCommands && !isServer ? new PlayedCommand(String(command.arguments.at(-1)).replace(LocalShell.modules, String.empty), t => this.signalOf(t).promise)
         : this.inner.start(command, environment, directory);
     this.open.add(started);
     this.started.push(command);

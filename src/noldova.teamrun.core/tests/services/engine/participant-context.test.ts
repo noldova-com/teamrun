@@ -467,6 +467,22 @@ export class ParticipantContextTests {
   }
 
   @TestMethod
+  public async leavesOutAMessageTheSessionReadWhileItRanThatAnOlderChatKeepsAboveThatReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 3, "Go on");
+    const urgent = (id: string, sequence: number, text: string, into: string | null): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null,
+      MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, text, Object.isNull(into) ? null : { steeredInto: into }, "t")], null, "t2", null, "t2");
+    for (const message of [urgent("s0", 0, "Read while it ran", "r2"), urgent("s1", 1, "Never read", null),
+      ParticipantContextTests.turn(chat.id, 2, "u9", MessageStatus.Completed, "s1"), sent])
+      await host.messages.insertAsync(message);
+
+    const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats).createAsync(ParticipantContextTests.reply(chat.id, 4, sent.id), sent, "s1");
+
+    Assert.areEqual("0,1,1", ["Read while it ran", "Never read", "Go on"].map(t => prompt.split(t).length - 1).join(), prompt);
+  }
+
+  @TestMethod
   public async givesAResumedSessionAStoppedMessageAndAnotherTeammatesLateAnswerBehindMoreWaitingRepliesThanAPage(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
