@@ -3332,6 +3332,12 @@ export interface IChatEngine {
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
 
   /**
+   * Tells whether a finished reply's provider will still start a turn in a chat on its own, for a background sub-agent's or task's end.
+   * @param chatId The conversation id.
+   */
+  owesWake(chatId: string): boolean;
+
+  /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
    * a finished reply whose run stays open for its background work.
    * @param chatId The conversation id.
@@ -14084,6 +14090,12 @@ export declare class OwedWakes {
   public owes(messageId: string): boolean;
 
   /**
+   * Tells whether any reply of a chat still holds a mark.
+   * @param chatId The chat.
+   */
+  public owesChat(chatId: string): boolean;
+
+  /**
    * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
    * @param chatId The chat.
    * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
@@ -15096,6 +15108,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IConversationEngine.openReportChatAsync}.
    */
   public openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+
+  /**
+   * See {@link IConversationEngine.owesWake}.
+   */
+  public owesWake(chatId: string): boolean;
 
   /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
@@ -17680,14 +17697,17 @@ export declare class ChatScratchService implements IChatScratchService {
 export declare class ScratchActivity {
   /**
    * Counts a run in, after the cleaning that holds the folder ends. An aborted run doesn't wait: it is on its way to its end.
+   * @param signal Ends the wait. Without one, `releaseWaiting` does.
    * @returns Counts the run out; a second call does nothing.
    */
-  public enterAsync(chatId: string, signal: AbortSignal): Promise<() => void>;
+  public enterAsync(chatId: string, signal?: AbortSignal): Promise<() => void>;
   /**
    * Holds the folder for a cleaning.
    * @returns Lets the folder go, or `null` when a run or another cleaning has it.
    */
   public tryClean(chatId: string): (() => void) | null;
+  /** Lets in the runs that wait now without a signal of their own, as the engine stops. */
+  public releaseWaiting(): void;
 }
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */

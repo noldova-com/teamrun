@@ -217,6 +217,8 @@ Settings has a page **Scratch folders**: every chat whose [scratch folder](proje
 **Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
 The page counts one folder at a time, and shows a total under the table.
 
+![Settings › Scratch folders: five chats with their project, size and last use, and the total under them](/screenshots/settings-scratch-folders.png)
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.

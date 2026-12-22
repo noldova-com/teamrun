@@ -66,4 +66,27 @@ export class ScratchActivityTests {
     leave();
     Assert.isNotNull(activity.tryClean("c1"));
   }
+
+  @TestMethod
+  public async letsOnlyTheRunsWithNoSignalOfTheirOwnThatWaitNowInWhenTheEngineStops(): Promise<void> {
+    const activity = new ScratchActivity();
+    const release = activity.tryClean("c1");
+    const waiting = activity.enterAsync("c1");
+    activity.releaseWaiting();
+    const leave = await waiting;
+    let isIn = false;
+    const later = activity.enterAsync("c1").then(t => {
+      isIn = true;
+      return t;
+    });
+    await new Promise(setImmediate);
+    const wasIn = isIn;
+
+    release?.();
+    leave();
+    (await later)();
+
+    Assert.isFalse(wasIn);
+    Assert.isNotNull(activity.tryClean("c1"));
+  }
 }

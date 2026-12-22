@@ -117,6 +117,28 @@ describe("ScratchFoldersPageComponent", () => {
     expect(element().querySelector(".nol-teamrun-scratch-foot")).toBeNull();
   });
 
+  it("counts the folders after one whose count fails, and says nothing of a chat deleted meanwhile", async () => {
+    await createAsync([new Chat("c1", null, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+      chat.chats = new Map([["gone", 7], ["c1", 5], ["c2", 4]]);
+      chat.holdAsync = t => t === "gone" ? Promise.reject(new Error("The chat wasn't found.")) : Promise.resolve();
+    });
+    await Wait.until(() => expect(read(".nol-teamrun-scratch-total")).toBe("9 B in 2 chats"));
+    const afterDeleted = element().querySelector(".nol-teamrun-error-text");
+    fixture.destroy();
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+
+    await createAsync([new Chat("c1", null, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+      chat.chats = new Map([["c1", 5], ["c2", 4]]);
+      chat.holdAsync = t => t === "c1" ? Promise.reject(new Error("The count failed.")) : Promise.resolve();
+    });
+    await Wait.until(() => expect(chat.counted).toEqual(["c1", "c2"]));
+    await Wait.until(() => expect(rows().toSorted()).toEqual(["Booking form | - | 4 B | Mar 5", "Trail notes | - | Unknown | Mar 5"]));
+
+    expect(afterDeleted).toBeNull();
+    expect(read(".nol-teamrun-error-text")).toBe("The count failed.");
+  });
+
   it("leaves a folder's size unknown when its count fails", async () => {
     await createAsync([new Chat("c1", null, "Trail notes", used, used)], () => {
       chat.chats = new Map([["c1", 5]]);

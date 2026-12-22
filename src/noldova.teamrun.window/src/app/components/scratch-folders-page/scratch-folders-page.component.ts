@@ -110,15 +110,17 @@ export class ScratchFoldersPageComponent {
 
   private async recountAsync(chatIds: readonly string[]): Promise<void> {
     this.isCounting.set(true);
-    try {
-      for (const chatId of chatIds) {
+    for (const chatId of chatIds)
+      try {
         const size = await this.folders.measureAsync(chatId, null, this.leaving.signal);
         this.sizes.update(t => new Map([...t ?? []].filter(u => u[0] !== chatId || size > 0).map(u => u[0] === chatId ? [chatId, size] : u)));
       }
-    }
-    catch (error) {
-      this.fail(error);
-    }
+      catch (error) {
+        if (this.leaving.signal.aborted)
+          return;
+        if (!Object.isNull(this.store.conversation(chatId)))
+          this.fail(error);
+      }
     this.isCounting.set(false);
   }
 
