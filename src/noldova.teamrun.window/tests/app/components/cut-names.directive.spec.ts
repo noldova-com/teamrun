@@ -67,6 +67,33 @@ class StatsLinesComponent {
 }
 
 @Component({
+  imports: [CutNamesDirective, StatsWidthDirective],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    <nol-teamrun-work-line [style.width.px]="row()">
+      <span class="head"><span class="names" [nolTeamrunCutNames]="line"></span></span>
+    </nol-teamrun-work-line>
+    <nol-teamrun-work-line>
+      <span class="head"><span class="names" [nolTeamrunCutNames]="line"></span></span>
+      <button nolTeamrunStatsWidth [style.width.px]="stats()"></button>
+    </nol-teamrun-work-line>
+    <nol-teamrun-work-line [style.width.px]="row()">
+      <span class="head"><span class="names" [nolTeamrunCutNames]="line"></span></span>
+      <button nolTeamrunStatsWidth [style.width.px]="stats()"></button>
+    </nol-teamrun-work-line>
+  `,
+  styles: `nol-teamrun-work-line { display: block; position: relative; width: 200px; font: 16px monospace; }
+    .head { display: block; padding-inline-end: var(--nol-teamrun-stats-width, 0px); }
+    .names { display: block; white-space: nowrap; overflow: hidden; }
+    button { box-sizing: border-box; position: absolute; top: 0; right: 0; height: 10px; padding: 0; border: 0; }`
+})
+class MixedLinesComponent {
+  public readonly line: readonly string[] = ["Alice, Bob, Carol", "Alice, Bob…", "Alice…"];
+  public readonly row: WritableSignal<number> = signal(120);
+  public readonly stats: WritableSignal<number> = signal(60);
+}
+
+@Component({
   imports: [CutNamesDirective],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
@@ -179,6 +206,23 @@ describe("CutNamesDirective", () => {
     await Wait.until(() => expect(seen).toContain("words: Alice, Bob, Carol | Alice, Bob, Carol"));
 
     expect([...new Set(seen)]).toEqual(["row: Alice, Bob, Carol | Alice, Bob, Carol", "words: Alice, Bob, Carol | Alice, Bob, Carol"]);
+  });
+
+  it("writes a line whose row changes, one whose stats change and one with both once each, all before it measures any of their words", async () => {
+    const lines = TestBed.createComponent(MixedLinesComponent);
+    await lines.whenStable();
+    await Wait.until(() => expect(shownIn(lines)).toEqual(["Alice, Bob…", "Alice, Bob…", "Alice…"]));
+    const seen = watchReads(lines);
+    const writes = vi.spyOn(CutNamesDirective.prototype, "writeWhole");
+    onTestFinished(() => writes.mockRestore());
+    lines.componentInstance.row.set(400);
+    lines.componentInstance.stats.set(20);
+    const whole = Array.from({ length: 3 }, () => "Alice, Bob, Carol");
+    await Wait.until(() => expect(shownIn(lines)).toEqual(whole));
+    await HistoryView.renderedFrameAsync();
+    await HistoryView.renderedFrameAsync();
+
+    expect([seen.find(t => t.startsWith("words: ")), writes.mock.calls.length]).toEqual([`words: ${whole.join(" | ")}`, 3]);
   });
 
   it("still cuts a line once another line of its row is gone", async () => {

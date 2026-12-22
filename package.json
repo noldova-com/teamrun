@@ -64,12 +64,12 @@
     "@noldova/desktop.cli": "0.0.66",
     "@noldova/desktop.protocol": "0.0.66",
     "@noldova/desktop.runtime": "0.0.66",
-    "@noldova/terminal.protocol": "0.0.25",
+    "@noldova/terminal.protocol": "0.0.26",
     "parse5": "8.1.1"
   },
   "devDependencies": {
-    "@noldova/computer-use": "0.0.6",
-    "@noldova/computer-use.runtime": "0.0.6",
+    "@noldova/computer-use": "0.0.7",
+    "@noldova/computer-use.runtime": "0.0.7",
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
     "@openai/codex": "0.179.0",

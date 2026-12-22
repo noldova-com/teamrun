@@ -29,10 +29,29 @@ export class MessagesCommand extends TeamRunCommand {
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const params = new MessagePageParams(values.readText(Resources.chatIdValue), values.readOptionalInteger(Resources.beforeValue), null,
       values.readInteger(Resources.limitValue));
-    const page = MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
+    const page = await this.shownAsync(params, signal);
     const titles = page.messages.some(t => !Object.isNull(t.sender)) ? await this.chatTitles(signal) : new Map<string, string>();
     const known = [...page.messages, ...await this.followingAsync(params.chatId, page, signal)];
     return new CliCommandResult(page.toJson(), Resources.formatList(page.messages.map(t => MessagesCommand.describe(t, known, titles, this.powerShell))));
+  }
+
+  private async shownAsync(params: MessagePageParams, signal: AbortSignal): Promise<MessagePage> {
+    const page = await this.pageAsync(params, signal);
+    const pages = [page];
+    let read = page;
+    let hidden = page.messages.filter(t => t.isReadElsewhere).length;
+    let first = page.messages[0];
+    while (hidden > 0 && read.hasEarlier && !Object.isUndefined(first)) {
+      read = await this.pageAsync(new MessagePageParams(params.chatId, first.sequence, null, hidden), signal);
+      pages.unshift(read);
+      hidden = read.messages.filter(t => t.isReadElsewhere).length;
+      first = read.messages[0];
+    }
+    return new MessagePage(pages.flatMap(t => t.messages).filter(t => !t.isReadElsewhere), read.hasEarlier, page.hasLater, page.count, pages.flatMap(t => t.askedReplyIds));
+  }
+
+  private async pageAsync(params: MessagePageParams, signal: AbortSignal): Promise<MessagePage> {
+    return MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
   }
 
   private async followingAsync(chatId: string, page: MessagePage, signal: AbortSignal): Promise<readonly Message[]> {
@@ -41,7 +60,7 @@ export class MessagesCommand extends TeamRunCommand {
     let last = current.messages.at(-1);
     while (current.hasLater && !Object.isUndefined(last) && following.length < Resources.followingLimit) {
       const params = new MessagePageParams(chatId, null, last.sequence, Resources.followingLimit - following.length);
-      current = MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
+      current = await this.pageAsync(params, signal);
       following.push(...current.messages);
       last = current.messages.at(-1);
     }

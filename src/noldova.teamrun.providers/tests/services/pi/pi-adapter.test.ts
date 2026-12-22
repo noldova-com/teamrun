@@ -10,14 +10,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { JsonReader } from "@noldova/context.json";
+import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
   from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
-import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -151,7 +151,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async checksAKeyedProviderWithTheKeyPiGetsFromTeamRunsHelperAndLeavesNoEntryAfterwards(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const provider = host.createProvider().withApiKey("k1");
 
     const check = await host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys()).checkSignIn(provider);
@@ -298,7 +298,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async stopsARunningSignInCheckWhoseProviderIsReleasedAndRemovesTheKeysEntryAtOnce(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_AUTH: "hang" });
     const provider = host.createProvider().withApiKey("k1");
     const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
 
@@ -313,6 +313,56 @@ export class PiAdapterTests {
     Assert.areEqual(NamedApiKeys.valueOf("k1"), host.records[0]?.["key"]);
     Assert.areEqual("{}", afterRelease);
     Assert.areEqual("1|", await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell));
+  }
+
+  @TestMethod
+  public async removesTheKeysEntryBeforeItsShutdownEndsWhileASignInCheckRunsAndSavesNoResultForIt(): Promise<void> {
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const checking = Assert.throwsAsync(() => adapter.checkSignIn(provider), ProviderStoppedException);
+    await Wait.until(() => host.records.length > 0, "Pi's check didn't start.");
+    await adapter.shutdown();
+    const afterShutdown = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+
+    Assert.areEqual(Resources.piStopped, (await checking).message);
+    Assert.areEqual("{}", afterShutdown);
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForTheEntryOfAModelListWhosePiIsStillStartingAndStartsNoPiAfterwards(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    writeFileSync(join(provider.profileDir, "auth.json"), "{}");
+    const lock = `${realpathSync(join(provider.profileDir, "auth.json"))}.lock`;
+    mkdirSync(lock);
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const listing = Assert.throwsAsync(() => adapter.listModels(provider), ProviderStoppedException);
+    await Wait.until(() => existsSync(host.directory.resolve("keys")) && readdirSync(host.directory.resolve("keys")).length > 0, "No key was granted.");
+    const stopping = adapter.shutdown();
+    rmSync(lock, { recursive: true });
+    await stopping;
+    const afterShutdown = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+    const later = await Assert.throwsAsync(() => adapter.listModels(null), ProviderStoppedException);
+
+    Assert.areEqual(JSON.stringify([Resources.piStopped, Resources.piStopped]), JSON.stringify([(await listing).message, later.message]));
+    Assert.areEqual("{}", afterShutdown);
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async saysAtShutdownThatAnEntryCouldntBeRemovedOnceItsPiHasStopped(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    writeFileSync(join(provider.profileDir, "auth.json"), "{\"anthropic\": {");
+
+    await Assert.throwsAsync(() => adapter.shutdown(), JsonException);
+
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
   }
 
   @TestMethod
@@ -336,7 +386,7 @@ export class PiAdapterTests {
   public async failsTheSignInCheckWhenAuthCheckRunsPastItsTime(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
 
-    const check = await host.createAdapter(host.command, new ProviderTimings(5000, 200, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20)).checkSignIn(host.createProvider());
+    const check = await host.createAdapter(host.command, new ProviderTimings(5000, 20, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20)).checkSignIn(host.createProvider());
 
     Assert.areEqual(AuthStatus.Error, check.authStatus);
     Assert.areEqual(Resources.formatPiAuthInvalid("anthropic", true), check.error);
@@ -375,7 +425,7 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 300, "Pi did not answer get_state within the timeout.")
+  @TestData("TEAMRUN_FAKE_PI_STATE", "hold", 20, "Pi did not answer get_state within the timeout.")
   @TestData("TEAMRUN_FAKE_PI_STATE", "exit", 20_000, "Pi exited (code 3")
   @TestData("TEAMRUN_FAKE_PI_TURN", "no-state", 20_000, "Not ready")
   public async failsTheSignInCheckWithItsReasonAndNeverSaysSignedOutWhenPiDoesntReportItsState(variable: string, value: string, limit: number,
@@ -462,7 +512,7 @@ export class PiAdapterTests {
   public async waitsForAPromptByItsOwnTimeRatherThanARequestsSinceAPreRunCompactionCanHoldItsAnswer(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "silent-prompt" });
 
-    const result = await host.createAdapter(host.command, host.timings, undefined, 100).runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
+    const result = await host.createAdapter(host.command, host.timings, undefined, 20).runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.formatPiTimedOut("prompt"), result.error);
@@ -709,7 +759,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async runsATurnInTheChatsFolderWithTheModelThinkingRoleAndApprovalsExtensionAndResumesItsSession(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const provider = host.createProvider();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
@@ -1450,10 +1500,10 @@ export class PiAdapterTests {
 
   @TestMethod
   public async forgetsAKeptPiWhoseCloseFailsOnceItsIdleLimitPassesAndResumesTheSessionInANewPi(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STAY: "1" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const terminator = new ControlledProcessTerminator(process.platform);
     terminator.failures = 1;
-    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, new NodeProcessStarter(terminator));
+    const adapter = host.createAdapter(undefined, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 50, 500, 200, 1, 20), undefined, undefined, new NodeProcessStarter(terminator));
     const stayed: number[] = [];
     try {
       const first = await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
@@ -1573,7 +1623,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async stopsTheRunningPiOnShutdown(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "hold" });
     const adapter = host.createAdapter();
 
     const running = adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);

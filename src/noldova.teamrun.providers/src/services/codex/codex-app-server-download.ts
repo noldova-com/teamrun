@@ -82,7 +82,7 @@ export class CodexAppServerDownload {
     const extractor = this.extractor;
     if (!this.swept) {
       this.swept = true;
-      InstallStaging.tidy(this.root);
+      InstallStaging.sweep(this.root);
     }
     const file = await this.readPackage(version, target, signal);
     const staging = InstallStaging.create(this.root);

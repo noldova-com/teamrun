@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat } from "@noldova/teamrun.protocol";
+import type { Chat, UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import type { ReplyWork } from "../models/reply-work.js";
 import type { WorkFolder } from "../models/work-folder.js";
@@ -19,4 +19,5 @@ export interface ISendPlannerCallbacks {
   requireUnmovedAsync(chat: Chat, transaction: SqlTransaction): Promise<void>;
   sendQueuedAsync(chatId: string): Promise<void>;
   settleWakesAsync(chatId: string, work: readonly ReplyWork[]): Promise<void>;
+  deliverUrgentAsync(pending: readonly ReplyWork[]): Promise<UrgentDelivery | null>;
 }

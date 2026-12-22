@@ -21,6 +21,7 @@ import {
 } from "@noldova/teamrun.providers";
 
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -258,6 +259,21 @@ export class CodexAppServerDownloadTests {
 
       Assert.areEqual(join(setup.root, "0.171.0-x86_64-unknown-linux-musl", "bin", "codex-app-server"), program);
       Assert.areEqual("0.171.0-x86_64-unknown-linux-musl", readdirSync(setup.root).join(","));
+    });
+  }
+
+  @TestMethod
+  public downloadsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return Promise.resolve();
+    return CodexAppServerDownloadTests.withReleases(async setup => {
+      setup.publish("0.171.0", CodexAppServerDownloadTests.package(CodexAppServerDownloadTests.POSIX_MEMBERS));
+      await using left = await LeftStagingFolders.leaveAsync(setup.root);
+
+      const program = await setup.create().fetch("0.171.0", new AbortController().signal);
+
+      Assert.areEqual(join(setup.root, "0.171.0-x86_64-unknown-linux-musl", "bin", "codex-app-server"), program);
+      Assert.areEqual(LeftStagingFolders.held, left.names);
     });
   }
 

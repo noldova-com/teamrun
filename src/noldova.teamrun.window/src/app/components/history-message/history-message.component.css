@@ -925,6 +925,40 @@ span.sender-place {
   text-box: normal;
 }
 
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered > .nol-message-main {
+  margin-bottom: var(--nol-space-3);
+  padding: var(--nol-space-3) var(--nol-space-4);
+  border-radius: var(--nol-radius-medium);
+  background-color: var(--nol-raised);
+
+  @media (forced-colors: active) {
+    border: var(--nol-border-width) solid CanvasText;
+  }
+}
+
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered > .nol-message-main > .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+  height: 0;
+  margin-block: 0 !important;
+}
+
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered > .nol-message-main > .nol-message-header:has(> .urgent-chip) > .nol-message-time {
+  margin-inline-end: 0;
+  anchor-name: none;
+}
+
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered > .nol-message-main > .nol-message-header > .urgent-chip {
+  margin-inline-end: var(--nol-teamrun-tools-room, 0);
+  anchor-name: --nol-teamrun-name-time;
+}
+
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered .header-chip {
+  border-color: var(--nol-menu-border);
+}
+
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered > .nol-message-gutter {
+  top: calc(var(--nol-message-sender-gap) + var(--nol-space-3) + (var(--nol-pointer-target) - var(--nol-avatar)) / 2);
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
   padding-top: var(--nol-space-1);
 }
