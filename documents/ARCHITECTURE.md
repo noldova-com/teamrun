@@ -2461,8 +2461,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Inside a picture's data only a form of 8 characters or more is searched for; a shorter one turns up there by chance, so it counts only when it is the whole picture.
   A saved value stays hidden also when it's a plain setting, such as an address.
   A tool's name is only made safe and distinct (`LocalMcpNames`).
-  In a tool's parameters `LocalMcpParameters` hides values in titles, descriptions and comments, and drops an example that holds one.
-  Names, allowed choices (`enum`, `const`) and defaults go to the model unchanged, also when one equals a saved value: they are the server's own interface, and a call doesn't work without them.
+  In a tool's parameters `LocalMcpParameters` hides values in titles, descriptions and comments, and drops an example or a default that holds one, at every depth.
+  A Python server that takes its key as an argument's default lists the key there; without it the call still works, since the server fills in its own.
+  Names and allowed choices (`enum`, `const`) go to the model unchanged, also when one equals a saved value: they are the server's own interface, and a call doesn't work without them.
   A call the model makes is saved in the session with its tool's name and arguments as the model wrote them, so a value among them is in the history.
   A value from TeamRun's own environment isn't a saved one and stays, since the model's commands can read it anyway.
   A result with only structured content gives the model that content, without the result's `_meta`.

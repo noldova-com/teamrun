@@ -212,9 +212,10 @@ export class LocalResources {
   public static readonly urlField: string = "url";
   public static readonly objectType: string = "object";
   public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly defaultField: string = "default";
   public static readonly examplesField: string = "examples";
   public static readonly schemaTextWords: ReadonlySet<string> = new Set(["title", "description", "$comment"]);
-  public static readonly schemaDataWords: ReadonlySet<string> = new Set(["enum", "const", "default"]);
+  public static readonly schemaDataWords: ReadonlySet<string> = new Set(["enum", "const"]);
   public static readonly schemaNamedWords: ReadonlySet<string> = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas",
     "dependentRequired", "dependencies"]);
   public static readonly annotationsField: string = "annotations";

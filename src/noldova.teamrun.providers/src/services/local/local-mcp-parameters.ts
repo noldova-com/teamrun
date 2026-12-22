@@ -26,7 +26,7 @@ export class LocalMcpParameters {
       return value.map(t => this.schemaOf(t));
     if (!LocalMcpParameters.isObject(value))
       return value;
-    return Object.fromEntries(Object.entries(value).filter(([word, held]) => word !== LocalResources.examplesField || Array.isArray(held) || !this.isIn(held))
+    return Object.fromEntries(Object.entries(value).filter(([word, held]) => !this.isDropped(word, held))
       .map(([word, held]) => [word, this.heldBy(word, held)]));
   }
 
@@ -40,6 +40,10 @@ export class LocalMcpParameters {
     return LocalResources.schemaNamedWords.has(word) && LocalMcpParameters.isObject(held)
       ? Object.fromEntries(Object.entries(held).map(([name, schema]) => [name, this.schemaOf(schema)]))
       : this.schemaOf(held);
+  }
+
+  private isDropped(word: string, held: JsonValue): boolean {
+    return (word === LocalResources.defaultField || word === LocalResources.examplesField && !Array.isArray(held)) && this.isIn(held);
   }
 
   private isIn(value: JsonValue): boolean {

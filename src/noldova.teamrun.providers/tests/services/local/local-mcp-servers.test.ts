@@ -149,6 +149,31 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
+  public async showsNoSavedValueThatAPythonServerTakesAsAnArgumentsDefaultAndStillCallsTheToolAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__search", { query: "Ada" }), { text: "Done." });
+    chat.listener.decisions.push("allow");
+    web.answers.extraTools.push({ name: "search", inputSchema: { type: "object", title: "searchArguments", required: ["query"], properties: {
+      query: { title: "Query", type: "string" },
+      api_key: { title: "Api Key", type: "string", default: "saved-token" },
+      limit: { title: "Limit", type: "integer", default: 10 },
+      options: { $ref: "#/$defs/Options" }
+    }, $defs: { Options: { title: "Options", type: "object", properties: { key: { title: "Key", type: "string", default: "saved-token" } } } } } });
+    web.answers.results.push({ content: [{ type: "text", text: "Found." }] });
+
+    await chat.runAsync([web.definitionOf("web")]);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify(["search", { query: "Ada" }])]), JSON.stringify(web.answers.calls));
+    Assert.areEqual("Found.", chat.toldAt(1));
+    Assert.areEqual(1, chat.listener.asks.length);
+    Assert.isFalse(JSON.stringify([chat.server.bodies, chat.listener.details, chat.listener.asks, chat.sessions()]).includes("saved-token"));
+    const offered = JSON.stringify(chat.server.bodies[0]);
+    Assert.isTrue(offered.includes(JSON.stringify({ title: "Api Key", type: "string" })), offered);
+    Assert.isTrue(offered.includes(JSON.stringify({ title: "Key", type: "string" })), offered);
+    Assert.isTrue(offered.includes(JSON.stringify({ title: "Limit", type: "integer", default: 10 })), offered);
+  }
+
+  @TestMethod
   public async callsAnHttpServerWithItsHeadersAndBearerValueAndEndsItsSessionAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"));
