@@ -136,7 +136,7 @@ export class WaitingSends {
         withdrew = true;
       }
       const held = AttachmentNames.waiting(found.chatId, found.id, kept.files.map(t => t.path));
-      const dropped = AttachmentNames.waiting(found.chatId, found.id, found.message.attachments.flatMap(t => Object.isNull(t.path) ? [] : [t.path]))
+      const dropped = AttachmentNames.waiting(found.chatId, found.id, found.message.attachments.map(t => t.path).filter(t => !Object.isNull(t)))
         .filter(t => !held.includes(t));
       await this.context.owedRemovals.settleAsync(OwedRemovalKind.Attachment, held, transaction);
       await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, dropped, transaction);
