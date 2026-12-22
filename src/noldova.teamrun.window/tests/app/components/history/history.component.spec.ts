@@ -2306,7 +2306,53 @@ describe("HistoryComponent", () => {
 
       expect([rows.wakeLines().length, lines.map(t => [ReplyRows.textOf(t, ".sent-toggle").map(u => u.replaceAll(/\s+/gu, " ")),
         ReplyRows.textOf(t, ".work-text").map(u => u.replaceAll(/\s+/gu, " "))])]).toEqual([0, [[["4 messages from Bob, Carol, Dave, Alice"], [
-        "From Bob · The login fix is in.", "From Carol · Carol's reply failed.", "From Dave · Dave's reply was interrupted.", "From Alice · Reviewed."]]]]);
+        "From Bob · The login fix is in.", "Carol · Failed", "Dave · Interrupted", "From Alice · Reviewed."]]]]);
+    });
+
+    it("shows a wake whose only reply failed without text as a line that says why, above the folded reply it started", async () => {
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      const at = SampleData.timestamp;
+      const failed = [{ name: "Bob", status: MessageStatus.Failed, text: null, ending: "failed: The disk is full", reason: "The disk is full" }];
+      const wake = new Message("w1", "c3", 1, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Woken.",
+        { source: "chatWake", wakeId: "w1-wake", wakeSourceMessageId: "q0", wakeReplyId: "r2", wakeChatId: "c2", wakeReplies: failed }, at)], null, at, null, at, [], null, null, [],
+      new MessageSender("c2", "bob", "Bob"));
+      const reply = new Message("r2", "c3", 2, MessageAuthor.Provider, "w1", MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, "Received a message from \"Notes\".",
+        { source: "wakeReceived", wakeChatId: "c2", wakeReplies: failed }, at), SampleData.detail(1, DetailKind.Text, "I'll ask Bob again.")], SampleData.provenance, at, at, at);
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at), wake, reply];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line .work-entry")).toHaveLength(1));
+      await feed.settleAsync();
+
+      expect([rows.wakeLines().length, ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line") ?? undefined, ".work-text").map(t => t.replaceAll(/\s+/gu, " "))])
+        .toEqual([0, ["Bob · Failed: The disk is full"]]);
+      expect(feed.element().textContent).toContain("I'll ask Bob again.");
+    });
+
+    it("shows one stop of several replies as one row that opens to the messages they were for", async () => {
+      const at = SampleData.timestamp;
+      const stopped = ["Fix the login", "Run the tests", "Ship it"].map((t, index) => ({ name: "Bob", status: MessageStatus.Cancelled, text: null, ending: "was stopped by the person",
+        stop: "s1", stoppedBy: null, asked: t, ...index === 0 ? {} : { unread: true } }));
+      const wake = new Message("w1", "c3", 1, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Woken.",
+        { source: "chatWake", wakeId: "w1-wake", wakeSourceMessageId: "q0", wakeChatId: "c2", wakeReplies: stopped }, at)], null, at, null, at, [], null, null, [],
+      new MessageSender("c2", "bob", "Bob"));
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at), wake];
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 2).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line button.work-row")).toHaveLength(1));
+      const closed = ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line") ?? undefined, ".work-text").map(t => t.replaceAll(/\s+/gu, " "));
+      feed.element().querySelector<HTMLElement>("nol-teamrun-work-line button.work-row")?.click();
+
+      await Wait.until(() => expect([...feed.element().querySelectorAll(".work-message li")].map(t => t.textContent?.trim()))
+        .toEqual(["Fix the login", "Run the tests (not read)", "Ship it (not read)"]), MarkdownWait.coldImport);
+      expect(closed).toEqual(["Bob · 3 replies stopped by you"]);
+      expect(feed.element().querySelector(".work-message p")?.textContent?.trim()).toBe("3 replies stopped by you");
     });
 
     it("opens the line and flashes only the entry whose reply holds a search hit's words, among a wake's several replies, until the flash ends", async () => {

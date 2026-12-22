@@ -38,6 +38,23 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
+  @TestData(MessageStatus.Pending, "Waiting for a reply")
+  @TestData(MessageStatus.Cancelled, "Not read")
+  @TestData(MessageStatus.Failed, "Not read")
+  @TestData(MessageStatus.Completed, "Completed")
+  public async saysAMessageWaitsOrWasNotReadWhenItsReplyHasNotStarted(status: MessageStatus, shown: string): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m2", "c1", 1, status);
+    const reply = new Message(sample.id, sample.chatId, 1, sample.author, "m1", status, [], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const page = new MessagePage([SampleData.user("m1", "c1", 0, "Check the notes"), reply], false, false, 2);
+    context.answer("teamrun.messagePage", () => page.toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual(`#0 User (${shown}): Check the notes\n#1 Provider (${status}): `, result.text);
+  }
+
+  @TestMethod
   public async showsTheErrorAFailedReplyEndedWithAfterItsText(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     const details = [SampleData.detail(0, DetailKind.Text, "Reading."), SampleData.detail(1, DetailKind.Command, "> ls"),

@@ -477,6 +477,7 @@ export class Resources {
   public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat.";
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
+    + "a new turn tells you by itself when a reply to it fails or is stopped, and why; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";

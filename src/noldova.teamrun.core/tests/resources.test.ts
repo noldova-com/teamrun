@@ -552,8 +552,9 @@ export class ResourcesTests {
       "@Ann replied (message m1):\nDone.", "@Ann replied without text (message m1).", "@Ann's reply (message m1) was cancelled.",
       "@Ann's reply (message m1) failed.", "@Ann's reply (message m1) was interrupted."
     ].join("|"), [
-      Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, "Done."), Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, null),
-      ...[MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReply("Ann", "m1", t, "Half"))
+      Resources.formatWakeReply("Ann", "m1", null, "Done."), Resources.formatWakeReply("Ann", "m1", null, null),
+      ...[MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted]
+        .map(t => Resources.formatWakeReply("Ann", "m1", Resources.unfinishedReplyEndings.get(t) ?? null, "Half"))
     ].join("|"));
     Assert.areEqual("Also ended there, from hand-offs: @Bo (message m2).", Resources.formatWakeHandOffs("@Bo (message m2)"));
     Assert.areEqual("That chat has since been deleted, so its messages can't be read.", Resources.instructionDefaultOf(InstructionKey.WakeChatDeletedSince));
@@ -563,6 +564,16 @@ export class ResourcesTests {
       Resources.formatWakeChatDeleted("c1", 2));
     Assert.areEqual("2 chats you sent work to sent no result back, so this chat wasn't woken by them:\n- a\n- b", Resources.formatWakesLost(["- a", "- b"]));
     Assert.areEqual("[9 bytes of this result are left out; message 4 holds it whole.]", Resources.formatHandoverCut(9, 4));
+  }
+
+  @TestMethod
+  public saysOnOneLineHowAReplyEndedWithTheMessageItNeverReadAndTheReason(): void {
+    Assert.areEqual(["failed", "failed: It broke. Twice", "failed: Out of disk", "was cancelled before it read the message \"Fix it now\"", `failed before it read the message "${"a".repeat(200)}…": Gone`].join("|"),
+      [Resources.formatReplyEnding("failed", null, null), Resources.formatReplyEnding("failed", null, Resources.cleanReason("It broke.\n\n  Twice.\n")),
+        Resources.formatReplyEnding("failed", null, Resources.cleanReason(Resources.formatTurnFailed("Out of disk"))),
+        Resources.formatReplyEnding("was cancelled", Resources.shortenMessage("Fix it\nnow"), null),
+        Resources.formatReplyEnding("failed", Resources.shortenMessage("a".repeat(201)), Resources.cleanReason("Gone."))].join("|"));
+    Assert.areEqual("was stopped by the person|was stopped by Ann", [Resources.formatReplyStopped(null), Resources.formatReplyStopped("Ann")].join("|"));
   }
 
   @TestMethod
@@ -578,8 +589,8 @@ export class ResourcesTests {
       [InstructionKey.HandoverResultCut, "[cut {bytes} of {message}]"],
       [InstructionKey.SubAgentResultCut, "[{count} cut]"]]);
 
-    Assert.areEqual("m1 from @Ann:\nDone.|@Ann said nothing in m1.|m1 of @Ann failed!", [Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, "Done.", edits),
-      Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, null, edits), Resources.formatWakeReply("Ann", "m1", MessageStatus.Failed, null, edits)].join("|"));
+    Assert.areEqual("m1 from @Ann:\nDone.|@Ann said nothing in m1.|m1 of @Ann failed!", [Resources.formatWakeReply("Ann", "m1", null, "Done.", edits),
+      Resources.formatWakeReply("Ann", "m1", null, null, edits), Resources.formatWakeReply("Ann", "m1", "failed", null, edits)].join("|"));
     Assert.areEqual("Handed on: @Bo.", Resources.formatWakeHandOffs("@Bo", edits));
     Assert.areEqual("2 lost in \"Docs\" (c1).", Resources.formatWakeLost("Docs", "c1", 2, edits));
     Assert.areEqual("The chat c1 lost 2.", Resources.formatWakeChatDeleted("c1", 2, edits));

@@ -22,6 +22,11 @@ Teammates can work with TeamRun itself:
 - **Chats and projects:** list, create, rename, move and delete chats; list, open and forget projects; add a teammate to a chat, or take one out.
 - **Messages:** read a chat's messages, and send a message to another chat, which starts the teammate there.
   A teammate can ask to be woken when the replies end.
+  Without asking, it gets a new turn when a reply to its message fails or is stopped, with the reason, such as **was stopped by the person**, and with the message nobody read when the reply hadn't started.
+  This also covers a later reply that the other teammate's background task or sub-agent starts from that work.
+  When such a reply goes back to no teammate's message, the teammate's manager in the organization hears of it, in the manager's Organization chat.
+  A reply to your own message tells no teammate: you see it in its chat.
+  One stop of several replies gives one such turn, and each counts towards **Teammate turns**.
   A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
 - **Teammates and providers:** list them, with each teammate's department and manager; check a provider's sign-in; and add, change or delete a teammate.
 - **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Changes, Edited files, Plan or Background tasks.

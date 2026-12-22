@@ -52,9 +52,11 @@ import { ReplyActivity } from "../../../src/app/enums/reply-activity";
 import { SegmentKind } from "../../../src/app/enums/segment-kind";
 import { StepCategory } from "../../../src/app/enums/step-category";
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
+import { AskedMessage } from "../../../src/app/models/asked-message";
 import { ChatThread } from "../../../src/app/models/chat-thread";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
+import { WakeEnding } from "../../../src/app/models/wake-ending";
 import { Resources } from "../../../src/resources";
 import { ChatDetails } from "../../../src/app/services/chat-details";
 import { FormatterService } from "../../../src/app/services/formatter.service";
@@ -94,11 +96,17 @@ describe("FormatterService", () => {
       { name: "Bob", status: MessageStatus.Completed, text: null },
       { name: 7, status: MessageStatus.Completed, text: "Done." },
       { name: "Carol", status: "Asleep", text: "Done." },
+      { name: "Erin", status: MessageStatus.Failed, text: null, ending: "failed: It broke", reason: "It broke" },
+      { name: "Finn", status: MessageStatus.Cancelled, text: null, ending: "was stopped by Ann", stop: "s1", stoppedBy: "Ann", asked: "Fix it", unread: true },
+      { name: "Gina", status: MessageStatus.Interrupted, text: null, ending: "was interrupted" },
       "Dave"
     ]));
 
     expect(read?.chatId).toBe("c2");
-    expect(read?.replies.map(t => [t.name, t.status, t.text])).toEqual([["Bob", MessageStatus.Completed, null]]);
+    expect(read?.replies.map(t => [t.name, t.status, t.text, t.ending])).toEqual([["Bob", MessageStatus.Completed, null, null],
+      ["Erin", MessageStatus.Failed, null, new WakeEnding("It broke")],
+      ["Finn", MessageStatus.Cancelled, null, new WakeEnding(null, "s1", "Ann", [new AskedMessage("Fix it", true)])],
+      ["Gina", MessageStatus.Interrupted, null, new WakeEnding(null)]]);
     expect(FormatterService.wakeReceivedOf(received("Bob"))).toBeNull();
   });
 

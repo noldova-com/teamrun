@@ -8,10 +8,10 @@
 
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, UsageLimit } from "@noldova/teamrun.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import { type Chat, ChatMemberParams, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
-  type Provider, ProviderEnabledParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  type Provider, ProviderEnabledParams, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -377,6 +377,43 @@ export class UsageHandOffsTests {
     Assert.areEqual(0, other.requests.length);
     Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, chat, true)).join("|"));
     Assert.isTrue((await UsageHandOffsTests.repliesAsync(host, chat)).endsWith("Rita:Completed"));
+  }
+
+  @TestMethod
+  @TestData(false, "Bob", "didn't start: ")
+  @TestData(true, "Rita", "failed: ")
+  public async tellsTheTeammateThatSentAMessageWhenNoOneHasUsageLeftOrTheOneItWasHandedToFails(hasUsage: boolean, name: string, words: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [first, chat] = [await host.createChatAsync(), await host.createChatAsync()];
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const alice = await UsageHandOffsTests.teammateAsync(host, "Alice", await host.createProviderAsync("fake", "Other"), []);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, chat, bob, null);
+    if (!hasUsage)
+      await UsageHandOffsTests.runOut(host, chat, rita, null);
+    const sends: Promise<unknown>[] = [];
+    host.adapter.error = "It broke.";
+    host.adapter.holdTurn = async request => {
+      host.adapter.outcome = request.instructions?.includes("Work as Rita") === true ? TurnOutcome.Failed : TurnOutcome.Completed;
+      if (request.instructions?.includes("Work as Alice") === true && sends.length === 0)
+        sends.push(host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix it", null, null, [], [bob.id], null, SenderEnvironment.read(request.environment))));
+      await Promise.all(sends);
+    };
+
+    await UsageHandOffsTests.ask(host, first, alice, "ask Bob");
+    const noticesAsync = async (): Promise<readonly string[]> => (await host.messages.listAsync(new MessageListParams(first.id, null)))
+      .filter(t => t.sender?.chatId === chat.id).map(t => t.details[0]?.text ?? String.empty);
+    await host.until("the notice", async () => (await noticesAsync()).length === 1);
+    await host.engine.waitForIdle();
+
+    const notices = await noticesAsync();
+    Assert.areEqual(1, notices.length);
+    Assert.isTrue(notices[0]?.includes(`@${name}'s reply (message `) ?? false, notices[0]);
+    Assert.isTrue(notices[0]?.includes(`) ${words}`) ?? false, notices[0]);
   }
 
   private static async teammateAsync(host: CoreHost, name: string, provider: Provider, handOffs: readonly Teammate[]): Promise<Teammate> {
