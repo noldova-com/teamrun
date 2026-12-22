@@ -303,6 +303,8 @@ export class KeptRepliesTests {
     await host.engine.shutdown();
     rmSync(project.rootPath, { recursive: true });
 
+    const restarted = await KeptRepliesTests.restartAsync(host);
+    await restarted.shutdown();
     await KeptRepliesTests.restartAsync(host);
 
     Assert.areEqual(0, host.adapter.requests.length);
@@ -341,7 +343,7 @@ export class KeptRepliesTests {
     host.adapter.limits.set(work.id, new UsageLimit(null));
     host.adapter.steps = [() => host.engine.prepareUpdate()];
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [created.id]));
-    await host.until("the reply that goes on", async () => Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1).status === MessageStatus.Pending);
+    await host.until("the reply that goes on", async () => (await KeptRepliesTests.chatAsync(host, chat)).slice(1).map(t => t.status).join() === "Failed,Pending");
 
     await host.engine.shutdown();
     await KeptRepliesTests.restartAsync(host);
