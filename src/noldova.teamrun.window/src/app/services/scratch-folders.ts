@@ -11,6 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { ListNotArrayException } from "../exceptions/list-not-array.exception";
 
 export class ScratchFolders {
   private readonly context: IWindowPartContext;
@@ -21,7 +22,9 @@ export class ScratchFolders {
 
   public async listAsync(signal: AbortSignal): Promise<readonly ChatScratchSize[]> {
     const listed = await this.request(MethodName.ChatScratchList, null, signal);
-    return Array.isArray(listed) ? listed.map(t => ChatScratchSize.fromJson(t)) : [];
+    if (!Array.isArray(listed))
+      throw new ListNotArrayException(Resources.formatValueKind(listed));
+    return listed.map(t => ChatScratchSize.fromJson(t));
   }
 
   public async readAsync(chatId: string, signal: AbortSignal): Promise<ChatScratch> {

@@ -69,6 +69,27 @@ export class ChatScratchServiceTests {
   }
 
   @TestMethod
+  public async leavesOutAnItemThatGoesWhileItReadsOrCountsTheFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = host.context.chatScratch.prepare(id);
+    writeFileSync(join(folder, "a.txt"), "123");
+    writeFileSync(join(folder, "b.txt"), "1234");
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", (path: string) => path.endsWith("b.txt") ? Promise.resolve(null) : statAsync(path));
+
+    try {
+      const read = await host.scratch.readAsync(new ChatIdParams(id));
+
+      Assert.areEqual("a.txt", read.items.map(t => t.name).join());
+      Assert.areEqual(3, await host.scratch.measureAsync(new ChatScratchMeasureParams(id)));
+    }
+    finally {
+      stats.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async answersOtherRequestsWhileItCountsAFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));

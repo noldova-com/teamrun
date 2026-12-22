@@ -11,23 +11,18 @@ import "@noldova/context.core";
 import { Resources } from "../../resources.js";
 
 export class ScratchActivity {
-  private readonly users: Map<string, number> = new Map();
+  private readonly users: Map<string, Set<symbol>> = new Map();
   private readonly cleanings: Map<string, Promise<void>> = new Map();
   private waiting: AbortController = new AbortController();
 
   public async enterAsync(chatId: string, signal: AbortSignal = this.waiting.signal): Promise<() => void> {
     for (let cleaning = this.cleanings.get(chatId); !Object.isUndefined(cleaning) && !signal.aborted; cleaning = this.cleanings.get(chatId))
       await ScratchActivity.endedOrAbortedAsync(cleaning, signal);
-    this.users.set(chatId, (this.users.get(chatId) ?? 0) + 1);
-    let isIn = true;
+    const user = Symbol(chatId);
+    const users = this.users.get(chatId) ?? new Set();
+    this.users.set(chatId, users.add(user));
     return () => {
-      if (!isIn)
-        return;
-      isIn = false;
-      const left = (this.users.get(chatId) ?? 0) - 1;
-      if (left > 0)
-        this.users.set(chatId, left);
-      else
+      if (users.delete(user) && users.size === 0)
         this.users.delete(chatId);
     };
   }

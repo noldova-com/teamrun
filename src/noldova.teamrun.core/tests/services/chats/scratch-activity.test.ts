@@ -29,6 +29,12 @@ export class ScratchActivityTests {
 
     Assert.isNotNull(release);
     Assert.isNull(activity.tryClean("c1"));
+    release();
+    const third = await activity.enterAsync("c1", ScratchActivityTests.signal);
+    second();
+    Assert.isTrue(activity.isUsed("c1"));
+    third();
+    Assert.isFalse(activity.isUsed("c1"));
   }
 
   @TestMethod

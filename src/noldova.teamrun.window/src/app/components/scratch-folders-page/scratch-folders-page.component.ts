@@ -36,8 +36,9 @@ export class ScratchFoldersPageComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly isCounting: WritableSignal<boolean> = signal(false);
+  protected readonly isRead: WritableSignal<boolean> = signal(false);
   protected readonly limit: WritableSignal<number> = signal(Resources.scratchChatLimit);
-  private readonly sizes: WritableSignal<ReadonlyMap<string, ChatScratchSize> | null> = signal(null);
+  private readonly sizes: WritableSignal<ReadonlyMap<string, ChatScratchSize>> = signal(new Map());
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly catalog: OrganizationCatalog = OrganizationCatalog.of(this.context);
@@ -45,11 +46,10 @@ export class ScratchFoldersPageComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly folders: ScratchFolders = new ScratchFolders(this.context);
   private readonly leaving: AbortController = new AbortController();
-  private readonly working: Signal<readonly string[]> = computed(() => [...this.sizes()?.keys() ?? []].filter(t => this.store.isWorking(t)));
+  private readonly working: Signal<readonly string[]> = computed(() => [...this.sizes().keys()].filter(t => this.store.isWorking(t)));
   private replying: readonly string[] = [];
 
-  protected readonly isRead: Signal<boolean> = computed(() => !Object.isNull(this.sizes()));
-  protected readonly rows: Signal<readonly ScratchChatRow[]> = computed(() => [...this.sizes() ?? []].flatMap(([chatId, { size, usedAt }]) => {
+  protected readonly rows: Signal<readonly ScratchChatRow[]> = computed(() => [...this.sizes()].flatMap(([chatId, { size, usedAt }]) => {
     const chat = this.store.conversation(chatId);
     return Object.isNull(chat) ? [] : [new ScratchChatRow(chatId, chat.title, this.placeOf(chat), size, this.usedOf(chatId, usedAt))];
   }).sort((a, b) => ScratchChatRow.compare(a, b)));
@@ -109,7 +109,7 @@ export class ScratchFoldersPageComponent {
   private async readUsesAsync(): Promise<void> {
     try {
       const uses = new Map((await this.folders.listAsync(this.leaving.signal)).map(t => [t.chatId, t.usedAt]));
-      this.sizes.update(t => new Map([...t ?? []].map(([chatId, listed]) =>
+      this.sizes.update(t => new Map([...t].map(([chatId, listed]) =>
         [chatId, new ChatScratchSize(chatId, listed.size, uses.get(chatId) ?? listed.usedAt)])));
     }
     catch (error) {
@@ -122,6 +122,7 @@ export class ScratchFoldersPageComponent {
     try {
       const listed = await this.folders.listAsync(this.leaving.signal);
       this.sizes.set(new Map(listed.map(t => [t.chatId, t])));
+      this.isRead.set(true);
       await this.recountAsync(listed.map(t => t.chatId));
     }
     catch (error) {
@@ -134,7 +135,7 @@ export class ScratchFoldersPageComponent {
     for (const chatId of chatIds)
       try {
         const size = await this.folders.measureAsync(chatId, null, this.leaving.signal);
-        this.sizes.update(t => new Map([...t ?? []].filter(u => u[0] !== chatId || size > 0).map(u =>
+        this.sizes.update(t => new Map([...t].filter(u => u[0] !== chatId || size > 0).map(u =>
           u[0] === chatId ? [chatId, new ChatScratchSize(chatId, size, u[1].usedAt)] : u)));
       }
       catch (error) {

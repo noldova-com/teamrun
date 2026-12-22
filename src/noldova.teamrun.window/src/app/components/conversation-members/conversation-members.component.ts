@@ -206,8 +206,7 @@ export class ConversationMembersComponent {
     const folders = new ScratchFolders(this.context);
     try {
       const scratch = await folders.readAsync(this.conversationId(), signal);
-      if (signal.aborted)
-        return;
+      signal.throwIfAborted();
       this.scratch.set(scratch);
       this.scratchSize.set(scratch.size);
       const size = scratch.items.length === 0 ? 0 : await folders.measureAsync(this.conversationId(), null, signal);

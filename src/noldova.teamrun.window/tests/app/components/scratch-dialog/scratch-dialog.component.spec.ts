@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { ChatScratchCleanParams, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DialogService } from "@noldova/ui.components.angular";
 
 import { ScratchDialogComponent } from "../../../../src/app/components/scratch-dialog/scratch-dialog.component";
@@ -201,6 +201,47 @@ describe("ScratchDialogComponent", () => {
     expect(buttons).toEqual([true, true]);
     expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBeUndefined();
     expect(ScratchDialogPart.button("scratch-move-all").disabled).toBe(false);
+  });
+
+  it("doesn't read the folder again when a reply starts, only once it ends", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+
+    context.emit(EventName.MessageCreated, SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson());
+    await Wait.until(() => expect(ScratchDialogPart.button("scratch-move-all").disabled).toBe(true));
+    const during = [context.count(MethodName.ChatScratchRead), ScratchDialogPart.rows().length];
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(context.count(MethodName.ChatScratchRead)).toBe(2));
+
+    expect(during).toEqual([1, 5]);
+  });
+
+  it("reads nothing more once it closes, whether it was reading or moving", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+    const moving = new HeldCall();
+    context.answer(MethodName.ChatScratchClean, async t => {
+      await moving.promise;
+      return new ChatScratchCleanResult(ChatScratchCleanParams.fromJson(t).names, []).toJson();
+    });
+    const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
+    ScratchDialogPart.button("scratch-move-all").click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(cleaned().length).toBe(1));
+    close();
+    moving.release();
+    await Wait.until(() => expect(announce).toHaveBeenCalledWith("Moved 5 items to the Trash.", AnnouncementPoliteness.Polite));
+    const reads = context.count(MethodName.ChatScratchRead);
+    ChatStoreService.release(context);
+
+    await createAsync();
+    context.answer(MethodName.ChatScratchRead, () => new Promise(() => undefined));
+    await Wait.until(() => expect(context.count(MethodName.ChatScratchRead)).toBe(1));
+    close();
+    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.chatScratchRead"]));
+
+    expect(reads).toBe(1);
   });
 
   it("shows the folder in its place, says when that or a read fails, and leaves an uncounted folder's size unknown", async () => {

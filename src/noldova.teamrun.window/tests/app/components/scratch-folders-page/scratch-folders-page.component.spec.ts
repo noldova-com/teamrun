@@ -10,10 +10,12 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, EventName, MessageStatus, MethodName, OrganizationChat } from "@noldova/teamrun.protocol";
 
+import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-array.exception";
 import { ScratchFoldersPageComponent } from "../../../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
@@ -48,6 +50,7 @@ describe("ScratchFoldersPageComponent", () => {
 
   afterEach(() => {
     fixture.destroy();
+    OrganizationCatalog.release(context);
     ChatStoreService.release(context);
   });
 
@@ -81,6 +84,49 @@ describe("ScratchFoldersPageComponent", () => {
 
     expect(during).toEqual(["Trail notes | - | 5 B | Reply running", "Booking form | - | 4 B | Mar 5"]);
     expect(chat.counted).toEqual(["c1", "c2"]);
+  });
+
+  it("names the organization of an organization's chat, none for one that is gone, and puts folders of one size in their titles' order", async () => {
+    const chatOf = (id: string, title: string, organizationId: string): Chat => new Chat(id, null, title, used, used, false, null, null, false, null, false, [], false,
+      false, null, new OrganizationChat(organizationId, "alice"));
+    const organization = SampleData.organizationOf([], []);
+    await createAsync([chatOf("c1", "Trail notes", organization.id), chatOf("c2", "Booking form", "gone")], () => {
+      chat.chats = new Map([["c1", 5], ["c2", 5]]);
+      context.answer(MethodName.OrganizationList, () => [organization.toJson()]);
+    });
+
+    await Wait.until(() => expect(rows()).toEqual(["Booking form | - | 5 B | Mar 5", `Trail notes | ${organization.name} | 5 B | Mar 5`]));
+  });
+
+  it("keeps the last use of a folder that is empty by the time the uses are read again", async () => {
+    const today = new Date().toISOString();
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Running);
+    await createAsync([new Chat("c1", null, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+      chat.chats = new Map([["c1", 5], ["c2", 4]]);
+      context.answer(MethodName.MessageListOpen, () => [reply.toJson()]);
+    });
+    await Wait.until(() => expect(read(".nol-teamrun-scratch-total")).toBe("9 B in 2 chats"));
+    chat.chats = new Map([["c1", 5]]);
+    chat.uses = new Map([["c1", today]]);
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
+
+    await Wait.until(() => expect(rows()).toEqual(["Trail notes | - | 5 B | Today", "Booking form | - | 4 B | Mar 5"]));
+  });
+
+  it("stops reading the folders when it closes, and says when the answer is no list", async () => {
+    await createAsync([], () => context.answer(MethodName.ChatScratchList, () => new Promise(() => undefined)));
+    await Wait.until(() => expect(context.count(MethodName.ChatScratchList)).toBe(1));
+    fixture.destroy();
+    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.chatScratchList"]));
+    OrganizationCatalog.release(context);
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+
+    await createAsync([], () => context.answer(MethodName.ChatScratchList, () => null));
+
+    await Wait.until(() => expect(read(".nol-teamrun-error-text")).toBe(new ListNotArrayException(Resources.formatValueKind(null)).message));
+    expect(element().querySelector("table")).toBeNull();
   });
 
   it("says why the last uses couldn't be read again", async () => {
