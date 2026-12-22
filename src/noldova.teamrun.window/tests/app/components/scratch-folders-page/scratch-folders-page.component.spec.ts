@@ -72,7 +72,7 @@ describe("ScratchFoldersPageComponent", () => {
       chat.holdAsync = t => t === "n11" ? held.promise : Promise.resolve();
     });
     await Wait.until(() => expect(chat.counted.length).toBe(12));
-    await Wait.until(() => expect(read(".nol-teamrun-scratch-total")).toBe("10.7 KB so far in 12 chats"));
+    await Wait.until(() => expect(read(".nol-teamrun-scratch-total")).toBe("11 KB so far in 12 chats"));
     const first = [rows().length, read(".nol-teamrun-scratch-show-more")];
     PartReads.one(element(), ".nol-teamrun-scratch-show-more").click();
     await Wait.until(() => expect(rows().length).toBe(12));

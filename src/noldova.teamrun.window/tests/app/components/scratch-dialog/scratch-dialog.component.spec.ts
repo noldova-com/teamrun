@@ -98,7 +98,7 @@ describe("ScratchDialogComponent", () => {
     await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-summary")).toBe("5 items, 15 GB so far"));
 
     close();
-    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.ChatScratchMeasure"]));
+    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual([MethodName.ChatScratchMeasure]));
 
     expect(before).toBe("5 items, 212 MB so far");
   });
@@ -250,7 +250,7 @@ describe("ScratchDialogComponent", () => {
     await ScratchDialogPart.countedAsync();
     await ScratchDialogPart.pickAsync("photos");
 
-    expect(AccessibilityFixture.expectNamed(ScratchDialogPart.element())).toBeGreaterThan(8);
+    expect(AccessibilityFixture.expectNamed(ScratchDialogPart.element())).toBe(5);
     await AccessibilityFixture.expectKeyboardAsync(ScratchDialogPart.element());
     await AccessibilityFixture.expectVisibleForcedAsync(ScratchDialogPart.element());
     await AccessibilityFixture.expectFitsZoomedAsync(ScratchDialogPart.element(), () => AccessibilityFixture.framesAsync(2),

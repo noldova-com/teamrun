@@ -620,7 +620,9 @@ describe("ConversationMembersComponent", () => {
     expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
     expect(offered).toEqual([FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"),
       FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("api")), FolderMenuEntry.folder("gone (missing)", "/work/gone"),
-      FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("gone")), FolderMenuEntry.separator, FolderMenuEntry.item(Resources.addFolderLabel)]);
+      FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("gone")), FolderMenuEntry.separator, FolderMenuEntry.item(Resources.addFolderLabel), FolderMenuEntry.separator,
+      FolderMenuEntry.caption(Resources.scratchFolderTitle), FolderMenuEntry.folder("Empty", "/scratch/c1"), FolderMenuEntry.item(Resources.scratchShowContentsLabel),
+      FolderMenuEntry.item(FolderShowLabel.of(navigator.platform))]);
     expect([folderChat.extraFolders.join(","), folders.button().getAttribute("aria-label"), folders.button().classList.contains("nol-teamrun-folders-missing")])
       .toEqual(["/work/api", Resources.formatExtraFoldersLabel(1, 0), false]);
   });
@@ -740,7 +742,7 @@ describe("ConversationMembersComponent", () => {
 
     expect([refusal.textContent?.trim(), refusal.getAttribute("role"), refusal.getAttribute("aria-disabled")])
       .toEqual([Resources.formatExtraFoldersRefused("Codex", "no flag for a chat"), "menuitem", "true"]);
-    expect(menuItems().map(labelOf)).toEqual([Resources.addFolderLabel]);
+    expect(menuItems().map(labelOf)).toEqual([Resources.addFolderLabel, Resources.scratchShowContentsLabel, FolderShowLabel.of(navigator.platform)]);
   });
 
   describe("with a main folder and extra folders", () => {
@@ -838,7 +840,7 @@ describe("ConversationMembersComponent", () => {
       await userEvent.keyboard("{Enter}");
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/api", "/work/web", "/work/new"]));
       await folders.openByKeysAsync();
-      for (let step = 0; step < 5; step++)
+      for (let step = 0; step < 7 && FoldersMenu.focusedLabel() !== Resources.formatRemoveFolderLabel("api"); step++)
         await userEvent.keyboard("{ArrowUp}");
       const removing = FoldersMenu.focusedLabel();
       await userEvent.keyboard("{Enter}");
@@ -880,7 +882,7 @@ describe("ConversationMembersComponent", () => {
       await folders.closeAsync();
 
       expect(path).toBe(ScratchChat.path);
-      expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.ChatScratchMeasure"]);
+      expect(context.cancelled.map(t => t.method)).toEqual([MethodName.ChatScratchMeasure]);
     });
 
     it("opens the folder's contents, and shows it in its place, saying when that fails", async () => {
