@@ -300,6 +300,9 @@ export { StoredMessageReader } from "../services/messages/stored-message.reader.
 export { StoredValues } from "../services/messages/stored-values.js";
 export { MigrationCatalog } from "../services/migrations/migration-catalog.js";
 export { FolderProbe } from "../services/projects/folder-probe.js";
+export { FileWithin } from "../services/projects/file-within.js";
+export { PictureFile } from "../services/projects/picture-file.js";
+export { PictureRead } from "../models/picture-read.js";
 export { ProjectActivity } from "../services/projects/project-activity.js";
 export { ProjectsService } from "../services/projects/projects.service.js";
 export { ProvidersService } from "../services/providers/providers.service.js";

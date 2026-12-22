@@ -7,30 +7,36 @@
  */
 
 import "@noldova/context.core";
-import { type Message, PictureSize, Resources as ProtocolResources, ShownSize, WrittenImageReader } from "@noldova/teamrun.protocol";
-import { ServiceException } from "@noldova/teamrun.services";
+import { type Message, PictureSize, Resources as ProtocolResources, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProjectsService } from "../../interfaces/i-projects.service.js";
+import { PictureRead } from "../../models/picture-read.js";
 import type { WrittenImageFolder } from "../../models/written-image-folder.js";
 import type { WrittenImagePlaces } from "../../models/written-image-places.js";
 import { Resources } from "../../resources.js";
-import { StepPace } from "../step-pace.js";
-import { FileSystemErrors } from "./file-system-errors.js";
-import { ProjectImageReader } from "./project-image.reader.js";
 
 export class ReplyPictures {
   private readonly messages: IMessagesService;
   private readonly placesOfAsync: (chatId: string) => Promise<WrittenImagePlaces>;
-  private readonly folderOf: (message: Message, path: string, places: WrittenImagePlaces) => WrittenImageFolder;
+  private readonly foldersOf: (message: Message, path: string, places: WrittenImagePlaces) => readonly WrittenImageFolder[];
+  private readonly projects: IProjectsService;
   private readonly log: ILog | null;
+  private readonly stopping: AbortController = new AbortController();
 
   public constructor(messages: IMessagesService, placesOfAsync: (chatId: string) => Promise<WrittenImagePlaces>,
-    folderOf: (message: Message, path: string, places: WrittenImagePlaces) => WrittenImageFolder, log: ILog | null) {
+    foldersOf: (message: Message, path: string, places: WrittenImagePlaces) => readonly WrittenImageFolder[], projects: IProjectsService,
+    log: ILog | null) {
     this.messages = messages;
     this.placesOfAsync = placesOfAsync;
-    this.folderOf = folderOf;
+    this.foldersOf = foldersOf;
+    this.projects = projects;
     this.log = log;
+  }
+
+  public close(): void {
+    this.stopping.abort();
   }
 
   public async keepSizesAsync(chatId: string, messageId: string): Promise<void> {
@@ -54,23 +60,21 @@ export class ReplyPictures {
     const paths = new Set([...reader.markdownImagePathsIn(message, places.main, places.others), ...reader.shownPathsOf(message, places.main), ...generated]);
     const sizes: PictureSize[] = [];
     for (const path of [...paths].slice(0, ProtocolResources.maximumPictureSizes)) {
-      await StepPace.yieldAsync();
-      const size = this.sizeOf(message, path, places);
+      const { size } = await this.readAsync(this.foldersOf(message, path, places));
       if (!Object.isNull(size))
         sizes.push(new PictureSize(path, size));
     }
     return sizes;
   }
 
-  private sizeOf(message: Message, path: string, places: WrittenImagePlaces): ShownSize | null {
-    try {
-      const folder = this.folderOf(message, path, places);
-      return ShownSize.ofHeader(ProjectImageReader.readHeader(folder.path, folder.target));
+  private async readAsync(folders: readonly WrittenImageFolder[]): Promise<PictureRead> {
+    for (const folder of folders) {
+      if (this.stopping.signal.aborted)
+        return PictureRead.unread;
+      const read = await this.projects.readPictureAsync(folder.target, folder.path, this.stopping.signal);
+      if (read.isFound)
+        return read;
     }
-    catch (error) {
-      if (error instanceof ServiceException || FileSystemErrors.isFileSystemError(error))
-        return null;
-      throw error;
-    }
+    return PictureRead.missing;
   }
 }

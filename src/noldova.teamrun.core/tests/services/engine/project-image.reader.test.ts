@@ -62,26 +62,6 @@ export class ProjectImageReaderTests {
   }
 
   @TestMethod
-  public readsAnImagesHeaderInsideTheProjectAndNoneFromAFileWithoutOne(): void {
-    using directory = new TemporaryDataDirectory();
-    const project = ProjectImageReaderTests.project(directory);
-    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(8)]);
-    writeFileSync(join(project, "chart.png"), png);
-    writeFileSync(join(project, "fake.png"), "not an image");
-    mkdirSync(join(project, "folder.png"));
-    writeFileSync(join(directory.path, "outside.png"), png);
-
-    const header = ProjectImageReader.readHeader(project, join(project, "chart.png"));
-
-    Assert.areEqual("2x3", `${header?.width}x${header?.height}`);
-    Assert.isNull(ProjectImageReader.readHeader(project, join(project, "fake.png")));
-    if (process.platform !== "win32")
-      Assert.isNull(ProjectImageReader.readHeader(project, join(project, "folder.png")));
-    for (const path of [join(directory.path, "outside.png"), join(project, "missing.png")])
-      Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.readHeader(project, path)));
-  }
-
-  @TestMethod
   public refusesAPathOrLinkThatLeadsOutOfTheProject(): void {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);

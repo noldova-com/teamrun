@@ -26,6 +26,7 @@ import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import { Guid } from "../../models/guid.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
+import type { PictureRead } from "../../models/picture-read.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { FolderMarks } from "./folder-marks.js";
@@ -96,6 +97,10 @@ export class ProjectsService implements IProjectsService {
 
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null> {
     return this.folders.readLinkedFileAsync(path, within);
+  }
+
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead> {
+    return this.folders.readPictureAsync(path, within, stopping);
   }
 
   public async findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null> {

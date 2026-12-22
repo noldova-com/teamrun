@@ -9,7 +9,7 @@
 import { type BigIntStats, closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, sep } from "node:path";
 import "@noldova/context.core";
-import { AttachmentContent, ErrorCode, type ImageHeader, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AttachmentContent, ErrorCode, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ProjectImage } from "../../models/project-image.js";
 import { Resources } from "../../resources.js";
@@ -30,15 +30,7 @@ export class ProjectImageReader {
     return new MessageAttachment(basename(path), image.mediaType, image.bytes.length, copies?.keep(image.bytes, image.mediaType) ?? image.target);
   }
 
-  public static readHeader(rootPath: string, path: string): ImageHeader | null {
-    return ProjectImageReader.open(rootPath, path, (file, stat) => stat.isFile() ? ImageSizeReader.readOpened(file) : null);
-  }
-
   private static load(rootPath: string, path: string): ProjectImage {
-    return ProjectImageReader.open(rootPath, path, (file, stat, target) => ProjectImageReader.readWhole(file, stat, path, target));
-  }
-
-  private static open<T>(rootPath: string, path: string, read: (file: number, stat: BigIntStats, target: string) => T): T {
     const root = ProjectImageReader.orGone(path, () => realpathSync(rootPath));
     const target = isAbsolute(path) ? ProjectImageReader.orGone(path, () => realpathSync(path)) : null;
     if (Object.isNull(target) || ProjectImageReader.isOutside(root, target))
@@ -48,32 +40,28 @@ export class ProjectImageReader {
       const stat = fstatSync(file, { bigint: true });
       if (!ProjectImageReader.stillLeadsTo(path, target, stat))
         throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
-      return read(file, stat, target);
+      const size = Number(stat.size);
+      if (size > ProtocolResources.maximumAttachmentReadBytes)
+        throw new ServiceException(ErrorCode.TooLarge,
+          Resources.formatWrittenImageTooLargeToRead(size, ProtocolResources.maximumAttachmentReadBytes), [path]);
+      const data = Buffer.alloc(size + 1);
+      let length = 0;
+      let read = 0;
+      do {
+        read = ProjectImageReader.orGone(path, () => readSync(file, data, length, data.length - length, null));
+        length += read;
+      } while (read > 0 && length < data.length);
+      if (!stat.isFile() || length !== size || !ProjectImageReader.stillLeadsTo(path, target, stat))
+        throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
+      const bytes = data.subarray(0, length);
+      const mediaType = ImageSizeReader.mediaTypeOf(bytes);
+      if (Object.isNull(mediaType))
+        throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageNotAnImage, [path]);
+      return new ProjectImage(target, mediaType, bytes);
     }
     finally {
       closeSync(file);
     }
-  }
-
-  private static readWhole(file: number, stat: BigIntStats, path: string, target: string): ProjectImage {
-    const size = Number(stat.size);
-    if (size > ProtocolResources.maximumAttachmentReadBytes)
-      throw new ServiceException(ErrorCode.TooLarge,
-        Resources.formatWrittenImageTooLargeToRead(size, ProtocolResources.maximumAttachmentReadBytes), [path]);
-    const data = Buffer.alloc(size + 1);
-    let length = 0;
-    let read = 0;
-    do {
-      read = ProjectImageReader.orGone(path, () => readSync(file, data, length, data.length - length, null));
-      length += read;
-    } while (read > 0 && length < data.length);
-    if (!stat.isFile() || length !== size || !ProjectImageReader.stillLeadsTo(path, target, stat))
-      throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
-    const bytes = data.subarray(0, length);
-    const mediaType = ImageSizeReader.mediaTypeOf(bytes);
-    if (Object.isNull(mediaType))
-      throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageNotAnImage, [path]);
-    return new ProjectImage(target, mediaType, bytes);
   }
 
   private static stillLeadsTo(path: string, target: string, opened: BigIntStats): boolean {
