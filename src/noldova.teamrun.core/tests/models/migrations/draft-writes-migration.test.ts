@@ -29,7 +29,7 @@ export class DraftWritesMigrationTests {
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"chatId\", \"windowKey\")") ?? false);
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"chatId\") REFERENCES \"chats\" (\"id\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(
       new SqlQuery("INSERT INTO draftWrites (chatId, windowKey, json) VALUES ('none', 'main', '{}')")), Error);
   }
@@ -45,7 +45,7 @@ export class DraftWritesMigrationTests {
       await connection.executeAsync(new SqlQuery("INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES ('c1', 'kept', 1, 't')"));
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual(MigrationCatalog.all.map(t => t.id).join(","), (await current.database.getAppliedMigrationsAsync()).join(","));
     Assert.areEqual("kept", (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM drafts"))).map(t => t.readString("json")).join(","));

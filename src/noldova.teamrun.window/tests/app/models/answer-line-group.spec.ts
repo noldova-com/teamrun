@@ -36,6 +36,7 @@ describe("AnswerLineGroup", () => {
   it.each([
     ["file changes", [answered("a", ApprovalKind.FileChange), answered("b", ApprovalKind.FileChange)], "2 file changes allowed once"],
     ["tool calls", [answered("a", ApprovalKind.Tool, "deny"), answered("b", ApprovalKind.Tool, "deny")], "2 tool calls denied"],
+    ["plans", [answered("a", ApprovalKind.Plan, "deny"), answered("b", ApprovalKind.Plan)], "2 plans: 1 not approved, 1 approved"],
     ["other permissions", [answered("a", ApprovalKind.Permission), ask("b", ApprovalKind.Permission).withCancellation(at)], "2 requests: 1 allowed once, 1 withdrawn"],
     ["several kinds", [answered("a"), answered("b", ApprovalKind.FileChange), answered("c", ApprovalKind.Tool, "deny")], "3 requests: 2 allowed once, 1 denied"]
   ])("counts %s by their answers", (_name, approvals, label) => {

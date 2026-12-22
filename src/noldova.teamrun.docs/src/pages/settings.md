@@ -212,6 +212,24 @@ Click it to see your text beside the new default, with the changes marked, then 
 
 The search field finds a text by its name, when it's sent, or its words; a row that matches only in its text says so.
 
+## Scratch folders
+
+Settings has a page **Scratch folders**: every chat whose [scratch folder](projects.md#scratch-folders) holds something, biggest first, with its project or organization, its size and when the chat was last used.
+The last use is the chat's last message, reply, command or sub-agent; renaming or moving the chat doesn't change it.
+**Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
+The page counts one folder at a time, and shows a total under the table.
+
+![Settings › Scratch folders: five chats with their project, size and last use, the total under them and the cleanup rules](/screenshots/settings-scratch-folders.png)
+
+**Cleanup rules** under the table move whole scratch folders' contents to the system's trash, and are off until you choose them:
+
+- **Unused chats** cleans the folder of a chat nobody has used for the days you set.
+- **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.
+- **Clean automatically** follows the chosen rules once a day while TeamRun is open.
+  Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
+
+A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.
@@ -233,6 +251,9 @@ See [What each provider can do](provider-features.md).
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   A provider's sign-in page always opens in your own browser.
+- **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
+  **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
+  See [Ads and trackers](browser.md#ads-and-trackers).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.
