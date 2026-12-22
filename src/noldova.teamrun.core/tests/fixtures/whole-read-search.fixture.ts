@@ -14,6 +14,9 @@ import { Chat, DetailKind, Message } from "@noldova/teamrun.protocol";
 import { FoundText } from "./found-text.fixture.js";
 
 export class WholeReadSearch {
+  private static readonly likeEscapePattern: RegExp = /[\\%_]/g;
+  private static readonly likeEscapePrefix: string = "\\";
+  private static readonly likeWildcard: string = "%";
   private static readonly selectMessages: string =
     `SELECT m.json FROM messages m, json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' `
     + "AND lower(json_extract(d.value, '$.text')) LIKE ? ESCAPE '\\' GROUP BY m.id ORDER BY m.updatedAt DESC";
@@ -27,7 +30,7 @@ export class WholeReadSearch {
   }
 
   public async findAsync(query: string): Promise<readonly string[]> {
-    const pattern = Resources.formatLikePattern(query.trim());
+    const pattern = WholeReadSearch.formatLikePattern(query.trim());
     const hits = new Map<string, string>();
     for (const record of await this.connection.queryAsync(new SqlQuery("SELECT json FROM chats"))) {
       const chat = Chat.fromJson(JsonReader.parse(record.readString("json")).toJson());
@@ -49,6 +52,11 @@ export class WholeReadSearch {
     return messages.map(t => new FoundText(t, t.details.filter(u => u.kind === DetailKind.Text).map(u => u.text).join(" ")))
       .filter(t => WholeReadSearch.matches(t.text, query))
       .map(t => WholeReadSearch.describe(t.message.chatId, t.message.id, Resources.formatSnippet(t.text, query)));
+  }
+
+  private static formatLikePattern(query: string): string {
+    const escaped = query.toLowerCase().replace(WholeReadSearch.likeEscapePattern, match => `${WholeReadSearch.likeEscapePrefix}${match}`);
+    return `${WholeReadSearch.likeWildcard}${escaped}${WholeReadSearch.likeWildcard}`;
   }
 
   public static matches(text: string, query: string): boolean {

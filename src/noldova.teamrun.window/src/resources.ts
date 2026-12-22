@@ -114,6 +114,8 @@ export class Resources {
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
+  public static readonly searchSpace: string = " ";
+  public static readonly searchBoundary: RegExp = /[ \r\n]/u;
   public static readonly searchDelayMilliseconds: number = 150;
   public static readonly messageSearchCap: number = 1000;
   public static readonly abortEvent: string = "abort";

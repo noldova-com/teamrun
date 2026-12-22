@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SearchMatch } from "./search-match";
 import type { WakeChat } from "./wake-chat";
 import type { WakeReply } from "./wake-reply";
 import type { WakeTask } from "./wake-task";
@@ -21,8 +22,7 @@ export class WakeReceived {
   }
 
   public repliesHolding(phrase: string | null): readonly number[] {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-    const holding = this.replies.flatMap((t, index) => wanted.length > 0 && t.text?.toLowerCase().includes(wanted) === true ? [index] : []);
+    const holding = this.replies.flatMap((t, index) => !Object.isNull(SearchMatch.rangeOf(t.text, phrase)) ? [index] : []);
 
     return holding.length > 0 ? holding : this.replies.map((_, index) => index);
   }

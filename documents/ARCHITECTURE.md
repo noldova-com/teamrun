@@ -1389,10 +1389,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In chat titles and messages, the first and last spaces of a query each match a space, a line break (CR or LF) or the corresponding end of the text.
   For example, `" AI "` finds "AI tools" and "Ask AI" and excludes "AI!" and "main".
   Inner spaces remain literal.
+  If the case-expanded GLOB would exceed SQLite’s 50,000-byte pattern limit, the search returns no results and leaves the query intact.
   A GLOB checks these boundaries on the text padded with one space at each end before applying the result and count limits.
   If the query has at least three characters but the inner text has fewer, this check reads the index text directly.
   Trigrams alone would miss a message containing only "AI".
-  For that search, `MessageSearch` reads batches below the previous batch's oldest rowid, newest first, and stops after the batch that passes the count cap.
+  For every query, `MessageSearch` reads batches below the previous batch's oldest rowid, newest first, and stops after the batch that passes the count cap.
   The SQL casts the cursor to an integer so FTS5 can start at that row even when the driver binds a number as a floating-point value.
   Each batch checks index readiness and releases the connection before yielding to the event loop without a timed wait, so replies and other reads can continue between batches.
   A later insert above the cursor stays out of this search and a change to an older message can be visible in a later batch.
@@ -1407,8 +1408,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Among those rows it finds what a longer text finds and more; when the index has more rows, the result is `capped` with 1,000 as its total, since older ones went unread, so a longer text never counts more.
   Until Noldova Desktop shows `capped`, the window answers a capped search with at least 1,000, so the person never sees a short text count fewer than a longer one.
   The bound keeps a short text's answer in the tens of milliseconds whatever the history's size, since `ChatsService` answers on the runtime's one event loop: about 6 ms for 2,000 rows of 360 characters and 40 ms for 2,400 characters each on Linux x64, where reading all of 200,000 rows took about 1 second.
-  A search that finds fewer messages than its limit runs no separate count.
-  Typing another letter cancels the previous message search.
+  Each batch counts its own matches and reads only the messages still needed for the result page.
+  For a nonblank title query, `ChatFind` reads chats in descending rowid batches, counting matching titles and keeping the most recently updated matches across batches.
+  Typing another letter cancels the previous title or message search.
   The window passes the cancellation signal through the dispatcher to Core, which stops before the next batch.
   The window drops superseded queries while waiting for a pending request to finish.
   The index is keyed by a rowid `messages` doesn't fix, and SQLite allows a `VACUUM` to renumber such rowids, packing them, so the reclaim reads how many rowids below the largest one `messages` lacks before and after its `VACUUM`; when the count changed, the index is owed and the reclaim runs once more.

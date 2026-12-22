@@ -71,6 +71,12 @@ describe("FormatterService", () => {
     new Message("m3", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, SampleData.timestamp, null, SampleData.timestamp, [],
       teammateId, teammateName);
 
+  it("reveals the step with the requested word boundary even after earlier partial matches", () => {
+    const message = reply([detail(0, DetailKind.Text, "main AI!"), detail(1, DetailKind.Text, "main\r\nAI")]);
+
+    expect(formatter().textStepOf(message, " AI ")).toBe(1);
+  });
+
   it("reads Markdown as plain text: headings, quotes, list and task marks, emphasis, links and code marks go, and the words and lines stay", () => {
     const text = "## **Development**\n- [x] Read [the plan](PLAN.md)\n> Ran `npm test`, *twice*\n2. Done\nKeeps 3 * 4 and a_b_c";
 

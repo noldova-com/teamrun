@@ -2031,9 +2031,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds chats for the window's search: with a blank text the latest updated, else those whose title contains it
    * (case-insensitively for ASCII), the latest updated first, each with its teammates' names, and how many match in all.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
@@ -5263,10 +5264,6 @@ export declare class Resources {
    */
   public static readonly selectMessagesMatching: string;
   /**
-   * Counts the messages whose text matches an FTS5 phrase, at most a limit, as `count`.
-   */
-  public static readonly countMessagesMatching: string;
-  /**
    * Reads the next batch below an exclusive rowid. Returns its oldest rowid as `id`, rows read as `position`,
    * matching rowids as `foundRows` and their number as `count`. Takes a GLOB pattern, rowid and batch size.
    */
@@ -5276,36 +5273,19 @@ export declare class Resources {
    */
   public static readonly selectSearchHits: string;
   /**
-   * Number of rows in the first batch of a spaced search without an indexable inner phrase.
+   * Number of rows in the first batch of a search.
    */
   public static readonly firstSearchStepRows: number;
   /**
    * Maximum rows per batch as the search adapts to the time each read takes.
    */
   public static readonly maximumSearchStepRows: number;
-  /**
-   * Selects the newest phrase matches whose space-padded text matches the boundary GLOB, up to the requested limit.
-   */
-  public static readonly selectMessagesAtEdges: string;
-  /**
-   * Counts the same phrase and boundary matches as `selectMessagesAtEdges`, up to the count limit.
-   */
-  public static readonly countMessagesAtEdges: string;
-  /**
-   * Selects, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, each with its chat's
-   * JSON as `chat`, the last saved first by the index's rowid, at most a limit; for a text shorter than a trigram, which the index
-   * can't match.
-   */
-  public static readonly selectMessagesContaining: string;
-  /**
-   * Counts, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, at most a limit, as
-   * `count`.
-   */
-  public static readonly countMessagesContaining: string;
-  /**
-   * Counts the last saved index rows, at most a limit, as `count`.
-   */
-  public static readonly countLatestIndexed: string;
+  /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
+  public static readonly selectEdgeStep: string;
+  /** Reads a batch of phrase rowids below a cursor, newest first. */
+  public static readonly selectPhraseStep: string;
+  /** Returns 1 as count when an older index row remains, otherwise 0. */
+  public static readonly hasEarlierIndexRow: string;
   /**
    * Selects the latest updated chats, at most a limit.
    */
@@ -5314,14 +5294,8 @@ export declare class Resources {
    * Counts every chat, as `count`.
    */
   public static readonly countChats: string;
-  /**
-   * Selects the chats whose space-padded title matches a GLOB pattern, the latest updated first, at most a limit.
-   */
-  public static readonly selectChatsByTitleLimited: string;
-  /**
-   * Counts the chats whose space-padded title matches a GLOB pattern, as `count`.
-   */
-  public static readonly countChatsByTitle: string;
+  /** Reads a batch of chats below a rowid, with their rowid as id and 1 as count when the title matches. */
+  public static readonly selectTitleStep: string;
   /**
    * Selects the names of a chat's teammates, in the order they joined.
    */
@@ -5331,6 +5305,8 @@ export declare class Resources {
    * index's text.
    */
   public static readonly trigramLength: number;
+  /** Maximum UTF-8 bytes in a search pattern accepted by SQLite GLOB. */
+  public static readonly maximumSearchPatternBytes: number;
   /**
    * The most index rows a text shorter than a trigram reads, the last saved: 2,000, so its answer stays in the tens of
    * milliseconds whatever the history's size; past them its result is `capped`.
@@ -6139,18 +6115,6 @@ export declare class Resources {
    * chat's id, the rowids as a JSON array, and the pattern. Each detail is padded with a space at each end.
    */
   public static readonly selectLatestHolding: string;
-  /**
-   * The characters a LIKE pattern escapes: the backslash, the percent sign, the underscore.
-   */
-  public static readonly likeEscapePattern: RegExp;
-  /**
-   * The LIKE escape character: a backslash.
-   */
-  public static readonly likeEscapePrefix: string;
-  /**
-   * The LIKE wildcard: a percent sign.
-   */
-  public static readonly likeWildcard: string;
   /**
    * The GLOB wildcard: an asterisk.
    */
@@ -8868,12 +8832,6 @@ export declare class Resources {
    */
   public static formatChangesNotCompared(replyId: string, failureKind: string): string;
 
-  /**
-   * Renders a query as a case-insensitive LIKE pattern with its wildcards escaped.
-   * @param query The text to find.
-   * @returns The pattern.
-   */
-  public static formatLikePattern(query: string): string;
 
   /**
    * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
@@ -12436,13 +12394,14 @@ export declare class ChatsService implements IChatsService {
    * chats, else those whose title contains it, the latest updated first, at most the limit, each with the names of its
    * teammates in the order they joined, and a count of every chat that matches.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
   /**
    * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
-   * For a spaced query of at least three characters with a shorter inner phrase, each batch reads the index text in its own
+   * Each batch reads the index in its own
    * transaction and releases the connection between batches. An older row can change before its batch is read.
    * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A

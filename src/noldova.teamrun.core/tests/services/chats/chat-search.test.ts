@@ -25,6 +25,41 @@ export class ChatSearchTests {
     + "SELECT 'n' || i, m.chatId, i, m.status, json_set(m.json, '$.id', 'n' || i, '$.sequence', i), m.createdAt, m.updatedAt || printf('T%05d', i) FROM n, messages m WHERE m.id = ?";
 
   @TestMethod
+  public async stopsAOneLetterTitleSearchBeforeItsNextBatchAndCountsAllTitlesWhenItFinishes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    for (let i = 0; i < Resources.firstSearchStepRows; i++)
+      await host.createChatAsync(project, "Tools");
+    const newest = await host.createChatAsync(project, "Tools again");
+    const params = new ChatFindParams("T", 1);
+    const controller = new AbortController();
+    setImmediate(() => controller.abort());
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.ChatFind, params.toJson()), controller.signal);
+    Assert.isTrue(response.hasErrors);
+
+    const found = await host.chats.findChatsAsync(params);
+    Assert.areEqual(newest.id, found.hits[0]?.chatId);
+    Assert.areEqual(Resources.firstSearchStepRows + 1, found.total);
+  }
+
+  @TestMethod
+  public async answersAnOversizedPatternWithNoResultsAndStillFindsTheNextQuery(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Tools");
+    await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["Tools"], "2026-01-01"));
+    const pasted = " AI".repeat(6_000);
+    for (const query of [pasted, "界".repeat(17_000), "x".repeat(50_001), " Tools "]) {
+      const expected = query === " Tools " ? 1 : 0;
+      const titles = await host.chats.findChatsAsync(new ChatFindParams(query, 10));
+      const messages = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 10));
+
+      Assert.areEqual(expected, (await host.chats.searchAsync(new ChatSearchParams(query, 10))).hits.length);
+      Assert.areEqual(expected, titles.total);
+      Assert.areEqual(expected, messages.total);
+    }
+  }
+
+  @TestMethod
   public async findsWhatReadingEveryMessageFound(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -98,23 +133,36 @@ export class ChatSearchTests {
   }
 
   @TestMethod
+  public async refusesAnAlreadyCancelledPlainSearchBeforeReadingTheIndex(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    for (const query of ["AI", "plain"]) {
+      const request = new Request("r", MethodName.MessageSearch, new ChatSearchParams(query, 1).toJson());
+      const response = await host.dispatcher.dispatch(request, AbortSignal.abort());
+
+      Assert.isTrue(response.hasErrors, query);
+    }
+  }
+
+  @TestMethod
   public async stopsBeforeTheNextBatchWhenANewQueryCancelsTheOldOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(undefined, "Tools");
-    await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["AI"], "2026-01-01"));
+    await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["start part"], "2026-01-01"));
     const connection = host.context.database.connection;
     await connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "seed"]));
     await connection.executeAsync(new SqlQuery(`${Resources.indexMessageText} AND m.id GLOB 'n[0-9]*'`));
-    const request = new Request("r", MethodName.MessageSearch, new ChatSearchParams(" zz ", 1).toJson());
-    const controller = new AbortController();
-    const reads = mock.method(connection, "runInTransactionAsync");
-    setImmediate(() => controller.abort());
-    const response = await host.dispatcher.dispatch(request, controller.signal);
-    const batches = reads.mock.callCount();
-    reads.mock.restore();
+    for (const query of [" art ", " zz ", "start", "s", "zz"]) {
+      const request = new Request("r", MethodName.MessageSearch, new ChatSearchParams(query, 1).toJson());
+      const controller = new AbortController();
+      const reads = mock.method(connection, "runInTransactionAsync");
+      setImmediate(() => controller.abort());
+      const response = await host.dispatcher.dispatch(request, controller.signal);
+      const batches = reads.mock.callCount();
+      reads.mock.restore();
 
-    Assert.isTrue(response.hasErrors);
-    Assert.areEqual(1, batches);
+      Assert.isTrue(response.hasErrors, query);
+      Assert.areEqual(1, batches);
+    }
   }
 
   @TestMethod

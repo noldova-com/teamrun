@@ -57,13 +57,6 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 export class DailyPathsTests {
   private static readonly PAIRS: number = 100;
   private static readonly PAGE: number = 50;
-  private static readonly NEWEST: string = "FROM messageText ORDER BY rowid DESC LIMIT ?";
-  private static readonly BOUNDED: readonly AllowedRead[] = [
-    new AllowedRead("messageText", CoreResources.selectMessagesContaining, null),
-    new AllowedRead("messageText", CoreResources.countMessagesContaining, null),
-    new AllowedRead("messageText", CoreResources.countLatestIndexed, null)
-  ];
-
   private static readonly WHOLE: readonly AllowedRead[] = [
     new AllowedRead("messageText", CoreResources.selectChatsContaining, null)
   ];
@@ -134,9 +127,14 @@ export class DailyPathsTests {
 
     const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
 
-    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.BOUNDED, ...DailyPathsTests.WHOLE, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
+    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.WHOLE, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
       scans.join("\n"));
-    Assert.isTrue(DailyPathsTests.BOUNDED.every(t => t.statement.includes(DailyPathsTests.NEWEST)));
+    for (const statement of [CoreResources.selectSearchStep, CoreResources.selectEdgeStep, CoreResources.selectPhraseStep]) {
+      Assert.isTrue(recorder.statements.some(t => t.text === statement), statement);
+      Assert.isTrue(statement.includes("rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?"), statement);
+    }
+    for (const statement of [CoreResources.selectSearchHits, CoreResources.selectTitleStep])
+      Assert.isTrue(recorder.statements.some(t => t.text === statement), statement);
   }
 
   private static async readCatalogAsync(context: RecordingPartContext, project: string): Promise<void> {
@@ -186,7 +184,7 @@ export class DailyPathsTests {
   }
 
   private static async searchAsync(context: RecordingPartContext): Promise<void> {
-    for (const query of ["TURN-00001", "TU"]) {
+    for (const query of ["TURN-00001", "TU", " TU", " the "]) {
       await DailyPathsTests.callAsync(context, MethodName.MessageSearch, new ChatSearchParams(query, DailyPathsTests.PAGE).toJson());
       await DailyPathsTests.callAsync(context, MethodName.ChatSearch, new ChatSearchParams(query, DailyPathsTests.PAGE).toJson());
       await DailyPathsTests.callAsync(context, MethodName.ChatFind, new ChatFindParams(query, DailyPathsTests.PAGE).toJson());
