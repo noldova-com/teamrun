@@ -7,8 +7,8 @@
  */
 
 import {
-  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmSync, type Stats,
-  statSync, writeFileSync
+  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmdirSync, rmSync,
+  type Stats, statSync, writeFileSync
 } from "node:fs";
 import { type FileHandle, open, rm } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
@@ -17,11 +17,13 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type AttachmentInput, ErrorCode, MessageAttachment, Resources as ProtocolResources, ShownSize } from "@noldova/teamrun.protocol";
 
+import { OutsideDataFolderException } from "../../exceptions/outside-data-folder.exception.js";
 import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import { Guid } from "../../models/guid.js";
 import { LocatedAttachment } from "../../models/located-attachment.js";
-import { WaitingFolder } from "../../models/waiting-folder.js";
 import { Resources } from "../../resources.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
+import { OwnFiles } from "../removals/own-files.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 
 export class AttachmentStore {
@@ -80,20 +82,6 @@ export class AttachmentStore {
     }
   }
 
-  public removeSent(paths: readonly string[]): void {
-    if (this.leadsAway(this.directory))
-      return;
-    for (const path of paths)
-      if (isAbsolute(path) && dirname(resolve(path)) === resolve(this.directory))
-        rmSync(join(this.directory, basename(path)), { force: true });
-  }
-
-  public listSent(): readonly string[] {
-    if (this.leadsAway(this.directory) || !existsSync(this.directory))
-      return [];
-    return readdirSync(this.directory, { withFileTypes: true }).filter(t => t.isFile()).map(t => join(this.directory, t.name));
-  }
-
   public discard(attachments: readonly MessageAttachment[]): void {
     for (const attachment of attachments)
       rmSync(attachment.path, { force: true });
@@ -107,27 +95,17 @@ export class AttachmentStore {
     return this.saveInto(this.waitingDirectory(chatId, waitingId), inputs);
   }
 
-  public removeDraftFiles(chatId: string, keep: readonly MessageAttachment[] = []): void {
-    this.removeExcept(this.draftDirectory(chatId), keep);
-  }
-
-  public removeWaitingFiles(chatId: string, waitingId: string | null = null, keep: readonly MessageAttachment[] = []): void {
-    this.removeExcept(Object.isNull(waitingId) ? this.waitingDirectory(chatId) : this.waitingDirectory(chatId, waitingId), keep);
-  }
-
-  public listDraftFolders(): readonly string[] {
-    const directory = join(this.directory, Resources.attachmentDraftFilesDirectoryName);
-    if (this.leadsAway(directory) || !existsSync(directory))
-      return [];
-    return readdirSync(directory, { withFileTypes: true }).filter(t => t.isDirectory()).map(t => t.name);
-  }
-
-  public listWaitingFolders(): readonly WaitingFolder[] {
-    const directory = join(this.directory, Resources.attachmentWaitingFilesDirectoryName);
-    if (this.leadsAway(directory) || !existsSync(directory))
-      return [];
-    return readdirSync(directory, { withFileTypes: true }).filter(t => t.isDirectory()).flatMap(t => readdirSync(join(directory, t.name), { withFileTypes: true })
-      .filter(u => u.isDirectory()).map(u => new WaitingFolder(t.name, u.name)));
+  public remove(name: string): void {
+    const names = name.split(Resources.attachmentNameSeparator);
+    if (this.leadsAway(this.directory))
+      throw new OutsideDataFolderException();
+    const path = OwnFiles.find(this.data, [Resources.attachmentsDirectoryName, ...names]);
+    if (Object.isNull(path))
+      return;
+    rmSync(path, { recursive: names.length > 1, force: true });
+    const folder = dirname(path);
+    if (names.length > 2 && readdirSync(folder).length === 0)
+      rmdirSync(folder);
   }
 
   public exists(attachment: MessageAttachment): boolean {
@@ -214,19 +192,6 @@ export class AttachmentStore {
     }
   }
 
-  private removeExcept(directory: string, keep: readonly MessageAttachment[]): void {
-    if (this.leadsAway(directory) || !existsSync(directory))
-      return;
-    if (keep.length === 0) {
-      rmSync(directory, { recursive: true, force: true });
-      return;
-    }
-    const kept = new Set(keep.map(t => basename(t.path)));
-    for (const name of readdirSync(directory))
-      if (!kept.has(name))
-        rmSync(join(directory, name), { recursive: true, force: true });
-  }
-
   private read(input: AttachmentInput): Buffer {
     if (!Object.isNull(input.path))
       return readFileSync(this.locate(input.path, input.mediaType, input.name).path);
@@ -303,7 +268,7 @@ export class AttachmentStore {
   }
 
   private static folderName(name: string): string {
-    if (basename(name) !== name || [String.empty, Resources.currentDirectory, Resources.parentDirectory].includes(name))
+    if (!AttachmentNames.isName(name))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentOutsideStore, []);
     return name;
   }

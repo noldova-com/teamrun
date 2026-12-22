@@ -43,7 +43,7 @@
     "@noldova/git.protocol": "0.0.61",
     "@noldova/git.window": "0.0.61",
     "@noldova/terminal.window": "0.0.26",
-    "@noldova/ui.components.angular": ">=0.0.106 <0.1.0"
+    "@noldova/ui.components.angular": ">=0.0.107 <0.1.0"
   },
   "peerDependenciesMeta": {
     "@angular/cdk": {

@@ -50,6 +50,16 @@ export class LocalResources {
   public static readonly healthInterval: number = 250;
   public static readonly startTimeout: number = 180000;
   public static readonly commandTimeout: number = 120000;
+  public static readonly longestWait: number = 600000;
+  public static readonly stopWait: number = 5000;
+  public static readonly maxCommandOutput: number = 20000;
+  public static readonly endOutput: number = 4000;
+  public static readonly endShare: number = 2;
+  public static readonly commandLabelLength: number = 200;
+  public static readonly keptCommands: number = 20;
+  public static readonly commandStopped: string = "[stopped]";
+  public static readonly commandsEnded: string = "[TeamRun] A command you started in the background has ended.";
+  public static readonly wakeTaken: string = "The reply before this one already took the command's result, so there was nothing left to do here.";
   public static readonly probeTimeout: number = 1500;
   public static readonly mcpConnectTimeout: number = 30000;
   public static readonly mcpCallTimeout: number = 1800000;
@@ -301,8 +311,24 @@ export class LocalResources {
     return `${user}:(OI)(CI)F`;
   }
 
-  public static formatCommandStopped(limit: number): string {
-    return `[stopped after ${String(limit / 1000)} s, the longest a command may run]`;
+  public static formatInBackground(id: string): string {
+    return `Running in the background as command ${id}. You're told when it ends; read_command reads its output, and stop_command stops it.`;
+  }
+
+  public static formatMovedToBackground(id: string, output: string): string {
+    return `It goes on in the background as command ${id}. You're told when it ends; read_command reads its output, and stop_command stops it. Its output so far:\n${output}`;
+  }
+
+  public static formatStillRunning(seconds: number): string {
+    return `[still running after ${String(seconds)} s]`;
+  }
+
+  public static formatCommandLabel(id: string, command: string): string {
+    return `Command ${id}: ${command.slice(0, LocalResources.commandLabelLength)}`;
+  }
+
+  public static formatNoCommand(id: string): string {
+    return `There's no background command ${id} in this chat.`;
   }
 
   public static formatKeyFolderUnguarded(output: string): string {

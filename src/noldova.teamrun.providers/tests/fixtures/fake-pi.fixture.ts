@@ -374,7 +374,7 @@ export class FakePi {
     const key = entry?.["key"];
     if (!Object.isString(key) || !key.startsWith("!"))
       return null;
-    if (this.program.processId !== process.pid)
+    if (!this.program.hasOwnProcess)
       throw new Error("A fake Pi inside the tests' process would block the server of the key it asks for. Use PiTestHost.withProcesses.");
     try {
       const shell = process.platform === "win32" ? "C:\\Program Files\\Git\\bin\\bash.exe" : undefined;
