@@ -4865,6 +4865,8 @@ export declare class Resources {
   public static readonly contentField: string;
   /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
   public static readonly unreadableField: string;
+  /** The field that holds a step whose stored values can't be found or read though its short form is whole, so the step says that data is missing. */
+  public static readonly missingField: string;
   /** A stored value's field that holds its path in its detail, as names and indexes. */
   public static readonly pathField: string;
   /** The `messageContents` column that holds the SHA-256 of a value's text. */
@@ -5378,6 +5380,8 @@ export declare class Resources {
   /** The log line for a chat's waiting messages that couldn't be read to show them once one was taken off to send or steer; that one still sends or steers. */
   public static formatWaitingMessagesNotShown(chatId: string, reason: string): string;
   public static formatWaitingMessageNotSent(chatId: string, reason: string): string;
+  /** The log line when what goes before an urgent message couldn't be read; its sender is told that it waits, and its hand-over goes on. */
+  public static formatUrgentDeliveryNotRead(chatId: string, reason: string): string;
   /** The log line for a chat's background sending that failed; the chat sends again at its next reply's end. */
   public static formatChatSendingStopped(chatId: string, reason: string): string;
   /** The log line when the chat's earlier checkpoint attempt couldn't be read, so a reply's note that no checkpoint was taken shows rather than counting as a repeat. */
@@ -6225,6 +6229,10 @@ export declare class Resources {
   public static readonly storedWithoutId: string;
   /** What a saved step TeamRun can't read says instead. */
   public static readonly storedStepUnreadable: string;
+  /** What a saved step says instead when a value it was stored without can't be found or read. */
+  public static readonly storedStepIncomplete: string;
+  /** What stands in the place of a message that is on a damaged part of the database. */
+  public static readonly storedMessageDamaged: string;
   /** What a saved message TeamRun can't read says instead. */
   public static readonly storedMessageUnreadable: string;
   /**
@@ -6254,6 +6262,20 @@ export declare class Resources {
    * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
+  /** How many codes SQLite's primary result codes take: an extended code's rest by it is its primary code. */
+  public static readonly sqlitePrimaryCodes: number;
+  /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
+  public static readonly sqliteDamageCodes: readonly number[];
+  /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
+  public static readonly timedIdPattern: RegExp;
+  /** Selects one message of a chat: `chatId`, `sequence`. */
+  public static readonly selectMessageBySequence: string;
+  /** Selects the sequences of a chat's messages before one, newest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesBefore: string;
+  /** Selects the sequences of a chat's messages after one, oldest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesAfter: string;
+  /** Selects the ids and sequences of a chat's messages without the messages table: `chatId`. */
+  public static readonly selectMessageFactIds: string;
   /** Selects the ids of a chat's messages in sequence order, for its delete, which reads nothing else of them: `chatId`. */
   public static readonly selectMessageIdsByChat: string;
   /**
@@ -7176,6 +7198,10 @@ export declare class Resources {
    * leaves the message out, since the provider already has it.
    */
   public static readonly steeredIntoField: string;
+  /** The note on a waiting reply that never ran, because a running reply read its urgent message. */
+  public static readonly urgentReadNote: string;
+  /** The error of an urgent message whose reading is unknown, which is never sent again. */
+  public static readonly urgentUncertain: string;
   public static readonly mediaTypeField: string;
   public static readonly storedPathField: string;
   public static readonly filesField: string;
@@ -8331,6 +8357,14 @@ export declare class Resources {
    * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit, then the length in bytes.
    */
   public static formatMessagePageQuery(condition: string, direction: string): string;
+
+  /**
+   * Composes the id of a message whose own id can't be read.
+   * @param chatId The chat.
+   * @param sequence The message's sequence in it.
+   * @returns The id.
+   */
+  public static formatMessagePlace(chatId: string, sequence: number): string;
 
   /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
@@ -10778,15 +10812,17 @@ export declare class StoredValues {
   public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
 
   /**
-   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged, or whose
-   * short JSON isn't the one its `Resources.storedHashField` was made of, comes in `Resources.unreadableField`, so the message's reader shows
-   * it as unreadable, and a row that isn't JSON comes as it is.
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged comes in
+   * `Resources.missingField`, and one whose short JSON isn't the one its `Resources.storedHashField` was made of in `Resources.unreadableField`,
+   * so the message's reader says which. A row that isn't JSON comes as it is.
    * @param records The rows read.
-   * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
+   * @param source The transaction the rows were read in, so nothing writes between the two reads, or the connection.
    * @param signal Stops the read before its stored values are read, once it is aborted.
+   * @param recovers Whether the values are read one by one on a damaged database, so only those on the damaged part are missing; false by default,
+   * since an error ends a transaction.
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
-  public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  public expandAsync(records: readonly DataRecord[], source: SqlConnection | SqlTransaction, signal?: AbortSignal, recovers?: boolean): Promise<readonly DataRecord[]>;
 
   /**
    * Puts the stored values back in one detail.
@@ -14841,6 +14877,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
+   * plan. While that mode isn't known yet, the highest level.
+   */
+  public get workLevel(): number;
+
+  /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
    * @returns A promise that settles once the stopped line is stored.
@@ -14912,6 +14954,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    */
   public get messageId(): string;
 
+  /**
+   * The reply with every step the run gave it, also one that couldn't be saved.
+   */
+  public get latest(): Message;
   /**
    * Whether the run's turn or wake has reached its provider.
    */
@@ -15250,11 +15296,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
-   * Gives the provider a person's message through the turn's steer.
+   * Gives the provider a message through the turn's steer.
    * @param steer The message's text and attachments.
+   * @param isAllowed Asked right before the provider gets the message, once the reply's mode gate let it through; `false` refuses it. Always allowed when left out.
    * @returns What became of it; `SteerOutcome.Unknown`, which is logged, when the steer rejected.
    */
-  public steer(steer: TurnSteer): Promise<SteerOutcome>;
+  public steer(steer: TurnSteer, isAllowed?: () => boolean): Promise<SteerOutcome>;
 
   /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.
@@ -17927,6 +17974,8 @@ export declare class StoredMessageReader {
   public readApprovals(records: readonly DataRecord[]): readonly Approval[];
   /** Reads a row's approval, or null when it can't be read. */
   public readApproval(record: DataRecord): Approval | null;
+  /** Names a message or approval that can't be read in the log, once. */
+  public noteUnreadable(name: string, error: unknown): void;
 }
 
 /**
@@ -17960,6 +18009,12 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
+  /**
+   * Reads rows of a damaged database: the running replies within the query's reach stay as they are when they can't be written whole, and a stored
+   * value that can't be read is missing from its step.
+   * @returns The rows, with the stored values that can be read put back.
+   */
+  public queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.
@@ -19377,6 +19432,18 @@ export declare class ReplyWork {
    * @param origin The sending reply.
    */
   public sendFrom(origin: ReplyWork): void;
+
+  /**
+   * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
+   */
+  public get takenIn(): readonly Message[];
+
+  /**
+   * Records that this running reply read another teammate's urgent message, so that it keeps the longer chain, and the sending teammate's mode
+   * bounds what this reply may start in without asking.
+   * @param urgent The waiting reply the message would have started, which never runs.
+   */
+  public takeIn(urgent: ReplyWork): void;
 
   /**
    * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.

@@ -564,6 +564,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
+  protected readonly isUrgent: Signal<boolean> = computed(() => FormatterService.isUrgent(this.message()));
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
   protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers()).length > 0);
@@ -586,7 +587,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isEmptyReply: Signal<boolean> = computed(() => this.rows()?.isEmptyReply(this.message()) === true);
   private readonly emptyText: Signal<number | null> = computed(() => this.tools.unshownTextOf(this.message()));
   protected readonly grouped: Signal<boolean> = computed(() => this.isEmptyReply() || this.joins(this.message()));
-  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.hasRunningWork() || this.isOutside());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.hasRunningWork() || this.isOutside() || this.isUrgent());
   private readonly part: Signal<ReplyPart> = computed(() =>
     this.headerGroups()?.partOf(this.message()) ?? new ReplyPart([this.message()], [this.message()]), { equal: (a, b) => a.equals(b) });
   private readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
@@ -1679,7 +1680,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private steersBefore(key: number | null): readonly MessageBlock[] {
-    const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > Date.parse(steer.createdAt))?.key ?? null;
+    const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > FormatterService.steeredAtOf(steer))?.key ?? null;
     return this.steers().filter(t => placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
   }
 

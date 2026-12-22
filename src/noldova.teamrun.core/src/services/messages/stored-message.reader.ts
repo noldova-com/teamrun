@@ -68,6 +68,12 @@ export class StoredMessageReader {
     }
   }
 
+  public noteUnreadable(name: string, error: unknown): void {
+    if (!this.logged.has(name))
+      this.log?.write(Resources.formatStoredMessageUnreadable(name, Resources.formatFailureKind(error)));
+    this.logged.add(name);
+  }
+
   private objectOf(record: DataRecord): JsonObject | null {
     try {
       return JsonDepth.parse(record.readString(Resources.jsonColumn)).toJson();
@@ -94,7 +100,8 @@ export class StoredMessageReader {
       }
       catch (error) {
         this.note(record, json, error);
-        return new MessageDetail(last, DetailKind.Note, Resources.storedStepUnreadable,
+        const isMissing = StoredMessageReader.isJsonObject(detail) && !Object.isUndefined(detail[Resources.missingField]);
+        return new MessageDetail(last, DetailKind.Note, isMissing ? Resources.storedStepIncomplete : Resources.storedStepUnreadable,
           { [ProtocolResources.storedJsonField]: JSON.stringify(detail) }, createdAt);
       }
     });
@@ -102,10 +109,7 @@ export class StoredMessageReader {
 
   private note(record: DataRecord, json: JsonObject, error: unknown): void {
     const id = record.hasField(Resources.idColumn) ? record.readString(Resources.idColumn) : json[ProtocolResources.idField];
-    const name = Object.isString(id) ? id : Resources.storedWithoutId;
-    if (!this.logged.has(name))
-      this.log?.write(Resources.formatStoredMessageUnreadable(name, Resources.formatFailureKind(error)));
-    this.logged.add(name);
+    this.noteUnreadable(Object.isString(id) ? id : Resources.storedWithoutId, error);
   }
 
   private static placeOf(record: DataRecord): JsonObject {

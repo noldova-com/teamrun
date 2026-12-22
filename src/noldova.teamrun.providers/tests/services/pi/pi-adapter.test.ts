@@ -317,7 +317,7 @@ export class PiAdapterTests {
 
   @TestMethod
   public async removesTheKeysEntryBeforeItsShutdownEndsWhileASignInCheckRunsAndSavesNoResultForIt(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_AUTH: "hang" });
     const provider = host.createProvider().withApiKey("k1");
     const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
 
