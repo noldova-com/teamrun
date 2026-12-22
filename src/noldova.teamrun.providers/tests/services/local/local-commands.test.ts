@@ -650,6 +650,34 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
+  public async tellsAnEndWholeBesideALongResultAndTheNoteOfThePlanModeAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "echo done", background: true }),
+      { text: "Looking.", ...SharedChat.call("read_file", { path: "big.txt" }) }, { text: "Done." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 6000 } });
+    writeFileSync(chat.directory.resolve("big.txt"), "z".repeat(50_000));
+    const ending = Promise.withResolvers<void>();
+    chat.starter.endsCommands = true;
+    chat.starter.commandOutput = "x".repeat(15_000);
+    chat.starter.heldCommands = ending.promise;
+    const held = Promise.withResolvers<void>();
+    chat.listener.heldDetail = held.promise;
+    chat.listener.heldDetailText = "Looking.";
+
+    const running = chat.runAsync([], { mode: "allow-all" });
+    await chat.listener.textAsync("Looking.");
+    ending.resolve();
+    await chat.listener.untilAsync(() => chat.listener.taskEnds.length === 1);
+    await chat.adapter.plansFirst([String(chat.listener.starts[0]?.nativeSessionId)]);
+    held.resolve();
+    await running;
+
+    const told = chat.toldAt(2);
+    Assert.isTrue(told.includes("characters are left out here"), told);
+    Assert.isTrue(told.includes("[TeamRun] A command you started in the background has ended.\n\nCommand 1: echo done\n"), told);
+    Assert.isTrue(told.includes("[exit code 0]\n\n[TeamRun] You're in plan mode"), told);
+  }
+
+  @TestMethod
   public async forgetsTheOldestToldCommandsAndNeverUsesAnIdAgainAsync(): Promise<void> {
     const count = 25;
     const start = { name: "run_command", arguments: { command: "echo done", background: true } };

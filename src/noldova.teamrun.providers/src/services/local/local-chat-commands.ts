@@ -55,7 +55,8 @@ export class LocalChatCommands {
 
   public endTurn(isStopped: boolean): void {
     this.isBusy = false;
-    this.refuse(isStopped ? this.ends : this.telling);
+    if (isStopped)
+      this.refuse(this.ends);
     this.telling = [];
     this.wake();
   }
