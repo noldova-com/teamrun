@@ -120,6 +120,17 @@ describe("ConversationActions", () => {
     expect([gone, store.selectedConversationId(), store.focus()]).toEqual([0, "c3", null]);
   });
 
+  it("opens the chat of the newest of several flags at its message, out of the organization in view, and nothing without a flag", async () => {
+    store.showOrganization("o1", true);
+    await ConversationActions.showNewestFlagAsync(context, store, []);
+    const none = [context.openedDocuments.length, store.organizationInView()];
+
+    await ConversationActions.showNewestFlagAsync(context, store, [SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "alice", "c3", 5)]);
+
+    expect([none, store.organizationInView(), context.openedDocuments.map(t => t.instance), store.selectedConversationId(), store.focus()])
+      .toEqual([[0, "o1"], null, ["c3"], "c3", new MessageFocus("c3", "m-f2", 5)]);
+  });
+
   it("opens the chat a step away among the recent chats, and nothing when there are no chats", async () => {
     const bare = SampleData.createContext().answer(MethodName.ChatList, () => []);
     const bareStore = ChatStoreService.of(bare);

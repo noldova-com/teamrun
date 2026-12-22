@@ -68,6 +68,10 @@ export class PersonFlagStoreService {
     return this.flags().filter(t => t.chatId === chatId);
   }
 
+  public elsewhereOf(chatId: string | null, teammateIds: readonly string[]): readonly PersonFlag[] {
+    return Object.isNull(chatId) ? [] : this.flags().filter(t => t.chatId !== chatId && !Object.isNull(t.teammateId) && teammateIds.includes(t.teammateId));
+  }
+
   public answer(flag: PersonFlag, text: string): boolean {
     const isNew = !this.answeredIn(flag.chatId, text).some(t => t.id === flag.id);
     if (isNew)
@@ -181,7 +185,7 @@ export class PersonFlagStoreService {
   }
 
   private show(flags: readonly PersonFlag[]): void {
-    this.flagsSignal.set(flags);
+    this.flagsSignal.set(flags.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)));
     for (const chatId of [...this.texts.keys()].filter(t => !flags.some(u => u.chatId === t)))
       this.forgetAnswered(chatId);
   }
