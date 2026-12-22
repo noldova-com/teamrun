@@ -387,6 +387,33 @@ export declare enum SteerHold {
 }
 
 /**
+ * Where a teammate's urgent message went when it was sent. It says nothing about whether it was read.
+ */
+export declare enum UrgentDelivery {
+  /**
+   * It is being handed to the reply its teammate is writing, now or as soon as that reply takes one.
+   */
+  Handing = "Handing",
+  /**
+   * The running reply takes no message now, so it waits before the other teammates' messages; it still goes in when that changes.
+   */
+  Waiting = "Waiting",
+  /**
+   * Its teammate writes no reply in that chat, so it starts one, before the other teammates' messages when others wait.
+   */
+  NoRunningReply = "NoRunningReply",
+  /**
+   * Its teammate may do more than the sender without asking, so the person is asked before a reply of its own reads it, and it waits
+   * before the other teammates' messages.
+   */
+  NeedsPermission = "NeedsPermission",
+  /**
+   * It addresses more than one teammate, so each reads it in a reply of its own, before the other teammates' messages.
+   */
+  SeveralTeammates = "SeveralTeammates"
+}
+
+/**
  * Where a background task stands, as its provider or the process that owns it reports it.
  */
 export declare enum BackgroundTaskStatus {
@@ -1995,6 +2022,10 @@ export declare class Resources {
   /** The refusal of a send by a teammate's turn that answers flags. */
   public static readonly answersFromPersonOnly: string;
   public static readonly wakeFromTokenOnly: string;
+  /** Name of the field that says a teammate's message is urgent: `urgent`. */
+  public static readonly urgentField: string;
+  /** The refusal of an urgent send that comes from no teammate's turn or has no text. */
+  public static readonly urgentFromTokenOnly: string;
   public static readonly deliveryField: string;
   /** The refusal of a waiting message with a teammate's sender token. */
   public static readonly waitingFromPersonOnly: string;
@@ -2263,6 +2294,14 @@ export declare class Resources {
    * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
    */
   public static readonly steeredIntoField: string;
+  /**
+   * The payload field of the note on a waiting reply that never ran, because a running reply read its message, that names that reply: `readBy`.
+   */
+  public static readonly readByField: string;
+  /**
+   * Name of a send result's field that says where an urgent message went: `urgentDelivery`.
+   */
+  public static readonly urgentDeliveryField: string;
   /**
    * The wakeSourceMessageField protocol value: the payload field of a message a chat's wake posts that names the message the wake was asked for by.
    */
@@ -6133,6 +6172,11 @@ export declare class Message {
   public readonly teammateName: string | null;
   /** Resolved mentions of a user message or a teammate's reply, with their historical names. */
   public readonly mentions: readonly TeammateMention[];
+  /**
+   * Whether this is a reply that never ran, because the teammate's running reply read the urgent message it waited for. A list of a
+   * chat's messages leaves it out.
+   */
+  public get isReadElsewhere(): boolean;
   /**
    * The teammate and chat that sent a user message with `teamrun send` from inside a chat; `null` for one the person sent.
    * Omitted from JSON when `null`.
@@ -13385,6 +13429,11 @@ export declare class MessageSendParams {
    */
   public readonly answeredFlagIds: readonly string[];
   /**
+   * Whether a teammate's message goes into the reply its receiver is writing, as the person's steered message does, instead of
+   * waiting for that reply's end. Only a send with `senderToken` may ask; omitted from JSON when `false`.
+   */
+  public readonly urgent: boolean;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -13402,9 +13451,10 @@ export declare class MessageSendParams {
    * @param senderToken The token of the sending teammate's turn, or `null` for the person; defaults to `null`.
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
+   * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
-   * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
+   * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
    * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
@@ -13413,7 +13463,8 @@ export declare class MessageSendParams {
     responderTeammateId?: string | null,
     senderToken?: string | null,
     wakeWhenDone?: boolean,
-    answeredFlagIds?: readonly string[]);
+    answeredFlagIds?: readonly string[],
+    urgent?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -13461,6 +13512,10 @@ export declare class MessageSendResult {
    * `null` for a person's or an outside agent's message and for a result from before this field. Omitted from JSON when `null`.
    */
   public readonly addressedTeammateIds: readonly string[] | null;
+  /**
+   * Where an urgent message went, or `null` for one that isn't urgent or starts no reply. Omitted from JSON when `null`.
+   */
+  public readonly urgentDelivery: UrgentDelivery | null;
 
   /**
    * Initializes the result.
@@ -13468,9 +13523,11 @@ export declare class MessageSendResult {
    * @param replies The pending replies in responder order, empty when all responders are unavailable.
    * @param wakeId The recorded wake's id, or `null`; defaults to `null`.
    * @param addressedTeammateIds The teammates a teammate's message addresses, or `null`; defaults to `null`.
+   * @param urgentDelivery Where an urgent message went, or `null`; defaults to `null`.
    * @throws ArgumentException when `wakeId` is present but blank.
    */
-  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null);
+  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null,
+    urgentDelivery?: UrgentDelivery | null);
 
   /**
    * Reads the result from untrusted JSON.
@@ -15075,6 +15132,11 @@ export declare class MessageAttachment {
    */
   public readonly height: number | null;
   /**
+   * The size an image shows at, read from its header when it was saved, or `null` when unknown, as `width` is, and for records saved
+   * before it was stored.
+   */
+  public readonly shownSize: ShownSize | null;
+  /**
    * Initializes durable file metadata.
    * @param name Nonblank original filename.
    * @param mediaType Nonblank MIME type.
@@ -15082,17 +15144,20 @@ export declare class MessageAttachment {
    * @param path Nonblank saved file path.
    * @param width Positive safe integer width in pixels, or `null`, the default.
    * @param height Positive safe integer height in pixels, or `null`, the default; `null` exactly when `width` is.
+   * @param shownSize Size the image shows at, or `null`, the default.
    * @throws ArgumentException when a string is blank, or when only one of width and height is given or either isn't a positive safe integer.
    * @throws ArgumentOutOfRangeException when size is invalid.
    */
-  public constructor(name: string, mediaType: string, size: number, path: string, width?: number | null, height?: number | null);
+  public constructor(name: string, mediaType: string, size: number, path: string, width?: number | null, height?: number | null,
+    shownSize?: ShownSize | null);
   /**
    * Whether this is a PNG, JPEG, GIF or WebP image accepted as native provider input.
    */
   public get isImage(): boolean;
   /**
    * Decodes stored metadata.
-   * @param value Object containing name, mediaType, size and path, and optionally width and height, which older records lack.
+   * @param value Object containing name, mediaType, size and path, and optionally width, height, shownWidth and shownHeight, which older records lack.
+   * A shown width and height that aren't both usable are read as none.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns Validated metadata; does not access the filesystem.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -15101,7 +15166,7 @@ export declare class MessageAttachment {
   public static fromJson(value: unknown, path?: string): MessageAttachment;
   /**
    * Encodes metadata without file bytes.
-   * @returns The name, mediaType, size, path, width and height wire fields.
+   * @returns The name, mediaType, size, path, width and height wire fields, and shownWidth and shownHeight when the shown size is known.
    */
   public toJson(): JsonObject;
 }
@@ -15148,6 +15213,51 @@ export declare class AttachmentContent {
   /**
    * Encodes the content.
    * @returns The name, mediaType, size and data wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The size a picture shows at, in CSS pixels, stored beside the picture so its place can be kept before its file is read.
+ */
+export declare class ShownSize {
+  /**
+   * The width in CSS pixels.
+   */
+  public readonly width: number;
+  /**
+   * The height in CSS pixels.
+   */
+  public readonly height: number;
+  /**
+   * Initializes the size.
+   * @param width Width above 0 and at most 65,535.
+   * @param height Height above 0 and at most 65,535.
+   * @throws ArgumentOutOfRangeException when the width or the height is outside those limits.
+   */
+  public constructor(width: number, height: number);
+  /**
+   * Takes the size from an image's header: its real size by its density, or one CSS pixel for each of its pixels without one.
+   * @param header The header, or `null` when it couldn't be read.
+   * @returns The size, or `null` without a header or when the header gives a size outside the limits.
+   */
+  public static ofHeader(header: ImageHeader | null): ShownSize | null;
+  /**
+   * Reads the size stored in a step's payload.
+   * @param payload The payload, of any shape.
+   * @returns The size, or `null` when the payload has none or has one that can't be used; never throws.
+   */
+  public static ofPayload(payload: JsonValue): ShownSize | null;
+  /**
+   * Reads a stored size.
+   * @param width The stored width, of any type.
+   * @param height The stored height, of any type.
+   * @returns The size, or `null` unless both are numbers within the limits; never throws.
+   */
+  public static read(width: JsonValue, height: JsonValue): ShownSize | null;
+  /**
+   * Encodes the size.
+   * @returns The shownWidth and shownHeight wire fields.
    */
   public toJson(): JsonObject;
 }

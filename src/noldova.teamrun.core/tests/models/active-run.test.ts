@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ActiveRun, ReplyStop } from "@noldova/teamrun.core";
+import { ActiveRun, ReplyEndedException, ReplyStop } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ErrorCode, QuestionAnswer } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -50,6 +50,20 @@ export class ActiveRunTests {
     Assert.isNull(before);
     Assert.isTrue(run.stop === first);
     Assert.areEqual("Ann", run.stop.teammateName);
+  }
+
+  @TestMethod
+  public saysOnItsSignalWhetherItEndedByItselfOrWasStopped(): void {
+    const ended = new ActiveRun("msg-1");
+    const stopped = new ActiveRun("msg-2");
+
+    ended.close();
+    ended.cancel();
+    stopped.cancel();
+    stopped.close();
+
+    Assert.areEqual("true,true", [ended, stopped].map(t => t.signal.aborted).join(","));
+    Assert.areEqual("false,true", [ended, stopped].map(t => ReplyEndedException.hasStopped(t.signal)).join(","));
   }
 
   @TestMethod

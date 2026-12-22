@@ -7,7 +7,6 @@
  */
 
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 
 import "@noldova/context.core";
@@ -123,8 +122,8 @@ export class AcpAgentInstaller implements IProviderKindInstallation {
     if (Object.isString(plan))
       throw new InstallFailedException(plan);
     const staging = InstallStaging.writing(Resources.formatAcpAgentFolderNotWritable(this.directory), () => {
-      mkdirSync(this.directory, { recursive: true });
-      return InstallStaging.open(this.directory);
+      InstallStaging.sweep(this.directory);
+      return InstallStaging.create(this.directory);
     });
     const folder = join(this.directory, next.version);
     const previous = this.current.version;
@@ -208,7 +207,7 @@ export class AcpAgentInstaller implements IProviderKindInstallation {
 
   private async sweepOthers(kept: readonly string[]): Promise<void> {
     await Promise.allSettled(readdirSync(this.directory).filter(t => !kept.includes(t) && !t.startsWith(Resources.stagingPrefix))
-      .map(t => rm(join(this.directory, t), { recursive: true, force: true, maxRetries: Resources.removeRetries })));
+      .map(t => InstallStaging.discardAsync(this.directory, t, async (from, to) => this.rename(from, to))));
   }
 
   private static missingToolOf(agent: AcpRegistryAgent, target: string | null, tools: AcpInstallTools): string | null {

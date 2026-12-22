@@ -7222,7 +7222,8 @@ export class ClaudeAdapterTests {
   public async runsOnItsModelServerWithAPlaceholderTokenAndAsksNoSignInOrPlanAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     await using server = await LocalChatServer.start();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter({ ...host.environment, CLAUDE_CODE_SUBAGENT_MODEL: "personal-model",
+      CLAUDE_CODE_WEB_SEARCH_MODEL: "personal-model", CLAUDE_CODE_AUTO_MODE_MODEL: "personal-model" });
     const provider = host.createProvider().withServerAddress(server.address);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
     server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
@@ -7243,13 +7244,14 @@ export class ClaudeAdapterTests {
     const cleared = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_CUSTOM_HEADERS"];
     const variables = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
       "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
-      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_WEB_SEARCH_MODEL", "CLAUDE_CODE_AUTO_MODE_MODEL",
+      "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
 
     Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, AuthStatus.LoggedIn]), JSON.stringify([check.authStatus, found.authStatus]));
     Assert.areEqual(LocalChatServer.MODEL, list.models.map(t => t.id).join(","));
     Assert.isNull(plan);
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(JSON.stringify([server.address, "local", "", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
+    Assert.areEqual(JSON.stringify([server.address, "local", "", ...Array.from({ length: 7 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
       JSON.stringify([...variables.map(t => options?.env?.[t]), options?.model]));
     Assert.isFalse(JSON.stringify(options?.settings).includes("autoCompactWindow"));
     const settingsEnvironment = JsonReader.fromValue(options?.settings).readObject("env");
@@ -7346,8 +7348,9 @@ export class ClaudeAdapterTests {
     const answer = (tools: readonly string[], conversation: string): readonly Record<string, unknown>[] => tools.length === 0
       ? [{ type: "text", text: "Title" }]
       : conversation.includes(`toolu_${tool}`) ? [{ type: "text", text: "Wrote" }]
-        : tools.includes(tool) && conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
-          ? [model.toolUse(tool, { text: "hello" })]
+        : conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
+          ? [conversation.includes("toolu_ToolSearch") ? model.toolUse(tool, { text: "hello" })
+            : model.toolUse("ToolSearch", { query: `select:${tool}`, max_results: 1 })]
           : conversation.includes("toolu_Bash") ? [{ type: "text", text: "Started" }]
             : tools.includes("Bash") && conversation.includes("Start the server")
               ? [model.toolUse("Bash", { command: command.text, description: "Serve", run_in_background: true })]

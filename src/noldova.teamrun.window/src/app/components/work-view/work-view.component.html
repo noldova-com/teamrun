@@ -24,10 +24,10 @@ LICENSE file in the root directory of this source tree.
   <section class="group" [attr.aria-label]="group.name">
     @if (!isHeadless()) {
       <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
-        @if (group.teammate; as teammate) {
-          <nol-teamrun-teammate-avatar [teammate]="teammate" [size]="byline" [decorative]="true" />
+        @if (group.isChat) {
+          <span class="chat material-symbols-rounded" aria-hidden="true">{{ resources.workChatIcon }}</span>
         } @else {
-          <nol-avatar [name]="group.name" [size]="byline" [decorative]="true" />
+          <nol-teamrun-teammate-avatar [teammate]="group.teammate" [size]="byline" [decorative]="true" />
         }
         <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
         <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
