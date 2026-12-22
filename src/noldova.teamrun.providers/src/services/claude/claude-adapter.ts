@@ -755,6 +755,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
     try {
+      if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
+        await open.finishWakeAsync(signal);
+        if (signal.aborted)
+          return ClaudeAdapter.endStopped(open);
+      }
       const isPrepared = !Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key && open.stepLimit === stepLimit
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);

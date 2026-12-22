@@ -296,6 +296,20 @@ export class ClaudeChat {
     }
   }
 
+  public async finishWakeAsync(signal: AbortSignal): Promise<void> {
+    this.reserved = true;
+    const aborted = Promise.withResolvers<void>();
+    const end = (): void => aborted.resolve();
+    signal.addEventListener(Resources.abortEvent, end, { once: true });
+    try {
+      while (this.waking && !this.closed && !signal.aborted)
+        await Promise.race([this.toolGate.promise, aborted.promise]);
+    }
+    finally {
+      signal.removeEventListener(Resources.abortEvent, end);
+    }
+  }
+
   public async listedCommands(signal: AbortSignal): Promise<readonly string[]> {
     const query = this.query;
     if (!Object.isNull(this.commands) || Object.isNull(query))

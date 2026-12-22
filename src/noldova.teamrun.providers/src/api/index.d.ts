@@ -9405,8 +9405,9 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param platform The platform whose key route Claude Code takes: `apiKeyHelper` on `win32`, file descriptor 3 elsewhere; this process's by default.
    * @param readStepLimit The most steps one reply may take, read as each turn starts, or `null` for no limit; `Resources.claudeStepLimit` by
    * default. A step is one answer of the model with the tools it calls. Claude Code takes the limit only as a session opens, so a turn that finds
-   * another one than its open session's ends that session and resumes it on a new one, with a note when it ends a running background task. An
-   * isolated turn takes one step whatever it says.
+   * another one than its open session's waits for a wake reply that session works on, then ends the session and resumes it on a new one, with a
+   * note when it ends a running background task. A wake reply before that turn keeps its session's limit. An isolated turn takes one step whatever
+   * it says.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
     installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
@@ -10845,6 +10846,13 @@ export declare class ClaudeChat {
    * timeout.
    */
   public listedCommands(signal: AbortSignal): Promise<readonly string[]>;
+
+  /**
+   * Keeps the chat for the next turn and waits until the wake reply it works on, if any, has ended or the chat has closed, so a turn that needs a
+   * new query ends this one between replies only.
+   * @param signal Aborts when the next turn is stopped, which ends the wait and leaves the wake reply working.
+   */
+  public finishWakeAsync(signal: AbortSignal): Promise<void>;
 
   /**
    * Lets the chat go after a turn that sent nothing: a chat with no session yet closes, and an open one closes when idle, as after a reply.

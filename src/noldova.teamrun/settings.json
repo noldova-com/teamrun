@@ -25,7 +25,7 @@
     {
       "name": "teamrun.replyStepLimit",
       "title": "Steps per reply",
-      "description": "How many steps one Claude reply may take: a step is one answer of the model with the tools it calls, so a long task takes hundreds. At the limit the reply stops, and your next message continues it. Unlimited lets a reply run until it's done. This bounds the work inside one reply, while Teammate turns bounds how many replies may follow one another. TeamRun sets no such limit for other providers. A change applies from the next reply.",
+      "description": "How many steps one Claude reply may take: a step is one answer of the model with the tools it calls, so a long task takes hundreds. At the limit the reply stops, and your next message continues it. Unlimited lets a reply run until it's done. This bounds the work inside one reply, while Teammate turns bounds how many replies may follow one another. TeamRun sets no such limit for other providers. A change applies from the next message; a reply that a background task wakes before it keeps the earlier limit.",
       "type": { "kind": "Number", "minimum": 1, "maximum": 10000, "step": 1, "unlimited": true },
       "default": 400,
       "locality": "Shared",

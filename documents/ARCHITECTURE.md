@@ -1464,6 +1464,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The setting is shared by every device: the runtime that applies it has no device of its own, and Noldova Desktop reads a device setting without a device as its default.
 - `teamrun.replyStepLimit`, 400 by default, from 1 to 10,000 or Unlimited, stored as `null`, bounds the steps of one Claude reply, a wake's included: `ReplyStepLimitSetting` reads it, and `ClaudeAdapter` passes it to the Agent SDK as `maxTurns` as it opens a chat's query, or passes none for Unlimited, which Claude Code takes as no limit; Claude Code counts from each message anew.
   An open query can't take another limit, so the first turn after a change ends it and resumes the session on a new one, with a note when that ends a running background task.
+  That turn first waits for a wake reply the query works on, through `ClaudeChat.finishWakeAsync`, so a change never interrupts a reply.
+  A wake reply before that turn keeps the earlier limit: Claude Code starts it itself in the session that ran the task, and ending that session sooner would end its other tasks.
   `CLAUDE_CODE_MAX_TURNS` in the person's environment isn't passed on, since it would limit an Unlimited reply.
   A reply that reaches the limit fails with its own words, which name the setting, and `ReplyAction.RaiseStepLimit`, so a second one in a row offers no new session.
   No other adapter sets a limit on a reply's steps; the local models' own limits, on the tool calls of one answer and on the same calls repeated, stop a model that loops.

@@ -3525,7 +3525,7 @@ export declare class ClaudeMemorySetting {
  */
 export declare class ReplyStepLimitSetting {
   /**
-   * Makes a reader of the setting's current value, so a change applies from the next reply on.
+   * Makes a reader of the setting's current value, so a change applies from the next message on.
    * @param settings The module's settings.
    * @returns A function giving the number the person set, `null`, no limit, for Unlimited, and 400 for any other value.
    */
