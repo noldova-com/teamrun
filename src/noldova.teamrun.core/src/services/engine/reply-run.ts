@@ -376,6 +376,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.message.id;
   }
 
+  public get latest(): Message {
+    return this.message;
+  }
+
   public get isDispatched(): boolean {
     return this.dispatched;
   }
