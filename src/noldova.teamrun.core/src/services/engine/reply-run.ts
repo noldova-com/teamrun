@@ -1783,7 +1783,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     const detail = new MessageDetail(stored.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
     const message = stored.withDetail(detail);
-    if (!await this.messages.updateFoundAsync(message))
+    if (!await this.messages.updateEndedAsync(message))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = message;
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));

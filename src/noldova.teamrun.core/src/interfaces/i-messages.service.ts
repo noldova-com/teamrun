@@ -46,6 +46,7 @@ export interface IMessagesService {
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;

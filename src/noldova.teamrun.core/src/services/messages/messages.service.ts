@@ -443,6 +443,13 @@ export class MessagesService implements IMessagesService {
     return this.table.updateAsync(message, json, transaction);
   }
 
+  public async updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
+    if (Object.isUndefined(transaction))
+      return this.table.runInTransactionAsync(t => this.updateEndedAsync(message, t));
+    const stored = await this.findOneAsync(new MessageQuery(Resources.selectMessageById, [message.id], MessageReach.ofMessage(message.id)), transaction);
+    return !Object.isNull(stored) && this.updateFoundAsync(message.withPictureSizes(stored.pictureSizes), transaction);
+  }
+
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean> {
     return Object.isUndefined(transaction) ? this.table.runInTransactionAsync(t => this.table.addPictureSizesAsync(messageId, sizes, t))
       : this.table.addPictureSizesAsync(messageId, sizes, transaction);

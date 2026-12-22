@@ -231,6 +231,12 @@ export class Message {
       this.isAwaited, this.isChatStarted, this.pictureSizes);
   }
 
+  public withPictureSizes(pictureSizes: readonly PictureSize[]): Message {
+    return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited, this.isChatStarted, pictureSizes);
+  }
+
   public pictureSizeOf(path: string): ShownSize | null {
     return this.pictureSizes.find(t => t.path === path)?.size ?? null;
   }

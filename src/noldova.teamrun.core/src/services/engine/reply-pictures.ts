@@ -14,6 +14,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { WrittenImageFolder } from "../../models/written-image-folder.js";
 import type { WrittenImagePlaces } from "../../models/written-image-places.js";
 import { Resources } from "../../resources.js";
+import { StepPace } from "../step-pace.js";
 import { ProjectImageReader } from "./project-image.reader.js";
 
 export class ReplyPictures {
@@ -35,7 +36,7 @@ export class ReplyPictures {
       const message = await this.messages.findAsync(messageId);
       if (Object.isNull(message) || Object.isNull(message.endedAt) || message.pictureSizes.length > 0)
         return;
-      const sizes = this.sizesOf(message, await this.placesOfAsync(chatId));
+      const sizes = await this.sizesOfAsync(message, await this.placesOfAsync(chatId));
       if (sizes.length > 0)
         await this.messages.addPictureSizesAsync(messageId, sizes);
     }
@@ -44,15 +45,19 @@ export class ReplyPictures {
     }
   }
 
-  private sizesOf(message: Message, places: WrittenImagePlaces): readonly PictureSize[] {
+  private async sizesOfAsync(message: Message, places: WrittenImagePlaces): Promise<readonly PictureSize[]> {
     const reader = new WrittenImageReader();
     const generated = message.details.filter(t => Object.isNull(reader.storedPathOf(t))).map(t => reader.generatedPathOf(t, places.main))
       .filter(t => !Object.isNull(t));
     const paths = new Set([...reader.markdownImagePathsIn(message, places.main, places.others), ...reader.shownPathsOf(message, places.main), ...generated]);
-    return [...paths].slice(0, ProtocolResources.maximumPictureSizes).flatMap(path => {
+    const sizes: PictureSize[] = [];
+    for (const path of [...paths].slice(0, ProtocolResources.maximumPictureSizes)) {
+      await StepPace.yieldAsync();
       const size = this.sizeOf(message, path, places);
-      return Object.isNull(size) ? [] : [new PictureSize(path, size)];
-    });
+      if (!Object.isNull(size))
+        sizes.push(new PictureSize(path, size));
+    }
+    return sizes;
   }
 
   private sizeOf(message: Message, path: string, places: WrittenImagePlaces): ShownSize | null {

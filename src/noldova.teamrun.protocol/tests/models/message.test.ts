@@ -169,7 +169,8 @@ export class MessageTests {
     const sized = Message.fromJson({ ...whole.toJson(), pictureSizes: [{ path: "/work/sun.png", shownWidth: 320, shownHeight: 240 }] });
 
     for (const copy of [sized, sized.withStart("t"), sized.withStatus(MessageStatus.Cancelled, "end"), sized.withMentions([]), sized.withFiles(null),
-      sized.withDetails([]), sized.withDetail(MessageTests.text), sized.withProvenance(provenance), sized.withAwaited(), Message.fromJson(sized.toJson())])
+      sized.withDetails([]), sized.withDetail(MessageTests.text), sized.withProvenance(provenance), sized.withAwaited(), Message.fromJson(sized.toJson()),
+      whole.withPictureSizes(sized.pictureSizes)])
       Assert.areEqual("320x240", `${copy.pictureSizeOf("/work/sun.png")?.width}x${copy.pictureSizeOf("/work/sun.png")?.height}`);
     Assert.isNull(sized.pictureSizeOf("/work/moon.png"));
     Assert.isFalse("pictureSizes" in whole.toJson());

@@ -926,7 +926,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         if (await this.messages.nextSequenceAsync(reply.chatId, transaction) !== reply.sequence + 1)
           return;
-        await this.messages.updateAsync(reply, transaction);
+        await this.messages.updateEndedAsync(reply, transaction);
         await this.chats.reopenPlanAsync(reply.chatId, reply.teammateId, transaction);
       });
       throw error;
@@ -1089,7 +1089,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return;
     const now = new Date().toISOString();
     const noted = stopped.withDetail(new MessageDetail(stopped.details.length, DetailKind.Note, text, null, now));
-    await this.messages.updateAsync(noted);
+    await this.messages.updateEndedAsync(noted);
     this.events.publish(new Event(EventName.MessageUpdated, noted.toJson()));
   }
 

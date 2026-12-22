@@ -2334,6 +2334,13 @@ export interface IMessagesService {
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
+   * Saves an ended reply that was read before, keeping the picture sizes stored since then.
+   * @param message The reply to save; its own picture sizes are not used.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether it was saved: false for a message that is gone.
+   */
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
    * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
    * @param messageId The reply's id.
    * @param sizes The sizes.
@@ -12633,6 +12640,7 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;

@@ -2117,6 +2117,14 @@ export declare class Resources {
    */
   public static readonly maximumAttachmentReadBytes: number;
   /**
+   * The message JSON property holding the sizes its linked and written pictures show at.
+   */
+  public static readonly pictureSizesField: string;
+  /**
+   * The most picture sizes a message keeps.
+   */
+  public static readonly maximumPictureSizes: number;
+  /**
    * How long a file share TeamRun asks Noldova Desktop for lives, ten minutes, the longest it allows; a copy shared for WrittenImageShare stays
    * at least that long after its last share.
    */
@@ -6212,6 +6220,13 @@ export declare class Message {
    * @returns The copy.
    */
   public withMentions(mentions: readonly TeammateMention[]): Message;
+
+  /**
+   * Returns a copy with other picture sizes.
+   * @param pictureSizes The sizes, copied; empty for none.
+   * @returns The new message.
+   */
+  public withPictureSizes(pictureSizes: readonly PictureSize[]): Message;
 
   /**
    * Finds the size a picture of the reply shows at.

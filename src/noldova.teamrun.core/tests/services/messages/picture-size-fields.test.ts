@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, type Message, MessageDetail, MessageListParams, MessageStatus, PictureSize, ShownSize } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageDetail, MessageListParams, MessageStatus, PictureSize, ShownSize } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
@@ -21,8 +21,8 @@ export class PictureSizeFieldsTests {
   private static readonly sizes: string = JSON.stringify([{ path: "D:\\repo\\sun é \u{1f600}.png", width: 120, height: 60.5 }]);
 
   private static readonly pictures: readonly PictureSize[] = [new PictureSize("D:\\repo\\sun \u00e9 \u{1f600}.png", new ShownSize(120, 60.5))];
-  private static readonly length: string = `SELECT storedLength AS value FROM messages WHERE id = '${OpenReply.ID}'`;
-  private static readonly changes: string = "SELECT count(*) AS value FROM __changes";
+  private static readonly storedLength: string = `SELECT storedLength AS value FROM messages WHERE id = '${OpenReply.ID}'`;
+  private static readonly changes: string = "SELECT max(sequence) AS value FROM __changes";
   private static readonly uses: string = "SELECT count(*) AS value FROM messageContentUses";
   private static readonly contents: string = "SELECT count(*) AS value FROM messageContents";
 
@@ -64,7 +64,8 @@ export class PictureSizeFieldsTests {
     await using host = await CoreHost.createAsync();
     const reply = await PictureSizeFieldsTests.savedAsync(host);
     const plain = await OpenReply.readStoredAsync(host.context);
-    const [length, changes] = [await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.length), await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.changes)];
+    const length = await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.storedLength);
+    const changes = await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.changes);
     const added = `,"pictureSizes":${JSON.stringify(PictureSizeFieldsTests.pictures.map(t => t.toJson()))}`;
 
     const isAdded = await host.messages.addPictureSizesAsync(OpenReply.ID, PictureSizeFieldsTests.pictures);
@@ -73,7 +74,7 @@ export class PictureSizeFieldsTests {
     Assert.areEqual("true false", `${isAdded} ${isAddedAgain}`);
     Assert.isTrue(plain.includes("\"stored"));
     Assert.areEqual(`${plain.slice(0, -1)}${added}}`, await OpenReply.readStoredAsync(host.context));
-    Assert.areEqual(length + Buffer.byteLength(added), await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.length));
+    Assert.areEqual(length + Buffer.byteLength(added), await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.storedLength));
     Assert.areEqual(changes + 1, await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.changes));
     const listed = await PictureSizeFieldsTests.listedAsync(host, reply);
     Assert.areEqual(`[${JSON.stringify(reply.toJson()).slice(0, -1)}${added}}]`, listed);
@@ -85,13 +86,29 @@ export class PictureSizeFieldsTests {
   }
 
   @TestMethod
+  public async keepsThePictureSizesAddedWhileAnEndedReplyIsSavedAgainWhole(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await PictureSizeFieldsTests.savedAsync(host);
+    const noted = reply.withDetail(new MessageDetail(7, DetailKind.Note, "Moved to the background", null, "t3"));
+    await host.messages.addPictureSizesAsync(OpenReply.ID, PictureSizeFieldsTests.pictures);
+
+    const isSaved = await host.messages.updateEndedAsync(noted);
+    const isGoneSaved = await host.messages.updateEndedAsync(Message.fromJson({ ...noted.toJson(), id: "gone" }));
+
+    Assert.areEqual("true false", `${isSaved} ${isGoneSaved}`);
+    Assert.areEqual(JSON.stringify([noted.withPictureSizes(PictureSizeFieldsTests.pictures).toJson()]), await PictureSizeFieldsTests.listedAsync(host, reply));
+  }
+
+  @TestMethod
   public async leavesADamagedStepAsItIsStoredWhenItAddsThePictureSizes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await PictureSizeFieldsTests.savedAsync(host);
     const connection = host.context.database.connection;
-    await connection.executeAsync(new SqlQuery("UPDATE messages SET json = replace(json, '\"content\":', '\"content\":\"x\",\"was\":') WHERE id = ?", [OpenReply.ID]));
+    await connection.executeAsync(new SqlQuery("UPDATE messages SET json = replace(json, '\"content\":', '\"content\":\"x\",\"was\":') "
+      + "WHERE id = ?", [OpenReply.ID]));
     const damaged = await OpenReply.readStoredAsync(host.context);
-    const [uses, contents] = [await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.uses), await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.contents)];
+    const uses = await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.uses);
+    const contents = await PictureSizeFieldsTests.numberAsync(host, PictureSizeFieldsTests.contents);
 
     Assert.isTrue(await host.messages.addPictureSizesAsync(OpenReply.ID, PictureSizeFieldsTests.pictures));
 
@@ -135,7 +152,8 @@ export class PictureSizeFieldsTests {
   }
 
   private static async addAsync(host: CoreHost): Promise<void> {
-    const changed = await host.context.database.connection.executeAsync(new SqlQuery(PictureSizeFieldsTests.addSizes, [PictureSizeFieldsTests.sizes, OpenReply.ID]));
+    const connection = host.context.database.connection;
+    const changed = await connection.executeAsync(new SqlQuery(PictureSizeFieldsTests.addSizes, [PictureSizeFieldsTests.sizes, OpenReply.ID]));
     Assert.areEqual(1, changed);
   }
 
