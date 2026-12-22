@@ -111,7 +111,7 @@ export class LocalAdapter implements IProviderAdapter {
     finally {
       this.running.delete(sessionId);
       this.turns.delete(sessionId);
-      this.commands.endTurn(sessionId);
+      this.commands.endTurn(sessionId, signal.aborted);
     }
   }
 

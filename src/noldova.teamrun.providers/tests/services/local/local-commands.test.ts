@@ -169,6 +169,52 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
+  public async startsNoReplyForACommandThatEndedDuringAStoppedReplyAndTellsItWithTheNextMessageAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Looking." }, { text: "Done." });
+    const held = Promise.withResolvers<void>();
+    chat.listener.heldDetail = held.promise;
+    chat.listener.heldDetailText = "Looking.";
+    const stop = new AbortController();
+
+    const running = chat.runAsync([], { mode: "allow-all", signal: stop.signal });
+    await chat.listener.textAsync("Looking.");
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    stop.abort();
+    held.resolve();
+    const stopped = await running;
+    const dropped = chat.listener.droppedTasks.length;
+    await chat.runAsync([], { mode: "allow-all", resume: stopped.nativeSessionId });
+
+    Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome);
+    Assert.areEqual(JSON.stringify([1, 1, 0]), JSON.stringify([dropped, chat.listener.droppedTasks.length, chat.listener.wakes.length]));
+    Assert.isTrue(chat.toldAt(2).startsWith("[TeamRun]"), chat.toldAt(2));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async tellsAnEndAgainWithTheNextMessageWhenTheTurnToldItFailedBeforeItsFirstAnswerAsync(woken: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { error: "The model stopped." },
+      { text: "Done." }, { text: "Done again." });
+    const wake = new WakeTurn({});
+    if (woken)
+      chat.listener.wakeTurns.push(wake);
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    const again = { mode: "allow-all", resume: first.nativeSessionId };
+    const failed = woken ? await LocalCommandsTests.followAsync(wake) : await chat.runAsync([], again);
+    await chat.runAsync([], again);
+    await chat.runAsync([], again);
+
+    Assert.areEqual(TurnOutcome.Failed, failed.outcome);
+    Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([2, 3, 4].map(t => chat.toldAt(t).startsWith("[TeamRun]"))));
+    Assert.areEqual(1, chat.listener.wakes.length);
+  }
+
+  @TestMethod
   public async asksForEachEndedCommandOnlyOnceWhileNoReplyCanStartAsync(): Promise<void> {
     await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }),
       SharedChat.call("run_command", { command: `${LocalCommandsTests.waitFor("later")}; echo second`, background: true }), { text: "Waiting." }, { text: "Done." });
@@ -311,11 +357,14 @@ export class LocalCommandsTests {
     const wake = new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("database is locked")));
     chat.listener.wakeTurns.push(wake);
 
-    await chat.runAsync([], { mode: "allow-all" });
+    const first = await chat.runAsync([], { mode: "allow-all" });
     LocalCommandsTests.release(chat);
     const woken = await LocalCommandsTests.followAsync(wake);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "database is locked"]), JSON.stringify([woken.outcome, woken.error]));
+    Assert.isTrue(chat.toldAt(2).startsWith("[TeamRun]"), chat.toldAt(2));
+    Assert.areEqual(1, chat.listener.wakes.length);
   }
 
   @TestMethod

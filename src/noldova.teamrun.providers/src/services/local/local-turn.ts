@@ -466,8 +466,10 @@ export class LocalTurn {
   }
 
   private save(): void {
-    if (!this.request.isolated)
-      LocalSession.save(this.file, this.history);
+    if (this.request.isolated)
+      return;
+    LocalSession.save(this.file, this.history);
+    this.commands.noteSaved();
   }
 
   private static textOf(reader: JsonReader, field: string): string {

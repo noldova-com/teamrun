@@ -28,6 +28,7 @@ export class LocalChatCommands {
   private readonly commands: Map<string, LocalCommand> = new Map<string, LocalCommand>();
   private ends: readonly LocalCommand[] = [];
   private refused: readonly LocalCommand[] = [];
+  private telling: readonly LocalCommand[] = [];
   private exits: readonly LeftProcess[] = [];
   private started: number = 0;
   private request: TurnRequest;
@@ -52,9 +53,16 @@ export class LocalChatCommands {
     this.isBusy = true;
   }
 
-  public endTurn(): void {
+  public endTurn(isStopped: boolean): void {
     this.isBusy = false;
+    this.refuse(isStopped ? this.ends : this.telling);
+    this.telling = [];
     this.wake();
+  }
+
+  public noteSaved(): void {
+    this.settle(this.telling);
+    this.telling = [];
   }
 
   public async callAsync(name: string, input: JsonReader, toolUseId: string, signal: AbortSignal): Promise<LocalToolResult> {
@@ -78,7 +86,7 @@ export class LocalChatCommands {
   }
 
   public takeEnds(length: number): string | null {
-    const ended = [...this.commands].filter(([, t]) => this.ends.includes(t));
+    const ended = [...this.commands].filter(([, t]) => this.ends.includes(t) && !this.telling.includes(t));
     let room = length - LocalResources.commandsEnded.length;
     const told = ended.filter(([id, t], index) => {
       room -= LocalChatCommands.noteOf(id, t, 0).length + 2;
@@ -90,12 +98,13 @@ export class LocalChatCommands {
     const share = Math.floor((length - LocalResources.commandsEnded.length
       - told.reduce((total, [id, t]) => total + LocalChatCommands.noteOf(id, t, 0).length + 3, 0)) / told.length);
     const text = [LocalResources.commandsEnded, ...told.map(([id, t]) => LocalChatCommands.noteOf(id, t, share))].join("\n\n");
-    this.settle(taken);
+    this.telling = [...this.telling, ...taken];
     return text;
   }
 
   public async closeAsync(): Promise<void> {
     this.settle(this.ends);
+    this.telling = [];
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
     const exits = this.exits;
     this.exits = [];
@@ -103,11 +112,17 @@ export class LocalChatCommands {
       await this.sources.tree.endAllLeftoversAsync(exits);
   }
 
+  private refuse(waiting: readonly LocalCommand[]): void {
+    const refused = waiting.filter(t => !this.refused.includes(t));
+    this.refused = [...this.refused, ...refused];
+    for (const command of refused)
+      command.listener.onWakeDropped?.(command.taskId);
+  }
+
   private settle(taken: readonly LocalCommand[]): void {
+    this.refuse(taken.filter(t => this.ends.includes(t)));
     this.ends = this.ends.filter(t => !taken.includes(t));
     this.refused = this.refused.filter(t => !taken.includes(t));
-    for (const command of taken)
-      command.listener.onWakeDropped?.(command.taskId);
     const told = [...this.commands].filter(([, t]) => t.hasEnded && !this.ends.includes(t));
     for (const [id] of told.slice(0, Math.max(0, told.length - LocalResources.keptCommands)))
       this.commands.delete(id);
@@ -173,7 +188,7 @@ export class LocalChatCommands {
 
   private read(command: LocalCommand): LocalToolResult {
     if (this.ends.includes(command))
-      this.settle([command]);
+      this.telling = [...this.telling, command];
     return LocalToolResult.ok(command.takeUnread());
   }
 
@@ -207,11 +222,11 @@ export class LocalChatCommands {
       .catch(LocalChatCommands.failed).then(hasRun => {
         this.isWaking = false;
         if (!hasRun) {
-          this.refused = [...this.refused, first];
+          this.refuse([first]);
           return;
         }
         if (waiting.every(t => this.ends.includes(t)))
-          this.refused = [...this.refused, ...waiting];
+          this.refuse(waiting);
         this.wake();
       });
   }

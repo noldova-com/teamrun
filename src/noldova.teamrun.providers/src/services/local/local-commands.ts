@@ -30,12 +30,12 @@ export class LocalCommands {
     return chat;
   }
 
-  public endTurn(sessionId: string): void {
+  public endTurn(sessionId: string, isStopped: boolean): void {
     const chat = this.chats.get(sessionId);
     if (chat?.isEmpty === true)
       this.chats.delete(sessionId);
     else
-      chat?.endTurn();
+      chat?.endTurn(isStopped);
   }
 
   public async closeAsync(sessionIds: readonly string[]): Promise<void> {

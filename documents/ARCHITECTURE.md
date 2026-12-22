@@ -2574,6 +2574,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   What a command left running after its shell ended goes when the session or TeamRun closes, by its parent on Windows and its process group elsewhere, and only when it started while that shell ran, so a reused process number never ends another program.
   A session keeps its 20 latest ended commands the model was told of, and never gives a command's number to another.
   Its end reaches the model with the next tool result of a running reply, else in a new reply of its own, else with the next message; a command the model or the person stopped starts no reply.
+  An end that came during a reply the person stopped starts no reply either and goes with the next message.
+  An end counts as told only once the session's history that holds it is saved, so one told in a turn that failed or was stopped before its first answer is told again with the next message, and a new reply that failed before it read the end isn't started again.
   Each end is told with its command's number and exit code, whole, in at most half the room a tool result may take: its output is shortened first, and an end that doesn't fit is told with the next result.
   That reply runs as the chat is set by then: read-only when the chat became read-only, and with the shared servers picked for the teammate then, each with the saved values picked with it, never ones an earlier reply got.
   One that plans first gets its shared servers once the person approved its plan, picked then for its account.
