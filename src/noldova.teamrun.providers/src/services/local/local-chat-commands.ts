@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
 import { type ITurnListener, MovableCommand, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
 
-import { LocalToolResult } from "../../models/local-tool-result.js";
 import type { LeftProcess } from "../../models/left-process.js";
+import { LocalToolResult } from "../../models/local-tool-result.js";
 import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalCommand } from "./local-command.js";

@@ -2571,8 +2571,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply waits at most two minutes for a model's command, or up to ten when the model asks with `wait_seconds`: then the command goes on in the background, through `LocalCommands`, and the model's result says so with its output so far.
   The model starts one in the background at once with `background`, and the person moves a running one there with Move to background.
   A background command shows as the reply's task with its output, and `read_command` and `stop_command` read, await and stop it; it runs until it ends, is stopped, or its session or TeamRun closes, so stopping the reply leaves it running.
+  What a command left running after its shell ended goes when the session or TeamRun closes, by its parent on Windows and its process group elsewhere, and only when it started while that shell ran, so a reused process number never ends another program.
+  A session keeps its 20 latest ended commands the model was told of, and never gives a command's number to another.
   Its end reaches the model with the next tool result of a running reply, else in a new reply of its own, else with the next message; a command the model or the person stopped starts no reply.
-  That reply runs as the chat is set by then: read-only when the chat became read-only, and with only the shared servers the teammate still reaches.
+  Each end is told with its command's number and exit code, whole, in at most half the room a tool result may take: its output is shortened first, and an end that doesn't fit is told with the next result.
+  That reply runs as the chat is set by then: read-only when the chat became read-only, and with the shared servers picked for the teammate then, each with the saved values picked with it, never ones an earlier reply got.
   One that plans first gets its shared servers once the person approved its plan, picked then for its account.
   An earlier TeamRun started its server itself and named it in `llama-server.pid` with its key file; a server it left is ended only when its command line still names that key file, so a reused process number never ends another program, and that check goes once no earlier TeamRun can have left one.
   A start waits at most three minutes, and a turn cancelled while it waits for a server to start or for other turns to finish with it stops waiting at once.

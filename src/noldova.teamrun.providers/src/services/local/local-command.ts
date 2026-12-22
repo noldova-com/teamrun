@@ -13,9 +13,9 @@ import "@noldova/context.core";
 import { type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
+import { LeftProcess } from "../../models/left-process.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { ProcessCommand } from "../../models/process-command.js";
-import { LeftProcess } from "../../models/left-process.js";
 import { Resources } from "../../resources.js";
 import type { StartedProcess } from "../process/started-process.js";
 import { LocalResources } from "./local-resources.js";

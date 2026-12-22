@@ -10,12 +10,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SharedMcpSelection, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { SharedMcpSelection, SharedMcpValues, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, type Provider } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
 import { StdioMcpServer } from "../../fixtures/stdio-mcp-server.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -323,6 +324,7 @@ export class LocalCommandsTests {
     await using wiki = await HttpMcpServer.startAsync();
     await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
     const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [web.definitionOf("web")])));
+    wake.selectServersWith(() => Promise.resolve(new SharedMcpSelection([web.definitionOf("web")], [])));
     chat.listener.wakeTurns.push(wake);
 
     await chat.runAsync([web.definitionOf("web"), wiki.definitionOf("wiki")], { mode: "allow-all" });
@@ -333,6 +335,37 @@ export class LocalCommandsTests {
     Assert.areEqual(JSON.stringify(["web"]),
       JSON.stringify([...new Set(chat.server.toolNames(2).filter(t => t.startsWith("mcp__")).map(t => t.split("__")[1]))]));
     Assert.isTrue(chat.server.toolNames(2).includes("teamrun_read"));
+  }
+
+  @TestMethod
+  @TestData(true, false)
+  @TestData(true, true)
+  @TestData(false, false)
+  @TestData(false, true)
+  public async sendsAReplysServerOnlyTheValuePickedWithItNowAsync(replaced: boolean, between: boolean): Promise<void> {
+    await using first = await HttpMcpServer.startAsync();
+    await using second = await HttpMcpServer.startAsync();
+    const now = replaced ? second : first;
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+      ...between ? [{ text: "Nothing shared." }] : [], SharedChat.call("mcp__web__count"), { text: "Done." });
+    const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [now.definitionOf("web")])));
+    wake.selectServersWith(() => Promise.resolve(new SharedMcpSelection([now.definitionOf("web")], [],
+      new SharedMcpValues(new Map([["web", new Map([["SHARED_TOKEN", "dummy-new"]])]])))));
+    chat.listener.wakeTurns.push(wake);
+
+    const started = await chat.runAsync([first.definitionOf("web")], { mode: "allow-all", token: "dummy-old" });
+    if (between)
+      await chat.runAsync([], { mode: "allow-all", resume: started.nativeSessionId, token: "dummy-between" });
+    const before = first.callers.length;
+    LocalCommandsTests.release(chat);
+    const woken = await LocalCommandsTests.followAsync(wake);
+
+    Assert.areEqual(TurnOutcome.Completed, woken.outcome);
+    Assert.areEqual(JSON.stringify(["Bearer dummy-old blue"]), JSON.stringify([...new Set(first.callers.slice(0, before))]));
+    Assert.areEqual(1, now.countOf("tools/call"));
+    const called = now.callers[now.requests.indexOf("tools/call")];
+    Assert.areEqual("Bearer dummy-new blue", called);
+    Assert.isFalse(second.callers.some(t => t.includes("dummy-old") || t.includes("dummy-between")), second.callers.join());
   }
 
   @TestMethod
@@ -399,7 +432,7 @@ export class LocalCommandsTests {
   @TestMethod
   @TestData(true)
   @TestData(false)
-  public async servesAReplyWhatTheOneBeforeItGotOnceItsPlanWasApprovedOrHadBeforeItPlannedAsync(approved: boolean): Promise<void> {
+  public async servesAReplyTheServersPickedForItWhetherTheOneBeforeItLeftItsPlanOrStillPlannedAsync(approved: boolean): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     const start = LocalCommandsTests.run("begun", "finished", { background: true });
     const plan = SharedChat.call("submit_plan", { plan: "# Tidy up" });
@@ -407,8 +440,9 @@ export class LocalCommandsTests {
       { text: "Done." });
     chat.listener.decisions.push("approve-plan");
     const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [web.definitionOf("web")])));
-    chat.listener.wakeTurns.push(wake);
     const shared = [web.definitionOf("web")];
+    wake.selectServersWith(() => Promise.resolve(new SharedMcpSelection(shared, [])));
+    chat.listener.wakeTurns.push(wake);
 
     if (approved)
       await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: shared });
@@ -466,6 +500,119 @@ export class LocalCommandsTests {
     Assert.isTrue(told.includes("ENOENT"), told);
     Assert.isFalse(told.includes("[exit code"), told);
     Assert.isFalse(chat.toldAt(3).includes("ENOENT"), chat.toldAt(3));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsNothingWhenTheModelsWaitIsNoNumberAsync(background: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "echo unseen", background, wait_seconds: "soon" }), { text: "Done." });
+
+    const result = await chat.runAsync([], { mode: "allow-all" });
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify([chat.starter.started.length, chat.listener.taskStarts.length, chat.listener.movables.length]));
+    Assert.isTrue(chat.toldAt(1).includes("wait_seconds"), chat.toldAt(1));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async stopsACommandWhoseStartInTheBackgroundCouldntBeToldAsync(background: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background }), { text: "Done." });
+    chat.listener.taskStartFailure = new Error("The chat is gone.");
+
+    const running = chat.runAsync([], { mode: "allow-all" });
+    if (!background) {
+      await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
+      await chat.listener.movables[0]?.move();
+    }
+    await running;
+
+    Assert.areEqual("The chat is gone.", chat.toldAt(1));
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(chat.starter.processes.slice(0, 1).map(t => t.hasExited)));
+    Assert.areEqual(background ? 0 : 1, chat.listener.settledCommands.length);
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([chat.listener.taskEnds.length, chat.listener.wakes.length]));
+  }
+
+  @TestMethod
+  public async endsWhatACommandLeftRunningAfterItsShellAndOutputEndedWhenTheChatClosesAsync(): Promise<void> {
+    const command = process.platform === "win32"
+      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden; Set-Content child $p.Id"
+      : "sleep 600 > /dev/null 2>&1 & echo $! > child";
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
+
+    const result = await chat.runAsync([], { mode: "allow-all" });
+    await LocalCommandsTests.endedAsync(chat);
+    const left = await LocalCommandsTests.childAsync(chat);
+    const ran = StdioMcpServer.isRunning(left);
+    await chat.adapter.closeSessions([String(result.nativeSessionId)]);
+
+    Assert.isTrue(ran);
+    await Wait.until(() => !StdioMcpServer.isRunning(left), "What the command left still runs.", LocalCommandsTests.PATIENCE);
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Completed]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsTheTreeOfACommandOnlyWhileItsShellRunsAndByTheTimeItStartedAsync(exited: boolean): Promise<void> {
+    const tree = new SettledProcessTree();
+    await using chat = await SharedChat.startWithTreeAsync(tree, LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });
+
+    await chat.runAsync([], { mode: "allow-all" });
+    const shell = chat.starter.processes[0];
+    await Wait.until(() => !Object.isUndefined(shell?.pid), "The shell didn't start.", LocalCommandsTests.PATIENCE);
+    const started = Date.now();
+    await Wait.until(() => Date.now() > started, "The clock stood still.");
+    if (exited)
+      shell?.emit(Resources.exitEvent, 0, null);
+    await chat.listener.taskStarts[0]?.stop();
+
+    Assert.areEqual(JSON.stringify([...exited ? [] : ["endOwnTree"], "endLeftovers"]), JSON.stringify(tree.asked));
+    Assert.isTrue(tree.startedBy.every(t => t <= started));
+  }
+
+  @TestMethod
+  public async tellsEveryEndWithItsIdAndExitCodeInASmallContextAsync(): Promise<void> {
+    const ids = Array.from({ length: 20 }, (_, index) => String(index + 1));
+    await using chat = await SharedChat.startAsync(
+      { calls: ids.map(t => ({ name: "run_command", arguments: { command: `echo ${t} ${"y".repeat(300)}`, background: true } })) }, { text: "Waiting." },
+      SharedChat.call("read_file", { path: "big.txt" }), ...Array.from({ length: 12 }, (_, index) => SharedChat.call("read_command", { command_id: String(index + 90) })),
+      { text: "Done." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 6000 } });
+    writeFileSync(chat.directory.resolve("big.txt"), "z".repeat(50_000));
+    const held = Promise.withResolvers<void>();
+    chat.starter.endsCommands = true;
+    chat.starter.commandOutput = "x".repeat(15_000);
+    chat.starter.heldCommands = held.promise;
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    held.resolve();
+    await chat.listener.untilAsync(() => chat.listener.taskEnds.length === ids.length);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+
+    const told = Array.from({ length: 14 }, (_, index) => chat.toldAt(index + 2));
+    const labels = told.map(t => [...t.matchAll(/^Command (\d+): /gmu)].map(u => String(u[1])));
+    Assert.areEqual(JSON.stringify(ids), JSON.stringify(labels.flat()));
+    Assert.isTrue((labels[0]?.length ?? 0) < ids.length);
+    Assert.areEqual(JSON.stringify(labels.map(t => t.length)), JSON.stringify(told.map(t => t.split("[exit code 0]").length - 1)));
+    Assert.isTrue(told[1]?.includes("characters are left out here") === true, told[1]);
+  }
+
+  @TestMethod
+  public async forgetsTheOldestToldCommandsAndNeverUsesAnIdAgainAsync(): Promise<void> {
+    const count = 25;
+    const start = { name: "run_command", arguments: { command: "echo done", background: true } };
+    await using chat = await SharedChat.startAsync({ calls: Array.from({ length: count }, () => start) }, SharedChat.call("read_command", { command_id: "1" }),
+      SharedChat.call("read_command", { command_id: String(count) }), { calls: [start] }, { text: "Done." });
+    chat.starter.endsCommands = true;
+
+    await chat.runAsync([], { mode: "allow-all" });
+
+    Assert.isTrue(chat.toldAt(2).startsWith("There's no background command 1 in this chat."), chat.toldAt(2));
+    Assert.isTrue(chat.toldAt(3).startsWith("[exit code 0]"), chat.toldAt(3));
+    Assert.isTrue(chat.toldAt(4).startsWith(`Running in the background as command ${String(count + 1)}.`), chat.toldAt(4));
   }
 
   private static run(first: string, last: string, options: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {
