@@ -221,7 +221,8 @@ The page counts one folder at a time, and shows a total under the table.
 
 - **Unused chats** cleans the folder of a chat nobody has used for the days you set.
 - **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.
-- **Clean automatically** follows the chosen rules once a day while TeamRun is open. Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
+- **Clean automatically** follows the chosen rules once a day while TeamRun is open.
+  Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
 
 A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
 
