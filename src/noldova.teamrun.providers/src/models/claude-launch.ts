@@ -25,7 +25,7 @@ export class ClaudeLaunch {
     stepLimit: number | null): ClaudeLaunch {
     const provider = request.provider;
     const requested = request.requested;
-    const parts: readonly (readonly [string, unknown])[] = [
+    const parts: ReadonlyMap<string, unknown> = new Map<string, unknown>([
       [Resources.claudeProgramCause, executable],
       [Resources.claudeProviderCause, provider?.id ?? null],
       [Resources.claudeApiKeyCause, provider?.apiKeyId ?? null],
@@ -48,8 +48,8 @@ export class ClaudeLaunch {
       [Resources.claudeExtraFoldersCause, request.extraDirectories],
       [Resources.claudeMemoryCause, request.memory?.followsTeammate ?? null],
       [Resources.claudeStepLimitCause, stepLimit]
-    ];
-    return new ClaudeLaunch(new Map(parts.map(([cause, value]) => [cause, JSON.stringify(value)])));
+    ]);
+    return new ClaudeLaunch(new Map([...parts].map(([cause, value]) => [cause, JSON.stringify(value)])));
   }
 
   public causesOf(next: ClaudeLaunch): readonly string[] {

@@ -359,7 +359,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         continue;
       }
       this.chats.delete(chat);
-      void chat.stop();
+      void chat.stop(Resources.claudeEndedForSignOut);
     }
   }
 

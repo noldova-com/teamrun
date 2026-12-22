@@ -278,6 +278,7 @@ Background tasks it still ran, such as a dev server, end with it, and the reply'
 Some changes need a new Claude Code, such as another model, a changed shared MCP server or a new saved value for one.
 Your next message then starts Claude Code again and goes on with the same conversation, and the background tasks it still ran end with it.
 The reply that started such a task says that it ended and why, its row in **Background tasks** says why too, and so does the new reply.
+Signing the provider out ends the background tasks of its idle chats too, and they say so in the same places.
 A task you stopped yourself shows no such reason.
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.

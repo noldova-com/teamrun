@@ -2566,6 +2566,7 @@ export class Resources {
   public static readonly claudeMemoryCause: string = "the teammate's memory setting changed";
   public static readonly claudeStepLimitCause: string = "Steps per reply changed in Settings";
   public static readonly claudeSignOutCause: string = "its provider signed out while it ran";
+  public static readonly claudeEndedForSignOut: string = "TeamRun ended Claude Code because its provider signed out.";
   public static readonly claudeMemoryFolderCause: string = "it had started without the teammate's memory folder";
   public static readonly claudePlanAgainCause: string = "the next reply plans first";
   public static readonly claudeToolTokenCause: string = "TeamRun refused its token for TeamRun's tools";

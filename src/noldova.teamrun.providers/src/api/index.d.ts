@@ -6729,6 +6729,8 @@ export declare class Resources {
   public static readonly claudeStepLimitCause: string;
   /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
   public static readonly claudeSignOutCause: string;
+  /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */
+  public static readonly claudeEndedForSignOut: string;
   /** Why TeamRun started Claude Code again: "it had started without the teammate's memory folder". */
   public static readonly claudeMemoryFolderCause: string;
   /** Why TeamRun started Claude Code again: "the next reply plans first". */

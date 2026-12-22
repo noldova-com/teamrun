@@ -3113,6 +3113,28 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async saysThatASignOutEndedARunningTaskOfAnIdleChatWithoutSayingThatClaudeCodeStartedAgain(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-out");
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-out", "none", null, []), SdkMessages.success("s-out", "Next")]));
+    const started = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+
+    await adapter.runTurn(host.createRequest("Start", provider), started, new AbortController().signal);
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    await adapter.runTurn(host.createRequest("Next", provider, "s-out"), next, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual("TeamRun ended Claude Code because its provider signed out.", Resources.claudeEndedForSignOut);
+    Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended, null, Resources.claudeEndedForSignOut]]),
+      JSON.stringify(started.taskEnds.map(t => [t.taskId, t.status, t.exitCode, t.reason])));
+    Assert.areEqual(0, next.details.filter(t => t.kind === DetailKind.Note).length);
+  }
+
+  @TestMethod
   public async saysThatAMissingMemoryFolderEndedARunningTask(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
