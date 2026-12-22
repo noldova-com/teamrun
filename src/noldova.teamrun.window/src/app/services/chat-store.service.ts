@@ -278,6 +278,7 @@ export class ChatStoreService {
   private readonly planReads: Set<string> = new Set();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
@@ -1223,6 +1224,14 @@ export class ChatStoreService {
 
   public areMembersLoaded(conversationId: string | null): boolean {
     return !Object.isNull(conversationId) && this.membersLoadedSignal().has(conversationId);
+  }
+
+  public areMembersKnown(conversationId: string): boolean {
+    return this.membersKnownSignal().has(conversationId);
+  }
+
+  public holdsMembers(conversationId: string): boolean {
+    return conversationId === this.requestedConversationId || conversationId === this.setAsideConversationIdSignal();
   }
 
   public approvalsOf(messageId: string): readonly Approval[] {
@@ -2849,6 +2858,7 @@ export class ChatStoreService {
   private async loadMembers(conversationId: string): Promise<void> {
     if (!this.holdsMembers(conversationId))
       return;
+    this.forgetMembersKnown(conversationId);
     const generation = this.selectionGeneration;
     const ticket = ++this.membersGeneration;
     this.membersTickets.set(conversationId, ticket);
@@ -2860,10 +2870,11 @@ export class ChatStoreService {
     const loaded = ChatStoreService.readArray(result, ChatMember.fromJson);
     this.membersSignal.update(t => [...t.filter(u => u.chatId !== conversationId && this.holdsMembers(u.chatId)), ...loaded]);
     this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
+    this.membersKnownSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
   }
 
-  private holdsMembers(conversationId: string): boolean {
-    return conversationId === this.requestedConversationId || conversationId === this.setAsideConversationIdSignal();
+  private forgetMembersKnown(conversationId: string): void {
+    this.membersKnownSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
   }
 
   private async loadConversations(projectId: string): Promise<void> {
@@ -3327,6 +3338,7 @@ export class ChatStoreService {
   private async readMessages(conversationId: string): Promise<void> {
     const generation = ++this.selectionGeneration;
     this.requestedConversationId = conversationId;
+    this.forgetMembersKnown(conversationId);
     this.selectedConversationIdSignal.set(conversationId);
     this.announceShown();
     const window = this.holdWindow(conversationId);

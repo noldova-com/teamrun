@@ -1698,7 +1698,7 @@ export class ComposerComponent {
     const destination = this.destination();
     const shown = this.recipientChoices();
     let isLoaded = this.store.areMembersLoaded(conversationId);
-    let isFirstLoad = false;
+    const isHeld = this.store.holdsMembers(conversationId);
     let choices = JSON.stringify(shown);
     let failed = this.failedLists();
     const warned = this.warnedRecipients();
@@ -1711,7 +1711,6 @@ export class ComposerComponent {
         const failing = this.failedLists();
         if (holds.includes(SendHold.ReadsModels))
           failed = failed.filter(t => failing.includes(t));
-        isFirstLoad ||= !isLoaded && holds.includes(SendHold.ReadsChat);
         if (!isLoaded && this.store.areMembersLoaded(conversationId)) {
           isLoaded = true;
           choices = JSON.stringify(this.recipientChoices());
@@ -1732,7 +1731,7 @@ export class ComposerComponent {
     for (const unwatch of watches)
       unwatch();
     return isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices
-      && (!isFirstLoad || shown.length === 0 || (isLoaded && !shown.some(t => this.allowsMoreThan(t))))
+      && (shown.length === 0 || ((!isHeld || this.store.areMembersKnown(conversationId)) && !shown.some(t => this.allowsMoreThan(t))))
       && this.sendHolds().every(t => t === SendHold.Preparing)
       && this.failedLists().every(t => failed.includes(t)) && this.warnedRecipients().every(t => warned.includes(t));
   }
@@ -1764,10 +1763,12 @@ export class ComposerComponent {
     if (Object.isNull(teammate) || mode === shown.mode)
       return false;
     const catalog = this.catalogOf(teammate);
-    if (Object.isUndefined(catalog))
-      return true;
-    const before = catalog.modeOf(catalog.resolveMode(shown.mode) ?? teammate.mode);
-    const after = catalog.modeOf(catalog.resolveMode(mode) ?? teammate.mode);
+    return Object.isUndefined(catalog) || this.widens(catalog, teammate, shown.mode, mode);
+  }
+
+  private widens(catalog: ModelCatalog, teammate: Teammate, from: string | null, to: string | null): boolean {
+    const before = catalog.modeOf(catalog.resolveMode(from) ?? teammate.mode);
+    const after = catalog.modeOf(catalog.resolveMode(to) ?? teammate.mode);
     if (!Object.isNull(catalog.planMode) && after?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
       return false;
     return after?.id !== before?.id && UnaskedLevel.of(after, UnaskedLevel.UNRESTRICTED) > UnaskedLevel.of(before, UnaskedLevel.READS);
