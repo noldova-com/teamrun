@@ -675,7 +675,7 @@ It builds TeamRun, then `node scripts/live/antigravity-latest-check.ts` reads th
 
 The "Outside packages" workflow, `.github/workflows/outside-packages.yml`, runs each Monday at 06:43 UTC and when a member starts it.
 Its first job, with only `contents: read`, runs `npm run outside-packages`, which reads the version of every package that isn't Noldova's from the `package.json` files, and of Grok's and Cursor's programs from the providers' `resources.ts`, asks npm, x.ai and cursor.com for the newest stable one, and lists what is behind.
-Its second job, with only `issues: write`, keeps that list in one open issue, "Outside packages are behind": it opens the issue when something is behind and none is open, rewrites its list after that, and closes it when nothing is.
+Its second job, with only `issues: write`, keeps that list in one open issue, "Outside packages are behind": it opens the issue when something is behind and none is open, rewrites its list after that, and closes it when nothing is behind but what must wait.
 A package that another one holds back is in `OutsidePackagesCommand.HOLDS` with the reason; the list names it apart, and it opens no issue by itself.
 
 ### Flake proof

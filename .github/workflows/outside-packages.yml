@@ -92,7 +92,7 @@ jobs:
           number=$(gh issue list --state open --author app/github-actions --search "\"$TITLE\" in:title" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -n 1)
           if [ -z "$BEHIND" ]; then
             if [ -n "$number" ]; then
-              gh issue close "$number" --comment "Nothing is behind any more: $RUN_URL"
+              gh issue close "$number" --comment "Nothing is behind but what must wait: $RUN_URL"
             fi
             exit 0
           fi
