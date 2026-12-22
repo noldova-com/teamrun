@@ -4991,7 +4991,7 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  @TestData("crashing", 2)
+  @TestData("crashing", 3)
   @TestData("gone", 1)
   public async sendsNoTurnForATurnStoppedAsItsFreshSessionStartsAfterItsOwnWasLost(threadId: string, servers: number): Promise<void> {
     await using host = new CodexTestHost();
