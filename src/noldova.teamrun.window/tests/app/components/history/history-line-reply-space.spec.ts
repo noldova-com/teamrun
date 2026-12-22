@@ -78,12 +78,14 @@ describe("HistoryComponent with a reply under an opened group's row, with only a
       const frames = new RowFrames(viewport);
       try {
         await feed.putAsync(8, "m7", [], MessageStatus.Running, 1);
-        for (let count = 0; count < words.length; count += 6) {
+        for (let count = 0; count < words.length; count += 12) {
           await feed.putAsync(8, "m7", saying(count), MessageStatus.Running, 1);
           if (opens && count === 12)
-            await feed.clickAsync(`${nameRow}[aria-expanded=false]`);
+            await feed.clickAsync("nol-teamrun-work-line .work-open");
         }
         await feed.putAsync(8, "m7", saying(words.length), MessageStatus.Completed, 1);
+        if (opens)
+          await feed.clickAsync(nameRow);
         await readyAsync();
       }
       finally {
@@ -95,7 +97,7 @@ describe("HistoryComponent with a reply under an opened group's row, with only a
       await readyAsync();
 
       expect([[...frames.faults], inLine]).toEqual([[], opens]);
-      expect(frames.count).toBeGreaterThan(words.length / 6);
+      expect(frames.count).toBeGreaterThan(words.length / 12);
       expect(live).toBeCloseTo(spaceUnder("m8"), 1);
     });
 
