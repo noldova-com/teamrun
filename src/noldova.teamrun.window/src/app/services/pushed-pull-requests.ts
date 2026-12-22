@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestCommitIds, type HostPullRequestHead, HostPullRequestHeads,
+import { BranchPullRequest, BranchQuery, HostingProtocolException, HostPullRequestCommitIds, type HostPullRequestHead, HostPullRequestHeads,
   PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
 import { EventName, Message, MethodName, ProtocolException, type PullRequestCommits, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
   PushedRepositoryList } from "@noldova/teamrun.protocol";
@@ -20,6 +20,7 @@ import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
 import { KnownCommits } from "../models/known-commits";
 import { OpenPullRequest } from "../models/open-pull-request";
 import { PushedRepositoryReads } from "../models/pushed-repository-reads";
+import { RateLimit } from "../models/rate-limit";
 import { EngineResync } from "./engine-resync";
 import { GitHubAccount } from "./github-account";
 import { PullRequestTimer } from "./pull-request-timer";
@@ -34,7 +35,7 @@ export class PushedPullRequests {
   private readonly releases: readonly (() => void)[];
   private readonly listeners: Set<() => void> = new Set();
   private readonly keepers: Set<(repository: PushedRepository) => boolean> = new Set();
-  private limitedUntil: number = 0;
+  private limit: RateLimit = new RateLimit();
   private pushes: number = 0;
   private listing: number = 0;
   private isReadOwed: boolean = false;
@@ -106,6 +107,7 @@ export class PushedPullRequests {
   public stop(): void {
     this.isStopped = true;
     this.listing++;
+    this.listeners.clear();
     for (const release of this.releases)
       release();
     for (const entry of this.repositories.values())
@@ -164,6 +166,7 @@ export class PushedPullRequests {
   }
 
   private startOver(): void {
+    this.limit = new RateLimit();
     for (const [key, entry] of [...this.repositories]) {
       PushedPullRequests.forget(entry);
       const next = new PushedRepositoryReads(entry.repository);
@@ -214,17 +217,26 @@ export class PushedPullRequests {
     entry.isHeld = this.timer.isHidden();
     if (entry.isHeld)
       return;
-    const held = this.limitedUntil - this.timer.now();
+    const held = this.limit.until - this.timer.now();
     if (held > 0)
-      this.wait(entry, held);
+      this.holdUntilLimitEnds(entry, held);
     else
       void this.readAsync(entry);
+  }
+
+  private holdUntilLimitEnds(entry: PushedRepositoryReads, delay: number): void {
+    if (Object.isNull(entry.open) && Object.isNull(entry.failure)) {
+      entry.failure = Resources.formatPushedPullRequestsUnread(entry.repository.path, this.limit.failure);
+      queueMicrotask(() => this.tell());
+    }
+    this.wait(entry, delay);
   }
 
   private async readAsync(entry: PushedRepositoryReads): Promise<void> {
     entry.isReading = true;
     entry.isOwed = false;
     entry.readAt = this.timer.now();
+    const limit = this.limit;
     let retry: number | null = null;
     try {
       await this.matchAsync(entry);
@@ -236,11 +248,9 @@ export class PushedPullRequests {
       entry.failures++;
       entry.failure = Resources.formatPushedPullRequestsUnread(entry.repository.path, error.message);
       this.context.log(entry.failure);
-      const until: unknown = error instanceof RuntimeRequestException ? error.details?.[HostingNames.rateLimitedUntilDetail] : undefined;
-      if (Object.isNumber(until) && Number.isSafeInteger(until))
-        this.limitedUntil = Math.max(this.limitedUntil, until);
+      limit.extend(error);
       retry = Math.max(Math.min(Resources.pullRequestCheckingReadInterval * 2 ** entry.failures, Resources.pullRequestLongestReadInterval),
-        this.limitedUntil - this.timer.now());
+        limit.until - this.timer.now());
     }
     finally {
       entry.isReading = false;
@@ -266,6 +276,8 @@ export class PushedPullRequests {
       if (entry.isForgotten)
         return;
       if (!listed.isSignedIn) {
+        entry.open = null;
+        entry.found.clear();
         entry.failure = Resources.formatRepositorySignedOut(path);
         return;
       }

@@ -315,6 +315,8 @@ export class Resources {
   public static readonly gitHubReferenceHost: string = "github.com";
   public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
   public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
+  public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
+  public static readonly gitHubRepositoryUnseen: string = "GitHub finds no such repository for your sign-in.";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly terminalOwnerField: string = "owner";
@@ -2683,6 +2685,10 @@ export class Resources {
 
   public static formatLightDark(light: string, dark: string): string {
     return `light-dark(${light}, ${dark})`;
+  }
+
+  public static formatGitHubSignInKey(host: string | null, login: string): string {
+    return `${host ?? Resources.gitHubReferenceHost}/${login.toLowerCase()}`;
   }
 
   public static formatPullRequestRepositoryKey(host: string, path: string): string {

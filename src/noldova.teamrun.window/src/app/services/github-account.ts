@@ -9,16 +9,19 @@
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
+import { HostAccountList, HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
+
+import { Resources } from "../../resources";
 
 export class GitHubAccount {
   private static readonly accounts: WeakMap<IWindowPartContext, GitHubAccount> = new WeakMap();
 
   private readonly context: IWindowPartContext;
   private readonly listeners: Set<(isSame: boolean) => void> = new Set();
-  private release: (() => void) | null = null;
+  private releases: readonly (() => void)[] = [];
   private login: string | null = null;
   private isKnown: boolean = false;
+  private others: ReadonlySet<string> | null = null;
 
   private constructor(context: IWindowPartContext) {
     this.context = context;
@@ -34,20 +37,26 @@ export class GitHubAccount {
   }
 
   public onSignIn(listener: (isSame: boolean) => void): () => void {
-    this.release ??= this.context.onEvent(GitHubNames.signInChangedEvent, t => this.onChanged(HostSignIn.fromJson(t)));
+    if (this.listeners.size === 0)
+      this.releases = [
+        this.context.onEvent(GitHubNames.signInChangedEvent, t => this.onChanged(HostSignIn.fromJson(t))),
+        this.context.onEvent(GitHubNames.accountsChangedEvent, t => this.onAccounts(HostAccountList.fromJson(t)))
+      ];
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
       if (this.listeners.size > 0)
         return;
-      this.release?.();
-      this.release = null;
+      for (const release of this.releases)
+        release();
+      this.releases = [];
       this.isKnown = false;
+      this.others = null;
     };
   }
 
   public learn(signIn: HostSignIn): void {
-    if (signIn.state === SignInState.Waiting || Object.isNull(this.release))
+    if (signIn.state === SignInState.Waiting || this.listeners.size === 0)
       return;
     const isChanged = this.isKnown && !this.isSame(signIn);
     this.keep(signIn);
@@ -61,6 +70,16 @@ export class GitHubAccount {
     const isSame = this.isKnown && this.isSame(signIn);
     this.keep(signIn);
     this.tell(isSame);
+  }
+
+  private onAccounts(list: HostAccountList): void {
+    const known = this.others;
+    const others = new Set(list.accounts.slice(1).flatMap(t => Object.isNull(t.signIn.account) ? []
+      : [Resources.formatGitHubSignInKey(t.place, t.signIn.account.login)]));
+    this.others = others;
+    const isSame = !Object.isNull(known) && [...known].every(t => others.has(t));
+    if (!isSame || others.size > known.size)
+      this.tell(isSame);
   }
 
   private keep(signIn: HostSignIn): void {

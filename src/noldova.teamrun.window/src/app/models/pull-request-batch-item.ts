@@ -12,12 +12,11 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostingNames, type HostPullRequestBatchEntry, PullRequestReadFailure, RepositoryBranch } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
+import { PullRequestDeniedException } from "../exceptions/pull-request-denied.exception";
 import { ChatPullRequest } from "./chat-pull-request";
 import type { PullRequestBranch } from "./pull-request-branch";
 
 export class PullRequestBatchItem {
-  private static readonly missing: readonly (PullRequestReadFailure | null)[] = [PullRequestReadFailure.NotFound, PullRequestReadFailure.SignedOut];
-
   public readonly branch: PullRequestBranch;
   public readonly number: number | null;
 
@@ -38,7 +37,7 @@ export class PullRequestBatchItem {
 
   public settle(entry: HostPullRequestBatchEntry | undefined): void {
     try {
-      this.resolve(PullRequestBatchItem.pullRequestOf(entry));
+      this.resolve(this.pullRequestOf(entry));
     }
     catch (error) {
       this.fail(error);
@@ -49,13 +48,18 @@ export class PullRequestBatchItem {
     this.reject(error);
   }
 
-  private static pullRequestOf(entry: HostPullRequestBatchEntry | undefined): ChatPullRequest | null {
+  private pullRequestOf(entry: HostPullRequestBatchEntry | undefined): ChatPullRequest | null {
     if (Object.isUndefined(entry))
       throw new RuntimeRequestException(FailureCode.Unavailable, Resources.gitHubUnavailable);
     if (!Object.isNull(entry.answer))
       return ChatPullRequest.of(entry.answer);
-    if (PullRequestBatchItem.missing.includes(entry.failure))
+    if (entry.failure === PullRequestReadFailure.SignedOut)
+      throw new PullRequestDeniedException(Resources.gitHubSignedOut);
+    if (entry.failure === PullRequestReadFailure.NotFound) {
+      if (Object.isNull(this.number))
+        throw new PullRequestDeniedException(Resources.gitHubRepositoryUnseen);
       return null;
+    }
     throw Object.isNull(entry.rateLimitedUntil) ? new RuntimeRequestException(FailureCode.Unavailable, Resources.gitHubUnavailable)
       : new RuntimeRequestException(FailureCode.Unavailable, Resources.gitHubRateLimited, { [HostingNames.rateLimitedUntilDetail]: entry.rateLimitedUntil });
   }

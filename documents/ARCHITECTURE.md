@@ -2392,7 +2392,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A list says whether a read of it is still pending: until none is, the view doesn't say that nothing is open, and a folded group and the card's button show no count.
   The view follows its lists, and `UncommittedLines` the Git module's changes, only while its tab is shown: these effects belong to the window's environment, since a hidden tab's own change detection is off.
   `PullRequestWatch` keeps a branch's answer after its last follower leaves until the next read would have been due, so a change of scope or a return to the tab shows it and reads only what is due.
-  `GitHubAccount` tells the watch and `PushedPullRequests` of each sign-in and whether it is the same account's; for another one both forget every answer and drop those still on their way.
+  `GitHubAccount` tells the watch and `PushedPullRequests` of each sign-in and whether it is the same account's; for another one both forget every answer and the former account's rate limit, and drop the answers still on their way.
+  It follows the accounts beside the first one too, since a repository may be read with any of them: one that is gone counts as another account, and one added has everything read again.
+  A repository that GitHub shows to no sign-in fails with that reason and drops what was shown of it, while other failed reads keep the last answer.
+  A read knows which numbers it was asked for, so a number followed since counts as still being read until its own answer or failure is there.
+  While a rate limit holds every read, a branch or repository that was never read has the limit as its failure, so the view says why it shows nothing.
   Each `SourceFailure` has its source's key, and its retry reads only that branch, number, repository, folder or list again.
   `OpenPullRequestRecords` turns a teammate's record and a chat's alike into a list, so both count and order the same; `WorkPanelState` keeps the scope and the folded groups for the window, and a group with a failing check opens once by itself.
   `PullRequestRowComponent` draws a row with its title, repository and number, checks, review and, in the view, the lines added and removed, on one line once the view is 60rem wide; it leaves the lines out when none were added or removed.
@@ -2408,6 +2412,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   What isn't known is never a zero: a missing module, a signed-out GitHub, a failed read and an unread push log each put a warning sign by the counts and a line in the card.
   The watch reads by branch, and a branch answers for its newest pull request only; every other recorded number on that branch is read with the GitHub module's `readReference` and shows as a row with its title and number, without checks or review.
   Each number is read on its own: a failed one keeps its last answer and adds its own line, and the others are still read unless GitHub's rate limit holds them.
+  The numbers of one branch on github.com go in one call.
   A pull request the repository's list has as open never disappears: while no read has its title, its row shows its repository and number and opens it.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messages_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
   Its badge reads the SubAgents page only once the shown chat's own first page of messages is read.

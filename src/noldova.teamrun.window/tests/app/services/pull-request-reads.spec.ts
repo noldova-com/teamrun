@@ -52,12 +52,19 @@ describe("PullRequestReads", () => {
     expect(PullRequestBatches.sizes(context)).toEqual([[PullRequestBatchQuery.maximumCount, 0], [1, 0]]);
   });
 
-  it("finds no pull request where GitHub has none or nobody is signed in, and fails only what GitHub didn't answer", async () => {
+  it("finds no pull request for a number GitHub doesn't have, and fails for a repository it doesn't show, without a sign-in or without an answer", async () => {
+    answer([HostPullRequestBatchEntry.failed(PullRequestReadFailure.NotFound), HostPullRequestBatchEntry.failed(PullRequestReadFailure.SignedOut)], []);
+    const [none, hidden] = await Promise.allSettled([reads.readNumberAsync(branch, 7), reads.readNumberAsync(branch, 8)]);
+    expect(none).toEqual({ status: "fulfilled", value: null });
+    expect(hidden).toMatchObject({ status: "rejected", reason: { name: "PullRequestDeniedException", message: "Sign in to GitHub to see it." } });
+
     answer([], [HostPullRequestBatchEntry.failed(PullRequestReadFailure.NotFound), HostPullRequestBatchEntry.failed(PullRequestReadFailure.SignedOut),
       HostPullRequestBatchEntry.failed(PullRequestReadFailure.Unavailable), HostPullRequestBatchEntry.failed(PullRequestReadFailure.RateLimited, 5_000)]);
     const [missing, signedOut, unavailable, limited] = await Promise.allSettled([1, 2, 3, 4].map(() => reads.readBranchAsync(branch)));
 
-    expect([missing, signedOut]).toEqual([{ status: "fulfilled", value: null }, { status: "fulfilled", value: null }]);
+    expect(missing).toMatchObject({ status: "rejected",
+      reason: { name: "PullRequestDeniedException", message: "GitHub finds no such repository for your sign-in." } });
+    expect(signedOut).toMatchObject({ status: "rejected", reason: { name: "PullRequestDeniedException", message: "Sign in to GitHub to see it." } });
     expect(unavailable).toMatchObject({ status: "rejected", reason: { message: "GitHub gave no usable answer." } });
     expect(limited).toMatchObject({ status: "rejected",
       reason: { message: "GitHub's rate limit is used up.", details: { [HostingNames.rateLimitedUntilDetail]: 5_000 } } });

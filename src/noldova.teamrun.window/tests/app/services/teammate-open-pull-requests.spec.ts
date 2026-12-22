@@ -251,6 +251,38 @@ describe("TeammateOpenPullRequests", () => {
     await Wait.until(() => expect([names(list), list().numbered]).toEqual([["app 2", "app 1"], []]));
   });
 
+  it("says it still reads a number recorded since on a branch it already read, listed or not, until each is shown or failed", async () => {
+    heads.set("noldova-com/app", PullRequestSamples.heads("app", [1, 2, ...Array.from({ length: 98 }, (_, t) => t + 1001)], true));
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two")], [app], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect([names(list), list().isPending]).toEqual([["app 2"], false]));
+    const answersByNumber = new Map([[1, new DeferredResponse()], [9, new DeferredResponse()]]);
+    context.answerModule(referenceMethod, t => (answersByNumber.get(HostReference.fromJson(t).number) as DeferredResponse).promise);
+
+    record = new TeammatePullRequestList([1, 2, 9].map(t => PullRequestSamples.recorded("app", t, "two")), [app], []);
+    changed();
+    await Wait.until(() => expect(context.requestCount(referenceMethod)).toBe(2));
+    expect([names(list), list().numbered, list().failures, list().isPending]).toEqual([["app 2"], [], [], true]);
+    answersByNumber.get(1)?.resolve(PullRequestSamples.item("app", 1, ReferenceState.Open).toJson());
+    answersByNumber.get(9)?.reject(PullRequestSamples.failure("offline"));
+    await Wait.until(() => expect(list().isPending).toBe(false));
+    expect([names(list), list().numbered, list().failures])
+      .toEqual([["app 2", "app 1"], [], ["Couldn't read noldova-com/app #9: GitHub gave no usable answer."]]);
+  });
+
+  it("shows no pull request of a repository only a second account could see once that account signs out, and says it needs a sign-in", async () => {
+    context.emitModule("git-github.accountsChanged", PullRequestSamples.accounts("dev", "bob"));
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list).includes("lib 4")).toBe(true));
+
+    heads.set("noldova-com/lib", HostPullRequestHeads.signedOut());
+    context.emitModule("git-github.accountsChanged", PullRequestSamples.accounts("dev"));
+    expect(names(list)).toEqual([]);
+    await Wait.until(() => expect([names(list).length, list().isPending]).toEqual([4, false]));
+    expect([list().state, names(list).includes("lib 4"), list().failures])
+      .toEqual([TeammateSourceState.Shown, false, ["Sign in to GitHub to see the pull requests of noldova-com/lib"]]);
+  });
+
   it("names a failed read by number only for the teammate whose pull request it is, when two teammates share a branch", async () => {
     const own = new Map([["t1", new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two")], [app], [])],
       ["t2", new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two")], [app], [])]]);

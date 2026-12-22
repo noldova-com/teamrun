@@ -153,6 +153,10 @@ export class OpenPullRequestRecords {
       if (!Object.isNull(answer.failure))
         failures.push(new SourceFailure(Resources.formatFailureKey(Resources.branchFailureSource, branch.key), answer.failure,
           () => this.watch.readAgain(branch)));
+      if (answer.isPending(head.number)) {
+        isPending = true;
+        continue;
+      }
       const unreadNumber = answer.unreadOf(head.number);
       if (!Object.isNull(unreadNumber))
         failures.push(new SourceFailure(Resources.formatFailureKey(Resources.numberFailureSource, head.url), unreadNumber,

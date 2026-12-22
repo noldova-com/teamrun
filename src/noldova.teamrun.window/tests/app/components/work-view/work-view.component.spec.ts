@@ -435,6 +435,35 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, app #9", "First: web #5"]));
   });
 
+  it("shows a number recorded since on a branch it already read only once its read ends, with its number alone when that fails, in both scopes", async () => {
+    put("app", 8, ReferenceState.Open, "base-8");
+    put("app", 9, ReferenceState.Open, "base-9");
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+    const held = new Map([[8, new DeferredResponse()], [9, new DeferredResponse()]]);
+    context.answerModule("git-github.readReference", t => (held.get(HostReference.fromJson(t).number) as DeferredResponse).promise);
+
+    records.set("t1", [7, 8].map(t => PullRequestSamples.recorded("app", t, "feature")));
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    await Wait.until(() => expect(context.requestCount("git-github.readReference")).toBeGreaterThan(0));
+    expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]);
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 2"]));
+    held.get(8)?.resolve(PullRequestSamples.item("app", 8, ReferenceState.Open).toJson());
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Change 8", "First: 2"]));
+
+    const count = context.requestCount("git-github.readReference");
+    records.set("t1", [7, 8, 9].map(t => PullRequestSamples.recorded("app", t, "feature")));
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    await Wait.until(() => expect(context.requestCount("git-github.readReference")).toBeGreaterThan(count + 1));
+    expect(shownGroups(shown)).toEqual(["Scout: Change 7, Change 8", "First: 2"]);
+    held.get(9)?.reject(PullRequestSamples.failure("offline"));
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Change 8, app #9", "First: 2"]));
+    choose(shown, "This chat");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Change 8, app #9", "First: Change 5, Change 6"]));
+    expect(shown.texts(".note").filter(t => t.includes("app #9"))).toHaveLength(1);
+  });
+
   it("says nothing is open only once every read has ended, and counts a group only then", async () => {
     pullRequests.clear();
     records.clear();
