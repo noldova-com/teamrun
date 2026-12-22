@@ -2653,13 +2653,19 @@ export class ReplyRunTests {
       run.onSteerable(() => Promise.resolve(SteerOutcome.Held));
       seen.push(await run.steer(steer));
       run.onSteerable(() => Promise.resolve(true));
+      const asked = run.steer(steer);
       run.onSteerable(null, SteerHold.Question);
+      seen.push(await asked);
+      run.onSteerable(() => Promise.resolve(true));
+      const ended = run.steer(steer);
+      run.onSteerable(null);
+      seen.push(await ended);
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
 
-    Assert.areEqual(`${SteerOutcome.Held},${SteerOutcome.Held}`, seen.join());
-    Assert.areEqual("Tool:true,null:true,null:false,Question:true", told.join());
+    Assert.areEqual([SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Refused].join(), seen.join());
+    Assert.areEqual("Tool:true,null:true,null:false,Question:true,null:true", told.join());
     Assert.isNull(run.steerHold);
     Assert.areEqual(SteerOutcome.Refused, await run.steer(steer));
   }

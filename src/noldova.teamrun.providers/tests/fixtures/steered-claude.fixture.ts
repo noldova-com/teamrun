@@ -8,6 +8,7 @@
 
 import { setImmediate } from "node:timers/promises";
 
+import type { SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
 
 import "@noldova/context.core";
@@ -65,8 +66,10 @@ export class SteeredClaude implements AsyncDisposable {
     ];
   }
 
-  public static ends(text: string, inputs: readonly number[]): FakeQueryStep {
-    return new StampedStep(SdkMessages.success(SteeredClaude.session, text), inputs);
+  public static ends(text: string, inputs: readonly number[], outputTokens: number | null = null): FakeQueryStep {
+    const modelUsage: SDKResultMessage["modelUsage"] = Object.isNull(outputTokens) ? {} : { "claude-opus-5": { inputTokens: 100, outputTokens,
+      cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 200_000, maxOutputTokens: 32_000 } };
+    return new StampedStep({ ...SdkMessages.success(SteeredClaude.session, text), modelUsage }, inputs);
   }
 
   public static returns(id: string, text: string = "Moved to the background", structured?: unknown): FakeQueryStep {

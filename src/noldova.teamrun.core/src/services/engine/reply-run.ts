@@ -839,10 +839,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.stopRefused(verdict.refusal);
       return SteerOutcome.Refused;
     }
-    if (this.finished || this.run.signal.aborted)
-      return SteerOutcome.Refused;
-    if (this.steerTo !== to)
-      return Object.isNull(this.steerTo) && Object.isNull(this.heldFor) ? SteerOutcome.Refused : SteerOutcome.Held;
+    if (this.run.signal.aborted || this.steerTo !== to)
+      return this.run.signal.aborted || (Object.isNull(this.steerTo) && Object.isNull(this.heldFor)) ? SteerOutcome.Refused : SteerOutcome.Held;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer);
     try {

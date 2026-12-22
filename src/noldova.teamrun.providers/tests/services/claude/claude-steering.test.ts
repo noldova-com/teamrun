@@ -144,11 +144,11 @@ export class ClaudeSteeringTests {
       SteeredClaude.returns("tu-1", "Found"),
       new MessageStateStep("queued"),
       ...SteeredClaude.says("The search says", [0]),
-      SteeredClaude.ends("The search says", [0]),
+      SteeredClaude.ends("The search says", [0], 20),
       new MessageStateStep("started"),
       ...SteeredClaude.says("42, and the search says yes", [1]),
       new MessageStateStep("completed"),
-      SteeredClaude.ends("42, and the search says yes", [1]),
+      SteeredClaude.ends("42, and the search says yes", [1], 50),
       new WaitForCloseStep()
     ]);
     const listener = new RecordingTurnListener();
@@ -163,6 +163,7 @@ export class ClaudeSteeringTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual("none,now", claude.priorities());
     Assert.areEqual("The search says|42, and the search says yes", listener.texts.filter(t => t.includes("search says")).join("|"));
+    Assert.areEqual("20,50", listener.usages.map(t => t.outputTokens).join());
     Assert.areEqual(1, listener.starts.length);
     Assert.areEqual(0, listener.wakes.length);
   }
@@ -327,6 +328,64 @@ export class ClaudeSteeringTests {
     Assert.areEqual(isReturned, answer === SteerOutcome.Held);
     Assert.areEqual(!isReturned, answer instanceof InvalidOperationException);
     Assert.areEqual(2, claude.query.inputs.length);
+  }
+
+  @TestMethod
+  public async countsAMessageClaudeReadsRightAfterItsReplyWasStoppedAsTaken(): Promise<void> {
+    const read = new GateStep();
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", "WebFetch"]]),
+      new WaitForInputStep(),
+      new WaitForInterruptStep(),
+      SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]),
+      read,
+      new MessageStateStep("started"),
+      new WaitForCloseStep()
+    ]);
+    claude.query.takeBack = Promise.resolve(false);
+    claude.start(new RecordingTurnListener());
+    await claude.offeredAsync(SteeredClaude.open);
+    await claude.passAsync(Resources.claudeSteerSettleTime);
+
+    const steered = claude.steerAsync();
+    await claude.sentAsync(2);
+    claude.stop.abort();
+    await claude.endAsync();
+    await Wait.until(() => claude.query.takenBack.length === 1, "The message was not recalled.");
+    await claude.passAsync(0);
+    read.open();
+    const taken = await steered;
+    await claude.passAsync(Resources.claudeSteerReadLimit);
+
+    Assert.areEqual(true, taken);
+    Assert.areEqual(2, claude.query.inputs.length);
+  }
+
+  @TestMethod
+  public async sendsNothingMoreWhenItsChatClosesWhileAMessageIsTakenBack(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([["tu-1", "Bash"]]),
+      new WaitForInputStep(),
+      SteeredClaude.reports("tu-1"),
+      new WaitForCloseStep()
+    ]);
+    const answer = Promise.withResolvers<boolean>();
+    claude.query.takeBack = answer.promise;
+    claude.start(new RecordingTurnListener());
+    await claude.offeredAsync(SteeredClaude.open);
+
+    const steered = claude.steerAsync().catch((error: unknown) => error);
+    await Wait.until(() => claude.query.takenBack.length === 1, "The message was not taken back.");
+    await claude.adapter.shutdown();
+    answer.resolve(true);
+    const failure = await steered;
+    await claude.endAsync().catch(() => null);
+    await claude.passAsync(0);
+
+    Assert.isTrue(failure instanceof InvalidOperationException);
+    Assert.areEqual("none,next", claude.priorities());
   }
 
   @TestMethod

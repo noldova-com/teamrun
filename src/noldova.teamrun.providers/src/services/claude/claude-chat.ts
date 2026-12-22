@@ -56,9 +56,9 @@ export class ClaudeChat {
   private readonly wakeGrace: number;
   private readonly onClosed: (chat: ClaudeChat) => void;
   private readonly live: Set<string> = new Set();
-  private readonly detached: Set<string> = new Set();
   private readonly steering: ClaudeSteering;
   private query: IClaudeQuery | null = null;
+  private hasDetached: boolean = false;
   private pumping: boolean = false;
   private pumped: Promise<void> = Promise.resolve();
   private pending: ClaudePendingRun | null = null;
@@ -200,7 +200,7 @@ export class ClaudeChat {
   }
 
   public get isRunningTasks(): boolean {
-    return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0 || this.detached.size > 0;
+    return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0 || this.hasDetached;
   }
 
   public get isRetired(): boolean {
@@ -564,7 +564,7 @@ export class ClaudeChat {
     if (message.type !== Resources.resultMessageType)
       this.steering.noteFrame(message);
     if (message.type === Resources.userMessageType && ClaudeTurn.isDetached(message.tool_use_result))
-      this.detached.add(ClaudeChat.detachedOf(message));
+      this.hasDetached = true;
     if (message.type === Resources.userMessageType && this.stamped && Object.isNull(this.replying) && !this.waking && !Object.isNull(this.pending)) {
       this.early.push(message);
       return;
@@ -590,7 +590,7 @@ export class ClaudeChat {
     this.rateLimit = null;
     if (!Object.isNull(turn) && !Object.isNull(rateLimit))
       await turn.handle(rateLimit, query);
-    if (!Object.isNull(turn) && message.type === Resources.resultMessageType && await this.continueAsync(turn, message, query))
+    if (!Object.isNull(turn) && message.type === Resources.resultMessageType && await this.continueAsync(turn, message))
       return;
     if (!Object.isNull(turn) && message.type !== Resources.resultMessageType)
       this.steering.follow(turn.turnListener, query);
@@ -614,14 +614,10 @@ export class ClaudeChat {
     await this.afterTurnAsync(query);
   }
 
-  private async continueAsync(turn: ClaudeTurn, message: SDKResultMessage, query: IClaudeQuery): Promise<boolean> {
+  private async continueAsync(turn: ClaudeTurn, message: SDKResultMessage): Promise<boolean> {
     const next = await this.steering.nextTurnAsync();
     if (Object.isNull(next) || turn.isInterrupted || !Object.isNull(turn.outcome))
       return false;
-    const early = this.early;
-    this.early = [];
-    for (const frame of early)
-      await turn.handle(frame, query);
     await turn.continueAsync(message);
     this.currentSessionId = message.session_id;
     if (this.pending?.turn === turn)
@@ -858,7 +854,7 @@ export class ClaudeChat {
   }
 
   private async openStartedWake(query: IClaudeQuery): Promise<void> {
-    this.detached.clear();
+    this.hasDetached = false;
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true,
       false, cause.endedTaskIds);
@@ -1220,12 +1216,6 @@ export class ClaudeChat {
 
   private static stampsOf(message: SDKAssistantMessage | SDKPartialAssistantMessage | SDKResultMessage): readonly string[] {
     return message.user_message_uuids ?? (Object.isUndefined(message.user_message_uuid) ? [] : [message.user_message_uuid]);
-  }
-
-  private static detachedOf(message: SDKUserMessage): string {
-    const content = message.message.content;
-    const result = Object.isString(content) ? undefined : content.find(t => t.type === Resources.toolResultBlockType);
-    return result?.tool_use_id ?? message.uuid ?? String.empty;
   }
 
   private bind(stamps: readonly string[]): ClaudePendingRun | null {

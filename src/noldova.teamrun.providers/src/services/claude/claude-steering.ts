@@ -254,9 +254,6 @@ export class ClaudeSteering {
 
   private async recallAsync(flight: ClaudeSteerFlight): Promise<void> {
     this.reading.stop();
-    await flight.returned;
-    if (this.flight !== flight)
-      return;
     flight.isReturning = true;
     const isReturned = await this.cancelAsync(flight.uuid);
     flight.isReturning = false;
