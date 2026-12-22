@@ -64,14 +64,21 @@
 }
 
 .arrow,
+.chat,
 .unread {
   flex: none;
   font-size: var(--nol-icon);
   line-height: 1;
 }
 
-.arrow {
+.arrow,
+.chat {
   color: var(--nol-text-muted);
+}
+
+.chat {
+  width: var(--nol-avatar-byline);
+  text-align: center;
 }
 
 .unread {
