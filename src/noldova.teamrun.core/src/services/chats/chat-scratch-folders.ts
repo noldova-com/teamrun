@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
+import { OwnFiles } from "../removals/own-files.js";
 
 export class ChatScratchFolders {
   private readonly root: string;
@@ -48,6 +49,8 @@ export class ChatScratchFolders {
   }
 
   public remove(chatId: string): void {
-    rmSync(this.pathOf(chatId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    const folder = OwnFiles.find(dirname(this.root), [Resources.scratchDirectoryName, chatId]);
+    if (!Object.isNull(folder))
+      rmSync(folder, { recursive: true, force: true, maxRetries: Resources.removeRetries });
   }
 }

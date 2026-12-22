@@ -623,6 +623,22 @@ export declare class GuidFormatException extends CoreException {
 }
 
 /**
+ * A place to remove files from isn't a plain one in TeamRun's data folder: a name leads out of it, or a link stands on the way below
+ * its top folders.
+ */
+export declare class OutsideDataFolderException extends CoreException {
+  /**
+   * The exception's name, `"OutsideDataFolderException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception, with `Resources.outsideDataFolder` as its message.
+   */
+  public constructor();
+}
+
+/**
  * The reason a reply's signal aborts with once the reply ended by itself, which tells that end from a stop.
  */
 export declare class ReplyEndedException extends CoreException {
@@ -3455,9 +3471,10 @@ export interface IChatEngine {
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
 
   /**
-   * Releases, as `releaseFolderAsync` does, every own folder in the data folder whose conversation is gone or now has a project; the
-   * runtime runs it at its start, then removes every scratch folder whose conversation is gone. It releases no further folder once the
-   * signal aborts. Never rejects.
+   * Finishes what `owedRemovals` still names, which the runtime runs at its start: the own folders of deleted and moved conversations, as
+   * `releaseFolderAsync` does, then the scratch folders of deleted conversations. A folder no delete or move wrote down stays, also when its
+   * conversation is unknown, and so do the checkpoints a forgotten project left, since deleting them can finish or take back a restore in
+   * the project's folder. It releases nothing further once the signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -4745,6 +4762,26 @@ export declare class Resources {
   public static readonly fillApprovalChats: string;
   /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
   public static readonly createListedApprovalsIndex: string;
+  /** The owed removals migration's fixed id: `20261222200000_OwedRemovals`. */
+  public static readonly owedRemovalsMigrationId: string;
+  /** Creates `owedRemovals`, the files each delete left to remove, by kind and name. */
+  public static readonly createOwedRemovals: string;
+  /** Records files as owed: `kind`, and the names as a JSON array; one already owed stays as it is. */
+  public static readonly oweRemovals: string;
+  /** Reads the names a kind still owes, oldest first: `kind`. */
+  public static readonly selectOwedRemovals: string;
+  /** Forgets owed files that are gone or in use again: `kind`, and the names as a JSON array. */
+  public static readonly settleRemovals: string;
+  /** Separates the parts of an attachment's name in `owedRemovals`, on every system. */
+  public static readonly attachmentNameSeparator: string;
+  /** The message of `OutsideDataFolderException`. */
+  public static readonly outsideDataFolder: string;
+  /** Reads the path of every message's attachments, leaving out a message or an entry it can't read. */
+  public static readonly selectAttachmentPaths: string;
+  /** Reads the paths the drafts of chats name, with each one's chat: the chats' ids as a JSON array. */
+  public static readonly selectDraftPaths: string;
+  /** Reads the paths the waiting messages of chats name, with each one's chat and id: the chats' ids as a JSON array. */
+  public static readonly selectWaitingPaths: string;
   /** The owed reclaims migration's fixed id: `20261213100000_OwedReclaims`. */
   public static readonly owedReclaimsMigrationId: string;
   /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
@@ -6351,10 +6388,6 @@ export declare class Resources {
    * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
-  /** Why the sweep of sent files removes nothing while a message names a file by a blank path. */
-  public static readonly sentPathBlank: string;
-  /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
-  public static readonly selectAttachmentPaths: string;
   /** Selects the approved questions whose answer hasn't reached its provider, by id. */
   public static readonly selectUnsentAnswers: string;
   /** Selects each teammate's latest reply that reports usage in each chat, while that reply is in the teammate's current session there. */
@@ -8695,7 +8728,7 @@ export declare class Resources {
   public static formatSpaceNotReclaimed(reason: string): string;
 
   /**
-   * Composes the log line for a draft the start-up sweep could not read, naming the conversation by its id's last
+   * Composes the log line for a discarded draft that could not be read, naming the conversation by its id's last
    * `loggedIdLength` characters.
    */
   public static formatDraftNotRead(chatId: string, reason: string): string;
@@ -9087,7 +9120,7 @@ export declare class Resources {
   /**
    * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexed before
    * `messageFacts`, kept for the migrations.
-   * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
+   * A row whose JSON isn't valid counts too.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -9275,18 +9308,18 @@ export declare class Resources {
   public static formatKeptSessionsNotClosed(kind: string, reason: string): string;
 
   /**
-   * The log line of a start whose chats' folders couldn't be listed, so none was released.
-   * @param reason The failure's name.
+   * The log line of files that go with an earlier delete and couldn't all be removed at a start.
+   * @param reason Why, by the failure's name.
    * @returns The line.
    */
-  public static formatChatFoldersNotSwept(reason: string): string;
+  public static formatOwedFilesNotRemoved(reason: string): string;
 
   /**
-   * The log line of a start whose chats' scratch folders couldn't be listed, so none was removed.
+   * The log line of a start that couldn't read which folders and checkpoints go with an earlier delete, so it removed none.
    * @param reason The failure's name.
    * @returns The line.
    */
-  public static formatScratchFoldersNotSwept(reason: string): string;
+  public static formatOwedFoldersNotRead(reason: string): string;
 
   /**
    * The log line of a start whose shared images couldn't be cleaned, so the start went on without it.
@@ -11795,6 +11828,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly branchPushes: BranchPushStore;
   /**
+   * The files each delete left to remove.
+   */
+  public readonly owedRemovals: OwedRemovalStore;
+  /**
    * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
    */
   public readonly messageTable: MessageTable;
@@ -11932,9 +11969,10 @@ export declare class ChatFolders {
 
   /**
    * @param chatId The conversation id.
-   * @returns Whether the folder exists.
+   * @returns The folder's path; `null` when it is missing.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    */
-  public exists(chatId: string): boolean;
+  public find(chatId: string): string | null;
 
   /**
    * Makes the folder and its Git root when either is missing, keeping what the folder holds; the Git root's `HEAD`, which tells
@@ -11945,11 +11983,6 @@ export declare class ChatFolders {
    * @throws {Error} When the system refuses to make it.
    */
   public prepare(chatId: string): string;
-
-  /**
-   * @returns The ids of the folders under the data directory's `chats` folder, in no set order.
-   */
-  public list(): readonly string[];
 
   /**
    * Counts the folder's files, at any depth, its `.git` left out, reading the folder asynchronously.
@@ -11981,6 +12014,7 @@ export declare class ChatFolders {
   /**
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param chatId The conversation id.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    * @throws {Error} When the system refuses, after retrying a few times.
    */
   public remove(chatId: string): void;
@@ -12026,6 +12060,7 @@ export declare class ChatScratchFolders {
   /**
    * Removes the folder and what it holds, if it exists.
    * @param chatId The conversation id.
+   * @throws {OutsideDataFolderException} When the id isn't a plain name, or the folder is a link.
    * @throws {Error} When the system refuses to remove it.
    */
   public remove(chatId: string): void;
@@ -14109,26 +14144,6 @@ export declare class WorkFolder {
    * @returns The work folder.
    */
   public static attached(path: string, platform?: string): WorkFolder;
-}
-
-/**
- * A waiting message's folder of attachment files, under its chat's folder.
- */
-export declare class WaitingFolder {
-  /**
-   * The id of the chat the message waits in, its parent folder's name.
-   */
-  public readonly chatId: string;
-  /**
-   * The waiting message's id, the folder's name.
-   */
-  public readonly waitingId: string;
-
-  /**
-   * @param chatId The id of the chat the message waits in.
-   * @param waitingId The waiting message's id.
-   */
-  public constructor(chatId: string, waitingId: string);
 }
 
 /**
@@ -16381,18 +16396,14 @@ export declare class AttachmentStore {
   public discard(attachments: readonly MessageAttachment[]): void;
 
   /**
-   * Removes the sent files of messages that are gone, leaving any path that isn't directly in the store's folder.
-   * @param paths The removed messages' attachment paths.
+   * Removes a file or folder of the store by its name, as `AttachmentNames` gives it, and the draft or waiting message's folder a removed file
+   * leaves empty. One that is gone already counts as removed.
+   * @param name The name, its parts separated by `Resources.attachmentNameSeparator`.
+   * @throws {OutsideDataFolderException} When a part isn't a plain name, a link stands on the way below `attachments`, or
+   * `attachments` is a link to a share or a device; it is left alone.
    * @throws Error on filesystem failure.
    */
-  public removeSent(paths: readonly string[]): void;
-
-  /**
-   * Lists the files directly in the store's folder, where sent messages' files are saved.
-   * @returns Their paths, or none when the folder is missing.
-   * @throws Error on filesystem failure.
-   */
-  public listSent(): readonly string[];
+  public remove(name: string): void;
 
   /**
    * Reads a saved attachment's bytes, after checking that its file is still the one saved.
@@ -16430,15 +16441,6 @@ export declare class AttachmentStore {
   public saveDraft(chatId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[];
 
   /**
-   * Removes the files in a conversation's draft folder that are not kept, and the folder when none is.
-   * A folder reached through a link the store refuses is left alone.
-   * @param chatId An existing conversation's id.
-   * @param keep The draft files to keep, matched by file name within the folder, so a moved data folder keeps them.
-   * @throws Error on filesystem failure.
-   */
-  public removeDraftFiles(chatId: string, keep?: readonly MessageAttachment[]): void;
-
-  /**
    * Saves a waiting message's files in its own folder under its chat's: a file already there is kept, any other input is copied in,
    * so the message keeps them until it goes, also across a restart.
    * @param chatId An existing chat's id.
@@ -16449,30 +16451,6 @@ export declare class AttachmentStore {
    * @throws Error on filesystem failure.
    */
   public saveWaiting(chatId: string, waitingId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[];
-
-  /**
-   * Removes a waiting message's files that are not kept, and its folder when none is; without a message, the chat's whole folder.
-   * A folder reached through a link the store refuses is left alone.
-   * @param chatId An existing chat's id.
-   * @param waitingId The waiting message's id, or null for all the chat's.
-   * @param keep The files to keep, matched by file name within the folder.
-   * @throws ServiceException `InvalidParams` for an id that isn't a plain folder name.
-   * @throws Error on filesystem failure.
-   */
-  public removeWaitingFiles(chatId: string, waitingId?: string | null, keep?: readonly MessageAttachment[]): void;
-
-  /**
-   * Lists the conversation ids that have a draft folder.
-   * @returns The folder names under the draft files directory, or none when it is reached through a link the store refuses.
-   */
-  public listDraftFolders(): readonly string[];
-
-  /**
-   * Lists the waiting messages' folders.
-   * @returns The folders two levels under the waiting files directory, each as its chat's id and its message's id, or none when it is
-   * reached through a link the store refuses; a linked chat folder is left out.
-   */
-  public listWaitingFolders(): readonly WaitingFolder[];
 
   /**
    * Tells whether an attachment's file is still there; one reached through a link the store refuses counts as gone.
@@ -16921,19 +16899,14 @@ export interface IDraftsService {
   forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Removes a conversation's draft files, after its draft row is gone.
-   */
-  removeFiles(chatId: string): void;
-
-  /**
    * Removes a deleted conversation's draft files and its waiting messages' files, after its rows are gone.
    */
-  removeChatFiles(chatId: string): void;
+  removeChatFilesAsync(chatId: string): Promise<void>;
 
   /**
    * Removes the sent files of a deleted conversation's messages, or of the messages a rewind removed, after their rows are gone.
    */
-  removeSentFiles(chatId: string, paths: readonly string[]): void;
+  removeSentFilesAsync(chatId: string, paths: readonly string[]): Promise<void>;
 }
 
 /**
@@ -16973,25 +16946,18 @@ export declare class DraftsService implements IDraftsService {
   public forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Removes a conversation's draft files; a file that cannot go now stays for `sweepAsync`.
+   * Removes a deleted conversation's draft files and its waiting messages' files; what cannot go now is logged and stays owed, for `sweepAsync`.
    */
-  public removeFiles(chatId: string): void;
+  public removeChatFilesAsync(chatId: string): Promise<void>;
 
   /**
-   * Removes a deleted conversation's draft files and its waiting messages' files; a draft file that cannot go now stays for `sweepAsync`, and
-   * waiting files that cannot go are logged and swept at the next start.
+   * Removes the sent files the paths name; what cannot go now is logged and stays owed, for `sweepAsync`.
    */
-  public removeChatFiles(chatId: string): void;
+  public removeSentFilesAsync(chatId: string, paths: readonly string[]): Promise<void>;
 
   /**
-   * Removes the sent files the paths name; a failure is logged, and the files are swept at the next start.
-   */
-  public removeSentFiles(chatId: string, paths: readonly string[]): void;
-
-  /**
-   * Removes, at start-up, the draft files no draft holds and the sent files no message names: what a failed removal or a crash
-   * after a save or a commit left; a draft that cannot be read keeps its files. A draft it cannot read, like any removal that fails,
-   * writes a line to the log.
+   * Removes, at start-up, the files deletes wrote down in `owedRemovals` and couldn't remove, and no other: a file the database doesn't name
+   * stays, since the database may be new or an older copy. A removal that fails writes a line to the log and stays owed.
    */
   public sweepAsync(): Promise<void>;
 
@@ -18002,6 +17968,21 @@ export declare class InstructionsService implements IInstructionsService {
 }
 
 /**
+ * Creates `owedRemovals`, the files each delete left to remove.
+ */
+export declare class OwedRemovalsMigration extends SqlMigration {
+  /**
+   * Uses the fixed owed removals migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Creates `Resources.owedReclaimsTable`, so a reclaim's debt survives a restart and a migration can record the reclaim it owes in its own
  * transaction, and runs `Resources.replaceMessageTextInsert`, so a message saves while the search index is owed.
  */
@@ -18739,6 +18720,85 @@ export declare class BranchPushStore {
   public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Forgets a deleted teammate's pushes and pull requests. */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** What a row of `owedRemovals` names. */
+export declare enum OwedRemovalKind {
+  /** A chat's own folder with its checkpoints, by the chat's id. */
+  ChatFolder = "ChatFolder",
+  /** A chat's scratch folder, by the chat's id. */
+  Scratch = "Scratch",
+  /** A chat's pages, by the chat's id. */
+  Pages = "Pages",
+  /** A file or folder of the attachments, by its name as `AttachmentNames` gives it. */
+  Attachment = "Attachment"
+}
+
+/**
+ * Reads and writes `owedRemovals`: the files that go with a delete, written down in the delete's own transaction and forgotten once they are
+ * gone, so a start finishes what a crash or a failure cut short and never removes a file only because the database doesn't know it.
+ */
+export declare class OwedRemovalStore {
+  public constructor(context: DatabaseContext);
+  /**
+   * Writes files down in the transaction of the delete they go with; none for an empty list.
+   */
+  public addAsync(kind: OwedRemovalKind, names: readonly string[], transaction: SqlTransaction): Promise<void>;
+  /** Lists the names of what a kind still owes, oldest first. */
+  public listAsync(kind: OwedRemovalKind): Promise<readonly string[]>;
+  /** Forgets files that are gone, or that a draft or waiting message holds again. */
+  public settleAsync(kind: OwedRemovalKind, names: readonly string[], transaction?: SqlTransaction): Promise<void>;
+}
+
+/**
+ * Names files and folders of the attachments by their place in the store, so a moved data folder still finds them.
+ */
+export declare class AttachmentNames {
+  /** Names everything of a chat: its draft folder, its waiting messages' folder and its sent files. */
+  public static ofChat(chatId: string, sentPaths: readonly string[]): readonly string[];
+  /** Names sent files by their paths' last parts, each once, leaving out a path whose last part isn't a plain name. */
+  public static sent(paths: readonly string[]): readonly string[];
+  /** Names a chat's draft folder. */
+  public static draftFolder(chatId: string): string;
+  /** Names files of a chat's draft. */
+  public static draft(chatId: string, paths: readonly string[]): readonly string[];
+  /** Names a waiting message's folder; without a message, the folder of all the chat's. */
+  public static waitingFolder(chatId: string, waitingId?: string | null): string;
+  /** Names files of a waiting message. */
+  public static waiting(chatId: string, waitingId: string, paths: readonly string[]): readonly string[];
+  /** Lists a name with the names of the folders it is in, the outermost first. */
+  public static withFolders(name: string): readonly string[];
+  /** Whether a text is a plain file or folder name: not blank, not a dot folder, and with no separator. */
+  public static isName(name: string): boolean;
+}
+
+/**
+ * Finds files TeamRun may remove: only plain places in its data folder. A top folder, such as `attachments`, may be a link the person made; below
+ * it, no link is followed.
+ */
+export declare class OwnFiles {
+  /**
+   * Finds a file or folder by its names below the data directory, the top folder first, which is resolved once when it is a link.
+   * @returns Its path; `null` when it is missing.
+   * @throws {OutsideDataFolderException} When a name isn't plain, or it or a folder on the way below the top folder is a link.
+   * @throws {Error} When the top folder is a link that leads nowhere now, such as to a drive that isn't there.
+   */
+  public static find(dataDirectory: string, names: readonly string[]): string | null;
+}
+
+/**
+ * Removes attachments a committed delete wrote down in `owedRemovals`, and forgets each one that is gone.
+ */
+export declare class AttachmentRemovals {
+  public constructor(context: DatabaseContext, attachments: AttachmentStore, log: ILog | null);
+  /**
+   * Tries every name in one transaction, which first reads what messages, drafts and waiting messages name: a file in use again stays and is
+   * forgotten, as is one that is gone. Writes one log line when any failed; those stay owed. Never rejects.
+   * @param describe Composes the line from the first failure.
+   */
+  public finishAsync(names: readonly string[], describe: (error: unknown) => string): Promise<void>;
+  /** Tries every attachment still owed, as the start does. Never rejects. */
+  public finishOwedAsync(): Promise<void>;
 }
 
 /** What the trash did with an item of a scratch folder. */
