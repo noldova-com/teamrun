@@ -431,6 +431,20 @@ describe("ComposerComponent", () => {
     expect(context.count(MethodName.TeammateUpdate)).toBe(0);
   });
 
+  it("moves a choice kept under a name that can move to the exact model it shows, with one row checked", async () => {
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("default", "Opus 5.5", "", null, true, "claude-opus-5-5", true),
+      new ProviderModel("claude-opus-5-5", "Opus 5.5", "", null, false, "claude-opus-5-5", true, null, {}, [], null, null, null, null, {}, ["opus"])]));
+    await prepare();
+    remember(new ComposerSettings("codex", "opus", null, "a1"));
+    await render();
+
+    await choose();
+
+    expect(items().slice(0, 2).map(t => t.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    expect(keptChoices().at(-1)).toContain("\"model\":\"claude-opus-5-5\"");
+    await close();
+  });
+
   it("names a teammate's model and effort for this chat, offers to make them its default, and edits it or answers without it from the footer", async () => {
     new TeammateFixture(context);
     await prepare();

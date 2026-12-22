@@ -52,6 +52,10 @@ Cursor can't compact its context, and the reply says so.
 The reply stops with "Stopped: … reached its usage limit" and when it resets, if the provider says.
 To keep work going on another account or provider, see [When usage runs out](sustain.md).
 
+**Claude Code stopped after a number of steps.**
+The reply reached **Steps per reply** in [Settings](settings.md#replies), 400 by default.
+Send a message, such as "Go on", to continue it, or raise the setting, or choose **Unlimited**.
+
 **A teammate stopped messaging other chats.**
 A chain of teammates messaging each other stops at **Teammate hand-offs** in [Settings](settings.md#replies).
 

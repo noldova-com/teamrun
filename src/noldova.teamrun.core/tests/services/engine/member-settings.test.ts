@@ -11,8 +11,8 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
-  MethodName, ProviderIdParams, Request, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
+  ChatMember, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
+  MethodName, ProviderIdParams, ProviderListModelsParams, Request, Resources as ProtocolResources, type Response, SenderEnvironment, Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -225,6 +225,31 @@ export class MemberSettingsTests {
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound].join(","), refusals.join(","));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
     Assert.areEqual("fake-large", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.settings?.model);
+  }
+
+  @TestMethod
+  public async setsAModelGivenByAMovingNameAsItsExactIdSaysSoInTheLineAndKeepsRepliesOnItWhenTheNameMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.models = ["opus-5"];
+    host.adapter.movingIds = { "opus-5": ["opus"] };
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
+    const bob = Teammate.fromJson((await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+      JsonReader.toJsonValue(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, "opus", null).toJson())))).payload);
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob write the release notes", alice, bob);
+
+    const member = ChatMember.fromJson((await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("opus", "high")))).payload);
+    const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
+    host.adapter.models = ["opus-6", "opus-5"];
+    host.adapter.movingIds = { "opus-6": ["opus"] };
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    const before = host.adapter.requests.length;
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob shorten them", alice, bob);
+
+    Assert.areEqual("opus-5", member.settings?.model);
+    Assert.areEqual(Resources.formatMemberSettings("Alice", null, "opus-5", "high", null, false), line?.details[0]?.text);
+    Assert.areEqual("opus-5,opus-5", host.adapter.requests.slice(before).map(t => t.requested.model).join(","));
   }
 
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {

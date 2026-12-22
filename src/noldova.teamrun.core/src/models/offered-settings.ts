@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ChatMemberSettings, type ProviderModelList, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type ChatMemberSettings, ProviderModel, type ProviderModelList, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { SettingRefusal } from "./setting-refusal.js";
@@ -24,7 +24,7 @@ export class OfferedSettings {
     if (list.partial || list.models.length === 0)
       return null;
     const chosen = settings.model ?? ownModel;
-    const model = list.models.find(t => t.matches(chosen));
+    const model = ProviderModel.findIn(list.models, chosen);
     if (Object.isUndefined(model))
       return Object.isNull(settings.model) ? null
         : new SettingRefusal(ProtocolResources.modelField, Resources.formatModelNotOffered(provider, settings.model, list.models.map(t => t.id)));
