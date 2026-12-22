@@ -14,6 +14,7 @@ import { PlayedCommand } from "./played-command.fixture.js";
 
 export class TrackedProcessStarter implements IProcessStarter {
   public readonly started: ProcessCommand[] = [];
+  public readonly searches: StartedProcess[] = [];
   public readonly processes: StartedProcess[] = [];
   public readonly directories: (string | null)[] = [];
   public onServerStart: (() => void) | null = null;
@@ -26,6 +27,8 @@ export class TrackedProcessStarter implements IProcessStarter {
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
+    if (String(command.arguments.at(-1)).endsWith(LocalShell.moduleSearch))
+      return this.searching();
     const isServer = command.executable === process.execPath;
     const started = this.endsCommands && !isServer ? this.ended()
       : this.playsCommands && !isServer ? new PlayedCommand(String(command.arguments.at(-1)).replace(LocalShell.modules, String.empty), t => this.signalOf(t).promise)
@@ -55,6 +58,12 @@ export class TrackedProcessStarter implements IProcessStarter {
     const signal = this.signals.get(name) ?? Promise.withResolvers<void>();
     this.signals.set(name, signal);
     return signal;
+  }
+
+  private searching(): StartedProcess {
+    const search = new StartedProcess();
+    this.searches.push(search);
+    return search;
   }
 
   private ended(): StartedProcess {
