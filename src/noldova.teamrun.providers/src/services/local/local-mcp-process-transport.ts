@@ -39,7 +39,8 @@ export class LocalMcpProcessTransport implements Transport {
   }
 
   public send(message: JSONRPCMessage): Promise<void> {
-    this.child.stdin.write(serializeMessage(message));
+    if (Object.isNull(this.closing))
+      this.child.stdin.write(serializeMessage(message));
     return Promise.resolve();
   }
 

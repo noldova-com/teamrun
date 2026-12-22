@@ -2424,10 +2424,21 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A local model has no tool of its own that speaks MCP, so TeamRun is the client of its shared MCP servers, `LocalMcpServers`, with the MCP SDK's `Client`.
   A chat's servers connect together at its first turn that has them, within 30 seconds, and stay for its next turns, so a server keeps its state; they close after the idle limit of the other providers' sessions, when the chat's session closes and when TeamRun quits.
   A server whose definition, value or folder changed, or whose connection broke, connects again at the next turn, and one taken away closes.
+  A server that stays silent for those 30 seconds holds up only that one turn: `LocalMcpRetry` tries it again beside the later ones, and its tools are offered from the first turn after it answers.
+  A server that says its tools changed is asked for them again before the next turn.
   A stdio server starts through `SharedMcpLaunch` and the process starter, so it gets only its own variables; closing ends its input, and stops its whole tree when it hasn't ended two seconds later.
   An HTTP server gets its headers and bearer value with each request, and a redirect is followed only within the server's own origin; closing ends its session, waiting two seconds at most.
-  Its tools are offered as `mcp__<server>__<tool>`, and Ask asks before each call; a call may run 30 minutes, and the turn's stop cancels it.
-  The values stay in memory: none goes to the session file, the log or a note.
+  A message over 16 MB ends its connection, from a stdio server as from an HTTP one (`LocalMcpMessageLimit`).
+  Its tools are offered as `mcp__<server>__<tool>`, with a number after a name that would read the same as another's, and Ask asks before each call.
+  A call may run 30 minutes; one that takes longer, or that the turn's stop cancels, closes the server's connection, so the server doesn't work on unseen.
+  The saved values stay in memory: none goes to the session file, the log or a note.
+  A server can send one back, so everything a shared server sends passes `LocalSavedValues` before the model, the chat or the session gets it: the tools it lists, each kind of part in a result, and its errors.
+  It puts `[saved value of <variable>]` in the value's place, also where it is escaped for JSON or an address or is in base64, and a picture whose type or data holds one is left out.
+  A saved value stays hidden also when it's a plain setting, such as an address.
+  A tool's name is hidden first and then made safe and distinct (`LocalMcpNames`).
+  In a tool's parameters `LocalMcpParameters` keeps the schema's own words, and gives a property whose name holds a value another name, which a call turns back into the server's own.
+  A value from TeamRun's own environment isn't a saved one and stays, since the model's commands can read it anyway.
+  A result with only structured content gives the model that content, without the result's `_meta`.
   A server that doesn't connect is left out with the note the other providers' turns give, as a sign-in it needs when it answers 401.
   Each step of a turn reports the turn's input and output tokens so far and, when a window is known, the step's prompt and answer tokens as the context used in that window, so the context gauge and compaction read a local turn as any other.
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.

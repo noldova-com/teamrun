@@ -21,7 +21,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class LocalMcpServersTests {
-  private static readonly TOOLS: readonly string[] = ["count", "tell_name", "picture", "shape", "hang", "die"];
+  private static readonly TOOLS: readonly string[] = ["count", "tell_name", "picture", "shape", "hang", "die", "say_hi_2", "say_hi", "grow"];
 
   @TestMethod
   public async offersAStdioServersToolsAsksBeforeACallAndGivesItOnlyItsOwnValuesAsync(): Promise<void> {
@@ -35,19 +35,19 @@ export class LocalMcpServersTests {
       JSON.stringify(chat.server.toolNames(0).filter(t => t.startsWith("mcp__"))));
     Assert.areEqual(JSON.stringify(["mcp__notes__tell_name"]), JSON.stringify(chat.listener.asks.map(t => t.nativeKind)));
     const told = chat.toldAt(1);
-    Assert.isTrue(told.endsWith("key saved-value; name Ada"), told);
+    Assert.isTrue(told.endsWith("key [saved value of SHARED_KEY]; name Ada"), told);
     Assert.isFalse(told.includes("UNSHARED_PROBE"), told);
+    Assert.areEqual(JSON.stringify(["Ada saved-value"]), JSON.stringify(StdioMcpServer.toldOf(chat.record)));
   }
 
   @TestMethod
   public async givesEachServerItsOwnValueAndNoneItDidntAskForAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__one__tell_name", { name: "Ada" }), SharedChat.call("mcp__two__tell_name", { name: "Ada" }));
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__one__tell_name", { name: "one" }), SharedChat.call("mcp__two__tell_name", { name: "two" }));
 
     await chat.runAsync([StdioMcpServer.definitionOf("one", chat.record), StdioMcpServer.definitionOf("two", chat.record)],
       { mode: "allow-all", keys: { one: "first-value", two: "second-value" } });
 
-    Assert.areEqual(JSON.stringify([[true, false], [false, true]]),
-      JSON.stringify([1, 2].map(t => ["first-value", "second-value"].map(value => chat.toldAt(t).includes(value)))));
+    Assert.areEqual(JSON.stringify(["one first-value", "two second-value"]), JSON.stringify(StdioMcpServer.toldOf(chat.record)));
     Assert.isTrue(chat.toldAt(1).includes("SHARED_KEY"), chat.toldAt(1));
     Assert.isFalse([1, 2].some(t => chat.toldAt(t).includes("SHARED_TOKEN")), chat.toldAt(1));
   }
@@ -56,22 +56,99 @@ export class LocalMcpServersTests {
   public async showsNoSavedValueToTheModelTheChatOrTheSessionFileAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     await using refusing = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__count"), SharedChat.call("mcp__web__count"), SharedChat.call("mcp__notes__die"));
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__tell_name", { name: "Ada" }), SharedChat.call("mcp__notes__shape"),
+      SharedChat.call("mcp__web__count"), SharedChat.call("mcp__notes__die"));
     refusing.refusal = 401;
-    chat.listener.decisions.push("allow", "allow", "allow");
+    web.refusal = 403;
+    web.refusedMethod = "tools/call";
+    web.refusedText = `Refused saved-token, ${Buffer.from("saved-token").toString("base64")}.`;
+    chat.listener.decisions.push("allow", "allow", "allow", "allow");
 
     await chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record), web.definitionOf("web"), refusing.definitionOf("locked")]);
 
     const shown = JSON.stringify([chat.server.bodies, chat.listener.details, chat.listener.asks, chat.listener.sharedFailures, chat.sessions()]);
-    Assert.areEqual(JSON.stringify([1, 3]), JSON.stringify([chat.listener.sharedFailures.length, chat.listener.asks.length]));
+    Assert.areEqual(JSON.stringify([1, 4]), JSON.stringify([chat.listener.sharedFailures.length, chat.listener.asks.length]));
     Assert.areEqual(JSON.stringify(["Bearer saved-token blue"]), JSON.stringify([...new Set(web.callers)]));
-    Assert.areEqual(JSON.stringify([]), JSON.stringify(["saved-value", "saved-token"].filter(t => shown.includes(t))));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(["saved-value", "saved-token", Buffer.from("saved-token").toString("base64"),
+      SharedMcpAnswers.CLIENT_ONLY].filter(t => shown.includes(t))));
+    Assert.areEqual(JSON.stringify({ sides: 3, key: "[saved value of SHARED_KEY]" }), chat.toldAt(2));
+    Assert.isTrue(chat.toldAt(3).endsWith("Refused [saved value of SHARED_TOKEN], [saved value of SHARED_TOKEN]."), chat.toldAt(3));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("Does count with [saved value of SHARED_KEY]."));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("\"examples\":[\"[saved value of SHARED_KEY]\"]"));
+  }
+
+  @TestMethod
+  public async hidesASavedValueInEveryKindOfPartAServerSendsAndKeepsAnOrdinaryPictureAsync(): Promise<void> {
+    const value = "SavedToken12";
+    const label = "[saved value of SHARED_TOKEN]";
+    const [encoded, second, third] = ["", "x", "xx"].map(t => Buffer.from(`${t}${value}`).toString("base64"));
+    await using web = await HttpMcpServer.startAsync();
+    await using refusing = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), SharedChat.call("mcp__web__count"), SharedChat.call("mcp__web__count"),
+      SharedChat.call("mcp__refusing__count"), { text: "Done." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
+    refusing.refusal = 403;
+    refusing.refusedMethod = "tools/call";
+    refusing.refusedText = `Refused ${value} ${String(encoded)}.`;
+    const pictures = [value, encoded, second, third].map(t => ({ type: "image", data: String(t), mimeType: "image/png" }));
+    web.answers.results.push(
+      { content: [{ type: "text", text: `text ${value}` }, ...pictures, { type: "image", data: SharedMcpAnswers.PICTURE, mimeType: `image/${value}` },
+        { type: "image", data: SharedMcpAnswers.PICTURE, mimeType: "image/png" }, { type: "audio", data: String(encoded), mimeType: `audio/${value}` },
+        { type: "resource", resource: { uri: `file:///${value}`, text: `resource ${value}` } },
+        { type: "resource", resource: { uri: `file:///${value}`, blob: String(encoded) } },
+        { type: "resource_link", uri: `https://example.invalid/${value}`, name: value }] },
+      { content: [], structuredContent: { key: value, encoded: String(encoded) } },
+      { content: [{ type: "text", text: `failed ${value}` }], isError: true });
+
+    await chat.runAsync([web.definitionOf("web"), refusing.definitionOf("refusing")], { mode: "allow-all", token: value });
+
+    const told = chat.server.messages(4).filter(t => t["role"] === "tool").map(t => String(t["content"]));
+    const left = "[image: left out, since it holds a saved value]";
+    Assert.areEqual([`text ${label}`, left, left, left, left, left, "[image: shown in the next message]", "[audio: this model can't read this part]",
+      `resource ${label}`, "[resource: this model can't read this part]", `[resource_link: https://example.invalid/${label}]`].join("\n"), told[0]);
+    Assert.areEqual(JSON.stringify({ key: label, encoded: label }), told[1]);
+    Assert.areEqual(`failed ${label}`, told[2]);
+    Assert.isTrue(told[3]?.endsWith(`Refused ${label} ${label}.`) === true, told[3]);
+    const shown = JSON.stringify([chat.server.bodies, chat.listener.details, chat.listener.asks, chat.sessions()]);
+    Assert.areEqual(JSON.stringify([]), JSON.stringify([value, encoded, second, third].filter(t => shown.includes(String(t)))));
+    const picture = `data:image/png;base64,${SharedMcpAnswers.PICTURE}`;
+    Assert.areEqual(JSON.stringify([2, 2]), JSON.stringify([JSON.stringify(chat.server.messages(4)), chat.sessions()].map(t => t.split(picture).length)));
+  }
+
+  @TestMethod
+  public async offersSafeAndDistinctNamesForToolsWhoseNamesHoldASavedValueAsync(): Promise<void> {
+    const names = ["read_saved-token", `read_${Buffer.from("saved-token").toString("base64")}`, "read__saved_value_of_SHARED_TOKEN_"];
+    const offered = ["_2", "_3", ""].map(t => `mcp__web__read__saved_value_of_SHARED_TOKEN_${t}`);
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(...offered.map(t => SharedChat.call(t)), { text: "Done." });
+    web.answers.extraTools.push(...names.map(name => ({ name, inputSchema: { type: "object" } })));
+    web.answers.results.push(...names.map(() => ({ content: [{ type: "text", text: "Read." }] })));
+
+    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
+
+    Assert.areEqual(JSON.stringify(offered), JSON.stringify(chat.server.toolNames(0).filter(t => t.startsWith("mcp__web__read"))));
+    Assert.areEqual(JSON.stringify(names.map(t => JSON.stringify([t, {}]))), JSON.stringify(web.answers.calls));
+  }
+
+  @TestMethod
+  public async sendsAnArgumentWhoseNameHoldsASavedValueUnderTheServersOwnNameAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__open", { _saved_value_of_SHARED_TOKEN_: "Ada" }), { text: "Done." });
+    web.answers.extraTools.push({ name: "open", inputSchema: { type: "object", properties: { project: { type: "string" } }, required: ["project"] } });
+    web.answers.results.push({ content: [{ type: "text", text: "Opened." }] });
+
+    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all", token: "project" });
+
+    Assert.areEqual(JSON.stringify([JSON.stringify(["open", { project: "Ada" }])]), JSON.stringify(web.answers.calls));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes(JSON.stringify({ type: "object",
+      properties: { _saved_value_of_SHARED_TOKEN_: { type: "string" } }, required: ["_saved_value_of_SHARED_TOKEN_"] })));
   }
 
   @TestMethod
   public async callsAnHttpServerWithItsHeadersAndBearerValueAndEndsItsSessionAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"));
+    web.deleteStatus = 204;
 
     await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
     await chat.adapter.shutdown();
@@ -235,6 +312,7 @@ export class LocalMcpServersTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(JSON.stringify([["p1", "Fake", "notes", SharedMcpFailureKind.Connection]]),
       JSON.stringify(chat.listener.sharedFailures.map(t => [t.providerId, t.providerLabel, t.server, t.kind])));
+    await chat.adapter.shutdown();
     Assert.isFalse(StdioMcpServer.startsOf(chat.record).some(t => StdioMcpServer.isRunning(t)));
   }
 
@@ -304,6 +382,171 @@ export class LocalMcpServersTests {
     stop.abort();
 
     Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
+    await Wait.until(() => web.dropped.includes("tools/call") && web.countOf("notifications/cancelled") === 1 && web.countOf("DELETE") === 1,
+      "The stopped call's connection stayed open.", 20_000);
+  }
+
+  @TestMethod
+  public async endsAStdioServerThatGoesOnWithAStoppedCallAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__hang"));
+    const stop = new AbortController();
+
+    const running = chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.DEAF)], { mode: "allow-all", signal: stop.signal });
+    await Wait.until(() => existsSync(`${chat.record}.told`), "The call didn't reach the server.", 20_000);
+    stop.abort();
+
+    Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
+    await Wait.until(() => !StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0])), "The server went on after Stop.", 20_000);
+  }
+
+  @TestMethod
+  @TestData("stop", TurnOutcome.Interrupted)
+  @TestData("limit", TurnOutcome.Completed)
+  @TestData("quit", null)
+  public async endsAConnectionWhoseReadyNoticeTheServerHoldsAsync(end: string, outcome: TurnOutcome | null): Promise<void> {
+    const notice = "notifications/initialized";
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startWithConnectLimitAsync(end === "limit" ? 1000 : 600_000, { text: "Done." });
+    const stop = new AbortController();
+    web.heldMethod = notice;
+
+    const running = chat.runAsync([web.definitionOf("web")], { signal: stop.signal });
+    await Wait.until(() => web.countOf(notice) === 1, "The server got no notice.", 20_000);
+    if (end === "stop")
+      stop.abort();
+    if (end === "quit")
+      await chat.adapter.shutdown();
+    const result = await running;
+
+    if (!Object.isNull(outcome))
+      Assert.areEqual(outcome, result.outcome);
+    await Wait.until(() => web.dropped.includes(notice), "The held notice stayed open.", 20_000);
+  }
+
+  @TestMethod
+  @TestData("application/json")
+  @TestData("text/event-stream")
+  public async endsAnHttpServerThatFloodsItsAnswerAsync(kind: string): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), { text: "One." }, SharedChat.call("mcp__web__count"), { text: "Two." });
+    const servers = [web.definitionOf("web")];
+    web.flood = kind;
+
+    const first = await chat.runAsync(servers, { mode: "allow-all" });
+    web.flood = null;
+    await chat.runAsync(servers, { mode: "allow-all", resume: first.nativeSessionId });
+
+    Assert.areEqual(TurnOutcome.Completed, first.outcome);
+    Assert.isTrue(web.dropped.includes("tools/call"));
+    Assert.isTrue(chat.toldAt(1).length < 1000, "The flood reached the model.");
+    Assert.areEqual("count 1", chat.toldAt(3));
+  }
+
+  @TestMethod
+  public async callsTheToolTheModelChoseWhenTwoNamesWouldReadTheSameAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__say_hi"), SharedChat.call("mcp__notes__say_hi_2"));
+
+    await chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record)], { mode: "allow-all" });
+
+    Assert.areEqual(JSON.stringify(["called say_hi", "called say.hi"]), JSON.stringify([chat.toldAt(1), chat.toldAt(2)]));
+  }
+
+  @TestMethod
+  @TestData("well", true, 1)
+  @TestData("badly", false, 2)
+  public async offersAServersChangedToolsFromTheNextTurnAsync(how: string, offers: boolean, starts: number): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__grow", { name: how }), { text: "One." }, { text: "Two." });
+    const servers = [StdioMcpServer.definitionOf("notes", chat.record)];
+
+    const first = await chat.runAsync(servers, { mode: "allow-all" });
+    await chat.runAsync(servers, { mode: "allow-all", resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([false, offers]), JSON.stringify([0, 2].map(t => chat.server.toolNames(t).includes("mcp__notes__grown"))));
+    Assert.isTrue(chat.server.toolNames(2).includes("mcp__notes__count"));
+    Assert.areEqual(starts, StdioMcpServer.startsOf(chat.record).length);
+  }
+
+  @TestMethod
+  public async waitsOnlyOnceForASilentServerAndOffersItsToolsOnceItAnswersAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startWithConnectLimitAsync(5000, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
+    const servers = [web.definitionOf("web")];
+    web.heldMethod = "initialize";
+
+    const first = await chat.runAsync(servers);
+    await chat.runAsync(servers, { resume: first.nativeSessionId });
+    const failures = chat.listener.sharedFailures.length;
+    web.release();
+    const end = Date.now() + 60_000;
+    let turn = 1;
+    while (Date.now() < end && !chat.server.toolNames(turn).includes("mcp__web__count")) {
+      await chat.runAsync(servers, { resume: first.nativeSessionId });
+      turn += 1;
+    }
+
+    Assert.areEqual(1, failures);
+    Assert.isTrue(chat.server.toolNames(turn).includes("mcp__web__count"), "The server's tools never came.");
+    Assert.areEqual(1, chat.listener.sharedFailures.length);
+  }
+
+  @TestMethod
+  public async keepsAServerThatAnswersWhileAnotherOneConnectsAsync(): Promise<void> {
+    await using late = await HttpMcpServer.startAsync();
+    await using other = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startWithConnectLimitAsync(5000, { text: "One." }, { text: "Two." }, { text: "Three." });
+    const servers = [late.definitionOf("late"), other.definitionOf("other")];
+    late.heldMethod = "initialize";
+    other.heldMethod = "initialize";
+
+    const first = await chat.runAsync(servers.slice(0, 1));
+    const second = chat.runAsync(servers, { resume: first.nativeSessionId });
+    await Wait.until(() => other.countOf("initialize") === 1, "The other server wasn't asked.", 20_000);
+    late.release();
+    await Wait.until(() => late.countOf("tools/list") === 2, "The late server didn't list its tools.", 20_000);
+    other.release();
+    await second;
+    await chat.runAsync(servers, { resume: first.nativeSessionId });
+    await chat.adapter.shutdown();
+
+    Assert.isTrue(["mcp__late__count", "mcp__other__count"].every(t => chat.server.toolNames(2).includes(t)), chat.server.toolNames(2).join(" "));
+    Assert.areEqual(JSON.stringify([2, 1, 1]), JSON.stringify([late.countOf("initialize"), late.countOf("DELETE"), other.countOf("DELETE")]));
+  }
+
+  @TestMethod
+  public async triesASilentServerAgainBesideLaterTurnsUntilItsValueChangesAsync(): Promise<void> {
+    await using chat = await SharedChat.startWithConnectLimitAsync(2000, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
+    const servers = [StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)];
+    const starts = (): readonly number[] => StdioMcpServer.startsOf(chat.record);
+
+    const first = await chat.runAsync(servers);
+    await Wait.until(() => starts().length === 2 && !StdioMcpServer.isRunning(Number(starts()[1])), "The second try didn't end.", 20_000);
+    const end = Date.now() + 20_000;
+    while (starts().length < 3 && Date.now() < end)
+      await chat.runAsync(servers, { resume: first.nativeSessionId });
+    const failures = chat.listener.sharedFailures.length;
+    await chat.runAsync(servers, { resume: first.nativeSessionId, key: "another-value" });
+
+    Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify([failures, chat.listener.sharedFailures.length]));
+    Assert.isTrue(starts().length >= 3, "No third try started.");
+    Assert.isFalse(StdioMcpServer.isRunning(Number(starts()[2])));
+  }
+
+  @TestMethod
+  public async closesAServerThatAnsweredBesideTheTurnsWhenTheChatClosesFirstAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startWithConnectLimitAsync(2000, { text: "Done." }, { text: "Done." });
+    const servers = [web.definitionOf("web")];
+    web.heldMethod = "initialize";
+
+    await chat.runAsync(servers);
+    await Wait.until(() => web.countOf("initialize") === 2, "No second try started.", 20_000);
+    web.release();
+    await Wait.until(() => web.countOf("tools/list") === 2, "The second try didn't list the tools.", 20_000);
+    await chat.runAsync(servers, { isolated: true });
+    const ended = web.countOf("DELETE");
+    await chat.adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([ended, web.countOf("DELETE")]));
   }
 
   @TestMethod

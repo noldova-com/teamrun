@@ -42,6 +42,7 @@ import { LocalPlan } from "./local-plan.js";
 import { LocalRepeats } from "./local-repeats.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalRoom } from "./local-room.js";
+import { LocalSavedValues } from "./local-saved-values.js";
 import { LocalSession } from "./local-session.js";
 import type { LocalSources } from "./local-sources.js";
 import { LocalStepListener } from "./local-step-listener.js";
@@ -377,20 +378,20 @@ export class LocalTurn {
       return LocalTools.runsCommands(call.name) ? await this.commands.callAsync(call.name, JsonReader.fromValue(input), call.id, this.signal)
         : LocalTools.run(call.name, JsonReader.fromValue(input), this.request.workingDirectory);
     if (!Object.isUndefined(shared) && allowed)
-      return await this.answeredAsync(shared.callAsync(input, this.signal));
+      return await this.answeredAsync(shared.callAsync(input, this.signal), shared.saved);
     if (Object.isNull(this.host) || !allowed)
       return LocalToolResult.failed(LocalResources.formatNoTool(call.name));
-    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal));
+    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal), LocalSavedValues.none);
   }
 
-  private async answeredAsync(answering: Promise<unknown>): Promise<LocalToolResult> {
+  private async answeredAsync(answering: Promise<unknown>, saved: LocalSavedValues): Promise<LocalToolResult> {
     try {
-      const result = LocalHostResult.fromJson(await answering);
+      const result = LocalHostResult.fromJson(await answering, saved);
       return new LocalToolResult(result.textFor(this.sees), result.isError, this.sees ? result.images : []);
     }
     catch (error) {
       this.signal.throwIfAborted();
-      return LocalToolResult.failed(FailureDescriber.describe(error));
+      return LocalToolResult.failed(saved.hide(FailureDescriber.describe(error)));
     }
   }
 

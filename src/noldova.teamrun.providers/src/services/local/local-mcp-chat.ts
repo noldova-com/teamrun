@@ -14,6 +14,7 @@ import type { AppServerClientInfo } from "../../models/app-server-client-info.js
 import type { Deadline } from "../deadline.js";
 import { LocalMcpConnection } from "./local-mcp-connection.js";
 import { LocalMcpLaunch } from "./local-mcp-launch.js";
+import { LocalMcpRetry } from "./local-mcp-retry.js";
 import type { LocalMcpTool } from "./local-mcp-tool.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSources } from "./local-sources.js";
@@ -24,6 +25,7 @@ export class LocalMcpChat {
   private readonly connectTimeout: number;
   private readonly idle: Deadline;
   private readonly connections: Map<string, LocalMcpConnection> = new Map<string, LocalMcpConnection>();
+  private readonly retries: Map<string, LocalMcpRetry> = new Map<string, LocalMcpRetry>();
   private readonly closing: AbortController = new AbortController();
   private opening: Promise<readonly SharedMcpFailure[]> = Promise.resolve([]);
 
@@ -36,7 +38,7 @@ export class LocalMcpChat {
 
   public async openAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<readonly LocalMcpTool[]> {
     this.idle.stop();
-    this.opening = this.connectAllAsync(request, AbortSignal.any([signal, this.closing.signal, AbortSignal.timeout(this.connectTimeout)]));
+    this.opening = this.connectAllAsync(request, AbortSignal.any([signal, this.closing.signal]));
     const failures = await this.opening;
     signal.throwIfAborted();
     for (const failure of failures)
@@ -52,14 +54,40 @@ export class LocalMcpChat {
     this.idle.end();
     this.closing.abort();
     await this.opening;
-    await this.dropAsync([...this.connections.values()]);
+    await Promise.all([this.dropAsync([...this.connections.values()]), this.endRetriesAsync([...this.retries.keys()])]);
   }
 
-  private async connectAllAsync(request: TurnRequest, signal: AbortSignal): Promise<readonly SharedMcpFailure[]> {
+  private async connectAllAsync(request: TurnRequest, stop: AbortSignal): Promise<readonly SharedMcpFailure[]> {
+    const limit = AbortSignal.timeout(this.connectTimeout);
+    const signal = AbortSignal.any([stop, limit]);
     const launches = new Map(request.sharedServers.map(t => [t.name, new LocalMcpLaunch(t, request, this.sources)]));
+    await this.endRetriesAsync([...this.retries].filter(([name, retry]) => launches.get(name)?.key !== retry.key).map(([name]) => name));
+    this.takeRetried();
+    await Promise.all([...this.connections.values()].filter(t => t.isOpen && launches.get(t.name)?.key === t.key).map(t => t.refreshAsync(signal)));
     await this.dropAsync([...this.connections.values()].filter(t => !t.isOpen || launches.get(t.name)?.key !== t.key));
     const missing = [...launches.values()].filter(t => !this.connections.has(t.name));
-    return (await Promise.all(missing.map(t => this.connectAsync(t, request, signal)))).filter(t => !Object.isNull(t));
+    const failures = await Promise.all(missing.filter(t => !this.retries.has(t.name)).map(t => this.connectAsync(t, request, signal)));
+    const silent = missing.filter(t => this.retries.has(t.name) ? this.retries.get(t.name)?.hasFailed === true
+      : limit.aborted && !stop.aborted && !this.connections.has(t.name));
+    for (const launch of silent)
+      this.retries.set(launch.name, new LocalMcpRetry(launch, this.clientInfo, this.connectTimeout));
+    return failures.filter(t => !Object.isNull(t));
+  }
+
+  private takeRetried(): void {
+    for (const [name, { connection }] of this.retries) {
+      if (Object.isNull(connection))
+        continue;
+      this.retries.delete(name);
+      this.connections.set(name, connection);
+    }
+  }
+
+  private async endRetriesAsync(names: readonly string[]): Promise<void> {
+    const ended = names.map(t => this.retries.get(t));
+    for (const name of names)
+      this.retries.delete(name);
+    await Promise.all(ended.map(t => t?.closeAsync()));
   }
 
   private async connectAsync(launch: LocalMcpLaunch, request: TurnRequest, signal: AbortSignal): Promise<SharedMcpFailure | null> {
