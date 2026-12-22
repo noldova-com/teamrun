@@ -2034,8 +2034,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
    */
   findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
   /**
-   * Finds messages whose text details contain a text of at least 3 characters, case-insensitively, through the message text
-   * index, the newest first, each with a snippet around the match, and how many match in all; a shorter text finds none.
+   * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
+   * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
    * @returns The messages and their total.
    */
@@ -12344,14 +12344,15 @@ export declare class ChatsService implements IChatsService {
   public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text through the `messageText` FTS5 trigram index, as one quoted phrase, so a
+   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
+   * which indexes spaces as it does other characters, as one quoted phrase, so a
    * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
-   * @param params The text, trimmed, and the most messages.
+   * @param params The text and the most messages.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */

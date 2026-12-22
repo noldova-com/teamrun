@@ -62,6 +62,28 @@ export class ChatSearchTests {
   }
 
   @TestMethod
+  public async findsTheMessagesThatReadingEveryMessageFoundWithTheSpacesTypedAroundAText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Doors");
+    const texts = [["The main gate"], [`The main gate ${"stays shut ".repeat(12)}until the AI opens it`], ["AI"], ["Ask the AI"], ["AI first"], ["Two  AI spaces"],
+      ["A plan", "ai", "parts"], ["The\nAI\nline"], ["a b", "again"], ["\"AI\" quoted, and 100% AI"]];
+    for (const [index, parts] of texts.entries())
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, index, parts, "2026-01-01"));
+    const whole = new WholeReadSearch(host.context.database.connection);
+
+    for (const query of ["AI", " AI ", " ai", "AI ", "  AI", "AI  ", " main ", "main", " main", " a ", "a ", " a", "\"AI\" ", " 100% ", " gate\n", " nothing "]) {
+      const found = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 50));
+      const expected = await whole.findMessagesAsync(query);
+      Assert.areEqual(expected.join("\n"), found.hits.map(t => WholeReadSearch.describe(t.chatId, t.messageId, t.snippet)).join("\n"), query);
+      Assert.areEqual(expected.length, found.total, query);
+    }
+
+    const spaced = (await host.chats.searchMessagesAsync(new ChatSearchParams(" AI ", 50))).hits;
+    Assert.areEqual("m6,m5,m1", spaced.map(t => t.messageId).join());
+    Assert.isTrue(spaced.at(-1)?.snippet.endsWith("until the AI opens it") === true, spaced.at(-1)?.snippet);
+  }
+
+  @TestMethod
   public async findsAReplysTextWhileItRunsWhileItWaitsAndOnceItEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(undefined, "Waiting");
