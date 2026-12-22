@@ -1514,6 +1514,7 @@ export class Resources {
   public static readonly startedAtColumn: string = "startedAt";
   public static readonly teammateIdColumn: string = "teammateId";
   public static readonly updatedAtColumn: string = "updatedAt";
+  public static readonly usedAtColumn: string = "usedAt";
   public static readonly usageColumn: string = "usage";
 
   public static readonly deleteProject: string = "DELETE FROM projects WHERE id = ?";
@@ -1576,6 +1577,10 @@ export class Resources {
     "(SELECT json_group_array(json(stored) ORDER BY key) FROM (SELECT d.key, d.stored, sum(length(d.stored)) OVER (ORDER BY d.key DESC) - length(d.stored) AS later "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) WHERE later < ?)`)} AS json, `
     + `(SELECT count(*) FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) AS count FROM messages m WHERE m.id = ?`;
+  public static readonly selectLastUseByChat: string = "SELECT max(used) AS usedAt FROM (SELECT * FROM (SELECT updatedAt AS used FROM messages WHERE chatId = ? "
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') IS NOT '${MessageAuthor.TeamRun}' ORDER BY updatedAt DESC LIMIT 1) `
+    + `UNION ALL SELECT coalesce(json_extract(${Resources.formatStoredJson(null)}, '$.endedAt'), json_extract(${Resources.formatStoredJson(null)}, '$.startedAt')) `
+    + "FROM backgroundTasks WHERE chatId = ?)";
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = `SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL`;

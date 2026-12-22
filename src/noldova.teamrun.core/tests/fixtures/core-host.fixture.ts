@@ -170,7 +170,7 @@ export class CoreHost implements AsyncDisposable {
       readMemoryFollowsTeammate);
     this.trash = new FakeScratchTrash(this.directory.path);
     this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
-    this.scratchRules = new ScratchRulesService(this.context, this.chats, this.messages, this.scratch, this.log, this.timer);
+    this.scratchRules = new ScratchRulesService(this.context, this.scratch, this.log, this.timer);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,

@@ -264,6 +264,11 @@ export class MessagesService implements IMessagesService {
     return this.findOneAsync(new MessageQuery(Resources.selectOpenReplyByChat, [chatId], MessageReach.ofChat(chatId)), transaction);
   }
 
+  public async findLastUseAsync(chatId: string): Promise<string | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastUseByChat, [chatId, chatId], MessageReach.ofChat(chatId)));
+    return record?.readNullableString(Resources.usedAtColumn) ?? null;
+  }
+
   public async findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null> {
     return this.findOneAsync(new MessageQuery(Resources.selectLastReply, [chatId, beforeSequence, teammateId], MessageReach.ofChat(chatId)), transaction);
   }

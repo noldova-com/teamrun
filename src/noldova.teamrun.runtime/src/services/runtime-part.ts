@@ -367,7 +367,7 @@ export class RuntimePart implements IRuntimePart {
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
     const scratch = new ChatScratchService(database, chats, messages, engine, null, context.log);
-    const scratchRules = new ScratchRulesService(database, chats, messages, scratch, context.log);
+    const scratchRules = new ScratchRulesService(database, scratch, context.log);
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);

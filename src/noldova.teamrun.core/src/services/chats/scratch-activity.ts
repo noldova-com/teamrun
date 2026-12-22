@@ -32,6 +32,10 @@ export class ScratchActivity {
     };
   }
 
+  public isUsed(chatId: string): boolean {
+    return this.users.has(chatId);
+  }
+
   public tryClean(chatId: string): (() => void) | null {
     if (this.users.has(chatId) || this.cleanings.has(chatId))
       return null;

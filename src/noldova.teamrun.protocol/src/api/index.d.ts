@@ -1130,7 +1130,8 @@ export declare enum MethodName {
    */
   ChatRewindScope = "ChatRewindScope",
   /**
-   * Lists the chats whose scratch folder holds something, each with the size it had when it was last counted. Parameters: none.
+   * Lists the chats whose scratch folder holds something, each with the size it had when it was last counted and when the chat
+   * was last used. Parameters: none.
    * Result: an array of `ChatScratchSize`.
    */
   ChatScratchList = "ChatScratchList",
@@ -11565,18 +11566,24 @@ export declare class ChatScratchSize {
    * The bytes the folder held when it was last counted, or `null` when it isn't known, as in `ChatScratch`.
    */
   public readonly size: number | null;
+  /**
+   * When the chat was last used, as an ISO 8601 time: its last message, reply, command or sub-agent, or now while one runs.
+   * A rename, a move and a session reset don't count; a chat nobody wrote in has the time it was created.
+   */
+  public readonly usedAt: string;
 
   /**
    * Initializes the entry.
    * @param chatId The `Chat` id.
    * @param size The bytes the folder held when it was last counted, or `null` when it isn't known, as in `ChatScratch`.
-   * @throws ArgumentException when the id is blank.
+   * @param usedAt When the chat was last used, as an ISO 8601 time.
+   * @throws ArgumentException when the id or the time is blank.
    */
-  public constructor(chatId: string, size: number | null);
+  public constructor(chatId: string, size: number | null, usedAt: string);
 
   /**
    * Reads the entry from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `size`.
+   * @param value The untrusted value, expected to carry `chatId`, `size`, `usedAt`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The entry.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.

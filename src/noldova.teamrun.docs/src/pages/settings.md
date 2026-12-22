@@ -214,6 +214,7 @@ The search field finds a text by its name, when it's sent, or its words; a row t
 ## Scratch folders
 
 Settings has a page **Scratch folders**: every chat whose [scratch folder](projects.md#scratch-folders) holds something, biggest first, with its project or organization, its size and when the chat was last used.
+The last use is the chat's last message, reply, command or sub-agent; renaming or moving the chat doesn't change it.
 **Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
 The page counts one folder at a time, and shows a total under the table.
 

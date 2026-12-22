@@ -38,6 +38,7 @@ export class ScratchRulesComponent {
   protected readonly rules: WritableSignal<ScratchRules | null> = signal(null);
   protected readonly isCleaning: WritableSignal<boolean> = signal(false);
   private readonly saved: WritableSignal<ScratchRules | null> = signal(null);
+  private readonly cleanings: WritableSignal<number> = signal(0);
   private readonly plan: WritableSignal<readonly ChatScratchSize[] | null> = signal(null);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -65,6 +66,7 @@ export class ScratchRulesComponent {
       this.planning.abort();
     });
     effect(() => {
+      this.cleanings();
       if (this.isReady() && !Object.isNull(this.saved()))
         void this.planAsync();
     });
@@ -168,8 +170,11 @@ export class ScratchRulesComponent {
       this.error.set(OrganizationStoreService.messageOf(error));
     }
     this.isCleaning.set(false);
-    if (!this.leaving.signal.aborted)
-      this.cleaned.emit();
+    if (this.leaving.signal.aborted)
+      return;
+    this.plan.set(null);
+    this.cleanings.update(t => t + 1);
+    this.cleaned.emit();
   }
 
   private fail(error: unknown, signal: AbortSignal): void {

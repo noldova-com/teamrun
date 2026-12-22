@@ -16,9 +16,7 @@ import { ChatIdParams, ChatScratchCleanParams, ChatScratchMeasureParams, ChatScr
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IChatScratchService } from "../../interfaces/i-chat-scratch.service.js";
-import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IScratchRulesService } from "../../interfaces/i-scratch-rules.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { ScratchUse } from "../../models/scratch-use.js";
@@ -28,17 +26,12 @@ import { NodeTimer } from "../node-timer.js";
 
 export class ScratchRulesService implements IScratchRulesService {
   private readonly context: DatabaseContext;
-  private readonly chats: IChatsService;
-  private readonly messages: IMessagesService;
   private readonly scratch: IChatScratchService;
   private readonly log: ILog | null;
   private readonly timer: ITimer;
 
-  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, scratch: IChatScratchService, log: ILog | null = null,
-    timer: ITimer = new NodeTimer()) {
+  public constructor(context: DatabaseContext, scratch: IChatScratchService, log: ILog | null = null, timer: ITimer = new NodeTimer()) {
     this.context = context;
-    this.chats = chats;
-    this.messages = messages;
     this.scratch = scratch;
     this.log = log;
     this.timer = timer;
@@ -55,7 +48,7 @@ export class ScratchRulesService implements IScratchRulesService {
   }
 
   public async planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]> {
-    return (await this.chooseAsync(await this.readAsync(), signal)).map(t => new ChatScratchSize(t.chatId, t.size));
+    return (await this.chooseAsync(await this.readAsync(), signal)).map(t => new ChatScratchSize(t.chatId, t.size, t.usedAt));
   }
 
   public async runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult> {
@@ -82,10 +75,10 @@ export class ScratchRulesService implements IScratchRulesService {
       const rules = await this.readAsync();
       if (!rules.isAutomatic || !await this.isDueAsync())
         return;
-      const chosen = await this.chooseAsync(rules, signal);
+      const uses = rules.cleansUnused || rules.limitsTotal ? await this.usesAsync(signal) : [];
       await this.savePreferenceAsync(Resources.scratchFollowedPreference, JSON.stringify({ [Resources.scratchFollowedField]: this.timer.now() }));
-      const result = await this.cleanAsync(chosen, signal);
-      if (chosen.length > 0)
+      const result = await this.cleanAutomaticallyAsync(uses, signal);
+      if (result.cleaned + result.kept > 0)
         this.log?.write(Resources.formatScratchRulesFollowed(result.cleaned, result.kept));
     }
     catch (error) {
@@ -105,14 +98,11 @@ export class ScratchRulesService implements IScratchRulesService {
   private async chooseAsync(rules: ScratchRules, signal?: AbortSignal): Promise<readonly ScratchUse[]> {
     if (!rules.cleansUnused && !rules.limitsTotal)
       return [];
-    const uses = (await this.usesAsync(signal)).sort((a, b) => ScratchUse.compare(a, b));
-    const oldest = this.timer.now() - rules.unusedDays * Resources.millisecondsPerDay;
-    const limit = rules.totalGigabytes * Resources.bytesPerGigabyte;
-    let total = uses.reduce((sum, t) => sum + t.size, 0);
+    const uses = await this.usesAsync(signal);
+    let total = ScratchRulesService.sizeOf(uses);
     const chosen: ScratchUse[] = [];
-    for (const use of uses) {
-      const isUnused = rules.cleansUnused && Date.parse(use.usedAt) <= oldest;
-      if (use.isInUse || !isUnused && !(rules.limitsTotal && total > limit))
+    for (const use of uses.filter(t => !t.isInUse)) {
+      if (!this.choosesOne(rules, use, total))
         continue;
       total -= use.size;
       chosen.push(use);
@@ -120,21 +110,27 @@ export class ScratchRulesService implements IScratchRulesService {
     return chosen;
   }
 
-  private async usesAsync(signal: AbortSignal | undefined): Promise<ScratchUse[]> {
+  private choosesOne(rules: ScratchRules, use: ScratchUse, total: number): boolean {
+    return rules.cleansUnused && Date.parse(use.usedAt) <= this.timer.now() - rules.unusedDays * Resources.millisecondsPerDay
+      || rules.limitsTotal && total > rules.totalGigabytes * Resources.bytesPerGigabyte;
+  }
+
+  private async usesAsync(signal: AbortSignal | undefined): Promise<readonly ScratchUse[]> {
     const uses: ScratchUse[] = [];
     for (const { chatId } of await this.scratch.listAsync(signal)) {
       const use = await this.findUseAsync(chatId, signal);
       if (!Object.isNull(use))
         uses.push(use);
     }
-    return uses;
+    return uses.sort((a, b) => ScratchUse.compare(a, b));
   }
 
   private async findUseAsync(chatId: string, signal: AbortSignal | undefined): Promise<ScratchUse | null> {
     try {
       const size = await this.scratch.measureAsync(new ChatScratchMeasureParams(chatId), signal);
-      const chat = size > 0 ? await this.chats.findAsync(chatId) : null;
-      return Object.isNull(chat) ? null : new ScratchUse(chat, size, !Object.isNull(await this.messages.findOpenReplyAsync(chatId)));
+      const isInUse = await this.scratch.isInUseAsync(chatId);
+      const usedAt = size > 0 ? await this.scratch.findLastUseAsync(chatId) : null;
+      return Object.isNull(usedAt) ? null : new ScratchUse(chatId, usedAt, size, isInUse);
     }
     catch (error) {
       if (error instanceof ServiceException && error.info.name === ErrorCode.NotFound)
@@ -143,11 +139,10 @@ export class ScratchRulesService implements IScratchRulesService {
     }
   }
 
-  private async cleanAsync(chosen: readonly ScratchUse[], signal?: AbortSignal): Promise<ScratchRulesResult> {
+  private async cleanAsync(chosen: readonly ScratchUse[]): Promise<ScratchRulesResult> {
     let cleaned = 0;
     let size = 0;
     for (const use of chosen) {
-      signal?.throwIfAborted();
       const left = await this.cleanOneAsync(use);
       size += Math.max(0, use.size - left);
       if (left === 0)
@@ -156,8 +151,30 @@ export class ScratchRulesService implements IScratchRulesService {
     return new ScratchRulesResult(cleaned, chosen.length - cleaned, size);
   }
 
+  private async cleanAutomaticallyAsync(uses: readonly ScratchUse[], signal: AbortSignal): Promise<ScratchRulesResult> {
+    const before = ScratchRulesService.sizeOf(uses);
+    let total = before;
+    let cleaned = 0;
+    let kept = 0;
+    for (const use of uses.filter(t => !t.isInUse)) {
+      signal.throwIfAborted();
+      const rules = await this.readAsync();
+      if (!rules.isAutomatic)
+        break;
+      if (!this.choosesOne(rules, use, total))
+        continue;
+      const left = await this.cleanOneAsync(use);
+      total -= Math.max(0, use.size - left);
+      if (left === 0)
+        cleaned++;
+      else
+        kept++;
+    }
+    return new ScratchRulesResult(cleaned, kept, before - total);
+  }
+
   private async cleanOneAsync(use: ScratchUse): Promise<number> {
-    if ((await this.chats.findAsync(use.chatId))?.updatedAt !== use.usedAt)
+    if (await this.scratch.findLastUseAsync(use.chatId) !== use.usedAt)
       return use.size;
     try {
       const { items } = await this.scratch.readAsync(new ChatIdParams(use.chatId));
@@ -169,6 +186,10 @@ export class ScratchRulesService implements IScratchRulesService {
         return use.size;
       throw error;
     }
+  }
+
+  private static sizeOf(uses: readonly ScratchUse[]): number {
+    return uses.reduce((sum, t) => sum + t.size, 0);
   }
 
   private async readPreferenceAsync(name: string, transaction?: SqlTransaction): Promise<string | null> {
