@@ -266,7 +266,7 @@ export class ProviderKindRegistryFactoryTests {
     }
 
     const started = starter.started.map(t => t.command.arguments).filter(t => t.includes("--output-format"));
-    Assert.areEqual(JSON.stringify(["7", null]), JSON.stringify(started.map(t => t.includes("--max-turns") ? t[t.indexOf("--max-turns") + 1] : null)));
+    Assert.areEqual(JSON.stringify(["7", null]), JSON.stringify(started.map(t => / --max-turns[= ](\S*)/u.exec(t.join(" "))?.[1] ?? null)));
   }
 
   @TestMethod

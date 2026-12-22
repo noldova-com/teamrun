@@ -1104,7 +1104,7 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageS
    * Changes the open session's permission mode, as a plan-first turn does once the person approves its plan.
    * @param mode The permission mode.
    */
-  setPermissionMode(mode: PermissionMode): Promise<void>;
+  setPermissionMode(mode: PermissionMode): Promise<unknown>;
 
   /**
    * Takes back a message Claude Code hasn't read yet; the SDK has it but doesn't declare it.
@@ -3708,7 +3708,10 @@ export declare class Resources {
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
    */
   public static readonly claudeMaxContextTokensVariable: string;
-  /** The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults and the sub-agent model. */
+  /**
+   * The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults, and every one of
+   * `claudeSettingVariables` that names a model: the sub-agents', the web search's and the one that checks calls in auto mode.
+   */
   public static readonly claudeServerModelVariables: readonly string[];
   /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
@@ -5099,7 +5102,7 @@ export declare class Resources {
   public static readonly claudeCredentialVariablePattern: RegExp;
   /**
    * The person's own Claude Code settings a chat turn keeps: the `CLAUDE_*` variables Claude Code's environment variables reference listed on
-   * Nov 4, 2026, ahead of the pinned Claude Code 2.1.263, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
+   * Dec 21, 2026, that of Claude Code 2.1.354, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
    * `CLAUDE_CODE_SESSION_ID`, those whose name holds a key, token, secret, password, credential, authentication or certificate, the routing switches
    * and the other switches that choose who serves Claude, such as `CLAUDE_CODE_USE_MANTLE`, the settings only the Agent SDK's mode reads, such as
    * `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_EFFORT_LEVEL`,
