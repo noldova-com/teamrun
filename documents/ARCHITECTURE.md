@@ -2512,6 +2512,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The list is sent again when the runtime comes back or the GitHub module starts, and until the module answers none counts as live.
   A pull request that isn't live, such as for an account without GitHub's preview, and a branch with none keep the pace above.
   `WorkViewComponent` shows them in groups: **This chat** splits the shown chat's open ones among its teammates by their records, with the rest in a group of the chat, and **All chats** shows each teammate's list and, from `ChatOpenPullRequests`, each chat's own that no teammate's record has.
+  A teammate's group shows its avatar, and a chat's group a chat sign in the same place, so neither is taken for the other (#1838).
   **This chat** joins the pull requests of the chat's branches with those the chat opened and those its teammates' records have on these branches, by address, so a branch's second one and one whose branch was renamed show in both scopes.
   A list says whether a read of it is still pending: until none is, the view doesn't say that nothing is open, and a folded group and the card's button show no count.
   The view follows its lists, and `UncommittedLines` the Git module's changes, only while its tab is shown: these effects belong to the window's environment, since a hidden tab's own change detection is off.
