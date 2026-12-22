@@ -7,7 +7,7 @@
  */
 
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
@@ -2364,6 +2364,16 @@ export class Resources {
   public static readonly cursorCreatePlanTool: string = "create_plan";
   public static readonly cursorTodosField: string = "todos";
   public static readonly cursorPhasesField: string = "phases";
+  public static readonly cursorToDoOwnFields: readonly string[] = [Resources.idField, Resources.contentField, Resources.statusField];
+  public static readonly cursorPhaseOwnFields: readonly string[] = [Resources.nameField, Resources.cursorTodosField];
+  public static readonly cursorPendingStatus: string = "pending";
+  public static readonly planRequestOwnFields: readonly string[] = [Resources.sessionIdField, Resources.acpToolCallIdField, Resources.acpMetaField, Resources.planField, Resources.xaiPlanContentField];
+  public static readonly planStepsLabel: string = "Steps";
+  public static readonly planStepTextField: string = "text";
+  public static readonly planStepDetailsField: string = "details";
+  public static readonly planStepStateField: string = "state";
+  public static readonly planStepStepsField: string = "steps";
+  public static readonly planStepLineBreak: RegExp = /\r?\n/u;
   public static readonly cursorUpdateToDosMethods: readonly string[] = ["cursor/update_todos"];
   public static readonly cursorMergeField: string = "merge";
   public static readonly cursorAcceptedOutcome: string = "accepted";
@@ -3099,6 +3109,7 @@ export class Resources {
   public static readonly claudeTaskListTool: string = "TaskList";
   public static readonly claudeExitPlanModeTool: string = "ExitPlanMode";
   public static readonly claudePlanInputField: string = "plan";
+  public static readonly claudePlanOwnFields: readonly string[] = [Resources.claudePlanInputField, "planFilePath"];
   public static readonly maximumClaudePlans: number = 50;
   public static readonly claudePlanTools: readonly string[] = ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"];
   public static readonly claudeTodosField: string = "todos";
@@ -4470,6 +4481,15 @@ export class Resources {
 
   public static formatTreeListingFailed(source: string, milliseconds: number, failure: string, phases: string | null = null): string {
     return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}${Object.isNull(phases) ? "" : `; ${phases}`}).`;
+  }
+
+  public static formatPlanStepState(status: string): string {
+    const words = status.replaceAll("_", Resources.space);
+    return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  }
+
+  public static formatPlanStepField(name: string, value: JsonValue): string {
+    return `${name}: ${Object.isString(value) ? value : JSON.stringify(value)}`;
   }
 
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string {

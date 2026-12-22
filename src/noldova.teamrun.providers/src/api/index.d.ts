@@ -68,6 +68,7 @@ import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanSte
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
+  ApprovalOption,
   ApprovalQuestion,
   ProviderSignInCommand,
   QuestionAnswer,
@@ -6071,6 +6072,26 @@ export declare class Resources {
   public static readonly cursorTodosField: string;
   /** The `cursor/create_plan` field that groups to-dos into named phases: `phases`. */
   public static readonly cursorPhasesField: string;
+  /** The fields of a Cursor to-do its step in a plan's approval says in words, or that only name it: its id, content and status. */
+  public static readonly cursorToDoOwnFields: readonly string[];
+  /** The fields of a phase of Cursor's plan its step in the plan's approval says in words: its name and to-dos. */
+  public static readonly cursorPhaseOwnFields: readonly string[];
+  /** The status of a Cursor to-do not started yet, which a plan's approval doesn't name: `pending`. */
+  public static readonly cursorPendingStatus: string;
+  /** The fields of an ACP agent's plan request its approval doesn't list again: the session's and the tool call's id, `_meta` and the plan itself. */
+  public static readonly planRequestOwnFields: readonly string[];
+  /** The field of a plan approval's payload with the steps the provider sent beside the plan, and their name on the card: `Steps`. */
+  public static readonly planStepsLabel: string;
+  /** The field of a plan approval's step with the first line of its text: `text`. */
+  public static readonly planStepTextField: string;
+  /** The field of a plan approval's step with the further lines of its text and whatever else it holds, one line for each: `details`. */
+  public static readonly planStepDetailsField: string;
+  /** The field of a plan approval's step that says where it stands, left out for one not started: `state`. */
+  public static readonly planStepStateField: string;
+  /** The field of a plan approval's step with the steps it groups, as a phase does: `steps`. */
+  public static readonly planStepStepsField: string;
+  /** What parts the lines of a step's text. */
+  public static readonly planStepLineBreak: RegExp;
   /** The notification Cursor sends its to-do list with as it works: `cursor/update_todos`. */
   public static readonly cursorUpdateToDosMethods: readonly string[];
   /** The `cursor/update_todos` field that says whether its to-dos update the list by id rather than replace it: `merge`. */
@@ -7180,6 +7201,10 @@ export declare class Resources {
   public static readonly claudeExitPlanModeTool: string;
   public static readonly claudePlanInputField: string;
   /**
+   * What `ExitPlanMode`'s input says of the plan itself, the plan and the path of Claude Code's own plan file, which its approval doesn't list again.
+   */
+  public static readonly claudePlanOwnFields: readonly string[];
+  /**
    * How many Claude sessions' to-do lists the adapter keeps for the queries that resume them, the least recently used leaving first.
    */
   public static readonly maximumClaudePlans: number;
@@ -7464,6 +7489,10 @@ export declare class Resources {
    * @param phases Its phases, from `formatListingPhases`.
    */
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string;
+  /** Where a step of a plan to approve stands, in words, such as `In progress`. */
+  public static formatPlanStepState(status: string): string;
+  /** A further field of a step of a plan to approve, as a line of its details, such as `owner: Ann`. */
+  public static formatPlanStepField(name: string, value: JsonValue): string;
 
   /**
    * The phases a listing on Windows reached, from the lines its script printed: how long a new PowerShell took to start the script, then the CIM
@@ -13099,6 +13128,27 @@ export declare class PlanDetails {
    * @returns The detail, or `null` when the text isn't a non-blank string.
    */
   public static text(text: unknown, rejected?: boolean, approved?: boolean): TurnDetail | null;
+
+  /**
+   * What a plan's approval says beside the plan: whatever else the provider's request holds, as the payload's `input`.
+   * @param request The provider's request.
+   * @param ownFields The request's fields the approval already says, or that say nothing to a person.
+   * @returns The payload's `input`, or no field when nothing is left.
+   */
+  public static further(request: JsonObject | readonly JsonValue[], ownFields: readonly string[]): JsonObject;
+
+  /**
+   * An object without some of its fields.
+   */
+  public static without(fields: JsonObject | readonly JsonValue[], names: readonly string[]): JsonObject;
+
+  /**
+   * The two answers to a request to approve a plan: Approve plan and Keep planning.
+   * @param approveId The id of the option that approves the plan, as the provider's adapter reads it.
+   * @param keepId The id of the option that refuses it, so the provider plans on.
+   * @returns The options, each for this plan alone.
+   */
+  public static decisions(approveId: string, keepId: string): readonly ApprovalOption[];
 }
 
 /**
@@ -13137,6 +13187,16 @@ export declare class ClaudePlan {
    * person to approve.
    */
   public static tracks(name: string): boolean;
+
+  /**
+   * What to ask the person when Claude Code asks to run `ExitPlanMode`: whether to approve the plan, under its title.
+   * @param requestId The approval's request id.
+   * @param toolName The tool Claude Code asks to run.
+   * @param input The tool's input. Its `plan` becomes the payload's, and whatever else it holds beside the plan file's path stays the payload's `input`.
+   * @param further What else the payload says, such as the asking sub-agent.
+   * @returns The ask, or `null` for another tool or an input without a plan, which is asked about as any tool is.
+   */
+  public static askOf(requestId: string, toolName: string, input: JsonValue, further: JsonObject): ApprovalAsk | null;
 
   /**
    * Whether the tool call was a to-do tool's or `ExitPlanMode`'s, so its result belongs to the plan.
@@ -15589,7 +15649,8 @@ export declare class CursorPlanReader implements IAcpPlanReader {
   public readonly leavesPlan: boolean;
   /**
    * The request's `plan` as the plan text, and its `todos`, then each phase's, as steps, a status Cursor's ACP documents don't name read as
-   * pending.
+   * pending. Its `further` lists each to-do and phase as a line of text, with its status and whatever else it holds, under `Steps`, and the rest of
+   * the request as the payload's `input`, so the person approves nothing unseen.
    * @throws JsonException when the plan is missing or blank, or a to-do list isn't an array of objects.
    */
   public read(params: JsonReader): AcpPlan;
@@ -17139,7 +17200,9 @@ export declare class AcpPlan {
   public readonly text: string;
   /** The plan's to-dos, in order; empty when the plan names none. */
   public readonly steps: readonly PlanStep[];
-  public constructor(text: string, steps: readonly PlanStep[]);
+  /** What the plan's approval says beside the plan, as fields of its payload; empty when the request holds nothing else. */
+  public readonly further: JsonObject;
+  public constructor(text: string, steps: readonly PlanStep[], further?: JsonObject);
 }
 
 /**

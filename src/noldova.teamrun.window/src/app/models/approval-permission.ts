@@ -34,6 +34,7 @@ import { Resources } from "../../resources";
 import type { ApprovalAnswer } from "./approval-answer";
 import { ApprovalDetail } from "./approval-detail";
 import { ApprovalInputs } from "./approval-inputs";
+import { ApprovalPlan } from "./approval-plan";
 import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
 
@@ -61,19 +62,21 @@ export class ApprovalPermission {
     const summary = ApprovalPermission.shownSummaryOf(approval);
     const inputs = new ApprovalInputs(approval, summary);
     const heading = hiddenKeys ?? UnseenCharacters.escape(inputs.title);
-    const lines = [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading,
+    const isPlan = !Object.isNull(ApprovalPlan.of(approval));
+    const lines = [...isPlan ? [] : [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading],
       ...Object.isNull(reason) ? [] : [ApprovalPermission.textOf(new PermissionDetail(Resources.askReasonLabel, PermissionDetailKind.Text, reason))],
       ...inputs.details.map(t => t.text)];
-    const isKindShown = Resources.approvalUnnamedKinds.includes(approval.nativeKind) || inputs.heading === approval.nativeKind
+    const isKindShown = isPlan || Resources.approvalUnnamedKinds.includes(approval.nativeKind) || inputs.heading === approval.nativeKind
       || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
     const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...approval.isPartial ? [Resources.approvalPartialNote] : [],
       ...ApprovalPermission.isUnsaid(approval) ? [Resources.formatApprovalUnsaid(ApprovalPermission.namedOf(providerName))] : [],
       ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
+    const details = [...lines, ...isKindShown ? [] : [Resources.formatApprovalNativeKind(UnseenCharacters.escape(approval.nativeKind))]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
-      details: [...lines, ...isKindShown ? [] : [Resources.formatApprovalNativeKind(UnseenCharacters.escape(approval.nativeKind))]].join(Resources.lineBreak),
+      ...details.length > 0 ? { details: details.join(Resources.lineBreak) } : {},
       ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
       ...ApprovalPermission.state(answer)

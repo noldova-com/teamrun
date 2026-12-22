@@ -777,6 +777,7 @@ export class Resources {
     [ApprovalKind.Command]: "Run a command",
     [ApprovalKind.FileChange]: "Change files",
     [ApprovalKind.Tool]: "Use a tool",
+    [ApprovalKind.Plan]: "Approve the plan",
     [ApprovalKind.Question]: "Answer questions",
     [ApprovalKind.Permission]: "Allow a change"
   };
@@ -784,6 +785,7 @@ export class Resources {
     [ApprovalKind.Command]: "command",
     [ApprovalKind.FileChange]: "file change",
     [ApprovalKind.Tool]: "tool",
+    [ApprovalKind.Plan]: "plan",
     [ApprovalKind.Question]: null,
     [ApprovalKind.Permission]: null
   };
@@ -1268,6 +1270,26 @@ export class Resources {
     Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options",
     ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
+  public static readonly approvalPlanField: string = "plan";
+  public static readonly approvalPlanStepsField: string = "Steps";
+  public static readonly planHiddenParts: readonly RegExp[] = [
+    /^[ \t>*+\-\d.)]*\[(?:[^[\]\\]|\\[\s\S])+\]:/mu,
+    /&(?!(?:amp|lt|gt|quot|apos|nbsp);)(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/iu,
+    /!\[/u,
+    /\[\s*\]\(/u,
+    /\]\(\s*</u,
+    /\]\(\s*(?!(?:https?|mailto|file):)[a-z][a-z\d+.\-]+:(?!\d)/iu,
+    /^[ \t>*+\-\d.)]*(?:`{3,}[ \t]*[^\s`]+[ \t]+[^\s`]|~{3,}[ \t]*[^\s~]\S*[ \t]+\S)/mu
+  ];
+  public static readonly planLinkStart: string = "](";
+  public static readonly planLinkLength: number = 999;
+  public static readonly openingParenthesis: string = "(";
+  public static readonly closingParenthesis: string = ")";
+  public static readonly planLinkTitle: RegExp = /\s["'(]/u;
+  public static readonly planTableDelimiter: RegExp = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/u;
+  public static readonly planTableEdges: RegExp = /^[ \t>]*\|?|\|$/gu;
+  public static readonly planTableCellEnd: RegExp = /(?<!\\)\|/u;
+  public static readonly planAsWrittenNote: string = "Shown as written, since formatting would hide part of this plan.";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
@@ -1407,6 +1429,7 @@ export class Resources {
     [ApprovalKind.Command]: "Run a command",
     [ApprovalKind.FileChange]: "Change files",
     [ApprovalKind.Tool]: "Use a tool",
+    [ApprovalKind.Plan]: Resources.approvalHeadings[ApprovalKind.Plan],
     [ApprovalKind.Question]: "Answer a question",
     [ApprovalKind.Permission]: null
   };
@@ -1453,6 +1476,10 @@ export class Resources {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
     [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
   };
+  public static readonly answeredPlans: Readonly<Record<ApprovalOutcome, string>> = {
+    [ApprovalOutcome.Approved]: "Approved",
+    [ApprovalOutcome.Denied]: "Not approved"
+  };
   public static readonly answeredAllowed: string = "Allowed";
   public static readonly answeredDenied: string = "Denied";
   public static readonly answeredRequest: string = "request";
@@ -1460,6 +1487,7 @@ export class Resources {
     [ApprovalKind.Command]: "command",
     [ApprovalKind.FileChange]: "file change",
     [ApprovalKind.Tool]: "tool call",
+    [ApprovalKind.Plan]: "plan",
     [ApprovalKind.Question]: Resources.answeredRequest,
     [ApprovalKind.Permission]: Resources.answeredRequest
   };
