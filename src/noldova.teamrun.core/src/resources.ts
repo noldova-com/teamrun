@@ -900,7 +900,9 @@ export class Resources {
     + "JOIN messages ON messages.id = u.messageId WHERE u.contentId = 0 AND u.messageId NOT IN (SELECT value FROM json_each(?)) "
     + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) LIMIT 1`;
   public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
-  public static readonly storedValuesWorkerFile: string = "./stored-values.worker.js";
+  public static readonly storedValuesModule: string = "./stored-values.js";
+  public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
+    + "import(workerData.module).then(t => parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)));";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";

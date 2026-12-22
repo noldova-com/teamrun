@@ -15,15 +15,14 @@ import { Resources } from "../../resources.js";
 
 export class WorkerMessagePreparer implements IMessagePreparer {
   private readonly threshold: number;
-  private readonly file: URL;
 
-  public constructor(threshold: number, file: URL = new URL(Resources.storedValuesWorkerFile, import.meta.url)) {
+  public constructor(threshold: number) {
     this.threshold = threshold;
-    this.file = file;
   }
 
   public async prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage> {
-    const worker = new Worker(this.file, { workerData: { json, threshold: this.threshold } });
+    const module = new URL(Resources.storedValuesModule, import.meta.url).href;
+    const worker = new Worker(Resources.storedValuesWorkerScript, { eval: true, workerData: { module, json, threshold: this.threshold } });
     try {
       const [prepared] = await once(worker, Resources.messageEvent, { signal });
       return prepared;

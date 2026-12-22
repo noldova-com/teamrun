@@ -603,11 +603,7 @@ export class StoredValuesTests {
     const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
     const replies = Array.from({ length: 60 }, (_, i) => StoredValuesTests.reply(chat.id, `reply-${i + 1}`, i + 1, MessageStatus.Completed));
-    for (const reply of replies)
-      await host.messages.insertAsync(reply);
-    await host.context.messageShortening.whenEndedAsync();
-    for (const reply of replies)
-      await StoredValuesTests.writeWholeAsync(host, reply);
+    await StoredValuesTests.insertWholeAsync(host, replies);
     const [last] = replies.slice(-1);
     Assert.isDefined(last);
     const known = await StoredFacts.readSavedAsync(connection);
@@ -648,13 +644,16 @@ export class StoredValuesTests {
     const running = await OpenReply.createAsync(host);
     await host.messages.updateAsync(running.withStatus(MessageStatus.Completed, "a"));
     await host.context.messageShortening.whenEndedAsync();
-    for (let sequence = 2; sequence <= 40; sequence++) {
+    const replies = Array.from({ length: 39 }, (_, i) => i + 2).map(sequence => {
       const reply = StoredValuesTests.withPayload(running.chatId, sequence, { changes: [{ path: `/work/${sequence}.md`, kind: "add",
         diff: `${sequence}${"x".repeat(3_000)}` }] }, "changed", DetailKind.FileChange);
-      await host.messages.insertAsync(new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
-        `t${String(sequence).padStart(2, "0")}`, [], running.teammateId, "Ada"));
-    }
-    await host.context.messageShortening.whenEndedAsync();
+      return new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
+        `t${String(sequence).padStart(2, "0")}`, [], running.teammateId, "Ada");
+    });
+    const [last] = replies.slice(-1);
+    Assert.isDefined(last);
+    await StoredValuesTests.insertWholeAsync(host, replies);
+    await StoredValuesTests.reclaimAsync(host, last);
     using trap = new StatementTrap(host.context.database.connection);
 
     const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
@@ -710,6 +709,14 @@ export class StoredValuesTests {
     const [size] = await host.context.database.connection.queryAsync(new SqlQuery(statement));
     Assert.isDefined(size);
     return size.readString(Resources.textColumn);
+  }
+
+  private static async insertWholeAsync(host: CoreHost, replies: readonly Message[]): Promise<void> {
+    await host.context.messageTable.runInTransactionAsync(async t => {
+      for (const reply of replies)
+        await host.messages.insertAsync(reply, t);
+      await t.executeAsync(new SqlQuery("DELETE FROM messageContentUses WHERE contentId = 0"));
+    });
   }
 
   private static async writeWholeAsync(host: CoreHost, reply: Message): Promise<void> {

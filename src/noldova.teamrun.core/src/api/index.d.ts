@@ -4876,8 +4876,10 @@ export declare class Resources {
   public static readonly selectUnshortenedMessage: string;
   /** Finds a message that still has the same JSON: `id`, `json`. */
   public static readonly selectSameMessage: string;
-  /** The worker program that makes a message's short form, beside `WorkerMessagePreparer`. */
-  public static readonly storedValuesWorkerFile: string;
+  /** The module with `StoredValues`, beside `WorkerMessagePreparer`. */
+  public static readonly storedValuesModule: string;
+  /** The program of the worker that makes a message's short form: it loads `workerData.module` and answers with what `prepare` returns. */
+  public static readonly storedValuesWorkerScript: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -10641,9 +10643,8 @@ export interface IMessagePreparer {
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
    * @param threshold The fewest characters a value needs to be stored.
-   * @param file The worker's own program; by default the one beside this class.
    */
-  public constructor(threshold: number, file?: URL);
+  public constructor(threshold: number);
   public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
