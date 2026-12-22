@@ -14,6 +14,8 @@ import { LocalResources } from "./local-resources.js";
 
 export class LocalShell {
   public static readonly powershellArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
+  public static readonly moduleSearch: string = "try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch { }; $from = [datetime]::Now; "
+    + "$null = Get-Command TeamRun-NoSuchCommand -ErrorAction Ignore; if (([datetime]::Now - $from).TotalSeconds -ge 2) { Start-Sleep -Seconds 15 }";
   private static readonly quotedLength: number = 69;
   public static readonly modules: string = "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { 'Utility', 'Management' | ForEach-Object { "
     + "try { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $_) -ErrorAction Ignore } catch { } }; $Error.Clear() }; "

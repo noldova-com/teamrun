@@ -1113,6 +1113,26 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async looksThroughTheModulesOnceBesideTheFirstCommandOnWindowsAsync(): Promise<void> {
+    const call = { calls: [{ name: "run_command", arguments: { command: "echo printed" } }] };
+    await using turn = await LocalTurn.startOnWindowsAsync(process.env);
+    turn.server.answer(call, { text: "One." }, call, { text: "Two." });
+    turn.starter.endsCommands = true;
+
+    await turn.runAsync({ mode: "allow-all" });
+    turn.starter.searches[0]?.fail(new Error("spawn powershell.exe ENOENT"));
+    await turn.runAsync({ mode: "allow-all" });
+    const wasEnded = turn.starter.searches[0]?.killed;
+    await turn.adapter.shutdown();
+
+    Assert.areEqual(2, turn.starter.started.length);
+    Assert.areEqual(1, turn.starter.searches.length);
+    Assert.areEqual(0, turn.listener.taskStarts.length);
+    Assert.areEqual(false, wasEnded);
+    Assert.areEqual(true, turn.starter.searches[0]?.killed);
+  }
+
+  @TestMethod
   public async usesTheShellAndTheServerFileOfThePlatformItIsGivenAsync(): Promise<void> {
     await using turn = await LocalTurn.startElsewhereAsync({ calls: [{ name: "run_command", arguments: { command: "echo printed" } }] });
     const windows = turn.platform === "win32";
@@ -1128,6 +1148,7 @@ export class LocalAdapterTests {
     Assert.isTrue(JSON.stringify(turn.server.bodies[0]?.["tools"]).includes(windows ? "Runs a PowerShell command" : "Runs a shell command"));
     Assert.areEqual(`spawn ${windows ? "powershell.exe" : "/bin/sh"} ENOENT`, turn.server.messages(1).at(-1)?.["content"]);
     Assert.areEqual(windows ? "powershell.exe" : "/bin/sh", turn.starter.started[0]?.executable);
+    Assert.areEqual(windows ? 1 : 0, turn.starter.searches.length);
     Assert.areEqual(TurnOutcome.Failed, managed.outcome);
     Assert.isFalse(Object.isNull(managed.error));
     Assert.isFalse(existsSync(turn.pidFile));
