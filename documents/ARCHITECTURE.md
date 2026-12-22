@@ -403,6 +403,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The chat's first load isn't such a change: when it only brings the model, effort, speed or permissions saved for a teammate in this chat, the message goes with those, since the person set them for the chat.
   It is given back after the first load only when the loaded permissions let a teammate it goes to do more without asking than the box showed at that Enter, in the order `UnaskedLevel` gives them, or when the chat's teammates couldn't be read, since nobody then knows their settings.
   The same holds for a later read of them: `areMembersKnown` turns false when a read of a chat's teammates starts and true only when the newest one succeeds, and a held message to a teammate goes only while it is true.
+  When such a read starts while the message is held, as after `StateInvalidated`, the message waits for that read too, whichever read ends first.
+  It waits for one such read at most, so reads that keep starting don't hold it for good: `MembersReads` counts them, and the message goes or comes back when the first one ends, even when the next has already started.
+  A held message that can't go never comes back without a word: `reportHeldBack` posts Message not sent with the reason, which is that the person left the chat, that a reply was stopped, that the teammates or the models couldn't be read, or that what it goes to isn't what the box showed.
+  The chat's next sent message dismisses it.
   Whatever the window learns has changed after the first load, chosen in this tab, another tab or another window, is a change and gives it back.
   `SendHold` names each part that holds Send back, and the composer's card lists the ones that do in `data-send-holds`, which a failed app test attaches.
   Each edit redraws the composer at once, so a message sent before the window's next redraw still clears the box.

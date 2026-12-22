@@ -193,6 +193,7 @@ import { ConversationWindow } from "../models/conversation-window";
 import { FileShare } from "../models/file-share";
 import { HiddenKeys } from "../models/hidden-keys";
 import { ImageDimensions } from "../models/image-dimensions";
+import { MembersReads } from "../models/members-reads";
 import { MessageControlState } from "../models/message-control-state";
 import { MessageFocus } from "../models/message-focus";
 import { MessageIndex } from "../models/message-index";
@@ -279,6 +280,7 @@ export class ChatStoreService {
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly membersReadsSignal: WritableSignal<ReadonlyMap<string, MembersReads>> = signal(new Map());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
@@ -1228,6 +1230,20 @@ export class ChatStoreService {
 
   public areMembersKnown(conversationId: string): boolean {
     return this.membersKnownSignal().has(conversationId);
+  }
+
+  public membersReadsOf(conversationId: string): MembersReads {
+    return this.membersReadsSignal().get(conversationId) ?? MembersReads.none;
+  }
+
+  public reportHeldBack(conversationId: string, reason: string): void {
+    this.notices.post(Resources.messageNotSentNotice, conversationId, Resources.messageNotSentTitle, reason,
+      ChatStoreService.openChatOf(this.hasConversation(conversationId) ? conversationId : null), []);
+    this.unsent.set(conversationId, new UnsentMessage(null, null));
+  }
+
+  public dismissHeldBack(conversationId: string): void {
+    this.dismissUnsent(t => t === conversationId);
   }
 
   public holdsMembers(conversationId: string): boolean {
@@ -2858,6 +2874,17 @@ export class ChatStoreService {
   private async loadMembers(conversationId: string): Promise<void> {
     if (!this.holdsMembers(conversationId))
       return;
+    let isRead = false;
+    this.membersReadsSignal.update(t => new Map(t).set(conversationId, (t.get(conversationId) ?? MembersReads.none).start()));
+    try {
+      isRead = await this.readMembers(conversationId);
+    }
+    finally {
+      this.membersReadsSignal.update(t => new Map(t).set(conversationId, (t.get(conversationId) ?? MembersReads.none).end(isRead)));
+    }
+  }
+
+  private async readMembers(conversationId: string): Promise<boolean> {
     this.forgetMembersKnown(conversationId);
     const generation = this.selectionGeneration;
     const ticket = ++this.membersGeneration;
@@ -2866,11 +2893,12 @@ export class ChatStoreService {
     const isSetAside = conversationId === this.setAsideConversationIdSignal();
     if (this.disposed || ticket !== this.membersTickets.get(conversationId)
       || (!isSetAside && (generation !== this.selectionGeneration || conversationId !== this.requestedConversationId)))
-      return;
+      return false;
     const loaded = ChatStoreService.readArray(result, ChatMember.fromJson);
     this.membersSignal.update(t => [...t.filter(u => u.chatId !== conversationId && this.holdsMembers(u.chatId)), ...loaded]);
     this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
     this.membersKnownSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
+    return true;
   }
 
   private forgetMembersKnown(conversationId: string): void {

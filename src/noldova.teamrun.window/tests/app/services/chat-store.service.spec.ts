@@ -7129,6 +7129,20 @@ describe("ChatStoreService", () => {
       expect(context.shownNotices(Resources.chatActionFailedNotice)).toEqual([]);
     });
 
+    it("posts a held message that can't go as Message not sent, with Open chat only for a chat it knows, and dismisses it by its chat", async () => {
+      await store.initialize();
+
+      store.reportHeldBack("c1", Resources.heldMessageChanged);
+      store.reportHeldBack("several", Resources.heldMessageStopped);
+      expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.title, t.text, t.open, t.actions])).toEqual([
+        ["c1", Resources.messageNotSentTitle, Resources.heldMessageChanged, openChat("c1"), []],
+        ["several", Resources.messageNotSentTitle, Resources.heldMessageStopped, null, []]
+      ]);
+
+      store.dismissHeldBack("several");
+      await Wait.until(() => expect(keys(Resources.messageNotSentNotice)).toEqual(["c1"]));
+    });
+
     it("dismisses Message not sent once its provider is enabled or signed in, and keeps it through another provider's change", async () => {
       context.answer(MethodName.ProviderList, () => [work(AuthStatus.LoggedIn, false).toJson(), home("Home").toJson()]);
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Work is disabled.", "a1");

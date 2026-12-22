@@ -102,6 +102,7 @@ import { ComposerSettings } from "../../models/composer-settings";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
+import type { MembersReads } from "../../models/members-reads";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
@@ -1648,8 +1649,11 @@ export class ComposerComponent {
     let isSent = false;
     this.startSending(draft);
     try {
-      if (this.isReading() && !await this.waitForReads())
+      const heldBack = this.isReading() ? await this.waitForReads() : null;
+      if (!Object.isNull(heldBack)) {
+        this.store.reportHeldBack(conversationId, heldBack);
         return;
+      }
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
       const mentions = MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
@@ -1674,6 +1678,7 @@ export class ComposerComponent {
         }
         else if (conversationId === this.conversationId() && !Object.isNull(current) && !settings.equals(current))
           this.choices.remember(conversationId, current);
+        this.store.dismissHeldBack(conversationId);
         isSent = true;
       }
     }
@@ -1693,7 +1698,7 @@ export class ComposerComponent {
     return hold === SendHold.ReadsModels || hold === SendHold.ReadsChat;
   }
 
-  private async waitForReads(): Promise<boolean> {
+  private async waitForReads(): Promise<string | null> {
     const conversationId = this.conversationId();
     const destination = this.destination();
     const shown = this.recipientChoices();
@@ -1705,6 +1710,10 @@ export class ComposerComponent {
     const isStopping = this.stopping();
     const stopped = this.stoppedReplies();
     const watches: (() => void)[] = [];
+    let earlier: MembersReads | null = null;
+    let isKnown = true;
+    let isInterrupted = false;
+    let isLeft = false;
     const isRead = await new Promise<boolean>(resolve => {
       const watching = effect(() => {
         const holds = this.sendHolds();
@@ -1715,25 +1724,41 @@ export class ComposerComponent {
           isLoaded = true;
           choices = JSON.stringify(this.recipientChoices());
         }
-        if (this.destination() !== destination || JSON.stringify(this.recipientChoices()) !== choices || (this.stopping() && !isStopping)
-          || this.stoppedReplies().some(t => !stopped.includes(t)))
+        isInterrupted ||= (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t));
+        if (isInterrupted || this.destination() !== destination || JSON.stringify(this.recipientChoices()) !== choices)
           resolve(false);
-        else if (!this.isReading() && !holds.includes(SendHold.Acting))
-          resolve(true);
+        else if (!this.isReading() && !holds.includes(SendHold.Acting)) {
+          const reads = this.store.membersReadsOf(conversationId);
+          earlier ??= reads;
+          isKnown = !isHeld || shown.length === 0 || this.store.areMembersKnown(conversationId) || reads.hasSucceededSince(earlier);
+          if (isKnown || reads.isOverSince(earlier))
+            resolve(true);
+        }
       }, { injector: this.injector });
       watches.push(() => watching.destroy(), this.store.onReplyEnded(t => {
-        if (t.chatId === conversationId && t.status === MessageStatus.Cancelled && !stopped.includes(t.id))
+        if (t.chatId === conversationId && t.status === MessageStatus.Cancelled && !stopped.includes(t.id)) {
+          isInterrupted = true;
           resolve(false);
+        }
       }));
-      this.leaveWait = (): void => resolve(false);
+      this.leaveWait = (): void => {
+        isLeft = true;
+        resolve(false);
+      };
     });
     this.leaveWait = null;
     for (const unwatch of watches)
       unwatch();
-    return isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices
-      && (shown.length === 0 || ((!isHeld || this.store.areMembersKnown(conversationId)) && !shown.some(t => this.allowsMoreThan(t))))
-      && this.sendHolds().every(t => t === SendHold.Preparing)
-      && this.failedLists().every(t => failed.includes(t)) && this.warnedRecipients().every(t => warned.includes(t));
+    if (isLeft || this.conversationId() !== conversationId)
+      return Resources.heldMessageLeft;
+    if (isInterrupted)
+      return Resources.heldMessageStopped;
+    if (!isKnown)
+      return Resources.heldMessageTeammatesUnread;
+    if (this.failedLists().some(t => !failed.includes(t)))
+      return Resources.heldMessageModelsUnread;
+    return isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices && !shown.some(t => this.allowsMoreThan(t))
+      && this.sendHolds().every(t => t === SendHold.Preparing) && this.warnedRecipients().every(t => warned.includes(t)) ? null : Resources.heldMessageChanged;
   }
 
   private destination(): string {
