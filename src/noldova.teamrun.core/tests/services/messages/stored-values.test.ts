@@ -536,8 +536,8 @@ export class StoredValuesTests {
   @TestMethod
   public async readsRowsThatKeepNoStoredValueAsTheyAre(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const texts = [`[{${StoredValuesTests.MARKER}1}]`, `{${StoredValuesTests.MARKER}1}`, `{${StoredValuesTests.MARKER}1,"details":[7]}`, `{${StoredValuesTests.MARKER}`,
-      `{"details":[{"payload":{${StoredValuesTests.MARKER}1.0}}]}`];
+    const texts = [`[{${StoredValuesTests.MARKER}1}]`, `{${StoredValuesTests.MARKER}1}`, `{${StoredValuesTests.MARKER}1,"details":[7]}`,
+      `{${StoredValuesTests.MARKER}`, `{"details":[{"payload":{${StoredValuesTests.MARKER}1.0}}]}`];
 
     const read = await host.context.database.connection.runInTransactionAsync(async t =>
       new StoredValues().expandAsync((await Promise.all(texts.map(u => t.queryAsync(new SqlQuery("SELECT ? AS json", [u]))))).flat(), t));
