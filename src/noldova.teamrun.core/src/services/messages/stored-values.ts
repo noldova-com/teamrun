@@ -40,6 +40,26 @@ export class StoredValues {
     return !Object.isNull(json) && StoredValues.isStored(json);
   }
 
+  public static messageOf(json: string): JsonObject {
+    return StoredValues.objectOf(StoredValues.valueOf(json));
+  }
+
+  public static unreadableOf(detail: JsonValue): JsonValue {
+    return StoredValues.isShortened(detail) ? StoredValues.unreadable(detail) : detail;
+  }
+
+  public static async keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void> {
+    const hashes = new Set<string>();
+    if (StoredValues.isStored(json))
+      StoredValues.collectHashes(StoredValues.detailsOf(StoredValues.messageOf(json)), hashes);
+    if (hashes.size === 0) {
+      await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [messageId]));
+      return;
+    }
+    const ids = StoredValues.idsOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify([...hashes])])));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteOtherMessageContentUses, [messageId, JSON.stringify([...ids.values()])]));
+  }
+
   public async compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage> {
     const prepared = this.prepare(json);
     return await this.storeAsync(messageId, prepared, transaction) ? prepared : new CompactMessage(json);

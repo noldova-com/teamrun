@@ -303,6 +303,7 @@ export { MessageTable } from "../services/messages/message-table.js";
 export { StoredMessageReader } from "../services/messages/stored-message.reader.js";
 export { MessageShortening } from "../services/messages/message-shortening.js";
 export { StoredValues } from "../services/messages/stored-values.js";
+export { UnreadableSteps } from "../services/messages/unreadable-steps.js";
 export { MessagePreparer } from "../services/messages/message-preparer.js";
 export { WorkerMessagePreparer } from "../services/messages/worker-message-preparer.js";
 export { MigrationCatalog } from "../services/migrations/migration-catalog.js";

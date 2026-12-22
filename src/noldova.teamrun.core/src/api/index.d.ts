@@ -10776,6 +10776,24 @@ export declare class StoredValues {
    */
   public storeAsync(messageId: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<boolean>;
 
+  /** Reads a message's JSON as an object without fields when it isn't one. */
+  public static messageOf(json: string): JsonObject;
+
+  /**
+   * Gives what a read gives for a step whose stored values can't be read.
+   * @param detail The step's stored JSON value.
+   * @returns The step in `Resources.unreadableField`, or the step itself when it isn't shortened.
+   */
+  public static unreadableOf(detail: JsonValue): JsonValue;
+
+  /**
+   * Stops a message from using any stored value but those its JSON names.
+   * @param messageId The message's id.
+   * @param json The JSON the message is written with.
+   * @param transaction The transaction the message is written in.
+   */
+  public static keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void>;
+
   /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
@@ -10808,6 +10826,22 @@ export declare class StoredValues {
    * @param transaction The transaction the detail was read in.
    */
   public static expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue>;
+}
+
+/** The steps of a stored message, to put back in the place of the notes a read gives for those it can't read. */
+export declare class UnreadableSteps {
+  /**
+   * @param stored The message's JSON as its row keeps it.
+   * @param expanded The same JSON as it was read, with its stored values put back.
+   */
+  public constructor(stored: string, expanded: string);
+
+  /**
+   * Writes a message with each step it couldn't read as it is stored.
+   * @param message The message to save.
+   * @returns Its JSON, or null when the message stands for a row that can't be read at all.
+   */
+  public putBack(message: Message): string | null;
 }
 
 /**
@@ -17956,8 +17990,9 @@ export declare class MessageTable {
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
    * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
-   * change feed.
-   * @returns Whether the message is still there.
+   * change feed. A step the message shows as unreadable stays in its row as it was stored, with its stored values, and a row that can't be read
+   * at all isn't written.
+   * @returns Whether the message was written.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
   /**

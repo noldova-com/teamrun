@@ -24,6 +24,7 @@ import { MessageChangeCut } from "../message-change-cut.js";
 import { StepPace } from "../step-pace.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
+import { UnreadableSteps } from "./unreadable-steps.js";
 
 export class MessageTable {
   public readonly reader: StoredMessageReader;
@@ -150,8 +151,11 @@ export class MessageTable {
     return isFound;
   }
 
-  private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
-    await this.markAsync(message, json, transaction);
+  private async writeWholeAsync(message: Message, whole: string, transaction: SqlTransaction): Promise<boolean> {
+    const json = await this.withUnreadableStepsAsync(message, whole, transaction);
+    if (Object.isNull(json))
+      return false;
+    await this.markAsync(message, json, transaction, json !== whole);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage,
       [message.status, json, new Date().toISOString(), null, message.id])) > 0;
     if (!isFound)
@@ -165,9 +169,20 @@ export class MessageTable {
     return isFound;
   }
 
-  private async markAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
-    if (Resources.openMessageStatuses.includes(message.status) || !this.stored.mayShorten(json)) {
-      await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
+  private async withUnreadableStepsAsync(message: Message, json: string, transaction: SqlTransaction): Promise<string | null> {
+    if (!message.details.some(t => t.isUnreadable))
+      return json;
+    await this.joinAsync(MessageReach.ofMessage(message.id), transaction);
+    const stored = await transaction.queryAsync(new SqlQuery(Resources.selectMessageById, [message.id]));
+    const [record] = stored;
+    const [expanded] = await this.stored.expandAsync(stored, transaction);
+    return Object.isUndefined(record) || Object.isUndefined(expanded) ? json
+      : new UnreadableSteps(record.readString(Resources.jsonColumn), expanded.readString(Resources.jsonColumn)).putBack(message);
+  }
+
+  private async markAsync(message: Message, json: string, transaction: SqlTransaction, hasUnreadable: boolean = false): Promise<void> {
+    if (hasUnreadable || Resources.openMessageStatuses.includes(message.status) || !this.stored.mayShorten(json)) {
+      await StoredValues.keepOnlyAsync(message.id, json, transaction);
       return;
     }
     await transaction.executeAsync(new SqlQuery(Resources.markUnshortened, [message.id]));
