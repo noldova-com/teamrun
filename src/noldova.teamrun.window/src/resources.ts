@@ -2589,6 +2589,10 @@ export class Resources {
     return `Sign in to GitHub to see the pull requests of ${path}`;
   }
 
+  public static formatRepositoryUnseen(path: string): string {
+    return `GitHub doesn't show ${path} to the sign-in it's read with`;
+  }
+
   public static formatTeammatePullRequestsUnread(reason: string): string {
     return `Couldn't read this teammate's pull requests: ${reason}`;
   }

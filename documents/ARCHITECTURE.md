@@ -1839,7 +1839,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Such a wake becomes a row with its first step or a text that doesn't count as empty, and is one while it runs under a reply that failed, was cancelled or was interrupted.
   A provider that can't resume a chat's native session and starts a new one says so in a note whose payload holds `source: "resume"`, "The native session could not be resumed, so a fresh one was started:" and the cause; the window shows it as a note about the chat, the reply's first line, above its Activity, in the same muted style, never as a step.
   `CodexAdapter` sends `excludeTurns: true` with each `thread/resume` and `thread/fork`, so Codex leaves the thread's past turns, which TeamRun doesn't read, out of its answer; a Codex that doesn't know the field ignores it, and its answer can pass `Resources.rpcMaximumBufferedCharacters`, which stops the app-server.
-  When the app-server stops during the resume itself, the turn starts another one and goes on in a fresh session with that note and the fresh prompt (`TurnRequest.withoutSession`), once per turn: if the fresh start stops too, the reply fails with its error.
+  All turns on one Codex account share an app-server, so another teammate's session can stop it while a turn resumes or makes ready to.
+  The turn then tries its session once on an app-server of its own, which no other turn joins and which closes before the turn goes on.
+  If the session resumes there, the turn resumes it on the shared app-server and runs; if the shared one stops again, the reply fails as unsent (`TurnResult.isSent`), so the teammate keeps its session.
+  When that happens to the same session in two replies in a row, the second one goes on in a fresh session, so a chat never gets stuck.
+  If it doesn't resume there either, the turn goes on in a fresh session with that note and the fresh prompt (`TurnRequest.withoutSession`), once per turn: if the fresh start stops too, the reply fails with its error.
+  A `thread/fork` the shared app-server stops under is made once more the same way, on an app-server of its own.
+  At most `Resources.codexTrialLimit` such app-servers run at once, and the other turns and forks wait for one to exit, also when its stop is refused.
+  Stop ends one that still starts, and a download that stops this way isn't refused.
+  When a downloaded one fails to start, the installed Codex's app-server starts once it has exited; when it hasn't within `ProviderTimings.killWait` after its stop, none starts beside it and the reply fails as unsent.
   Claude's adapter names the task only when one task ended since Claude Code's last result: Claude Code answers a task that ends during a turn inside that turn, so a turn it starts later names none, nor does one that follows several ends.
   It runs as a reply does: it gets its own sender token, asks for approvals on itself, and hands off to the teammates it addresses, as a reply that starts the chain.
   While a reply of that chat runs, such as the person's own, the new reply waits as a pending reply after it; what the provider reports for it meanwhile is kept and shows once that reply ends.
@@ -2485,7 +2493,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `PullRequestWatch` keeps a branch's answer after its last follower leaves until the next read would have been due, so a change of scope or a return to the tab shows it and reads only what is due.
   `GitHubAccount` tells the watch and `PushedPullRequests` of each sign-in and whether it is the same account's; for another one both forget every answer and the former account's rate limit, and drop the answers still on their way.
   It follows the accounts beside the first one too, since a repository may be read with any of them: one that is gone counts as another account, and one added has everything read again.
-  A repository that GitHub shows to no sign-in fails with that reason and drops what was shown of it, while other failed reads keep the last answer.
+  A repository that GitHub doesn't show to the sign-in it's read with fails with that reason and drops what was shown of it, in the list of open ones too, while other failed reads keep the last answer.
   A read knows which numbers it was asked for, so a number followed since counts as still being read until its own answer or failure is there.
   While a rate limit holds every read, a branch or repository that was never read has the limit as its failure, so the view says why it shows nothing.
   Each `SourceFailure` has its source's key, and its retry reads only that branch, number, repository, folder or list again.

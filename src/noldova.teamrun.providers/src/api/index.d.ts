@@ -1934,6 +1934,24 @@ export declare class ProcessExit {
  * The timeouts and grace periods the adapters use, in milliseconds.
  */
 /**
+ * Lets a set number of pieces of work run at once; the others wait, first come, first served.
+ */
+export declare class WorkSlots {
+  /**
+   * Creates the slots, all free.
+   * @param limit How many pieces of work run at once.
+   */
+  public constructor(limit: number);
+
+  /**
+   * Waits for a free slot and takes it.
+   * @param signal Gives up the place in the line, and rejects with its reason; `null` to wait however long it takes.
+   * @returns The slot, which is free again once disposed.
+   */
+  public takeAsync(signal: AbortSignal | null): Promise<Disposable>;
+}
+
+/**
  * Calls back once a given time passes since it last started, unless it is stopped first: a kept session's limit for sitting idle or silent.
  */
 export declare class Deadline {
@@ -2080,7 +2098,7 @@ export declare class ProviderTimings {
    */
   public readonly stopGrace: number;
   /**
-   * How long a terminated ACP agent may take to exit before stopping fails.
+   * How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    */
   public readonly killWait: number;
   /**
@@ -2140,7 +2158,7 @@ export declare class ProviderTimings {
    * @param interruptTimeout How long `turn/interrupt` may take.
    * @param interruptGrace The grace after an abort before a Codex turn is given up.
    * @param stopGrace The grace before a stopping app-server is terminated.
-   * @param killWait How long a terminated ACP agent may take to exit before stopping fails.
+   * @param killWait How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    * @param abortGrace The grace after an abort before a Claude Code process is aborted, and the wait
    * for Codex's answer to a sign-in's cancel.
    * @param streamInterval How often, at most, a streamed text is reported while it grows.
@@ -5639,6 +5657,10 @@ export declare class Resources {
    * How many times a busy thread's resume is tried again.
    */
   public static readonly resumeRetryCount: number;
+  /**
+   * How many app-servers of their own Codex turns and forks try a session on at once, after the shared one stopped under them.
+   */
+  public static readonly codexTrialLimit: number;
   /**
    * Milliseconds between the tries of a busy thread's resume.
    */
@@ -19077,8 +19099,8 @@ export declare class CodexKeyTicket {
 }
 
 /**
- * One app-server start of `CodexAdapter` and the tickets waiting for it. It never holds the provider's API key, and is wanted while one of its
- * tickets isn't withdrawn.
+ * One app-server start of `CodexAdapter`, the tickets waiting for it and the app-servers it launched. It never holds the provider's API key, and is
+ * wanted while one of its tickets isn't withdrawn.
  */
 export declare class CodexKeyStart {
   public readonly provider: Provider | null;
@@ -19086,11 +19108,25 @@ export declare class CodexKeyStart {
   public readonly generation: number;
   /** Whether the start signs Codex in with the provider's API key. */
   public readonly isKeyed: boolean;
-  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
+  /** Whether the start is for an app-server that tries one session alone, so that at most one of its app-servers runs at a time. */
+  public readonly isTrial: boolean;
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean, isTrial?: boolean);
   /** Whether a ticket still waits for the start. */
   public get isWanted(): boolean;
+  /** The app-servers the start launched, the one that failed before its replacement included. */
+  public get clients(): readonly AppServerClient[];
+  /** Whether every app-server the start launched has exited. */
+  public get hasAllExited(): boolean;
+  /** Whether the start was ended, so that it launches nothing more. */
+  public get isEnded(): boolean;
   /** Adds a caller that reuses the start. */
   public join(ticket: CodexKeyTicket): void;
+  /** Adds an app-server the start launches. */
+  public add(client: AppServerClient): void;
+  /** Waits until every app-server the start has launched so far has exited. */
+  public waitForExitAsync(): Promise<void>;
+  /** Ends the start: `CodexKeyDelivery.checkStart` refuses it from now on. */
+  public end(): void;
 }
 
 /**
@@ -19104,10 +19140,10 @@ export declare class CodexKeyDelivery {
   public static isKeyed(provider: Provider | null): boolean;
   /** A ticket at the provider's current generation. */
   public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
-  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial?: boolean): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;
-  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
+  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when the start was ended or no caller waits for a keyed one. */
   public checkStart(start: CodexKeyStart): void;
   /**
    * Checks, before Codex starts, that a keyed start's key can be read with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking

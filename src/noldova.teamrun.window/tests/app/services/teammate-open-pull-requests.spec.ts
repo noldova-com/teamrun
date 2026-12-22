@@ -330,6 +330,16 @@ describe("TeammateOpenPullRequests", () => {
     await Wait.until(() => expect([list().failures, names(list).includes("lib 4")]).toEqual([[], true]));
   });
 
+  it("says when GitHub doesn't show a repository, in place of the pull requests it listed there", async () => {
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list).includes("lib 4")).toBe(true));
+    heads.set("noldova-com/lib", HostPullRequestHeads.unseen());
+    context.emit(EventName.BranchPushed, lib.toJson());
+
+    await Wait.until(() => expect([names(list).includes("lib 4"), list().failures])
+      .toEqual([false, ["GitHub doesn't show noldova-com/lib to the sign-in it's read with"]]));
+  });
+
   it("says why the record couldn't be read, keeps what it had, and reads it again after a change", async () => {
     const failing = (): JsonValue => {
       throw PullRequestSamples.failure("closed");
