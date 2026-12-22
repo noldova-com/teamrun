@@ -535,7 +535,9 @@ export class SendPlanner {
   }
 
   private async refuseUnrestrictedAsync(requested: RequestedSettings, mode: string, providerId: string | null): Promise<void> {
-    const list = await this.registry.get(requested.kind).listModels(await this.resolveProviderAsync(requested, providerId));
+    const adapter = this.registry.get(requested.kind);
+    const provider = await this.resolveProviderAsync(requested, providerId);
+    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider));
     if (list.modes.some(t => t.id === mode && t.unrestricted))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.unrestrictedModeRefused, [requested.kind, mode]);
   }

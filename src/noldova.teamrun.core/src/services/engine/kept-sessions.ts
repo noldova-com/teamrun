@@ -354,7 +354,8 @@ export class KeptSessions {
       return null;
     try {
       const request = new ForkRequest(provider, workingDirectory, provenance.nativeSessionId, provenance.nativeTurnId, provenance.requested);
-      const forked = await this.registry.get(provenance.requested.kind).forkSession(request);
+      const adapter = this.registry.get(provenance.requested.kind);
+      const forked = await this.registry.usingAsync(adapter, () => adapter.forkSession(request));
       return new ForkedSession(provenance.requested.kind, provenance.providerId, forked.nativeSessionId, forked.resumeAt);
     }
     catch {

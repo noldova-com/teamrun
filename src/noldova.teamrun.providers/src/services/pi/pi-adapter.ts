@@ -301,6 +301,10 @@ export class PiAdapter implements IProviderAdapter {
     }
   }
 
+  public retireProgramsAsync(): Promise<void> {
+    return this.closeSessions([...[...this.kept.values()].map(t => t.sessionFile), ...this.running]);
+  }
+
   public async closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const sessionFile of nativeSessionIds.filter(t => this.running.has(t)))
       this.closing.add(sessionFile);

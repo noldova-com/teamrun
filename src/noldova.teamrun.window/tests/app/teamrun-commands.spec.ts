@@ -28,6 +28,8 @@ import {
   Project,
   Provider,
   ProviderEnabledParams,
+  ProviderKindInstallation,
+  ProviderKindInstallState,
   RequestedSettings,
   Teammate
 } from "@noldova/teamrun.protocol";
@@ -668,6 +670,18 @@ describe("TeamRun's commands", () => {
 
     expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
       .toEqual([[Resources.formatNoticeKey(ChatAction.EnableProvider, SampleData.provider.id), "Couldn't enable Work", "The provider is gone."]]);
+  });
+
+  it("updates the provider a notice names, and offers it only with the provider's kind", async () => {
+    await load(t => t.answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 0, 0, "0.178.0").toJson()));
+    const update = command(Resources.updateProviderCommand);
+
+    expect([update.isEnabled(null), update.isEnabled({ [Resources.providerKindArgument]: "codex" })]).toEqual([false, true]);
+    await update.runAsync(null);
+    expect(context.count(MethodName.ProviderKindInstall)).toBe(0);
+    await update.runAsync({ [Resources.providerKindArgument]: "codex" });
+
+    expect(context.parametersOf(MethodName.ProviderKindInstall)).toEqual({ kind: "codex" });
   });
 
   it("offers Try again only while a load has failed, and loads it again", async () => {

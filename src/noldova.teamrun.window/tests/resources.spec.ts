@@ -343,6 +343,8 @@ describe("Resources", () => {
       .toBe("Installing Claude Code: setting up");
     expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing)))
       .toBe("Installing Claude Code: starting");
+    const waiting = new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 0, 0, "0.178.0", null, true, null, null, null, true);
+    expect([Resources.formatKindInstalling("Codex", waiting), Resources.formatInstalling(waiting)]).toEqual(["Updating Codex once nothing uses it", "Updating once nothing uses it"]);
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 

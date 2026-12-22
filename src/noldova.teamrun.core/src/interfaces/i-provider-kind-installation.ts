@@ -14,6 +14,9 @@ export interface IProviderKindInstallation {
   readonly isInstalled: boolean;
   readonly foundPath?: string | null;
   readonly notInstalledReason?: string | null;
+  readonly comesWithTeamRun?: boolean;
+  readonly replacesFilesInPlace?: boolean;
+  readonly updatesWhenUnused?: boolean;
 
   readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
   install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;

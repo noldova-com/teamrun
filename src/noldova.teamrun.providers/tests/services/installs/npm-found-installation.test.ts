@@ -9,7 +9,7 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
+import { type ILog, type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
 import {
   CommandRunner,
   InstallCancelledException,
@@ -28,6 +28,7 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 
 const PACKAGE = "@openai/codex";
 const LATEST = `/${PACKAGE}/latest`;
+const REFUSAL = "npm error code EACCES\nnpm error The operation was rejected by your operating system.\n";
 const IS_WINDOWS = process.platform === Resources.windowsPlatform;
 
 class FoundInstaller implements IProviderKindInstallation {
@@ -36,6 +37,8 @@ class FoundInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean = true;
   public readonly foundPath: string | null;
   public readonly checks: boolean[] = [];
+  public comesWithTeamRun?: boolean;
+  public updatesWhenUnused?: boolean;
   public installs: number = 0;
   private readonly installed: string | null;
 
@@ -86,11 +89,11 @@ class NpmLayout {
 }
 
 class NpmPinCase {
-  public readonly tags: Readonly<Record<string, string>>;
+  public readonly latest: string;
   public readonly versions: Buffer | null;
 
-  public constructor(tags: Readonly<Record<string, string>>, versions: Buffer | null) {
-    this.tags = tags;
+  public constructor(latest: string, versions: Buffer | null) {
+    this.latest = latest;
     this.versions = versions;
   }
 }
@@ -208,23 +211,29 @@ export class NpmFoundInstallationTests {
     return NpmFoundInstallationTests.withServer(async (server, directory) => {
       const layout = new NpmLayout(directory, "0.163.0");
       server.serve(LATEST, Buffer.from(JSON.stringify({ version: "0.174.0" })));
-      const refusing = new FakeNpm(NpmFoundInstallationTests.folder(directory, "refusing"), {}, 1, "EACCES: permission denied\n");
+      const refusing = new FakeNpm(NpmFoundInstallationTests.folder(directory, "refusing"), {}, 1, REFUSAL);
+      const silent = new FakeNpm(NpmFoundInstallationTests.folder(directory, "silent"), {}, 7);
+      const lines: string[] = [];
       const idle = new FakeNpm(NpmFoundInstallationTests.folder(directory, "idle"), {});
       const cases: readonly [() => LocatedExecutable | null, string][] = [
         [() => null, Resources.formatNpmUpdateNoNpm("Codex")],
-        [() => refusing.executable, Resources.formatNpmUpdateFailed("Codex", "0.174.0", 1, "EACCES: permission denied")],
+        [() => refusing.executable, "The operation was rejected by your operating system."],
+        [() => silent.executable, "npm ended with exit code 7."],
         [() => idle.executable, Resources.formatNpmUpdateNotTaken("Codex", "0.174.0", layout.prefix, "0.163.0")]
       ];
       for (const [locate, reason] of cases) {
-        const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, locate);
+        const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, locate, PACKAGE, 60_000, null,
+          { write: t => { lines.push(t); } });
 
         const failure = await Assert.throwsAsync(() => installation.install(() => undefined, new AbortController().signal), Error);
 
         Assert.areEqual(reason, failure.message);
       }
+      Assert.areEqual(JSON.stringify([`npm's update of Codex to 0.174.0 ended with exit code 1:\n${REFUSAL.trim()}`,
+        "npm's update of Codex to 0.174.0 ended with exit code 7:\n"]), JSON.stringify(lines));
       const hanging = new FakeNpm(NpmFoundInstallationTests.folder(directory, "hanging"), {}, 0, "", true);
       const slow = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => hanging.executable, PACKAGE, 200);
-      Assert.areEqual(Resources.formatNpmUpdateFailed("Codex", "0.174.0", null, String.empty),
+      Assert.areEqual("npm took too long.",
         (await Assert.throwsAsync(() => slow.install(() => undefined, new AbortController().signal), Error)).message);
       const cancel = new AbortController();
       cancel.abort();
@@ -233,7 +242,7 @@ export class NpmFoundInstallationTests {
         () => refusing.executable).install(() => undefined, cancel.signal, () => commits++), InstallCancelledException);
       Assert.areEqual(Resources.formatInstallCancelled("Codex"), cancelled.message);
       Assert.areEqual(0, commits);
-      Assert.areEqual("npm took too long to update Codex to 0.174.0.", Resources.formatNpmUpdateFailed("Codex", "0.174.0", null, String.empty));
+      Assert.areEqual("npm's update of Codex to 0.174.0 took too long:\nnpm", Resources.formatNpmUpdateOutput("Codex", "0.174.0", null, "npm"));
       Assert.areEqual("npm finished, but Codex in /usr is unreadable, not 0.174.0.", Resources.formatNpmUpdateNotTaken("Codex", "0.174.0", "/usr", null));
     });
   }
@@ -256,30 +265,58 @@ export class NpmFoundInstallationTests {
     return NpmFoundInstallationTests.withServer(async (server, directory) => {
       const layout = new NpmLayout(directory, "0.163.0");
       const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => null, PACKAGE, 60_000, "0");
-      const tags = `/-/package/${PACKAGE}/dist-tags`;
       const all = `/${PACKAGE}`;
       const listed = (...versions: readonly string[]): Buffer =>
         Buffer.from(JSON.stringify({ name: PACKAGE, versions: Object.fromEntries(versions.map(t => [t, {}])) }));
       const cases: readonly NpmPinCase[] = [
-        new NpmPinCase({ latest: "0.174.0" }, null),
-        new NpmPinCase({ latest: "1.2.0", "latest-0": "0.150.0" }, listed("0.9.0", "0.170.0", "0.171.0-beta.1", "0.169.5", "1.0.0", "1.2.0")),
-        new NpmPinCase({ latest: "0.180.0-beta.1" }, listed("0.175.0", "0.180.0-beta.1")),
-        new NpmPinCase({ latest: "1.2.0", "latest-0": "1.0.142" }, listed("1.0.142", "1.2.0")),
-        new NpmPinCase({ latest: "1.2.0" }, Buffer.from("{"))
+        new NpmPinCase("0.174.0", null),
+        new NpmPinCase("1.2.0", listed("0.9.0", "0.170.0", "0.171.0-beta.1", "0.169.5", "1.0.0", "1.2.0")),
+        new NpmPinCase("0.180.0-beta.1", listed("0.175.0", "0.180.0-beta.1")),
+        new NpmPinCase("1.2.0", listed("1.0.142", "1.2.0")),
+        new NpmPinCase("1.2.0", Buffer.from(JSON.stringify({ name: PACKAGE, versions: { "0.172.0": {}, "0.173.0": { deprecated: "Use 0.172.0." } } }))),
+        new NpmPinCase("1.2.0", Buffer.from("{"))
       ];
       const updates: string[] = [];
 
       for (const pin of cases) {
-        server.serve(tags, Buffer.from(JSON.stringify(pin.tags)));
+        server.serve(LATEST, Buffer.from(JSON.stringify({ name: PACKAGE, version: pin.latest })));
         if (!Object.isNull(pin.versions))
           server.serve(all, pin.versions);
         const versions = await installation.readVersions(true);
         updates.push(`${versions.latest} ${versions.update}`);
       }
 
-      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|0.175.0 0.175.0|null null|null null", updates.join("|"));
-      Assert.areEqual([tags, tags, all, tags, all, tags, all, tags, all].join(","), server.requests.map(t => t.split(" ")[0]).join(","));
+      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|0.175.0 0.175.0|null null|0.172.0 0.172.0|null null", updates.join("|"));
+      Assert.areEqual([LATEST, LATEST, all, LATEST, all, LATEST, all, LATEST, all, LATEST, all].join(","), server.requests.map(t => t.split(" ")[0]).join(","));
     });
+  }
+
+  @TestMethod
+  public offersNoUpdateToAVersionNpmMarksDeprecated(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => null);
+      server.serve(LATEST, Buffer.from(JSON.stringify({ name: PACKAGE, version: "0.174.0", deprecated: "Broken on Windows." })));
+
+      const versions = await installation.readVersions(true);
+
+      Assert.areEqual("0.174.0 true null", `${versions.latest} ${versions.isWithdrawn} ${versions.update}`);
+    });
+  }
+
+  @TestMethod
+  public saysHowItsUpdateTreatsTheProgram(): void {
+    using directory = new TemporaryDirectory();
+    const layout = new NpmLayout(directory, "0.163.0");
+    const pinned = new FoundInstaller(null, null);
+    pinned.comesWithTeamRun = true;
+    const npm = new FoundInstaller(layout.program, null);
+    npm.comesWithTeamRun = true;
+    npm.updatesWhenUnused = true;
+
+    Assert.areEqual("true false false|false true true|false false false", [pinned, npm, new FoundInstaller(null, null)]
+      .map(t => NpmFoundInstallationTests.create(t, "http://127.0.0.1:9/", () => null))
+      .map(t => `${t.comesWithTeamRun} ${t.replacesFilesInPlace} ${t.updatesWhenUnused}`).join("|"));
   }
 
   @TestMethod
@@ -294,10 +331,10 @@ export class NpmFoundInstallationTests {
   }
 
   private static create(inner: IProviderKindInstallation, registry: LocalHttpServer | string, locateNpm: () => LocatedExecutable | null,
-    packageName: string = PACKAGE, installTimeout: number = 60_000, major: string | null = null): NpmFoundInstallation {
+    packageName: string = PACKAGE, installTimeout: number = 60_000, major: string | null = null, log: ILog | null = null): NpmFoundInstallation {
     const address = typeof registry === "string" ? registry : registry.url("/");
     return new NpmFoundInstallation(inner, "Codex", packageName, process.platform, locateNpm,
-      new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), process.env, address, installTimeout, 10_000, major);
+      new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), process.env, address, installTimeout, 10_000, major, log);
   }
 
   private static folder(directory: TemporaryDirectory, name: string): string {

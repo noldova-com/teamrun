@@ -8,10 +8,14 @@
 
 import type { ProviderKindInstallation } from "@noldova/teamrun.protocol";
 
+import { ProviderUpdateOutcome } from "../enums/provider-update-outcome.js";
+
 export class ProviderKindInstallRun {
   public readonly controller: AbortController = new AbortController();
   public received: number = 0;
   public total: number = 0;
   public cancellable: boolean = true;
+  public waits: boolean = false;
+  public outcome: ProviderUpdateOutcome = ProviderUpdateOutcome.Cancelled;
   public done: Promise<ProviderKindInstallation> | null = null;
 }

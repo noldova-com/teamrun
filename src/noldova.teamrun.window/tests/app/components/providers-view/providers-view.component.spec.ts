@@ -2846,6 +2846,18 @@ describe("ProvidersViewComponent", () => {
     expect([await offOf([".nol-teamrun-sign-out"], row("Lounge")), await offOf([".nol-teamrun-sign-out"], row("Wing"))]).toEqual([[false], [false]]);
   });
 
+  it("says on a kind's heading that an update waits until nothing uses it, then what TeamRun last updated it to and when", async () => {
+    const at = new Date(2026, 11, 22, 10, 30).toISOString();
+    await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.3.0", null, true, null, null, null, true));
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([["Updating once nothing uses it"], ["Cancel"]]);
+    context.emit(EventName.ProviderKindInstallationChanged,
+      new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.4.0", null, true, null, null, null, false, "1.4.0", at).toJson());
+    await settle();
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[`updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`], []]);
+  });
+
   it("shows a kind's update on its heading, then why it failed in its providers' account place until a later state clears it", async () => {
     const updatable = (state: ProviderKindInstallState, reason: string | null = null, received: number = 0, total: number = 0,
       next: string | null = "1.4.0"): ProviderKindInstallation => new ProviderKindInstallation("antigravity", state, reason, received, total, "1.3.0", next);

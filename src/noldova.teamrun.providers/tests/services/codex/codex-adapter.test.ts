@@ -3535,6 +3535,25 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async closesItsKeptThreadsAndItsAppServerForAnUpdateAndStartsANewOneForTheNextTurn(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const request = (): TurnRequest => new TurnRequest(null, host.directory.path, "echo", new RequestedSettings("codex", null, null), null, [], null, null, {});
+    try {
+      await adapter.runTurn(request(), new RecordingTurnListener(), new AbortController().signal);
+      const before = host.programs.started.length;
+
+      await adapter.retireProgramsAsync();
+      await host.programs.endedAt(1);
+      const next = await adapter.runTurn(request(), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, next.outcome);
+      Assert.isTrue(host.programs.started.length > before);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   @TestData("explode", false)
   @TestData(null, true)
   public async revokesTheTurnsTokenWhenNoThreadOpens(model: string | null, compacts: boolean): Promise<void> {

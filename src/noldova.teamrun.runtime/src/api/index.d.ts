@@ -81,7 +81,9 @@ import type {
   ISharedMcpSignIn,
   ITeammatesService,
   ITimer,
+  IProviderUpdateNotices,
   IToolUpdateChecks,
+  ProviderUpdateChoice,
   ITurnToolSession,
   ITurnToolSessions,
   IWindowsService,
@@ -1649,6 +1651,24 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of a provider's new version, without the module's id. */
+  public static readonly providerUpdateAvailableNotice: string;
+  /** The notice kind of an update that ended well, without the module's id. */
+  public static readonly providerUpdatedNotice: string;
+  /** The notice kind of an update that failed, without the module's id. */
+  public static readonly providerUpdateFailedNotice: string;
+  /** The window command that shows the Providers page, without the module's id. */
+  public static readonly showProvidersCommand: string;
+  /** The window command that updates a provider, without the module's id. */
+  public static readonly updateProviderCommand: string;
+  public static readonly updateProviderAction: string;
+  public static readonly providerKindArgument: string;
+  /** The setting that says whether TeamRun updates the providers by itself. */
+  public static readonly providerUpdatesSetting: string;
+  public static formatProviderUpdateAvailable(name: string, version: string): string;
+  public static formatProviderUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdatedReason(reason: string): string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
   public static readonly openChatCommand: string;
   /** The argument naming the chat `openChat` opens: `chatId`. */
@@ -3590,6 +3610,47 @@ export declare class IdleCompactionSetting {
    * @returns A function giving `false` only when the person turned the setting off, and `true` otherwise.
    */
   public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
+ * Reads `teamrun.providerUpdates`, whether TeamRun updates the providers by itself, the default, or asks.
+ */
+export declare class ProviderUpdatesSetting {
+  /**
+   * Makes a reader of the setting's current value.
+   * @param settings The module's settings.
+   */
+  public static readerOf(settings: IModuleSettings): () => ProviderUpdateChoice;
+}
+
+/**
+ * Posts the notices about the providers' updates, keyed by the provider's kind; each opens the Providers page.
+ */
+export declare class ProviderUpdateNotices implements IProviderUpdateNotices {
+  /**
+   * @param context The part's context, which posts the notices and logs one it refuses.
+   */
+  public constructor(context: INotificationContext);
+
+  /**
+   * @inheritdoc
+   */
+  public offer(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public withdraw(kind: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public updated(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public failed(kind: string, name: string, version: string, reason: string): void;
 }
 
 /**

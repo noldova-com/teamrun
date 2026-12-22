@@ -4542,9 +4542,7 @@ export declare class Resources {
   public static readonly npmRegistryAddress: string;
   public static readonly npmLatestSuffix: string;
   public static readonly npmVersionField: string;
-  public static readonly npmDistTagsPrefix: string;
-  public static readonly npmDistTagsSuffix: string;
-  public static readonly npmLatestTag: string;
+  public static readonly npmDeprecatedField: string;
   public static readonly npmVersionsField: string;
   public static readonly npmAbbreviatedContentType: string;
   public static readonly opencodeNpmMajor: string;
@@ -4552,6 +4550,11 @@ export declare class Resources {
   public static readonly npmGlobalModulesSegments: readonly string[];
   public static readonly npmGlobalInstallArguments: readonly string[];
   public static readonly npmUpdateTimeout: number;
+  public static readonly npmNoticePattern: RegExp;
+  public static readonly npmErrorPattern: RegExp;
+  public static readonly npmFieldPattern: RegExp;
+  public static readonly npmTagPattern: RegExp;
+  public static readonly npmSentencePattern: RegExp;
   public static readonly codexNpmPackage: string;
   public static readonly claudeNpmPackage: string;
   public static readonly copilotNpmPackage: string;
@@ -7756,9 +7759,14 @@ export declare class Resources {
   public static formatNpmUpdateNoNpm(name: string): string;
 
   /**
-   * Explains that npm's global install of a tool's newer version failed or ran out of time, with what npm printed.
+   * Says why npm's global install of a tool's newer version failed: that it ran out of time without an exit code, else npm's own reason, else the exit code.
    */
-  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string;
+  public static formatNpmUpdateFailed(exitCode: number | null, reason: string | null): string;
+
+  /**
+   * The log's lines for npm's global install that failed or ran out of time, with all npm printed.
+   */
+  public static formatNpmUpdateOutput(name: string, version: string, exitCode: number | null, output: string): string;
 
   /**
    * Explains that npm finished, but the package in its prefix isn't the version it was asked for.
@@ -9788,6 +9796,11 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns At once; the chats close on their own.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
 
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
@@ -11884,6 +11897,11 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @returns At once; the threads release on their own.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
 
   /**
    * Forks a thread through a turn into a new thread (`thread/fork` with `lastTurnId`, the source
@@ -15451,6 +15469,11 @@ export declare class PiAdapter implements IProviderAdapter {
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
+
+  /**
    * Forks after the turn: `fork` at the next user message, or `clone` when the turn was the last, and answers the new session file.
    */
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
@@ -17612,6 +17635,11 @@ export declare class AcpAdapter implements IProviderAdapter {
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
+
+  /**
    * Forks a session through a prompt with the agent's `forkMethods`, trying each name while the agent answers that the method is unknown,
    * in a process that starts and ends for the fork; the turn id is the prompt index the agent's echo of the prompt carried, kept with its reply.
    * @param request What to fork.
@@ -18720,6 +18748,11 @@ export declare class CursorInstaller implements IProviderKindInstallation {
   public readonly missingTool: string | null;
 
   /**
+   * `true`: each TeamRun release pins the version.
+   */
+  public readonly comesWithTeamRun: boolean;
+
+  /**
    * Whether `locate` finds Cursor, wherever it was installed from.
    */
   public readonly isInstalled: boolean;
@@ -18928,6 +18961,19 @@ export declare class NpmGlobalPackage {
 }
 
 /**
+ * What npm printed to its error output.
+ */
+export declare class NpmOutput {
+  public constructor(text: string);
+
+  /**
+   * The one line that says why npm failed, without npm's own prefix: its first whole sentence, else its first line that isn't a warning or a field such as
+   * `code` or `path`, else `null`.
+   */
+  public get reason(): string | null;
+}
+
+/**
  * The installation of a program TeamRun doesn't install, such as OpenCode or Pi, for `NpmFoundInstallation` to update when it is a global npm install:
  * installed, with its path as `foundPath`, while `locate` finds it; its versions unknown; and an install that fails with
  * `Resources.formatInstallLeftToPerson`.
@@ -18950,11 +18996,12 @@ export declare class FoundProgramInstallation implements IProviderKindInstallati
 export declare class NpmFoundInstallation implements IProviderKindInstallation {
   /**
    * @param major The major version the kind's own npm command pins, such as OpenCode's `1`, or `null`, the default, for none: with one, the latest is
-   * the package's `latest` dist-tag when it is in that major, else its `latest-<major>` dist-tag, read from `-/package/<package>/dist-tags`; with none,
-   * `<package>/latest`.
+   * the package's `latest` version when it is in that major, else the newest release of that major that isn't deprecated; with none, `latest`.
+   * @param log Where all npm printed goes when its install fails.
    */
   public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
-    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null);
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null,
+    log?: ILog | null);
 
   /**
    * Whether the program the inner installation found is a global npm install of the package, read afresh.
@@ -18966,10 +19013,17 @@ export declare class NpmFoundInstallation implements IProviderKindInstallation {
   public get isInstalled(): boolean;
   public get foundPath(): string | null;
   public get notInstalledReason(): string | null;
+  public get comesWithTeamRun(): boolean;
+
+  /**
+   * Whether npm updates it, so its files are replaced where they are.
+   */
+  public get replacesFilesInPlace(): boolean;
+  public get updatesWhenUnused(): boolean;
 
   /**
    * Reads the versions: for an npm install, the installed one from the kind's own reading, else the package's manifest, and, when
-   * `checksLatest`, npm's latest, `null` when the registry can't be read.
+   * `checksLatest`, npm's latest, `null` when the registry can't be read, withdrawn when npm marks it deprecated.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
@@ -19154,6 +19208,11 @@ export declare class GrokInstaller implements IProviderKindInstallation {
    * Always `null`: a Grok install needs no program of this computer's.
    */
   public readonly missingTool: string | null;
+
+  /**
+   * `true`: each TeamRun release pins the version.
+   */
+  public readonly comesWithTeamRun: boolean;
 
   /**
    * Whether `locate` finds Grok, wherever it was installed from.
@@ -19475,6 +19534,11 @@ export declare class CodexInstaller implements IProviderKindInstallation {
    * `Resources.tarCommandName` when this computer has a package but no tar, otherwise `null`.
    */
   public readonly missingTool: string | null;
+
+  /**
+   * `true`: its files can't be replaced safely while Codex runs.
+   */
+  public readonly updatesWhenUnused: boolean;
 
   /**
    * Whether `locate` finds Codex, wherever it was installed from.

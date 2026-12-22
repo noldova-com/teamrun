@@ -8,16 +8,18 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { type IProviderKindInstallation, ProviderKindVersions, SemanticVersion } from "@noldova/teamrun.core";
+import { type ILog, type IProviderKindInstallation, ProviderKindVersions, SemanticVersion } from "@noldova/teamrun.core";
 
 import { InstallCancelledException } from "../../exceptions/install-cancelled.exception.js";
 import { InstallFailedException } from "../../exceptions/install-failed.exception.js";
 import { ReleaseSourceException } from "../../exceptions/release-source.exception.js";
 import type { LocatedExecutable } from "../../models/located-executable.js";
+import { NpmRelease } from "../../models/npm-release.js";
 import { Resources } from "../../resources.js";
 import { AcpCommandLine } from "../acp/acp-command-line.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import { NpmGlobalPackage } from "./npm-global-package.js";
+import { NpmOutput } from "./npm-output.js";
 import { ReleaseDownload } from "./release-download.js";
 
 export class NpmFoundInstallation implements IProviderKindInstallation {
@@ -32,9 +34,11 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
   private readonly installTimeout: number;
   private readonly registryTimeout: number;
   private readonly major: string | null;
+  private readonly log: ILog | null;
 
   public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
-    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major: string | null = null) {
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major: string | null = null,
+    log: ILog | null = null) {
     this.inner = inner;
     this.displayName = displayName;
     this.packageName = packageName;
@@ -46,6 +50,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     this.installTimeout = installTimeout;
     this.registryTimeout = registryTimeout;
     this.major = major;
+    this.log = log;
   }
 
   public get isNpmInstall(): boolean {
@@ -72,6 +77,18 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     return this.inner.notInstalledReason ?? null;
   }
 
+  public get comesWithTeamRun(): boolean {
+    return !this.isNpmInstall && this.inner.comesWithTeamRun === true;
+  }
+
+  public get replacesFilesInPlace(): boolean {
+    return this.isNpmInstall;
+  }
+
+  public get updatesWhenUnused(): boolean {
+    return this.inner.updatesWhenUnused === true;
+  }
+
   public async readVersions(checksLatest: boolean): Promise<ProviderKindVersions> {
     const found = this.found();
     if (Object.isNull(found))
@@ -80,7 +97,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
       this.inner.readVersions(false),
       checksLatest ? this.readLatest(AbortSignal.timeout(this.registryTimeout)).catch(() => null) : null
     ]);
-    return new ProviderKindVersions(versions.installed ?? found.readVersion(), latest, versions.notice);
+    return new ProviderKindVersions(versions.installed ?? found.readVersion(), latest?.version ?? null, versions.notice, latest?.isWithdrawn ?? false);
   }
 
   public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
@@ -92,7 +109,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
       throw new InstallFailedException(Resources.formatNpmUpdateNoNpm(this.displayName));
     let version: string;
     try {
-      version = await this.readLatest(signal);
+      version = (await this.readLatest(signal)).version;
     }
     catch (error) {
       if (signal.aborted)
@@ -102,8 +119,11 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     commit();
     const args = [...Resources.npmGlobalInstallArguments, Resources.acpNpmPrefixArgument, found.prefix, `${found.name}${Resources.acpNpmVersionSeparator}${version}`];
     const result = await this.runner.run(AcpCommandLine.of(this.platform, this.environment, {}, npm.path, args), this.environment, this.installTimeout);
-    if (!result.succeeded)
-      throw new InstallFailedException(Resources.formatNpmUpdateFailed(this.displayName, version, result.timedOut ? null : result.exitCode, result.stderr.trim()));
+    if (!result.succeeded) {
+      const exitCode = result.timedOut ? null : result.exitCode;
+      this.log?.write(Resources.formatNpmUpdateOutput(this.displayName, version, exitCode, `${result.stderr}${result.stdout}`.trim()));
+      throw new InstallFailedException(Resources.formatNpmUpdateFailed(exitCode, new NpmOutput(result.stderr).reason));
+    }
     const now = found.readVersion();
     if (now !== version)
       throw new InstallFailedException(Resources.formatNpmUpdateNotTaken(this.displayName, version, found.prefix, now));
@@ -115,17 +135,11 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     return Object.isNull(path) ? null : NpmGlobalPackage.find(path, this.packageName, this.platform);
   }
 
-  private readLatest(signal: AbortSignal): Promise<string> {
+  private readLatest(signal: AbortSignal): Promise<NpmRelease> {
     return ReleaseDownload.reachable(this.displayName, signal, async () => {
       const major = this.major;
-      if (Object.isNull(major)) {
-        const manifest = await this.readAsync(`${this.registry}${this.packageName}${Resources.npmLatestSuffix}`, Resources.jsonContentType, signal);
-        return NpmFoundInstallation.versionOf(manifest, Resources.npmVersionField, this.displayName);
-      }
-      const tagsAddress = `${this.registry}${Resources.npmDistTagsPrefix}${this.packageName}${Resources.npmDistTagsSuffix}`;
-      const tags = await this.readAsync(tagsAddress, Resources.jsonContentType, signal);
-      const latest = NpmFoundInstallation.versionOf(tags, Resources.npmLatestTag, this.displayName);
-      if (NpmFoundInstallation.isReleaseIn(latest, major))
+      const latest = this.releaseOf(await this.readAsync(`${this.registry}${this.packageName}${Resources.npmLatestSuffix}`, Resources.jsonContentType, signal));
+      if (Object.isNull(major) || NpmFoundInstallation.isReleaseIn(latest.version, major))
         return latest;
       return this.newestIn(await this.readAsync(`${this.registry}${this.packageName}`, Resources.npmAbbreviatedContentType, signal), major);
     });
@@ -138,10 +152,11 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     return await response.text();
   }
 
-  private newestIn(text: string, major: string): string {
+  private newestIn(text: string, major: string): NpmRelease {
     let versions: readonly string[];
     try {
-      versions = Object.keys(JsonReader.parse(text).readObject(Resources.npmVersionsField).toJson());
+      const released = JsonReader.parse(text).readObject(Resources.npmVersionsField);
+      versions = Object.keys(released.toJson()).filter(t => !released.readObject(t).hasField(Resources.npmDeprecatedField));
     }
     catch (error) {
       throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(this.displayName), error);
@@ -151,7 +166,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
       .reduce<string | null>((best, t) => Object.isNull(best) || SemanticVersion.parse(t).compareTo(SemanticVersion.parse(best)) > 0 ? t : best, null);
     if (Object.isNull(newest))
       throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(this.displayName));
-    return newest;
+    return new NpmRelease(newest, false);
   }
 
   private static isReleaseIn(version: string, major: string): boolean {
@@ -159,16 +174,19 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     return Resources.releaseVersionPattern.test(version) && Object.isNull(parsed.preRelease) && parsed.major === major;
   }
 
-  private static versionOf(text: string, field: string, name: string): string {
+  private releaseOf(text: string): NpmRelease {
     let version: string | undefined;
+    let isWithdrawn: boolean;
     try {
-      version = JsonReader.parse(text).readOptionalString(field);
+      const manifest = JsonReader.parse(text);
+      version = manifest.readOptionalString(Resources.npmVersionField);
+      isWithdrawn = manifest.hasField(Resources.npmDeprecatedField);
     }
     catch (error) {
-      throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(name), error);
+      throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(this.displayName), error);
     }
     if (Object.isUndefined(version) || !Resources.releaseVersionPattern.test(version))
-      throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(name));
-    return version;
+      throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(this.displayName));
+    return new NpmRelease(version, isWithdrawn);
   }
 }

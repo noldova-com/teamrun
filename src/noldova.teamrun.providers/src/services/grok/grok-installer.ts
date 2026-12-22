@@ -62,6 +62,10 @@ export class GrokInstaller implements IProviderKindInstallation {
     return null;
   }
 
+  public get comesWithTeamRun(): boolean {
+    return true;
+  }
+
   public get isInstalled(): boolean {
     return !Object.isNull(this.locate());
   }

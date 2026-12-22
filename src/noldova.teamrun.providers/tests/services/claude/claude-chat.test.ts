@@ -2154,6 +2154,33 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async closesEachKeptClaudeCodeNowAndTheBusyOneAfterItsTurnForAnUpdate(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const idle = new FakeClaudeQuery([SdkMessages.init("s-1112", "none", null, []), SdkMessages.success("s-1112", "Done"), new WaitForCloseStep()]);
+    const busy = new FakeClaudeQuery([SdkMessages.init("s-1113", "none", null, []), gate, SdkMessages.success("s-1113", "Done"), new WaitForCloseStep()]);
+    host.factory.next = idle;
+    host.factory.queued.push(busy);
+    const listener = new RecordingTurnListener();
+
+    try {
+      await adapter.runTurn(host.createRequest("Start"), new RecordingTurnListener(), new AbortController().signal);
+      const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+      await Wait.until(() => listener.starts.length === 1, "The busy turn did not start.");
+
+      await adapter.retireProgramsAsync();
+      const whileBusy = [idle.closeCount, busy.closeCount];
+      gate.open();
+      const result = await running;
+      await Wait.until(() => busy.closeCount === 1, "The busy query was not closed after its turn.");
+
+      Assert.areEqual(JSON.stringify([[1, 0], TurnOutcome.Completed]), JSON.stringify([whileBusy, result.outcome]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public marksATurnItDoesNotHoldAsInterrupted(): void {
     const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const listener = new RecordingTurnListener();

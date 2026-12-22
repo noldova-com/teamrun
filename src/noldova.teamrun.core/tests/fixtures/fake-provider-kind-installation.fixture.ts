@@ -21,6 +21,9 @@ export class FakeProviderKindInstallation implements IProviderKindInstallation {
   public isInstalled: boolean = false;
   public foundPath: string | null = null;
   public notInstalledReason: string | null = null;
+  public comesWithTeamRun: boolean = false;
+  public replacesFilesInPlace: boolean = false;
+  public updatesWhenUnused: boolean = false;
   public versions: ProviderKindVersions = ProviderKindVersions.unknown;
   public holdReads: boolean = false;
   public read: Promise<ProviderKindVersions> = Promise.resolve(ProviderKindVersions.unknown);

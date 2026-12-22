@@ -49,6 +49,7 @@ export class Resources {
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
   public static readonly idleCompactionSetting: string = "teamrun.idleCompaction";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
   public static readonly claudeMemorySetting: string = "teamrun.claudeMemory";
   public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
@@ -163,6 +164,13 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
+  public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
+  public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
+  public static readonly showProvidersCommand: string = "showProviders";
+  public static readonly updateProviderCommand: string = "updateProvider";
+  public static readonly updateProviderAction: string = "Update";
+  public static readonly providerKindArgument: string = "kind";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
   public static readonly rewindWork: string = "A chat is rewinding.";
@@ -1042,6 +1050,22 @@ export class Resources {
 
   public static formatReplyFailed(name: string | null): string {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
+  }
+
+  public static formatProviderUpdateAvailable(name: string, version: string): string {
+    return `${name} ${version} is available`;
+  }
+
+  public static formatProviderUpdated(name: string, version: string): string {
+    return `${name} updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdated(name: string, version: string): string {
+    return `${name} couldn't be updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdatedReason(reason: string): string {
+    return `The version you had stays in use, and TeamRun tries again later.\n${reason}`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

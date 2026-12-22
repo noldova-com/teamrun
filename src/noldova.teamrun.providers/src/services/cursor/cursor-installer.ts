@@ -67,6 +67,10 @@ export class CursorInstaller implements IProviderKindInstallation {
     return !Object.isNull(this.release) && Object.isNull(this.extractor) ? Resources.tarCommandName : null;
   }
 
+  public get comesWithTeamRun(): boolean {
+    return true;
+  }
+
   public get isInstalled(): boolean {
     return !Object.isNull(this.locate());
   }

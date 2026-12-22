@@ -243,6 +243,7 @@ export { InstallRename } from "../services/installs/install-rename.js";
 export { InstallStaging } from "../services/installs/install-staging.js";
 export { ReleaseDownload } from "../services/installs/release-download.js";
 export { NpmGlobalPackage } from "../services/installs/npm-global-package.js";
+export { NpmOutput } from "../services/installs/npm-output.js";
 export { NpmFoundInstallation } from "../services/installs/npm-found-installation.js";
 export { FoundProgramInstallation } from "../services/installs/found-program-installation.js";
 export { UpdateHints } from "../services/executables/update-hints.js";

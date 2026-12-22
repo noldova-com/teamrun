@@ -80,6 +80,10 @@ export class CodexInstaller implements IProviderKindInstallation {
     return !Object.isNull(this.target) && Object.isNull(this.extractor) ? Resources.tarCommandName : null;
   }
 
+  public get updatesWhenUnused(): boolean {
+    return true;
+  }
+
   public get isInstalled(): boolean {
     return !Object.isNull(this.locate());
   }

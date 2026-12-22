@@ -94,6 +94,7 @@ import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
+import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
@@ -165,6 +166,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
+  private uses: ProviderUseGate = new ProviderUseGate();
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
   private leaveGrant: number;
@@ -269,6 +271,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
           ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
       await this.noteServersAsync(notes);
+      await this.enterUseAsync(adapter);
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
       const gate = this.launchGate;
@@ -323,6 +326,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void> {
+    this.keepUse(this.uses.use(adapter.descriptor.id));
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -380,6 +384,21 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public guardMode(gate: ModeGate): void {
     this.gate = gate;
+  }
+
+  public countUses(uses: ProviderUseGate): void {
+    this.uses = uses;
+  }
+
+  private async enterUseAsync(adapter: IProviderAdapter): Promise<void> {
+    const kind = adapter.descriptor.id;
+    if (this.uses.isHeld(kind))
+      await this.appendDetailAsync(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null);
+    this.keepUse(await this.uses.enterAsync(kind, this.run.signal));
+  }
+
+  private keepUse(use: Disposable): void {
+    void this.run.released.then(() => use[Symbol.dispose]());
   }
 
   public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {

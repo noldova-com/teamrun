@@ -57,6 +57,7 @@ import {
   type ProviderKindRegistry,
   AcpAgentsService,
   ProviderKindsService,
+  ProviderUpdates,
   ReadingPositionsService,
   RequestDispatcher,
   Resources as CoreResources,
@@ -107,6 +108,8 @@ import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
 import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
+import { ProviderUpdateNotices } from "./provider-update-notices.js";
+import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -183,6 +186,7 @@ export class RuntimePart implements IRuntimePart {
   private lasting: LastingWorkReport | null = null;
   private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
+  private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -242,6 +246,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.updates?.[Symbol.dispose]();
+    this.updates = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -410,6 +416,10 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
+    const updates = new ProviderUpdates(database.providerUpdates, kinds, ProviderUpdatesSetting.readerOf(context.settings), new ProviderUpdateNotices(context),
+      new NodeTimer(), context.log);
+    this.updates = updates;
+    await updates.startAsync();
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
