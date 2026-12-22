@@ -27,10 +27,13 @@ export class WindowsProcesses {
   public static readonly PROCESSES_SCRIPT: string = `${WindowsProcesses.LISTING}; Get-Listed '' | ForEach-Object { '{0} {1} {2} {3} {4}' -f $_.ProcessId, `
     + "$_.ParentProcessId, $(if ($_.CreationDate) { [string]$_.CreationDate.ToUniversalTime().Ticks } else { '' }), "
     + "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.Name)), [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_.CommandLine)) }";
+  public static readonly CRASH_HANDLER: string = "--type=crashpad-handler";
   private static readonly HOLDERS_QUERY: string = `$ErrorActionPreference = "Stop"; ${WindowsProcesses.LISTING}; $held = @(Get-Listed '' | Where-Object { `
     + `$_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($env:${WindowsProcesses.WORK_VARIABLE}, [StringComparison]::OrdinalIgnoreCase) -ge 0 })`;
   private static readonly HOLDERS_LIST: string = "$held | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }";
   private static readonly HOLDERS_END: string = [
+    `$recorders = @($held | Where-Object { $_.CommandLine.Contains('${WindowsProcesses.CRASH_HANDLER}') })`,
+    `$held = @($held | Where-Object { -not $_.CommandLine.Contains('${WindowsProcesses.CRASH_HANDLER}') })`,
     `if ($held.Count -gt 0) { $until = [DateTime]::UtcNow.AddSeconds(${WindowsProcesses.HOLDERS_WAIT_SECONDS}); foreach ($waited in $held) { try { `
       + "$left = [int][Math]::Max(0, ($until - [DateTime]::UtcNow).TotalMilliseconds); "
       + "$null = [System.Diagnostics.Process]::GetProcessById([int]$waited.ProcessId).WaitForExit($left) } catch { } } }",
@@ -47,7 +50,9 @@ export class WindowsProcesses {
       "; $before = @($near | Where-Object { $_.ProcessId -eq $id -and $_.CreationDate -ne $listed.CreationDate } | ForEach-Object { $_.CreationDate }) + [DateTime]::MaxValue" +
       "; $near | Where-Object { $_.ParentProcessId -eq $id -and $_.CreationDate -ge $listed.CreationDate -and $_.CreationDate -lt $before[0] }" +
       " | ForEach-Object { Stop-Listed $_ \" (started by $id)\" } }",
-    "$held | ForEach-Object { Stop-Listed $_ \"\" }"
+    "$held | ForEach-Object { Stop-Listed $_ \"\" }",
+    "foreach ($recorder in $recorders) { try { $process = [System.Diagnostics.Process]::GetProcessById([int]$recorder.ProcessId); $null = $process.Handle" +
+      "; if ([Math]::Abs(($process.StartTime - $recorder.CreationDate).TotalMilliseconds) -lt 1) { $process.Kill(); $process.WaitForExit() } } catch { } }"
   ].join("; ");
 
   public static list(): readonly ProcessStatus[] {
