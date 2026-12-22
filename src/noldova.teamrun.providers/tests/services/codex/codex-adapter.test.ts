@@ -7,7 +7,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +39,7 @@ import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
+import { RealCodex } from "../../fixtures/real-codex.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
@@ -5933,11 +5933,13 @@ export class CodexAdapterTests {
   @TestData(false)
   @TestData(true)
   public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceUntilTheWakeEndedTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
-    await using host = new CodexTestHost();
+    await using codex = await RealCodex.start();
+    const { host } = codex;
     await using model = await ScriptedResponsesServer.start();
     await using docs = await CountingMcpServer.start();
     const firstEnded = Promise.withResolvers<void>();
     model.answer = async (tools, conversation) => {
+      codex.mark(`model request with ${String(tools.length)} tools`);
       if (!conversation.includes("Start the helper") && !conversation.includes("Again")) {
         await firstEnded.promise;
         return [model.text("Helper done.")];
@@ -5953,38 +5955,39 @@ export class CodexAdapterTests {
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
-    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
-      ProviderTimings.createDefault());
+    const adapter = codex.createAdapter();
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
     const follower = new RecordingTurnListener();
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("codex", "fake-model", null, null, null, false, null);
-    const diagnostic = (step: string) => (): string => `${step}: ${JSON.stringify([docs.methods, follower.texts])}`;
+    let hasPassed = false;
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
     let again: TurnResult | null = null;
     let atWake: readonly string[] = [];
     try {
-      first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null, null, {}, false, null,
-        [definition]), listener, AbortSignal.timeout(20_000));
-      Assert.areEqual(TurnOutcome.Completed, first.outcome, String(first.error));
+      first = await codex.stepAsync("the first turn", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null,
+        null, {}, false, null, [definition]), listener, AbortSignal.timeout(20_000)), 25_000, 25_000);
+      Assert.areEqual(TurnOutcome.Completed, first.outcome, `${String(first.error)} ${codex.seen}`);
       firstEnded.resolve();
-      reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
+      reply = await codex.stepAsync("the wake", woken, 20_000, 25_000, () => ` ${JSON.stringify([docs.methods, follower.texts])}`);
       atWake = [...docs.methods];
-      again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null, {}, false, null,
-        readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000));
+      again = await codex.stepAsync("the turn after the wake", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings,
+        first.nativeSessionId, [], null, null, {}, false, null, readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000, 25_000);
+      hasPassed = [first, reply, again].every(t => t.outcome === TurnOutcome.Completed);
     }
     finally {
       firstEnded.resolve();
-      await adapter.shutdown();
+      await codex.closeAsync(hasPassed);
     }
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
     const woke = model.conversations.filter(t => t.includes(CoreResources.instructionDefaultOf(InstructionKey.CodexWake)) && t.includes("> Helper done.") && !t.includes("Again")).length;
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
-      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), JSON.stringify([first?.error, reply?.error, again?.error, codex.seen]));
+    Assert.areEqual(String.empty, codex.asked.join(), codex.seen);
     Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
     Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));
     Assert.areEqual(readOnly, woke === 0, `the model got ${String(woke)} requests carrying the ended sub-agent before Again`);
@@ -6027,21 +6030,24 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async passesTheChosenLevelToTheModelServerInARealCodexTurnAsync(): Promise<void> {
-    await using host = new CodexTestHost();
+    await using codex = await RealCodex.start();
+    const { host } = codex;
     await using model = await ScriptedResponsesServer.start();
     const provider = host.createProvider().withServerAddress(model.address);
-    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
-      ProviderTimings.createDefault());
+    const adapter = codex.createAdapter();
+    let hasPassed = false;
     try {
-      const result = await adapter.runTurn(host.createRequest("Hello", provider, null, "fake-model", "max"), new RecordingTurnListener(),
-        AbortSignal.timeout(20_000));
+      const result = await codex.stepAsync("the turn", adapter.runTurn(host.createRequest("Hello", provider, null, "fake-model", "max"),
+        new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000, 25_000);
 
-      Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
-      Assert.areEqual(JSON.stringify(["max"]), JSON.stringify(model.efforts));
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, `${String(result.error)} ${codex.seen}`);
+      Assert.areEqual(JSON.stringify(["max"]), JSON.stringify(model.efforts), codex.seen);
+      hasPassed = true;
     }
     finally {
-      await adapter.shutdown();
+      await codex.closeAsync(hasPassed);
     }
+    Assert.areEqual(String.empty, codex.asked.join(), codex.seen);
   }
 
   @TestMethod
@@ -6069,10 +6075,6 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
-  }
-
-  private static realCodex(): string {
-    return createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js");
   }
 
   private static threadOf(listener: RecordingTurnListener): string {

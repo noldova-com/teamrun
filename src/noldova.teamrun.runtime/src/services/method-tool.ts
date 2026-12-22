@@ -20,8 +20,8 @@ import {
 } from "@noldova/desktop.runtime";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import type { IChatsService } from "@noldova/teamrun.core";
-import { ChatFolderAttachParams, MethodName, Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
+import type { IChatsService, ISenderTokens } from "@noldova/teamrun.core";
+import { ChatFolderAttachParams, MethodName, Organization, OrganizationParent, Resources as ProtocolResources, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -42,9 +42,10 @@ export class MethodTool implements IToolHandler {
   private readonly chats: IChatsService;
   private readonly placer: IMethodHandler | null;
   private readonly opener: IMethodHandler | null;
+  private readonly senders: ISenderTokens | null;
 
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
-    placer: IMethodHandler | null = null, opener: IMethodHandler | null = null) {
+    placer: IMethodHandler | null = null, opener: IMethodHandler | null = null, senders: ISenderTokens | null = null) {
     this.moduleId = moduleId;
     this.change = change;
     this.handler = handler;
@@ -52,6 +53,7 @@ export class MethodTool implements IToolHandler {
     this.chats = chats;
     this.placer = placer;
     this.opener = opener;
+    this.senders = senders;
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
@@ -69,8 +71,10 @@ export class MethodTool implements IToolHandler {
     const counted = this.change.guard === ChangeGuard.ChatFiles ? 0 : asked?.files ?? null;
     const counts = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
     const folder = asked?.folder ?? null;
-    const sent = Object.isNull(folder) ? counts
+    const placed = Object.isNull(folder) ? counts
       : { ...counts, [Object.hasOwn(counts, Resources.rootPathField) ? Resources.rootPathField : Resources.folderField]: folder };
+    const token = this.senders?.senderTokenOf(call.session) ?? null;
+    const sent = Object.isNull(token) ? placed : { ...placed, [ProtocolResources.senderTokenField]: token };
     call.markSending();
     const result = await this.sendAsync(call, sent);
     const origin = Resources.formatToolOrigin(this.change.descriptor.name);

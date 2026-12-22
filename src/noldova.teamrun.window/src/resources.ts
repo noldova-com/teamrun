@@ -24,6 +24,7 @@ import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
 import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
+import type { AskedMessage } from "./app/models/asked-message";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -32,6 +33,7 @@ import { PanStep } from "./app/models/pan-step";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
 import { ToolStepWords } from "./app/models/tool-step-words";
+import type { WakeEnding } from "./app/models/wake-ending";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
@@ -967,6 +969,7 @@ export class Resources {
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly wakeOutcomeSeparator: string = " · ";
   public static readonly lastNameSeparator: string = " and ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
@@ -3130,13 +3133,23 @@ export class Resources {
     return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
-  public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null): string {
-    if (status === MessageStatus.Cancelled)
-      return `${name}'s reply was cancelled.`;
-    if (status === MessageStatus.Failed)
-      return `${name}'s reply failed.`;
-    if (status === MessageStatus.Interrupted)
-      return `${name}'s reply was interrupted.`;
+  public static formatWakeReplyOutcome(status: MessageStatus, ending: WakeEnding | null): string {
+    if (ending?.isStop === true) {
+      const by = `by ${ending.stoppedBy ?? "you"}`;
+      return ending.count === 1 ? `Stopped ${by}` : `${ending.count} replies stopped ${by}`;
+    }
+    const words = status === MessageStatus.Completed ? "Didn't start" : status;
+    return Object.isNullOrUndefined(ending?.reason) ? words : `${words}: ${ending.reason}`;
+  }
+
+  public static formatAskedMessages(asked: readonly AskedMessage[]): string {
+    const lines = asked.map(t => `- ${t.text.replace(Resources.markdownPunctuationPattern, Resources.markdownPunctuationEscape)}${t.isUnread ? " (not read)" : String.empty}`);
+    return `${asked.length === 1 ? "For the message:" : "For the messages:"}${Resources.paragraphSeparator}${lines.join(Resources.lineSeparator)}`;
+  }
+
+  public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null, ending: WakeEnding | null = null): string {
+    if (status !== MessageStatus.Completed || !Object.isNull(ending))
+      return `${name}${Resources.wakeOutcomeSeparator}${Resources.formatWakeReplyOutcome(status, ending)}`;
     return Object.isNull(text) ? `${name} replied without text.` : `${name} replied:`;
   }
 

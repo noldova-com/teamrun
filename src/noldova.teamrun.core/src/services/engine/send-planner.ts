@@ -248,10 +248,12 @@ export class SendPlanner {
             used.turns, transaction));
         const isAwaited = params.wakeWhenDone && !Object.isNull(origin) && origin.message.chatId !== chat.id;
         const pending = isAwaited ? prepared.map(t => t.withAwaited()) : prepared;
-        const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0
-          ? new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, origin.message.chatId, origin.message.id, chat.id,
-            pending.map(t => t.message.id), ChatWakeState.Waiting, null, origin.hop, now)
-          : null;
+        const watchOf = (origin: ReplyWork, watched: readonly ReplyWork[], isQuiet: boolean): ChatWake =>
+          new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, origin.message.chatId, origin.message.id, chat.id,
+            watched.map(t => t.message.id), ChatWakeState.Waiting, null, origin.hop, now, null, isQuiet ? used.turns + 1 : null,
+            [], null, null, isQuiet);
+        const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0 ? watchOf(origin, pending, false) : null;
+        const quiet = params.wakeWhenDone || Object.isNull(origin) || origin.message.chatId === chat.id ? [] : pending.map(t => watchOf(origin, [t], true));
         let joined = false;
         for (const participant of called) {
           const member = new ChatMemberParams(chat.id, participant.id);
@@ -265,8 +267,8 @@ export class SendPlanner {
           await this.messages.insertAsync(item.message, transaction);
         const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds, pending.map(t => t.message.teammateId),
           transaction);
-        if (!Object.isNull(wake))
-          await this.wakes.addAsync(wake, transaction);
+        for (const watch of Object.isNull(wake) ? quiet : [wake])
+          await this.wakes.addAsync(watch, transaction);
         if (!Object.isNull(opening))
           await this.chats.giveTitleAsync(chat.id, new ChatTitle(opening).text, transaction);
         if (!Object.isNull(waitingId))

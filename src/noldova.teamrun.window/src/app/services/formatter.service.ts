@@ -32,7 +32,9 @@ import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
 import { SustainHandover } from "../models/sustain-handover";
 import type { ToolStepWords } from "../models/tool-step-words";
+import { AskedMessage } from "../models/asked-message";
 import { WakeChat } from "../models/wake-chat";
+import { WakeEnding } from "../models/wake-ending";
 import { WakeReceived } from "../models/wake-received";
 import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
@@ -232,12 +234,24 @@ export class FormatterService {
       const kind = FormatterService.oldLostTaskOf(detail.text);
       return Object.isNull(kind) ? new WakeReceived(null, [], null, null) : new WakeReceived(null, [], ProtocolResources.wakeLostEnd, new WakeTask(kind, null, null, null));
     }
-    return new WakeReceived(chatId, replies.filter(t => FormatterService.isJsonObject(t)).flatMap(t => {
+    return new WakeReceived(chatId, WakeReply.joinStops(replies.filter(t => FormatterService.isJsonObject(t)).flatMap(t => {
         const name = t[ProtocolResources.nameField];
         const status = t[ProtocolResources.statusField];
         const text = t[ProtocolResources.textField];
-        return Object.isString(name) && FormatterService.isMessageStatus(status) ? [new WakeReply(name, status, Object.isString(text) ? text : null)] : [];
-      }), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
+        return Object.isString(name) && FormatterService.isMessageStatus(status)
+          ? [new WakeReply(name, status, Object.isString(text) ? text : null, FormatterService.wakeEndingOf(t))] : [];
+      })), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
+  }
+
+  private static wakeEndingOf(reply: JsonObject): WakeEnding | null {
+    if (!Object.isString(reply[ProtocolResources.endingField]))
+      return null;
+    const reason = reply[ProtocolResources.reasonField];
+    const stop = reply[ProtocolResources.stopField];
+    const stoppedBy = reply[ProtocolResources.stoppedByField];
+    const asked = reply[ProtocolResources.askedField];
+    return new WakeEnding(Object.isString(reason) ? reason : null, Object.isString(stop) ? stop : null, Object.isString(stoppedBy) ? stoppedBy : null,
+      Object.isString(asked) ? [new AskedMessage(asked, reply[ProtocolResources.unreadField] === true)] : []);
   }
 
   private static wakeTaskOf(task: JsonObject): WakeTask | null {
