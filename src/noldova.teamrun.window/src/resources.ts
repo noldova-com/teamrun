@@ -3414,10 +3414,6 @@ export class Resources {
     return `${size} in ${chats === 1 ? "1 chat" : `${chats} chats`}`;
   }
 
-  public static formatShowMore(count: number): string {
-    return `Show ${count} more`;
-  }
-
   public static formatScratchToday(time: string): string {
     return `${Resources.scratchTodayLabel}, ${time}`;
   }
