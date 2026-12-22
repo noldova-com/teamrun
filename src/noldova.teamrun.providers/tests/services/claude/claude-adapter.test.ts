@@ -7112,7 +7112,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @Timeout(60_000)
+  @Timeout(300_000)
   @TestData(null, 406)
   @TestData(3, 3)
   public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
