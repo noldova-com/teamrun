@@ -56,4 +56,23 @@ test.describe("Windows process scripts", () => {
       rmSync(work, { recursive: true, force: true });
     }
   });
+
+  test("ends the app's crash handler without waiting for it or naming it", async () => {
+    const work = mkdtempSync(join(tmpdir(), "tre-holders-"));
+    const handler = spawn(process.execPath, ["-e", KEEP_SCRIPT, "--", WindowsProcesses.CRASH_HANDLER, work], { stdio: "ignore", windowsHide: true });
+    const environment = { ...process.env, [WindowsProcesses.WORK_VARIABLE]: work };
+    try {
+      const listed = WindowsScriptChecks.answerOf(WindowsProcesses.holdersScript(false), environment);
+      const begun = performance.now();
+      const ended = WindowsScriptChecks.answerOf(WindowsProcesses.holdersScript(true), environment);
+      const hasWaited = performance.now() - begun >= WindowsProcesses.HOLDERS_WAIT_SECONDS * 1_000;
+
+      expect([listed.lines, ended.status, ended.lines, hasWaited, WindowsScriptChecks.runs(Number(handler.pid))])
+        .toEqual([[`${handler.pid} node.exe`, WindowsScriptChecks.NO_MODULES], 0, [WindowsScriptChecks.NO_MODULES], false, false]);
+    }
+    finally {
+      handler.kill();
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
 });
