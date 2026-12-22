@@ -76,9 +76,14 @@ export class MessageChangeHost implements AsyncDisposable {
   }
 
   public async saveAsync(id: string, sequence: number, json: string = MessageChangeHost.jsonOf(id)): Promise<void> {
-    await this.connection.executeAsync(new SqlQuery(
-      "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
-      [id, sequence, json, MessageChangeHost.TIME, MessageChangeHost.TIME]));
+    await this.connection.executeAsync(MessageChangeHost.insertOf(id, sequence, json));
+  }
+
+  public async saveAllAsync(ids: readonly string[], jsonOf: (id: string) => string): Promise<void> {
+    await this.connection.runInTransactionAsync(async t => {
+      for (const [i, id] of ids.entries())
+        await t.executeAsync(MessageChangeHost.insertOf(id, i + 1, jsonOf(id)));
+    });
   }
 
   public async copyAsync(id: string, operation: ChangeOperation = ChangeOperation.Insert, payload: string = MessageChangeHost.jsonOf(id)): Promise<void> {
@@ -124,6 +129,11 @@ export class MessageChangeHost implements AsyncDisposable {
 
   private get logFile(): string {
     return join(this.directory.path, `${Resources.databaseFileName}${MessageChangeHost.LOG}`);
+  }
+
+  private static insertOf(id: string, sequence: number, json: string): SqlQuery {
+    return new SqlQuery("INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
+      [id, sequence, json, MessageChangeHost.TIME, MessageChangeHost.TIME]);
   }
 
   private static frameBytesOf(log: Buffer): number {

@@ -339,8 +339,7 @@ export class MessageCompactionTests {
   }
 
   private static async saveAllAsync(host: MessageChangeHost, ids: readonly string[]): Promise<readonly string[]> {
-    for (const [i, id] of ids.entries())
-      await host.saveAsync(id, i + 1, MessageCompactionTests.jsonOf(id));
+    await host.saveAllAsync(ids, t => MessageCompactionTests.jsonOf(t));
     return ids.map(t => MessageCompactionTests.jsonOf(t));
   }
 
