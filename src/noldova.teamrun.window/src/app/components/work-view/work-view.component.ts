@@ -13,7 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import { GitHubLooks } from "@noldova/git.github.window";
 import { CheckState, ReferenceState } from "@noldova/git.hosting.protocol";
 import { NameOrder } from "@noldova/teamrun.protocol";
-import { AvatarComponent, AvatarSize, ChoicePillsComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarSize, ChoicePillsComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { TeammateSourceState } from "../../enums/teammate-source-state";
@@ -42,7 +42,7 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [ChatStoreService.provider],
   templateUrl: "./work-view.component.html",
   styleUrl: "./work-view.component.css",
-  imports: [AvatarComponent, ChoicePillsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
+  imports: [ChoicePillsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
 })
 export class WorkViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -200,7 +200,7 @@ export class WorkViewComponent {
     const teammateIds = this.teammateIds();
     const groups = teammateIds.map(id => this.teammateGroup(id, open.filter(t => this.teammateLists.hasRecorded(id, t.item.url) === true),
       [...numbered.values()].filter(t => this.teammateLists.hasRecorded(id, t.url) === true), [], this.isPending()));
-    return [...groups, new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, open.filter(t => this.isNobodys(t.item.url)),
+    return [...groups, new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, open.filter(t => this.isNobodys(t.item.url)),
       [...numbered.values()].filter(t => this.isNobodys(t.url)), [], this.isPending())];
   }
 
@@ -214,13 +214,13 @@ export class WorkViewComponent {
       return this.teammateGroup(id, items, numbered, unread, isPending);
     });
     const areOwnersKnown = this.teammateIds().every(t => this.teammateLists.isRecordRead(t));
-    return [...groups, ...[...this.otherChats()].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, list.items,
+    return [...groups, ...[...this.otherChats()].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, list.items,
       list.numbered, list.unread, list.isPending || !areOwnersKnown))];
   }
 
   private teammateGroup(teammateId: string, items: readonly ChatPullRequest[], numbered: readonly NumberedPullRequest[],
     unread: readonly SourceFailure[], isPending: boolean): WorkGroup {
-    return new WorkGroup(this.keyOf(teammateId), this.teammateNameOf(teammateId), this.store.teammate(teammateId), items, numbered, unread, isPending);
+    return new WorkGroup(this.keyOf(teammateId), this.teammateNameOf(teammateId), this.store.teammate(teammateId), false, items, numbered, unread, isPending);
   }
 
   private teammateNameOf(teammateId: string): string {

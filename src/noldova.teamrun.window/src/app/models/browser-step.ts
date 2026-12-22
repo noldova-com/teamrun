@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { Resources as ProtocolResources, ShownSize } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { BrowserStepPhase } from "../enums/browser-step-phase";
@@ -22,6 +22,7 @@ export class BrowserStep {
   public readonly failureCode: string | null;
   public readonly failureModuleCode: string | null;
   public readonly storedPath: string | null;
+  public readonly storedSize: ShownSize | null;
   public readonly decisionNote: string | null;
   public readonly isAllowedWithoutAsking: boolean;
 
@@ -39,6 +40,7 @@ export class BrowserStep {
     this.failureCode = BrowserStep.textOf(failure[ProtocolResources.failureCodeField]);
     this.failureModuleCode = BrowserStep.textOf(failure[ProtocolResources.failureModuleCodeField]);
     this.storedPath = BrowserStep.textOf(payload[Resources.storedPathField]);
+    this.storedSize = ShownSize.ofPayload(payload);
     this.decisionNote = BrowserStep.decisionNoteOf(permission);
     this.isAllowedWithoutAsking = Object.isNull(this.failureCode) && (Object.isUndefined(payload[ProtocolResources.permissionField])
       ? Resources.isBrowserReading(tool) : BrowserStep.isAllowedAtLowRisk(permission));

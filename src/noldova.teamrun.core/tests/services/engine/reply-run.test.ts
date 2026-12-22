@@ -2806,6 +2806,33 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public storesTheSizeAPictureShowsAtBesideItsPathInTheStepItIsSavedWith(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d", "hex"), Buffer.from("IHDR", "latin1"), Buffer.from("00000280000001e00806000000", "hex"),
+        Buffer.alloc(4), Buffer.from("00000009", "hex"), Buffer.from("pHYs", "latin1"), Buffer.from("000016250000162501", "hex"), Buffer.alloc(4)]).toString("base64");
+      const shot = { servedTool: "browser_screenshot", servedInput: {} };
+      const drawn = { itemType: "imageGeneration", mediaType: "image/png", savedPath: null };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Generated image", { ...drawn, imageData: png }, null),
+        new TurnDetail(DetailKind.Note, "Generated image", { ...drawn, imageData: ReplyRunTests.png }, null),
+        new TurnDetail(DetailKind.Note, "Screenshot", shot, "s1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_screenshot", {}, { page: ReplyRunTests.cart }, { data: png, mediaType: "image/png" })),
+        new TurnDetail(DetailKind.Note, "Screenshot", shot, "s1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const pathOf = (sequence: number): string => join(host.directory.path, "images", `${reply.id}-${sequence}.png`);
+      const size = { shownWidth: 320, shownHeight: 240 };
+      Assert.areEqual(JSON.stringify([
+        { ...drawn, imageData: null, storedPath: pathOf(0), ...size },
+        { ...drawn, imageData: null, storedPath: pathOf(1) },
+        { ...shot, page: ReplyRunTests.cart, storedPath: pathOf(2), ...size }
+      ]).toLowerCase(), JSON.stringify(ReplyRunTests.notesOf(reply)).toLowerCase());
+    });
+  }
+
+  @TestMethod
   public addsEachRecordToTheFirstStepOfItsCallStoresItsImageAndKeepsItWhenTheStepIsReportedAgain(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       const click = { servedTool: "browser_click", servedInput: { ref: "e5", element: "Pay" } };

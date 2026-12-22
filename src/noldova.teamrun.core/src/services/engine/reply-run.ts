@@ -45,6 +45,7 @@ import { type ChatMember,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
+  ShownSize,
   SubAgent,
   SubAgentStatus,
   WrittenImageReader
@@ -98,6 +99,7 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
+import { ImageSizeReader } from "./image-size.reader.js";
 import { CommandWrites } from "./command-writes.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { OwedWakes } from "./owed-wakes.js";
@@ -372,6 +374,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get messageId(): string {
     return this.message.id;
+  }
+
+  public get latest(): Message {
+    return this.message;
   }
 
   public get isDispatched(): boolean {
@@ -906,22 +912,23 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const mediaType = payload[Resources.mediaTypeField];
     if (!Object.isString(data) || !Object.isString(mediaType))
       return detail;
-    const path = this.writeImage(data, mediaType, this.message.details.length);
-    if (Object.isNull(path))
+    const image = this.writeImage(data, mediaType, this.message.details.length);
+    if (Object.isNull(image))
       return detail;
 
-    return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, [Resources.storedPathField]: path },
+    return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, ...image },
       detail.providerItemId, null, detail.typed);
   }
 
-  private writeImage(data: string, mediaType: string, sequence: number): string | null {
+  private writeImage(data: string, mediaType: string, sequence: number): JsonObject | null {
     const extension = Resources.imageExtensions[mediaType];
     if (Object.isUndefined(extension))
       return null;
     mkdirSync(this.imagesDirectory, { recursive: true });
     const path = join(this.imagesDirectory, Resources.formatImageFileName(this.message.id, sequence, extension));
-    writeFileSync(path, Buffer.from(data, Resources.base64Encoding));
-    return path;
+    const bytes = Buffer.from(data, Resources.base64Encoding);
+    writeFileSync(path, bytes);
+    return { [Resources.storedPathField]: path, ...ShownSize.ofHeader(ImageSizeReader.readBuffer(bytes))?.toJson() };
   }
 
   private withRecordOf(detail: TurnDetail, sequence: number): TurnDetail {
@@ -974,10 +981,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
-    const path = Object.isNull(record.image) ? null : this.writeImage(record.image.data, record.image.mediaType, sequence);
+    const image = Object.isNull(record.image) ? {} : this.writeImage(record.image.data, record.image.mediaType, sequence);
     this.hold(id, new ToolCallRecord(record.tool, record.input, {
       ...record.fields,
-      ...Object.isNull(path) ? {} : { [Resources.storedPathField]: path },
+      ...image,
       ...Object.isNull(record.permission) ? {} : { [ProtocolResources.permissionField]: this.permissionOf(record.permission) }
     }));
   }
