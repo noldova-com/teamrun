@@ -17,7 +17,7 @@ import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 @TestClass
 export class PictureSizeFieldsTests {
   private static readonly addSizes: string = "UPDATE messages SET json = json_set(json, '$.pictureSizes', json(?), "
-    + "'$.attachments[0].shownWidth', 120, '$.attachments[0].shownHeight', 60) WHERE id = ?";
+    + "'$.attachments[0].laterWidth', 120, '$.attachments[0].laterHeight', 60) WHERE id = ?";
   private static readonly sizes: string = JSON.stringify([{ path: "D:\\repo\\sun é \u{1f600}.png", width: 120, height: 60.5 }]);
 
   @TestMethod
@@ -31,7 +31,7 @@ export class PictureSizeFieldsTests {
 
     const stored = await OpenReply.readStoredAsync(host.context);
     Assert.isTrue(plain.includes("\"stored"));
-    Assert.isTrue(stored.includes("pictureSizes") && stored.includes("shownWidth"));
+    Assert.isTrue(stored.includes("pictureSizes") && stored.includes("laterWidth"));
     Assert.areEqual(before, await PictureSizeFieldsTests.listedAsync(host, reply));
     Assert.areEqual(before, JSON.stringify([reply.toJson()]));
     Assert.isFalse(host.log.lines.some(t => t.includes("couldn't be read whole")));
@@ -56,7 +56,7 @@ export class PictureSizeFieldsTests {
   private static async savedAsync(host: CoreHost): Promise<Message> {
     const reply = (await OpenReply.createAsync(host))
       .withDetail(new MessageDetail(5, DetailKind.Command, "ls", { command: "ls", output: "long é \u{1f600} \"quoted\" ".repeat(400) }, "t"))
-      .withDetail(new MessageDetail(6, DetailKind.Note, "Generated image", { storedPath: "/data/images/sun.png", width: 120, height: 60 }, "t"))
+      .withDetail(new MessageDetail(6, DetailKind.Note, "Generated image", { storedPath: "/data/images/sun.png", shownWidth: 120, shownHeight: 60 }, "t"))
       .withStatus(MessageStatus.Completed, "t2");
     await host.messages.updateAsync(reply);
     return reply;

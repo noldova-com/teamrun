@@ -269,6 +269,32 @@ export class AttachmentStoreTests {
   }
 
   @TestMethod
+  public async recordsTheSizeAnImageShowsAtByItsDensityHoweverItIsSaved(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const store = new AttachmentStore(directory.path);
+    const bytes = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d", "hex"), Buffer.from("IHDR", "latin1"), Buffer.from("00000280000001e00806000000", "hex"),
+      Buffer.alloc(4), Buffer.from("00000009", "hex"), Buffer.from("pHYs", "latin1"), Buffer.from("000016250000162501", "hex"), Buffer.alloc(4)]);
+    const png = bytes.toString("base64");
+    const huge = Buffer.from(bytes);
+    huge.fill(0xff, 16, 24);
+    const photo = join(directory.path, "photo.png");
+    writeFileSync(photo, bytes);
+
+    const [image, text, lying] = store.save([new AttachmentInput("a.png", "image/png", png, null), new AttachmentInput("a.txt", "text/plain", png, null),
+      new AttachmentInput("b.png", "image/png", huge.toString("base64"), null)]);
+    const [drafted] = store.saveDraft("c", [new AttachmentInput("d.png", "image/png", png, null)]);
+    Assert.isDefined(image);
+    Assert.isDefined(drafted);
+    const [kept] = store.saveDraft("c", [new AttachmentInput(drafted.name, drafted.mediaType, null, drafted.path)]);
+    const opened = await AttachmentStoreTests.prepareOpenedAsync(store, "photo.png", "image/png", photo);
+
+    for (const attachment of [image, drafted, kept, opened, store.locateSaved(image)])
+      Assert.areEqual("640x480 320x240", `${attachment?.width}x${attachment?.height} ${attachment?.shownSize?.width}x${attachment?.shownSize?.height}`);
+    Assert.isNull(text?.shownSize);
+    Assert.isNull(lying?.shownSize);
+  }
+
+  @TestMethod
   public loadsASavedFileOnlyWhileItIsStillTheFileThatWasSaved(): void {
     using directory = new TemporaryDataDirectory();
     const store = new AttachmentStore(directory.path);

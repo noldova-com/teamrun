@@ -15,7 +15,7 @@ import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve,
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type AttachmentInput, ErrorCode, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type AttachmentInput, ErrorCode, MessageAttachment, Resources as ProtocolResources, ShownSize } from "@noldova/teamrun.protocol";
 
 import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import { Guid } from "../../models/guid.js";
@@ -51,7 +51,8 @@ export class AttachmentStore {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
     const path = await this.createAsync(input.name, input.mediaType, this.drafts, target => AttachmentStore.copyAsync(source, target, before));
     const size = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType) ? ImageSizeReader.readFile(path) : null;
-    return new MessageAttachment(input.name, input.mediaType, before.size, path, size?.width ?? null, size?.height ?? null);
+    return new MessageAttachment(input.name, input.mediaType, before.size, path, size?.width ?? null, size?.height ?? null,
+      ShownSize.ofHeader(size));
   }
 
   public discardPrepared(attachment: MessageAttachment): void {
@@ -175,7 +176,8 @@ export class AttachmentStore {
     const stat = AttachmentStore.orNotFound(attachment.path, () => statSync(path));
     if (!stat.isFile() || stat.size !== attachment.size)
       throw new ServiceException(ErrorCode.NotFound, Resources.attachmentChanged, [attachment.path]);
-    return new MessageAttachment(attachment.name, attachment.mediaType, attachment.size, path, attachment.width, attachment.height);
+    return new MessageAttachment(attachment.name, attachment.mediaType, attachment.size, path, attachment.width, attachment.height,
+      attachment.shownSize);
   }
 
   private saveInto(directory: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[] {
@@ -195,7 +197,8 @@ export class AttachmentStore {
           if (dirname(resolve(input.path)) === directory) {
             const kept = this.locate(input.path, input.mediaType, input.name);
             const size = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType) ? ImageSizeReader.readFile(kept.path) : null;
-            saved.push(new MessageAttachment(input.name, input.mediaType, kept.size, resolve(input.path), size?.width ?? null, size?.height ?? null));
+            saved.push(new MessageAttachment(input.name, input.mediaType, kept.size, resolve(input.path), size?.width ?? null, size?.height ?? null,
+              ShownSize.ofHeader(size)));
             continue;
           }
         }
@@ -308,7 +311,8 @@ export class AttachmentStore {
   private write(input: AttachmentInput, data: Buffer, directory: string): MessageAttachment {
     const path = this.create(input.name, input.mediaType, directory, file => writeFileSync(file, data));
     const size = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType) ? ImageSizeReader.readBuffer(data) : null;
-    return new MessageAttachment(input.name, input.mediaType, data.length, path, size?.width ?? null, size?.height ?? null);
+    return new MessageAttachment(input.name, input.mediaType, data.length, path, size?.width ?? null, size?.height ?? null,
+      ShownSize.ofHeader(size));
   }
 
   private create(name: string, mediaType: string, directory: string, fill: (file: number) => void): string {
