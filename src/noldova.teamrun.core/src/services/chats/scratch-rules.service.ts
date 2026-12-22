@@ -123,12 +123,24 @@ export class ScratchRulesService implements IScratchRulesService {
   private async usesAsync(signal: AbortSignal | undefined): Promise<ScratchUse[]> {
     const uses: ScratchUse[] = [];
     for (const { chatId } of await this.scratch.listAsync(signal)) {
-      const size = await this.scratch.measureAsync(new ChatScratchMeasureParams(chatId), signal);
-      const chat = size > 0 ? await this.chats.findAsync(chatId) : null;
-      if (!Object.isNull(chat))
-        uses.push(new ScratchUse(chat, size, !Object.isNull(await this.messages.findOpenReplyAsync(chatId))));
+      const use = await this.findUseAsync(chatId, signal);
+      if (!Object.isNull(use))
+        uses.push(use);
     }
     return uses;
+  }
+
+  private async findUseAsync(chatId: string, signal: AbortSignal | undefined): Promise<ScratchUse | null> {
+    try {
+      const size = await this.scratch.measureAsync(new ChatScratchMeasureParams(chatId), signal);
+      const chat = size > 0 ? await this.chats.findAsync(chatId) : null;
+      return Object.isNull(chat) ? null : new ScratchUse(chat, size, !Object.isNull(await this.messages.findOpenReplyAsync(chatId)));
+    }
+    catch (error) {
+      if (error instanceof ServiceException && error.info.name === ErrorCode.NotFound)
+        return null;
+      throw error;
+    }
   }
 
   private async cleanAsync(chosen: readonly ScratchUse[], signal?: AbortSignal): Promise<ScratchRulesResult> {

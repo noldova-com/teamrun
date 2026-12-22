@@ -98,7 +98,7 @@ export class ChatScratchService implements IChatScratchService {
     if (Object.isNull(release))
       throw ChatScratchService.inUse(params.chatId);
     try {
-      if (!Object.isNull(await this.messages.findOpenReplyAsync(params.chatId)))
+      if (this.engine.owesWake(params.chatId) || !Object.isNull(await this.messages.findOpenReplyAsync(params.chatId)))
         throw ChatScratchService.inUse(params.chatId);
       await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatScratchCleanChange);
       return await this.moveAsync(this.trash, params);

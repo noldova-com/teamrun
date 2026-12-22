@@ -15,8 +15,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { RequestDispatcher, Resources, ScratchRulesService } from "@noldova/teamrun.core";
-import { ChatCreateParams, ChatIdParams, ChatScratchSize, MessageSendParams, MethodName, Request, RequestedSettings, ScratchRules, ScratchRulesResult,
-  ScratchRulesRunParams } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, type ChatScratchMeasureParams, ChatScratchSize, MessageSendParams, MethodName, Request, RequestedSettings, ScratchRules,
+  ScratchRulesResult, ScratchRulesRunParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -53,6 +53,23 @@ export class ScratchRulesServiceTests {
     await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
 
     Assert.areEqual(`${old}:5,${exact}:6`, await ScratchRulesServiceTests.planAsync(host));
+  }
+
+  @TestMethod
+  public async choosesTheOtherChatsWhenOneIsDeletedWhileItCounts(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await ScratchRulesServiceTests.chatAsync(host, 42, 5);
+    const second = await ScratchRulesServiceTests.chatAsync(host, 41, 6);
+    const third = await ScratchRulesServiceTests.chatAsync(host, 40, 7);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    const measureAsync = host.scratch.measureAsync.bind(host.scratch);
+    mock.method(host.scratch, "measureAsync", async (params: ChatScratchMeasureParams, signal?: AbortSignal) => {
+      if (params.chatId === second)
+        await host.chats.deleteAsync(new ChatIdParams(second));
+      return await measureAsync(params, signal);
+    });
+
+    Assert.areEqual(`${first}:5,${third}:7`, await ScratchRulesServiceTests.planAsync(host));
   }
 
   @TestMethod

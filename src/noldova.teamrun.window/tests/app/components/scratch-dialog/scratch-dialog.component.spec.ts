@@ -229,6 +229,18 @@ describe("ScratchDialogComponent", () => {
     expect(question.text).toContain(Resources.formatScratchMoveAllText(5, null));
   });
 
+  it("counts the folders after one whose count fails", async () => {
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = t => t === "map-builds" ? Promise.reject(new Error("The count failed.")) : Promise.resolve();
+    });
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("The count failed."));
+    await ScratchDialogPart.countedAsync();
+
+    expect(chat.counted).toEqual(["map-builds", "photos"]);
+    expect(ScratchDialogPart.rows().filter(t => t.includes("Unknown"))).toEqual(["map-builds | Unknown | Mar 1, 4:40 PM"]);
+  });
+
   it("shows the first 200 of many items and the rest on Show more, and closes by Close", async () => {
     await createAsync(() => {
       chat.items = Array.from({ length: 203 }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));

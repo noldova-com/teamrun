@@ -13,9 +13,10 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatScratchService, RequestDispatcher, Resources, ScratchMeter, type TurnRequest } from "@noldova/teamrun.core";
+import { ChatScratchService, RequestDispatcher, Resources, ScratchMeter, TurnOutcome, type TurnRequest, TurnResult, TurnWake,
+  type WakeTurn } from "@noldova/teamrun.core";
 import { ChatCreateParams, ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchMeasureParams, CommandStartParams, MessageSendParams, MethodName,
-  Request, RequestedSettings, SenderEnvironment, SubAgentStartParams } from "@noldova/teamrun.protocol";
+  ObservedSettings, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -64,25 +65,39 @@ export class ChatScratchServiceTests {
   }
 
   @TestMethod
-  public async answersOtherRequestsWhileItCountsAVeryLargeFolder(): Promise<void> {
+  public async answersOtherRequestsWhileItCountsAFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
     const other = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = host.context.chatScratch.prepare(id);
-    for (let index = 0; index < 5_000; index++)
-      writeFileSync(join(folder, `${index}.txt`), "1");
+    writeFileSync(join(folder, "a.txt"), "123");
+    writeFileSync(join(folder, "b.txt"), "1234");
+    const began = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", async (path: string) => {
+      began.resolve();
+      await held.promise;
+      return await statAsync(path);
+    });
     let counted = false;
 
-    const count = host.scratch.measureAsync(new ChatScratchMeasureParams(id)).finally(() => {
-      counted = true;
-    });
-    let answers = 0;
-    for (; !counted && answers < 20; answers++)
-      await ChatScratchServiceTests.answerAsync(host, MethodName.ChatScratchRead, new ChatIdParams(other.id).toJson());
+    try {
+      const count = host.scratch.measureAsync(new ChatScratchMeasureParams(id)).finally(() => {
+        counted = true;
+      });
+      await began.promise;
+      const answer = ChatScratch.fromJson(await ChatScratchServiceTests.answerAsync(host, MethodName.ChatScratchRead, new ChatIdParams(other.id).toJson()));
+      const countedBefore = counted;
+      held.resolve();
 
-    Assert.areEqual(20, answers);
-    Assert.isFalse(counted);
-    Assert.areEqual(5_000, await count);
+      Assert.isFalse(answer.exists);
+      Assert.isFalse(countedBefore);
+      Assert.areEqual(7, await count);
+    }
+    finally {
+      stats.mock.restore();
+    }
   }
 
   @TestMethod
@@ -219,14 +234,18 @@ export class ChatScratchServiceTests {
     const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
     ChatScratchServiceTests.fill(host, id);
     const order: string[] = [];
+    const turned = Promise.withResolvers<void>();
+    const entering = ChatScratchServiceTests.enteringAsync(host);
     host.adapter.holdTurn = () => {
       order.push("turn");
+      turned.resolve();
       return Promise.resolve();
     };
     host.trash.onMove = async name => {
-      if (name === "builds")
+      if (name === "builds") {
         await ChatScratchServiceTests.sendAsync(host, id);
-      await new Promise(resolve => setTimeout(resolve, 50));
+        await Promise.race([entering, turned.promise]);
+      }
       order.push(name);
     };
 
@@ -235,6 +254,64 @@ export class ChatScratchServiceTests {
 
     Assert.areEqual("builds,notes.md", result.moved.join());
     Assert.areEqual("builds,notes.md,turn", order.join());
+  }
+
+  @TestMethod
+  public async startsATurnTheProviderStartsItselfDuringACleaningOnlyAfterItAndCountsItAsAUserUntilItEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    ChatScratchServiceTests.fill(host, id);
+    await ChatScratchServiceTests.sendAsync(host, id);
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const order: string[] = [];
+    const woken = Promise.withResolvers<WakeTurn | null>();
+    const entering = ChatScratchServiceTests.enteringAsync(host);
+    host.trash.onMove = async name => {
+      if (name === "builds") {
+        void listener.onWakeAsync(new TurnWake("item-1", "npm run dev")).then(t => {
+          order.push("wake");
+          woken.resolve(t);
+        }, (error: unknown) => woken.reject(error));
+        await Promise.race([entering, woken.promise]);
+      }
+      order.push(name);
+    };
+
+    await host.scratch.cleanAsync(new ChatScratchCleanParams(id, ["builds", "notes.md"]));
+    const wake = await woken.promise;
+    const during = host.context.scratchActivity.tryClean(id);
+    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("builds,notes.md,wake", order.join());
+    Assert.isNotNull(wake);
+    Assert.isNull(during);
+    Assert.areEqual("none", await ChatScratchServiceTests.refusalAsync(host, MethodName.ChatScratchClean, new ChatScratchCleanParams(id, ["link"])));
+  }
+
+  @TestMethod
+  public async refusesWhileTheProviderOwesTheChatATurnAndFreesTheFolderOfATurnThatNeverStarts(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    ChatScratchServiceTests.fill(host, id);
+    await ChatScratchServiceTests.sendAsync(host, id);
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    const params = new ChatScratchCleanParams(id, ["notes.md"]);
+
+    listener?.onWakeOwed?.("item-1");
+    const owed = await ChatScratchServiceTests.refusalAsync(host, MethodName.ChatScratchClean, params);
+    const asked = host.trash.asked.length;
+    listener?.onWakeDropped?.("item-1");
+    const dropped = await ChatScratchServiceTests.refusalAsync(host, MethodName.ChatScratchClean, params);
+    await host.engine.shutdown();
+    const wake = await listener?.onWakeAsync(new TurnWake("item-1", "npm run dev"));
+
+    Assert.areEqual("Conflict,0,none", [owed, asked, dropped].join());
+    Assert.isNull(wake);
+    Assert.isNotNull(host.context.scratchActivity.tryClean(id));
   }
 
   @TestMethod
@@ -308,6 +385,17 @@ export class ChatScratchServiceTests {
     writeFileSync(join(outside, "kept.txt"), "kept");
     symlinkSync(outside, join(folder, "link"), "junction");
     return folder;
+  }
+
+  private static enteringAsync(host: CoreHost): Promise<void> {
+    const activity = host.context.scratchActivity;
+    const enterAsync = activity.enterAsync.bind(activity);
+    const entering = Promise.withResolvers<void>();
+    mock.method(activity, "enterAsync", (chatId: string, signal?: AbortSignal) => {
+      entering.resolve();
+      return enterAsync(chatId, signal);
+    });
+    return entering.promise;
   }
 
   private static async sendAsync(host: CoreHost, chatId: string): Promise<void> {

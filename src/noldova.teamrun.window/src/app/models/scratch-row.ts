@@ -29,11 +29,14 @@ export class ScratchRow {
   }
 
   public static compare(first: ScratchRow, second: ScratchRow): number {
-    const [a, b] = [first, second].map(t => t.isLink ? -1 : t.size ?? Number.MAX_VALUE) as [number, number];
-    return b - a || first.label.localeCompare(second.label);
+    return ScratchRow.sortSizeOf(second) - ScratchRow.sortSizeOf(first) || first.label.localeCompare(second.label);
   }
 
   public static sizeOf(rows: readonly ScratchRow[]): number {
     return rows.reduce((sum, t) => sum + (t.size ?? 0), 0);
+  }
+
+  private static sortSizeOf(row: ScratchRow): number {
+    return row.isLink ? -1 : row.size ?? Number.MAX_VALUE;
   }
 }

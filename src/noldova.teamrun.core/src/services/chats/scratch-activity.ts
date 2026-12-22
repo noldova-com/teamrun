@@ -13,8 +13,9 @@ import { Resources } from "../../resources.js";
 export class ScratchActivity {
   private readonly users: Map<string, number> = new Map();
   private readonly cleanings: Map<string, Promise<void>> = new Map();
+  private waiting: AbortController = new AbortController();
 
-  public async enterAsync(chatId: string, signal: AbortSignal): Promise<() => void> {
+  public async enterAsync(chatId: string, signal: AbortSignal = this.waiting.signal): Promise<() => void> {
     for (let cleaning = this.cleanings.get(chatId); !Object.isUndefined(cleaning) && !signal.aborted; cleaning = this.cleanings.get(chatId))
       await ScratchActivity.endedOrAbortedAsync(cleaning, signal);
     this.users.set(chatId, (this.users.get(chatId) ?? 0) + 1);
@@ -40,6 +41,12 @@ export class ScratchActivity {
       this.cleanings.delete(chatId);
       resolve();
     };
+  }
+
+  public releaseWaiting(): void {
+    const waiting = this.waiting;
+    this.waiting = new AbortController();
+    waiting.abort();
   }
 
   private static async endedOrAbortedAsync(cleaning: Promise<void>, signal: AbortSignal): Promise<void> {

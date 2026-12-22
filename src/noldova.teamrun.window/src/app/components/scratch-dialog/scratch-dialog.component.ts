@@ -192,19 +192,16 @@ export class ScratchDialogComponent {
 
   private async countAsync(folders: ScratchFolders, signal: AbortSignal): Promise<void> {
     this.isCounting.set(true);
-    try {
-      for (const row of this.rows().filter(t => Object.isNull(t.size))) {
+    for (const row of this.rows().filter(t => Object.isNull(t.size)))
+      try {
         const size = await folders.measureAsync(this.conversationId(), row.name, signal);
-        if (signal.aborted)
-          return;
         this.counted.update(t => new Map(t).set(row.name, size));
       }
-    }
-    catch (error) {
-      if (!signal.aborted)
+      catch (error) {
+        if (signal.aborted)
+          return;
         this.error.set(OrganizationStoreService.messageOf(error));
-    }
-    if (!signal.aborted)
-      this.isCounting.set(false);
+      }
+    this.isCounting.set(false);
   }
 }
