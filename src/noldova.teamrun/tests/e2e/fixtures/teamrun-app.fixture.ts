@@ -74,7 +74,7 @@ export class TeamRunApp {
   private static readonly STOP_AND_QUIT: string = "Stop the work and quit";
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
-  private static readonly OUTPUT_TIMEOUT: number = 1_000;
+  private static readonly OUTPUT_TIMEOUT: number = 200;
   private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
