@@ -2543,10 +2543,39 @@ export class Resources {
     + "teammate was added again. The next message resumes the chat on a new one.";
   public static readonly claudeChatEndedForTools: string = "Claude's open chat ended, and any background tasks with it, because TeamRun refused its token for "
     + "TeamRun's tools: it expired or the teammate was added again. This turn resumes the chat on a new one.";
-  public static readonly claudeChatEndedForToolsChange: string = "Claude's open chat ended, and its background tasks with it, because the tools TeamRun serves "
-    + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
-  public static readonly claudeChatEndedForStepLimit: string = "Claude's open chat ended, and its background tasks with it, because Steps per reply changed "
-    + "in Settings. This turn resumes the chat on a new one.";
+  public static readonly claudeProgramCause: string = "the Claude Code program it runs changed";
+  public static readonly claudeProviderCause: string = "the teammate's provider changed";
+  public static readonly claudeApiKeyCause: string = "the provider's API key changed";
+  public static readonly claudeProfileCause: string = "the provider's profile folder changed";
+  public static readonly claudeServerAddressCause: string = "the provider's server address changed";
+  public static readonly claudeOwnServersCause: string = "the provider's own MCP servers were turned on or off";
+  public static readonly claudeWorkingDirectoryCause: string = "the chat's folder changed";
+  public static readonly claudeInstructionsCause: string = "the teammate's instructions changed";
+  public static readonly claudeModelCause: string = "the model changed";
+  public static readonly claudeEffortCause: string = "the effort changed";
+  public static readonly claudeSpeedCause: string = "the speed changed";
+  public static readonly claudeModeCause: string = "the permissions changed";
+  public static readonly claudePlanFirstCause: string = "Plan first was turned on or off";
+  public static readonly claudeContextWindowCause: string = "the context window changed";
+  public static readonly claudeEnvironmentCause: string = "the environment TeamRun gives it changed";
+  public static readonly claudeSharedServersCause: string = "the shared MCP servers changed";
+  public static readonly claudeSharedValuesCause: string = "a saved value of a shared MCP server changed";
+  public static readonly claudeToolsCause: string = "the tools TeamRun serves changed, such as when computer use turned on";
+  public static readonly claudeScratchCause: string = "the chat's scratch folder changed";
+  public static readonly claudeExtraFoldersCause: string = "the chat's extra folders changed";
+  public static readonly claudeMemoryCause: string = "the teammate's memory setting changed";
+  public static readonly claudeStepLimitCause: string = "Steps per reply changed in Settings";
+  public static readonly claudeSignOutCause: string = "its provider signed out while it ran";
+  public static readonly claudeEndedForSignOut: string = "TeamRun ended Claude Code because its provider signed out.";
+  public static readonly claudeMemoryFolderCause: string = "it had started without the teammate's memory folder";
+  public static readonly claudePlanAgainCause: string = "the next reply plans first";
+  public static readonly claudeToolTokenCause: string = "TeamRun refused its token for TeamRun's tools";
+  public static readonly lastCauseSeparator: string = " and ";
+  public static readonly claudeConnectionCause: string = "it couldn't take the chat's next message";
+  public static readonly claudeCoveredCauses: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.claudeProviderCause, [Resources.claudeApiKeyCause, Resources.claudeProfileCause, Resources.claudeServerAddressCause, Resources.claudeOwnServersCause]],
+    [Resources.claudeSharedServersCause, [Resources.claudeSharedValuesCause]]
+  ]);
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
   public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
@@ -3681,6 +3710,14 @@ export class Resources {
     return `A Codex app-server TeamRun let go did not stop, so TeamRun keeps it until it exits or its provider is released again: ${kind}.`;
   }
 
+  public static formatProcessOutlivedKill(processId: number, milliseconds: number): string {
+    return `Process ${processId} was still running ${milliseconds / 1000} s after TeamRun killed it.`;
+  }
+
+  public static formatRefusedStillRunning(reason: string, error: Error): string {
+    return `${reason} ${error.message}`;
+  }
+
   public static formatProcessEnvironmentPath(processId: number): string {
     return `/proc/${String(processId)}/environ`;
   }
@@ -3747,6 +3784,22 @@ export class Resources {
     return `TeamRun stopped this reply because Claude Code couldn't switch to its ${mode} mode, so it could still be in a mode that allows more: ${error}`;
   }
 
+  public static formatClaudeModeCause(mode: string): string {
+    return `it couldn't switch to its ${mode} mode`;
+  }
+
+  public static formatClaudeStartedAgain(causes: readonly string[]): string {
+    return `TeamRun started Claude Code again because ${Resources.joinCauses(causes)}.`;
+  }
+
+  public static formatClaudeChatEndedForChange(causes: readonly string[]): string {
+    return `Claude's open chat ended, and its background tasks with it, because ${Resources.joinCauses(causes)}. This turn resumes the chat on a new one.`;
+  }
+
+  private static joinCauses(causes: readonly string[]): string {
+    return [causes.slice(0, -1).join(Resources.listSeparator), ...causes.slice(-1)].filter(t => t.length > 0).join(Resources.lastCauseSeparator);
+  }
+
   public static formatClaudeChatEndedForMode(mode: string, error: string): string {
     return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
   }
@@ -3756,7 +3809,7 @@ export class Resources {
       + `resumed the conversation for this reply: ${error}`;
   }
 
-  public static formatClaudeWakePlanModeRefused(error: string): string {
+  public static formatClaudePlanModeRefused(error: string): string {
     return `TeamRun stopped this reply because Claude Code couldn't return to its plan mode while the chat plans first: ${error}`;
   }
 

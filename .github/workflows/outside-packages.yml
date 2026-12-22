@@ -1,0 +1,105 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Outside packages
+
+on:
+  schedule:
+    - cron: '43 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  versions:
+    name: Versions
+    uses: noldova-com/.github/.github/workflows/versions.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
+    permissions: {}
+    with:
+      targets: linux-x64
+
+  list:
+    name: What is behind
+    needs: versions
+    runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
+    timeout-minutes: 15
+    outputs:
+      behind: ${{ steps.list.outputs.behind }}
+    env:
+      npm_config_ignore_scripts: 'true'
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+
+      - name: Verify the toolchain
+        run: |
+          node --version
+          npm --version
+          test "$(node --version)" = v26.14.0
+          test "$(npm --version)" = 11.21.3
+
+      - name: Install the dependencies
+        timeout-minutes: 8
+        run: npm run install:root
+
+      - name: List the packages that are behind
+        id: list
+        timeout-minutes: 3
+        env:
+          LIST: ${{ runner.temp }}/outside-packages.md
+        run: |
+          npm run outside-packages -- "$LIST"
+          if [ -f "$LIST" ]; then
+            { echo 'behind<<END_OF_LIST'; cat "$LIST"; echo END_OF_LIST; } >> "$GITHUB_OUTPUT"
+          fi
+
+  issue:
+    name: Keep the list in an issue
+    needs: [versions, list]
+    runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, rewrite or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Outside packages are behind
+          BEHIND: ${{ needs.list.outputs.behind }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          number=$(gh issue list --state open --author app/github-actions --search "\"$TITLE\" in:title" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -n 1)
+          if [ -z "$BEHIND" ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "Nothing is behind but what must wait: $RUN_URL"
+            fi
+            exit 0
+          fi
+          printf '%s\n\nListed by %s, which rewrites this list each week.\n' "$BEHIND" "$RUN_URL" > "$RUNNER_TEMP/issue.md"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            url=$(gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md")
+            gh api -X PATCH "repos/$GH_REPO/issues/${url##*/}" -f type=Task > /dev/null
+          fi

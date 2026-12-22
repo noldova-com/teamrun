@@ -8,7 +8,7 @@
 
 import type { JsonObject } from "@noldova/context.json";
 import { DetailKind, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -141,6 +141,96 @@ describe("HistoryComponent with a line of another teammate's work under a name",
 
       await Wait.until(() => expect(shownWords()).toEqual(["1 message from Bob · worked for 40s"]), MarkdownWait.coldImport);
     });
+
+  describe("in a narrow chat, under its own teammate's name", () => {
+    const answered: readonly MessageDetail[] = [...steps, SampleData.detail(3, DetailKind.Text, "They're right, and each of them opens the page it names.")];
+    const asking: Readonly<Record<string, readonly MessageDetail[]>> = { "the text it writes": answered, "the command it runs": steps.slice(0, 2) };
+    const boxOf = (selector: string): DOMRect => Required.of(feed.all(selector)[0]).getBoundingClientRect();
+    const isBelow = (): boolean => boxOf(".work-live .work-stop").top >= boxOf(".work-head").bottom - 1;
+    const cutWords = (): readonly string[] => feed.all(".work-head .work-fixed")
+      .filter(t => t.checkVisibility() && textWidthOf(t) - t.getBoundingClientRect().width > 0.02)
+      .map(t => t.innerText);
+    const overflow = (): number => {
+      const viewport = Required.of(feed.view.viewport());
+      return viewport.scrollWidth - viewport.clientWidth;
+    };
+    const resizeAsync = async (width: number): Promise<void> => {
+      feed.view.element().style.width = `${String(width)}px`;
+      await feed.view.settleAsync();
+    };
+    const openAsync = async (width: number, seconds: number): Promise<void> => {
+      await feed.openAsync();
+      await feed.passAsync(2 * Resources.minuteMilliseconds + seconds * 1000);
+      await Wait.until(() => expect(feed.all(".work-open")).toHaveLength(1), MarkdownWait.coldImport);
+      await resizeAsync(width);
+      await userEvent.unhover(Required.of(feed.view.viewport()));
+    };
+
+    beforeEach(() => {
+      feed = new OtherChatsFeed().own("Check the notes.", 1).reply("The links work.", 1).set(Resources.showLastTextOnlySetting, false)
+        .from("Bob", "They're new.", 2);
+    });
+
+    it.each(Object.keys(asking).flatMap(step => [{ seconds: 40, time: "40s" }, { seconds: 760, time: "12m 40s" }].flatMap(({ seconds, time }) =>
+      [300, 312, 330, 350, 390, 480, 640].map(width => ({ step, seconds, time, width })))))(
+      "says the whole time of a reply working for $time beside or above $step at $width pixels", async ({ step, seconds, time, width }) => {
+        feed.replyWith(Required.of(asking[step]), 2, MessageStatus.Running);
+        await openAsync(width, seconds);
+
+        await Wait.until(() => expect(shownWords()).toEqual([expect.stringMatching(new RegExp(`working for ${time}$`, "u"))]));
+        const words = Required.of(feed.all(".work-live .work-words")[0]);
+        const [box, stop, head] = [words.getBoundingClientRect(), boxOf(".work-live .work-stop"), boxOf(".work-head .sent-toggle")];
+        expect([cutWords(), overflow(), stop.right <= feed.view.element().getBoundingClientRect().right]).toEqual([[], 0, true]);
+        expect([words.checkVisibility(), words.innerText.length > 0, box.width >= 50, box.right <= stop.left]).toEqual([true, true, true, true]);
+        expect(!isBelow() || Math.abs(boxOf(".work-live .running-dot").left - head.left) < 0.5).toBe(true);
+      });
+
+    it("puts the step below only where the time has no room beside it, back beside it in a wider chat, and leaves it below as the steps change", async () => {
+      feed.replyWith(answered.slice(0, 2), 2, MessageStatus.Running);
+      await openAsync(640, 760);
+      const places = [isBelow()];
+      await resizeAsync(300);
+      await Wait.until(() => expect(isBelow()).toBe(true));
+      await feed.putAsync(3, "m2", answered, MessageStatus.Running, 2);
+      await feed.passAsync(1000);
+      places.push(isBelow());
+      await resizeAsync(640);
+      await Wait.until(() => expect(isBelow()).toBe(false));
+
+      expect([places, shownWords()]).toEqual([[false, true], ["1 message from Bob · working for 12m 41s"]]);
+    });
+
+    it("puts the step below once the time grows past its room, and shows the finished line on one row", async () => {
+      feed.replyWith(answered, 2, MessageStatus.Running);
+      await openAsync(640, 40);
+      let width = 640;
+      while (!isBelow() && width > 280) {
+        width -= 10;
+        await resizeAsync(width);
+        await feed.view.settleAsync();
+      }
+      await resizeAsync(width + 10);
+      await Wait.until(() => expect(isBelow()).toBe(false));
+      await feed.passAsync(12 * Resources.minuteMilliseconds);
+
+      expect([isBelow(), cutWords()]).toEqual([true, []]);
+      await feed.putAsync(3, "m2", answered, MessageStatus.Completed, 2);
+      await Wait.until(() => expect(feed.all(".work-live")).toHaveLength(0));
+      expect(Required.of(feed.all("nol-teamrun-work-line")[0]).hasAttribute("data-work-below")).toBe(false);
+    });
+
+    it("moves nothing of a finished line when the pointer comes to it", async () => {
+      feed.replyWith(answered, 2).lasted(40);
+      await openAsync(300, 40);
+      const read = (): readonly unknown[] => [shownWords(), boxOf(".work-head .sent-toggle").left,
+        boxOf(".work-head .sent-toggle").right, boxOf(".work-head .sent-chevron").left];
+      const rested = read();
+      await page.getByRole("button", { name: "worked for 40s", exact: false }).hover();
+      await Wait.until(() => expect(getComputedStyle(Required.of(feed.all(".work-tools")[0])).opacity).toBe("1"));
+
+      expect([read(), rested[0], cutWords(), overflow()]).toEqual([rested, ["worked for 40s"], [], 0]);
+    });
+  });
 
   it.each([{ name: "Lead", least: 260 }, { name: "Alexandria Montgomery", least: 300 }])(
     "keeps the time whole at every width, and leaves out the senders, then the count, then cuts the name $name", async ({ name, least }) => {

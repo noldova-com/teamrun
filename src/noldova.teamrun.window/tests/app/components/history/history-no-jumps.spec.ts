@@ -133,7 +133,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
       for (const wake of wakes)
         for (const moment of [wake, asking, answered]) {
           const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.playAsync(moment));
-          const marks = [".activity-dot", ".cancel", ".name-text"].map(t => feed.all(`[data-message-id=m17] ${t}`).length);
+          const marks = [".activity-dot, .live-mark", ".cancel", ".name-text"].map(t => feed.all(`[data-message-id=m17] :is(${t})`).length);
           const hasText = wake.details.some(t => t.kind === DetailKind.Text);
           const shown = [...shifts, ...marks, feed.messageIds().includes(`m${wake.sequence}`) === hasText].join(" | ");
           if (shown !== "words 0 px | stop 0 px | 1 | 1 | 1 | true")

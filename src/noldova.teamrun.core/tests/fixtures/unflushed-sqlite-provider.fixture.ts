@@ -10,12 +10,12 @@ import type { DataSource } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteProvider, type SQLiteConnection } from "@noldova/context.data.sql.sqlite";
 
-export class NormalSQLiteProvider extends SQLiteProvider {
-  private static readonly SYNCHRONOUS_PRAGMA: string = "PRAGMA synchronous = NORMAL";
+export class UnflushedSQLiteProvider extends SQLiteProvider {
+  private static readonly SYNCHRONOUS_PRAGMA: string = "PRAGMA synchronous = OFF";
 
   public override openConnection(dataSource: DataSource): SQLiteConnection {
     const connection = super.openConnection(dataSource);
-    void connection.executeAsync(new SqlQuery(NormalSQLiteProvider.SYNCHRONOUS_PRAGMA));
+    void connection.executeAsync(new SqlQuery(UnflushedSQLiteProvider.SYNCHRONOUS_PRAGMA));
 
     return connection;
   }

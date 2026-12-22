@@ -238,18 +238,22 @@ describe("HistoryComponent with a reply's single step", () => {
     expect(rows.map(t => [t.querySelectorAll(".running-dot").length, t.querySelector(".work-state")?.textContent])).toEqual([[1, Resources.workRunning]]);
   });
 
-  it.each([ThemeMode.Light, ThemeMode.Dark])("draws a single step's row as a summary's and its running dot as the name row's (%s)", async mode => {
+  it.each([ThemeMode.Light, ThemeMode.Dark])("draws a single step's row as a summary's and its running dot as the name row's once it ended (%s)", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
-    feed.set(Resources.showLiveStepSetting, false).own("Go.", 0).put(1, "m0", [command, answered, second, linted, SampleData.detail(4, DetailKind.Text, "Next."),
-      step(5, DetailKind.Command, "> npm start", { tool: "Bash", toolUseId: "b3", title: "Start the app" })], running, 0);
+    const details = [command, answered, second, linted, SampleData.detail(4, DetailKind.Text, "Next."),
+      step(5, DetailKind.Command, "> npm start", { tool: "Bash", toolUseId: "b3", title: "Start the app" })];
+    const dots = (selector: string): readonly unknown[] => feed.all(selector).map(t => [getComputedStyle(t).color, t.getBoundingClientRect().width]);
+    feed.set(Resources.showLiveStepSetting, false).own("Go.", 0).put(1, "m0", details, running, 0);
     await feed.openAsync();
     await Wait.until(() => expect(rowsOf()).toEqual([["Ran 2 commands", "false"], ["Start the app", "false"]]));
     const looks = feed.all(".run-toggle").map(t => [getComputedStyle(t).color, getComputedStyle(t).fontSize, t.getBoundingClientRect().height, t.getBoundingClientRect().left]);
-    const dots = feed.all(".running-dot").map(t => [getComputedStyle(t).color, t.getBoundingClientRect().width]);
+    const marked = dots(".running-dot");
+    await feed.putAsync(1, "m0", [...details, step(6, DetailKind.Note, "Started.", { toolUseId: "b3", isError: false })], running, 0);
+    await Wait.until(() => expect(dots(".run-toggle .running-dot")).toEqual([]));
 
     expect(looks[1]).toEqual(looks[0]);
-    expect(dots).toHaveLength(2);
-    expect(dots[1]).toEqual(dots[0]);
+    expect(marked).toHaveLength(1);
+    expect(dots(".name-work .running-dot")).toEqual(marked);
     AppearanceFixture.reset();
   });
 

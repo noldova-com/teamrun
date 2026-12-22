@@ -52,7 +52,7 @@ export class KeptPictures {
     });
   }
 
-  private static refuseMark(source: string): null {
+  public static refuseMark(source: string): null {
     const address = PagesResources.pictureAddress.exec(source.replace(PagesResources.addressBreaks, String.empty).trim());
     if (!Object.isNull(address))
       throw new PageException(ToolFailureCode.Refused, PagesResources.formatPictureUnknown(address[0]));

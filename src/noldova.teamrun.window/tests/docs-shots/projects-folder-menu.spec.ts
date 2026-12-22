@@ -8,9 +8,10 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, ChatMissingFolders, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, ChatMissingFolders, ChatScratch, MethodName } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { page } from "vitest/browser";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
@@ -29,6 +30,8 @@ describe("the projects page's docs shot of a chat's folder menu", () => {
   const extra = "/home/ada/work/clone";
   const chat = new Chat("c1", null, "Trail notes", SampleData.timestamp, SampleData.timestamp, false, null, null, false, own)
     .withOwnFolder(own).withExtraFolders([extra], SampleData.timestamp);
+  const width = window.innerWidth;
+  const height = window.innerHeight;
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationMembersComponent>;
   let folders: FoldersMenu;
@@ -36,10 +39,12 @@ describe("the projects page's docs shot of a chat's folder menu", () => {
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await page.viewport(1200, 940);
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     context = SampleData.createContext().answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [chat.toJson()] : [])
-      .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders("c1", []).toJson());
+      .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders("c1", []).toJson())
+      .answer(MethodName.ChatScratchRead, () => new ChatScratch("/home/ada/.noldova/teamrun/scratch/c1", true, [], 0).toJson());
     new TeammateFixture(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     fixture = TestBed.createComponent(ConversationMembersComponent);
@@ -48,7 +53,7 @@ describe("the projects page's docs shot of a chat's folder menu", () => {
     frame = document.createElement("div");
     frame.style.boxSizing = "border-box";
     frame.style.width = "560px";
-    frame.style.height = "290px";
+    frame.style.height = "450px";
     frame.style.paddingInlineEnd = "130px";
     frame.style.zoom = "2";
     document.body.append(frame);
@@ -56,11 +61,12 @@ describe("the projects page's docs shot of a chat's folder menu", () => {
     fixture.autoDetectChanges();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     ChatStoreService.release(context);
     ComposerDefaultService.release(context);
     AppearanceFixture.reset();
     frame.remove();
+    await page.viewport(width, height);
   });
 
   it("shows TeamRun's own folder for the chat, Attach a folder… under it and one extra folder, in light and dark", async () => {
