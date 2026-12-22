@@ -1172,6 +1172,26 @@ export declare enum MethodName {
    */
   ChatScratchClean = "ChatScratchClean",
   /**
+   * Reads the cleanup rules for scratch folders. Parameters: none. Result: `ScratchRules`, which clean nothing until the person chooses one.
+   */
+  ScratchRulesRead = "ScratchRulesRead",
+  /**
+   * Saves the cleanup rules for scratch folders. Only the app's window may ask. Parameters: `ScratchRules`. Result: the saved `ScratchRules`.
+   * Fails with `InvalidParams` for a number below 1.
+   */
+  ScratchRulesSave = "ScratchRulesSave",
+  /**
+   * Lists the chats whose scratch folder the saved rules would clean now, the one used longest ago first, each with its size. It counts the
+   * folders, moves nothing, and leaves out a chat whose reply runs. Parameters: none. Result: an array of `ChatScratchSize`.
+   */
+  ScratchRulesPlan = "ScratchRulesPlan",
+  /**
+   * Moves everything in the scratch folders of the given chats to the system's trash, of those the saved rules still choose. A chat that was
+   * used since the plan that listed it, or whose folder is in use, is left as it is. Only the app's window may ask. Parameters: `ScratchRulesRunParams`.
+   * Result: `ScratchRulesResult`. Fails with `Unavailable` where the app has no trash.
+   */
+  ScratchRulesRun = "ScratchRulesRun",
+  /**
    * Finds chats whose title or message texts contain a text, case-insensitively for ASCII, one hit per
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
@@ -2483,6 +2503,46 @@ export declare class Resources {
    * Name of a scratch folder's field that says whether it is there: `exists`.
    */
   public static readonly existsField: string;
+  /**
+   * Name of the cleanup rules' field that says whether they clean unused chats: `cleansUnused`.
+   */
+  public static readonly cleansUnusedField: string;
+  /**
+   * Name of the cleanup rules' field with the days after which a chat counts as unused: `unusedDays`.
+   */
+  public static readonly unusedDaysField: string;
+  /**
+   * Name of the cleanup rules' field that says whether they limit the total size: `limitsTotal`.
+   */
+  public static readonly limitsTotalField: string;
+  /**
+   * Name of the cleanup rules' field with the total size in gigabytes: `totalGigabytes`.
+   */
+  public static readonly totalGigabytesField: string;
+  /**
+   * Name of the cleanup rules' field that says whether they are followed once a day: `isAutomatic`.
+   */
+  public static readonly isAutomaticField: string;
+  /**
+   * Name of the field listing the chats to clean: `chats`.
+   */
+  public static readonly chatsField: string;
+  /**
+   * Name of a cleaning's field with the number of chats cleaned: `cleaned`.
+   */
+  public static readonly cleanedField: string;
+  /**
+   * Name of a cleaning's field with the number of chats left as they were or cleaned only in part: `kept`.
+   */
+  public static readonly keptField: string;
+  /**
+   * The days after which a chat counts as unused until the person chooses: 30.
+   */
+  public static readonly scratchRuleDays: number;
+  /**
+   * The total size in gigabytes until the person chooses: 30.
+   */
+  public static readonly scratchRuleGigabytes: number;
   /**
    * Name of a command move result's field listing the commands that had already ended: `ended`.
    */
@@ -11613,7 +11673,144 @@ export declare class ChatScratchSize {
   public static fromJson(value: unknown, path?: string): ChatScratchSize;
 
   /**
+   * Reads the size from a JSON reader.
+   * @param reader Reader positioned at the object.
+   * @returns The size.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): ChatScratchSize;
+
+  /**
    * Renders the entry as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The rules that clean chats' scratch folders, by hand or once a day.
+ */
+export declare class ScratchRules {
+  /**
+   * The rules until the person chooses: none cleans anything, and nothing runs by itself.
+   */
+  public static readonly usual: ScratchRules;
+  /**
+   * Whether the rules clean chats that haven't been used for `unusedDays`.
+   */
+  public readonly cleansUnused: boolean;
+  /**
+   * The days after which a chat counts as unused, at least 1.
+   */
+  public readonly unusedDays: number;
+  /**
+   * Whether the rules keep all scratch folders together under `totalGigabytes`, cleaning the chats used longest ago first.
+   */
+  public readonly limitsTotal: boolean;
+  /**
+   * The total size in gigabytes, at least 1.
+   */
+  public readonly totalGigabytes: number;
+  /**
+   * Whether the rules are followed once a day, not only by hand.
+   */
+  public readonly isAutomatic: boolean;
+
+  /**
+   * Initializes the rules.
+   * @param cleansUnused Whether the rules clean chats that haven't been used for `unusedDays`.
+   * @param unusedDays The days after which a chat counts as unused, at least 1.
+   * @param limitsTotal Whether the rules keep all scratch folders together under `totalGigabytes`, cleaning the chats used longest ago first.
+   * @param totalGigabytes The total size in gigabytes, at least 1.
+   * @param isAutomatic Whether the rules are followed once a day, not only by hand.
+   * @throws ArgumentOutOfRangeException when a number isn't a positive integer.
+   */
+  public constructor(cleansUnused: boolean, unusedDays: number, limitsTotal: boolean, totalGigabytes: number, isAutomatic: boolean);
+
+  /**
+   * Reads the rules from untrusted JSON.
+   * @param value The untrusted value, expected to carry `cleansUnused`, `unusedDays`, `limitsTotal`, `totalGigabytes`, `isAutomatic`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The rules.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ScratchRules;
+
+  /**
+   * Renders the rules as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ScratchRulesRun`.
+ */
+export declare class ScratchRulesRunParams {
+  /**
+   * The chats to clean as the plan listed them. One used since its `usedAt`, or that the rules no longer choose, is left as it is.
+   */
+  public readonly chats: readonly ChatScratchSize[];
+
+  /**
+   * Initializes the parameters.
+   * @param chats The chats to clean as the plan listed them.
+   */
+  public constructor(chats: readonly ChatScratchSize[]);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chats`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ScratchRulesRunParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ScratchRulesRun`.
+ */
+export declare class ScratchRulesResult {
+  /**
+   * The number of chats whose folder is now empty.
+   */
+  public readonly cleaned: number;
+  /**
+   * The number of chats left as they were, or cleaned only in part since the trash refused an item.
+   */
+  public readonly kept: number;
+  /**
+   * The bytes that moved to the trash.
+   */
+  public readonly size: number;
+
+  /**
+   * Initializes the result.
+   * @param cleaned The number of chats whose folder is now empty.
+   * @param kept The number of chats left as they were, or cleaned only in part since the trash refused an item.
+   * @param size The bytes that moved to the trash.
+   * @throws ArgumentOutOfRangeException when a number is negative.
+   */
+  public constructor(cleaned: number, kept: number, size: number);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `cleaned`, `kept`, `size`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ScratchRulesResult;
+
+  /**
+   * Renders the result as JSON.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

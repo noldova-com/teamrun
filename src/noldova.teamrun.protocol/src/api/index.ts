@@ -84,6 +84,9 @@ export { ChatScratchCleanParams } from "../models/methods/chat-scratch-clean-par
 export { ChatScratchCleanResult } from "../models/methods/chat-scratch-clean-result.js";
 export { ChatScratchMeasureParams } from "../models/methods/chat-scratch-measure-params.js";
 export { ChatScratchSize } from "../models/methods/chat-scratch-size.js";
+export { ScratchRulesResult } from "../models/methods/scratch-rules-result.js";
+export { ScratchRulesRunParams } from "../models/methods/scratch-rules-run-params.js";
+export { ScratchRules } from "../models/scratch-rules.js";
 export { ScratchItem } from "../models/scratch-item.js";
 export { ScratchItemKind } from "../enums/scratch-item-kind.js";
 export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";

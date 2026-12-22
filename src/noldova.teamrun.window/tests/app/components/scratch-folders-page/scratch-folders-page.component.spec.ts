@@ -10,13 +10,14 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, EventName, MessageStatus, MethodName, OrganizationChat } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, EventName, MessageStatus, MethodName, OrganizationChat, ScratchRules } from "@noldova/teamrun.protocol";
 
 import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-array.exception";
 import { ScratchFoldersPageComponent } from "../../../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { Resources } from "../../../../src/resources";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -182,6 +183,27 @@ describe("ScratchFoldersPageComponent", () => {
     expect(path).toBe(ScratchChat.path);
     expect(ScratchDialogPart.isOpen).toBe(false);
     expect(chat.counted).toEqual(["c1", "c2", "c1"]);
+  });
+
+  it("reads what the rules would move again after a cleaning that emptied the last folder", async () => {
+    await createAsync([new Chat("c1", null, "Trail notes", used, used)], () => {
+      chat.rules = new ScratchRules(true, 30, false, 30, false);
+      chat.chats = chat.planned = new Map([["c1", 5]]);
+      chat.onRan = () => {
+        chat.chats = chat.planned = new Map();
+      };
+    });
+    const cleanNow = (): HTMLButtonElement => PartReads.buttonOf(PartReads.one(element(), ".nol-teamrun-scratch-clean-now"));
+    await Wait.until(() => expect(cleanNow().disabled).toBe(false));
+
+    cleanNow().click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(read(".nol-teamrun-scratch-none")).toBe(Resources.scratchFoldersEmpty));
+    await Wait.until(() => expect(read(".nol-teamrun-scratch-now .nol-teamrun-scratch-rule-text")).toBe(Resources.scratchNothingPlannedText));
+
+    expect(cleanNow().disabled).toBe(true);
+    expect(chat.ran).toEqual([["c1"]]);
   });
 
   it("says when no folder holds anything, and when they can't be read, and reads again on Retry", async () => {

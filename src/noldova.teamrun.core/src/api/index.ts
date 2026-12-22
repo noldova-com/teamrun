@@ -56,6 +56,7 @@ export type { IInstructionsService } from "../interfaces/i-instructions.service.
 export type { IPersonFlagsService } from "../interfaces/i-person-flags.service.js";
 export type { IBranchPushesService } from "../interfaces/i-branch-pushes.service.js";
 export type { IChatScratchService } from "../interfaces/i-chat-scratch.service.js";
+export type { IScratchRulesService } from "../interfaces/i-scratch-rules.service.js";
 export type { IScratchTrash } from "../interfaces/i-scratch-trash.js";
 export { ScratchTrashOutcome } from "../enums/scratch-trash-outcome.js";
 export type { IPushRemotes } from "../interfaces/i-push-remotes.js";
@@ -266,6 +267,7 @@ export { ChatFolders } from "../services/chats/chat-folders.js";
 export { ChatScratchFolders } from "../services/chats/chat-scratch-folders.js";
 export { ChatScratchService } from "../services/chats/chat-scratch.service.js";
 export { ScratchActivity } from "../services/chats/scratch-activity.js";
+export { ScratchRulesService } from "../services/chats/scratch-rules.service.js";
 export { ScratchMeter } from "../services/chats/scratch-meter.js";
 export { ChatsService } from "../services/chats/chats.service.js";
 export { DatabaseContext } from "../services/database-context.js";

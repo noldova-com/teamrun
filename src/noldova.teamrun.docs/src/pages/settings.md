@@ -219,7 +219,16 @@ The last use is the chat's last message, reply, command or sub-agent; renaming o
 **Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
 The page counts one folder at a time, and shows a total under the table.
 
-![Settings › Scratch folders: five chats with their project, size and last use, and the total under them](/screenshots/settings-scratch-folders.png)
+![Settings › Scratch folders: five chats with their project, size and last use, the total under them and the cleanup rules](/screenshots/settings-scratch-folders.png)
+
+**Cleanup rules** under the table move whole scratch folders' contents to the system's trash, and are off until you choose them:
+
+- **Unused chats** cleans the folder of a chat nobody has used for the days you set.
+- **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.
+- **Clean automatically** follows the chosen rules once a day while TeamRun is open.
+  Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
+
+A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
 
 ## What each provider can do
 

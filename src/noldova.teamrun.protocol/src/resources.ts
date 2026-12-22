@@ -691,6 +691,16 @@ export class Resources {
   public static readonly namesField: string = "names";
   public static readonly itemsField: string = "items";
   public static readonly existsField: string = "exists";
+  public static readonly cleansUnusedField: string = "cleansUnused";
+  public static readonly unusedDaysField: string = "unusedDays";
+  public static readonly limitsTotalField: string = "limitsTotal";
+  public static readonly totalGigabytesField: string = "totalGigabytes";
+  public static readonly isAutomaticField: string = "isAutomatic";
+  public static readonly chatsField: string = "chats";
+  public static readonly cleanedField: string = "cleaned";
+  public static readonly keptField: string = "kept";
+  public static readonly scratchRuleDays: number = 30;
+  public static readonly scratchRuleGigabytes: number = 30;
   public static readonly failedField: string = "failed";
   public static readonly skippedField: string = "skipped";
   public static readonly unrecordedField: string = "unrecorded";

@@ -22,10 +22,11 @@ import { OrganizationStoreService } from "../../services/organization-store.serv
 import { ScratchFolders } from "../../services/scratch-folders";
 import { TimeFormatService } from "../../services/time-format.service";
 import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.component";
+import { ScratchRulesComponent } from "../scratch-rules/scratch-rules.component";
 
 @Component({
   selector: "nol-teamrun-scratch-folders-page",
-  imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective],
+  imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ScratchRulesComponent],
   providers: [ChatStoreService.provider],
   templateUrl: "./scratch-folders-page.component.html",
   styleUrls: ["../failure-row.css", "./scratch-folders-page.component.css"]
