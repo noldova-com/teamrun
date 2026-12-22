@@ -25,7 +25,7 @@ import { PanelName } from "@noldova/teamrun.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ToolCallRecord } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
+import { FittedTools, Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
 
 import { PageWindows } from "../fixtures/page-windows.fixture.js";
 import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
@@ -79,6 +79,26 @@ export class RuntimeToolSessionTests {
       content: [{ type: "image", data: RuntimeToolSessionTests.PICTURE, mimeType: "image/png" }, { type: "text", text: "A dot." }], isError: false
     }), JSON.stringify(picture));
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "Done." }], isError: false }), JSON.stringify(plain));
+  }
+
+  @TestMethod
+  public async answersWithALongLineOfATeamRunToolInOneTextAsTheToolGaveItAndWithShortTextsApart(): Promise<void> {
+    const context = new RegistryToolsContext("teamrun", { write: () => undefined });
+    const tools = new FittedTools(context);
+    const line = JSON.stringify({ html: `<p>${"words ".repeat(100_000)}</p>` });
+    const given = [ToolContent.fromText("Added.", "teamrun:tool"), ToolContent.fromText("It has no place.", "teamrun:tool")];
+    tools.register(RuntimeToolSessionTests.descriptor("teamrun_read_page", "Reads a page."), RecordingTool.answering([ToolContent.fromText(line, "teamrun:tool")]));
+    tools.register(RuntimeToolSessionTests.descriptor("teamrun_create_teammate", "Adds a teammate."), RecordingTool.answering(given));
+    const opened = context.openSession("c1/default", {});
+    const session = new RuntimeToolSession(opened);
+
+    const cut = await opened.callAsync("teamrun_read_page", {});
+    const read = await session.callToolAsync("teamrun_read_page", {}, new AbortController().signal);
+    const added = await session.callToolAsync("teamrun_create_teammate", {}, new AbortController().signal);
+
+    Assert.isTrue(cut.content.length > 1);
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: line }], isError: false }), JSON.stringify(read));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "Added." }, { type: "text", text: "It has no place." }], isError: false }), JSON.stringify(added));
   }
 
   @TestMethod

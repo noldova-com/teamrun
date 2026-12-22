@@ -7,26 +7,39 @@
  */
 
 import { type IToolDescriptor, type IToolHandler, ToolCall, ToolContent, ToolFailureCode, ToolResult } from "@noldova/desktop.runtime";
-import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CommandTools, FittedTool, FittedTools, Pages, Resources, SubAgentTools, TeamRunChanges, TeamRunTools } from "@noldova/teamrun.runtime";
 
+import { GrowingTool } from "../fixtures/growing-tool.fixture.js";
+import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RegistryToolsContext } from "../fixtures/registry-tools-context.fixture.js";
 
 @TestClass
 export class FittedToolTests {
-  public static readonly long: string = "a line of the answer\n".repeat(15_000);
-  private static readonly growing: readonly (readonly [string, JsonObject])[] = [
-    ["teamrun_list_projects", {}], ["teamrun_list_chats", {}], ["teamrun_list_teammates", {}], ["teamrun_list_providers", {}],
-    ["teamrun_list_messages", { chat_id: "c1" }], ["teamrun_list_approvals", { chat_id: "c1" }],
-    ["teamrun_read_content", { message_id: "m1", path: "$.text", detail: 0 }], ["teamrun_read_cut", { message_id: "m1", path: "$.payload", detail: 0 }],
-    ["teamrun_read_organization", {}], ["teamrun_organization_place", {}], ["teamrun_list_pages", {}], ["teamrun_read_page", { page_id: "p1" }],
-    ["teamrun_canvas_read", { canvas_id: "p1" }], ["teamrun_canvas_arrange", { canvas_id: "p1", base_version: 1, pages: [{ name: "Page 1" }] }],
-    ["teamrun_cancel_replies", { chat_id: "c1" }], ["teamrun_rename_unit_type", { organization_id: "o1", type_id: "y1", name: "Team" }],
-    ["teamrun_move_command_to_background", { teammate_id: "t1", chat_id: "c1" }],
-    ["teamrun_send_message", { chat_id: "c1", text: "Hi" }], ["teamrun_message_report", { teammate_id: "t1", text: "Hi" }],
-    ["teamrun_start_sub_agent", { agent: "helper", description: "Check", brief: "Check it." }], ["teamrun_wait_sub_agents", {}],
-    ["teamrun_stop_sub_agent", { sub_agent_id: "s1" }]
+  private static readonly long: string = "a line of the answer\n".repeat(15_000);
+  private static readonly growing: readonly GrowingTool[] = [
+    new GrowingTool("teamrun_list_projects", {}),
+    new GrowingTool("teamrun_list_chats", {}),
+    new GrowingTool("teamrun_list_teammates", {}),
+    new GrowingTool("teamrun_list_providers", {}),
+    new GrowingTool("teamrun_list_messages", { chat_id: "c1" }),
+    new GrowingTool("teamrun_list_approvals", { chat_id: "c1" }),
+    new GrowingTool("teamrun_read_content", { message_id: "m1", path: "$.text", detail: 0 }),
+    new GrowingTool("teamrun_read_cut", { message_id: "m1", path: "$.payload", detail: 0 }),
+    new GrowingTool("teamrun_read_organization", {}),
+    new GrowingTool("teamrun_organization_place", {}),
+    new GrowingTool("teamrun_list_pages", {}),
+    new GrowingTool("teamrun_read_page", { page_id: "p1" }),
+    new GrowingTool("teamrun_canvas_read", { canvas_id: "p1" }),
+    new GrowingTool("teamrun_canvas_arrange", { canvas_id: "p1", base_version: 1, pages: [{ name: "Page 1" }] }),
+    new GrowingTool("teamrun_cancel_replies", { chat_id: "c1" }),
+    new GrowingTool("teamrun_rename_unit_type", { organization_id: "o1", type_id: "y1", name: "Team" }),
+    new GrowingTool("teamrun_move_command_to_background", { teammate_id: "t1", chat_id: "c1" }),
+    new GrowingTool("teamrun_send_message", { chat_id: "c1", text: "Hi" }),
+    new GrowingTool("teamrun_message_report", { teammate_id: "t1", text: "Hi" }),
+    new GrowingTool("teamrun_start_sub_agent", { agent: "helper", description: "Check", brief: "Check it." }),
+    new GrowingTool("teamrun_wait_sub_agents", {}),
+    new GrowingTool("teamrun_stop_sub_agent", { sub_agent_id: "s1" })
   ];
 
   @TestMethod
@@ -77,6 +90,19 @@ export class FittedToolTests {
   }
 
   @TestMethod
+  public async cutsSeparateTextsThatAreLongTogetherOnLinesOfTheirOwn(): Promise<void> {
+    const first = "a".repeat(200_000);
+    const second = "b".repeat(100_000);
+
+    const result = await FittedToolTests.fitAsync(new ToolResult([ToolContent.fromText(first, "teamrun:tool"), ToolContent.fromText(second, "teamrun:tool"),
+      ToolContent.fromText("Done.", null)]));
+
+    Assert.areEqual(JSON.stringify([ToolContent.fromText(`${first}\n${second}`, "teamrun:tool").toJson(), ToolContent.fromText("Done.", null).toJson()]),
+      JSON.stringify(FittedTool.join(result.content).map(t => t.toJson())));
+    Assert.isTrue(result.content.every(t => Buffer.byteLength(t.value) <= Resources.toolTextBytes));
+  }
+
+  @TestMethod
   public async keepsAPictureWhole(): Promise<void> {
     const picture = ToolContent.fromImage("AAAA".repeat(100_000), "image/png", null);
 
@@ -90,11 +116,11 @@ export class FittedToolTests {
   public async givesTheAnswerOfEachToolThatCanGrowPastTheLimitThroughNoldovaDesktop(): Promise<void> {
     const context = new RegistryToolsContext("teamrun", { write: () => undefined });
     const tools = new FittedTools(context);
-    for (const [name] of FittedToolTests.growing)
-      tools.register(FittedToolTests.descriptorOf(name), new LongTool());
+    for (const { name } of FittedToolTests.growing)
+      tools.register(FittedToolTests.descriptorOf(name), FittedToolTests.longTool());
     const session = context.openSession("c1/t1", {});
 
-    for (const [name, input] of FittedToolTests.growing) {
+    for (const { name, input } of FittedToolTests.growing) {
       const result = await session.callAsync(name, input);
 
       Assert.isFalse(result.isFailure, `${name}: ${result.isFailure ? result.message : String.empty}`);
@@ -105,7 +131,7 @@ export class FittedToolTests {
   @TestMethod
   public async isWhatKeepsAChangeWithALongAnswerFromBeingUncertain(): Promise<void> {
     const context = new RegistryToolsContext("teamrun", { write: () => undefined });
-    context.register(FittedToolTests.descriptorOf("teamrun_cancel_replies"), new LongTool());
+    context.register(FittedToolTests.descriptorOf("teamrun_cancel_replies"), FittedToolTests.longTool());
 
     const result = await context.openSession("c1/t1", {}).callAsync("teamrun_cancel_replies", { chat_id: "c1" });
 
@@ -120,15 +146,15 @@ export class FittedToolTests {
     return descriptor;
   }
 
-  private static fitAsync(result: ToolResult): Promise<ToolResult> {
-    return new FittedTool({ handleAsync: () => Promise.resolve(result) })
-      .handleAsync(new ToolCall("s1", "c1/t1", {}, {}, 30_000, new AbortController().signal));
+  private static longTool(): IToolHandler {
+    return new RecordingTool(call => {
+      call.markSending();
+      return Promise.resolve(new ToolResult([ToolContent.fromText(FittedToolTests.long, "teamrun:tool")]));
+    });
   }
-}
 
-class LongTool implements IToolHandler {
-  public handleAsync(call: ToolCall): Promise<ToolResult> {
-    call.markSending();
-    return Promise.resolve(new ToolResult([ToolContent.fromText(FittedToolTests.long, "teamrun:tool")]));
+  private static fitAsync(result: ToolResult): Promise<ToolResult> {
+    return new FittedTool(RecordingTool.answering(result.content, result.structured))
+      .handleAsync(new ToolCall("s1", "c1/t1", {}, {}, 30_000, new AbortController().signal));
   }
 }

@@ -2241,10 +2241,18 @@ export declare class FittedTool implements IToolHandler {
    * Runs the tool.
    * @param call The call.
    * @returns The tool's answer, with each text over 256 KiB in several texts, cut at a line's end where one is near and never inside a
-   * character; an answer over the whole limit ends with a text that says the rest was left out.
+   * character; neighbouring texts of one origin that are over it together are cut as one text, each on lines of its own; an answer over the
+   * whole limit ends with a text that says the rest was left out.
    * @throws ToolFailureException The tool's own failure.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
+
+  /**
+   * Puts the texts of an answer this class gave together again where it cut them.
+   * @param content The answer's content.
+   * @returns The content with each cut text whole, with nothing added where it was cut, and every other part as it is.
+   */
+  public static join(content: readonly ToolContent[]): readonly ToolContent[];
 }
 
 /**
