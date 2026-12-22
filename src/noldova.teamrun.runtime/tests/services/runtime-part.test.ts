@@ -648,6 +648,38 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async savesNoErrorOfASignInsCheckThatEndsBecauseTeamRunCloses(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const adapter = new ClosingAdapter();
+    const registry = new ProviderKindRegistry();
+    registry.register(adapter);
+    const first = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await first.activateAsync(context);
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      new ProviderCreateParams(ClosingAdapter.id, "Work", join(directory.path, "work")).toJson(), ShellClients.mainProcess));
+    const request = new AbortController();
+
+    const signing = RuntimePartTests.methodOf(context, "teamrun.providerSignIn")
+      .handleAsync(new RequestContext(ShellClients.mainProcess, { providerId: provider.id }, request.signal, 2, 7));
+    await Promise.race([adapter.signing.promise, signing]);
+    request.abort();
+    await signing;
+    await adapter.checking.promise;
+    await first.deactivateAsync();
+    const second = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const reopened = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await second.activateAsync(reopened);
+    const listed = JSON.stringify(await RuntimePartTests.callAsync(reopened, "teamrun.providerList", null));
+    await second.deactivateAsync();
+
+    Assert.isTrue(listed.includes(`"authStatus":"${AuthStatus.Unknown}"`), listed);
+    Assert.isFalse(listed.includes(ClosingAdapter.stopped), listed);
+  }
+
+  @TestMethod
   public async forwardsNothingTheServicesOfAFailedActivationPublish(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -4093,6 +4125,35 @@ class StubbornAdapter extends FailingAdapter {
 
   public override shutdown(): Promise<void> {
     return Promise.reject(new Error("The fixture cannot stop."));
+  }
+}
+
+class ClosingAdapter extends FailingAdapter {
+  public static override readonly id: string = "closing";
+  public static readonly stopped: string = "The tool was stopped because TeamRun is closing.";
+
+  public override readonly descriptor: ProviderKind = new ProviderKind(ClosingAdapter.id, "Closing provider", true, true);
+  public readonly signing: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public readonly checking: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private readonly closed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+
+  public override async checkSignIn(_provider: Provider): Promise<SignInCheck> {
+    this.checking.resolve();
+    await this.closed.promise;
+    return new SignInCheck(AuthStatus.Error, null, null, ClosingAdapter.stopped);
+  }
+
+  public override signIn(_provider: Provider, signal: AbortSignal, _listener: ISignInListener): Promise<void> {
+    const stopped = Promise.withResolvers<void>();
+    const stop = (): void => stopped.reject(new Error("The fixture's sign-in was stopped."));
+    this.signing.resolve();
+    signal.addEventListener("abort", stop, { once: true });
+    return stopped.promise;
+  }
+
+  public override shutdown(): Promise<void> {
+    this.closed.resolve();
+    return Promise.resolve();
   }
 }
 

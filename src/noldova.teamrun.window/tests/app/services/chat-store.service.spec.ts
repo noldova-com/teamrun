@@ -4626,6 +4626,13 @@ describe("ChatStoreService", () => {
       });
     });
 
+    const signsOutOnCheck = (): void => {
+      context.answer(MethodName.ProviderCheck, t => {
+        const id = ProviderIdParams.fromJson(t).providerId;
+        return provider(id, id === "c1" ? "claude" : "copilot", "D:\\profiles\\Work", AuthStatus.LoggedOut).toJson();
+      });
+    };
+
     it("waits on a terminal until its command ends, the terminal ends or the wait is stopped", () => {
       expect(Object.values(TerminalStep)).toEqual(["CommandEnded", "Ended", "Stopped"]);
     });
@@ -5077,7 +5084,8 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(3);
     });
 
-    it("shows a refused terminal in the error line and checks nothing", async () => {
+    it("shows a refused terminal in the error line and records that the provider isn't signed in", async () => {
+      signsOutOnCheck();
       const refusal = new LaunchArgumentRefusedException("context", "The terminal isn't open.");
       terminals.refuse(refusal);
       await store.initialize();
@@ -5086,7 +5094,7 @@ describe("ChatStoreService", () => {
 
       expect(context.noticeText()).toBe(refusal.message);
       expect(store.terminalSignIns().size).toBe(0);
-      expect(context.count(MethodName.ProviderCheck)).toBe(0);
+      expect([context.count(MethodName.ProviderCheck), store.providers().find(t => t.id === "c1")?.authStatus]).toEqual([1, AuthStatus.LoggedOut]);
       expect(terminals.launches).toHaveLength(1);
     });
 
@@ -5215,7 +5223,8 @@ describe("ChatStoreService", () => {
       expect(context.noticeText()).toBeNull();
     });
 
-    it("stops a terminal sign-in when asked by closing its terminal, before or after its tab opens, checks nothing, and can sign in again", async () => {
+    it("stops a terminal sign-in when asked by closing its terminal, before or after its tab opens, records that it isn't signed in, and can sign in again", async () => {
+      signsOutOnCheck();
       await store.initialize();
 
       const first = store.signInProvider("c1");
@@ -5225,7 +5234,7 @@ describe("ChatStoreService", () => {
 
       expect(store.terminalSignIns().size).toBe(0);
       expect(terminals.closes).toEqual([0]);
-      expect(context.count(MethodName.ProviderCheck)).toBe(0);
+      expect([context.count(MethodName.ProviderCheck), store.providers().find(t => t.id === "c1")?.authStatus]).toEqual([1, AuthStatus.LoggedOut]);
 
       const opening = new DeferredResponse();
       let closes = 0;
@@ -5264,7 +5273,8 @@ describe("ChatStoreService", () => {
       expect(store.terminalSignIns().size).toBe(0);
     });
 
-    it("keeps a new sign-in's wait when the stopped terminal ends after it starts, and checks only once the new terminal ends", async () => {
+    it("keeps a new sign-in's wait when the stopped terminal ends after it starts, and checks again only once the new terminal ends", async () => {
+      signsOutOnCheck();
       const closing = new DeferredResponse();
       terminals.holdCloses(closing.promise);
       await store.initialize();
@@ -5281,14 +5291,15 @@ describe("ChatStoreService", () => {
 
       expect(terminals.closes).toEqual([0]);
       expect([...store.terminalSignIns()]).toEqual(["c1"]);
-      expect(context.count(MethodName.ProviderCheck)).toBe(0);
+      expect(context.count(MethodName.ProviderCheck)).toBe(1);
       terminals.end(1);
       await second;
-      expect(context.count(MethodName.ProviderCheck)).toBe(1);
+      expect(context.count(MethodName.ProviderCheck)).toBe(2);
       expect(store.terminalSignIns().size).toBe(0);
     });
 
     it("posts a refused close as a notice, and still ends the wait and removes the provider", async () => {
+      signsOutOnCheck();
       context.answer(MethodName.ProviderDelete, () => null);
       terminals.refuseClose(new Error("The terminal couldn't close."));
       await store.initialize();
@@ -5307,7 +5318,7 @@ describe("ChatStoreService", () => {
       expect(terminals.closes).toEqual([0, 1]);
       expect([context.noticeText(), store.terminalSignIns().size, store.providers().some(t => t.id === "p1")])
         .toEqual(["The terminal couldn't close.", 0, false]);
-      expect(context.count(MethodName.ProviderCheck)).toBe(0);
+      expect(context.count(MethodName.ProviderCheck)).toBe(1);
     });
 
     it("closes a provider's sign-in terminal when it removes the provider, and checks nothing after", async () => {
@@ -5345,6 +5356,7 @@ describe("ChatStoreService", () => {
     });
 
     it("closes only the stopped, disabled or removed provider's sign-in terminal, and checks the other provider's when it ends", async () => {
+      signsOutOnCheck();
       context.answer(MethodName.ProviderDelete, () => null);
       context.answer(MethodName.ProviderSetEnabled, t => {
         const params = ProviderEnabledParams.fromJson(t);
@@ -5374,13 +5386,13 @@ describe("ChatStoreService", () => {
       await copilotSignIn;
 
       expect([terminals.closes, [...store.terminalSignIns()]]).toEqual([[1, 2, 0], ["c1"]]);
-      expect(context.count(MethodName.ProviderCheck)).toBe(0);
+      expect(context.count(MethodName.ProviderCheck)).toBe(1);
 
       terminals.end(3);
       await claudeSignIn;
 
       expect(context.parametersOf(MethodName.ProviderCheck)).toEqual({ providerId: "c1" });
-      expect([context.count(MethodName.ProviderCheck), store.terminalSignIns().size, context.shownNotices()]).toEqual([1, 0, []]);
+      expect([context.count(MethodName.ProviderCheck), store.terminalSignIns().size, context.shownNotices()]).toEqual([2, 0, []]);
     });
 
     it("checks nothing when a terminal ends while its provider's disable or removal is on its way, and shows no error", async () => {

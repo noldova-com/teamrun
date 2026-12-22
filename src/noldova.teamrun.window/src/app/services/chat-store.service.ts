@@ -3925,6 +3925,9 @@ export class ChatStoreService {
       const command = (await launch).command;
       this.unfinishedSignInsSignal.update(t => new Map(t).set(providerId, command));
     }
+    if (ended === false && !this.disposed && !this.leavingProviders.has(providerId)
+      && this.providersSignal().some(t => t.id === providerId && t.enabled && t.authStatus === AuthStatus.Unknown))
+      await this.recheckSignIn(providerId);
   }
 
   private forgetSignInCommand(providerId: string): void {
