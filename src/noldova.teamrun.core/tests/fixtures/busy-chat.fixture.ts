@@ -73,9 +73,10 @@ export class BusyChat {
       SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment)));
   }
 
-  public sendUrgentAsync(label: string, teammates: readonly Teammate[] = [this.ada], isWaking: boolean = false): Promise<MessageSendResult> {
+  public sendUrgentAsync(label: string, teammates: readonly Teammate[] = [this.ada], isWaking: boolean = false,
+    from: string = BusyChat.outsider): Promise<MessageSendResult> {
     return this.host.engine.sendAsync(new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [],
-      teammates.map(t => t.id), null, SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment), isWaking, [], true));
+      teammates.map(t => t.id), null, SenderEnvironment.read(this.requestOf(from).environment), isWaking, [], true));
   }
 
   public writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {

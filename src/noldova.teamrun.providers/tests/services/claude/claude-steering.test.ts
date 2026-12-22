@@ -598,9 +598,11 @@ export class ClaudeSteeringTests {
   }
 
   @TestMethod
-  @TestData("Bash", "Task", "tu-1,tu-2")
-  @TestData("Bash", "WebFetch", "")
-  public async movesTheRunningCommandsOnceClaudeQueuedATeammatesMessageUnlessAnotherToolRuns(first: string, second: string, moved: string): Promise<void> {
+  @TestData("Bash", "Task", "tu-1,tu-2", false)
+  @TestData("Bash", "Task", "tu-1,tu-2", true)
+  @TestData("Bash", "WebFetch", "", false)
+  public async movesTheRunningCommandsOnceClaudeQueuedATeammatesMessageUnlessAnotherToolRuns(first: string, second: string, moved: string,
+    isRefused: boolean): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
       ...SteeredClaude.uses([new SteeredTool("tu-1", first), new SteeredTool("tu-2", second)]),
@@ -615,6 +617,7 @@ export class ClaudeSteeringTests {
       SteeredClaude.ends("42", [0, 1]),
       new WaitForCloseStep()
     ]);
+    claude.query.backgroundFailure = isRefused ? new Error("not now") : null;
     claude.start(new RecordingTurnListener());
     await claude.offeredAsync(SteeredClaude.open);
 

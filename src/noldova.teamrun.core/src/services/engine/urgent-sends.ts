@@ -18,7 +18,6 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IUrgentSendsCallbacks } from "../../interfaces/i-urgent-sends-callbacks.js";
-import { JsonObjects } from "../../models/json-objects.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { UrgentTake } from "../../models/urgent-take.js";
@@ -73,8 +72,7 @@ export class UrgentSends {
       return null;
     if (others.length > 0)
       return UrgentDelivery.SeveralTeammates;
-    const reader = this.readerOf(item);
-    const run = Object.isNull(reader) ? undefined : this.state.replyRuns.get(reader);
+    const run = this.state.replyRuns.get(this.readerOf(item));
     if (Object.isUndefined(run))
       return UrgentDelivery.NoRunningReply;
     if (this.raisesMode(item, run.requested))
@@ -125,8 +123,8 @@ export class UrgentSends {
     await this.steeringEndsAsync(item.message.chatId);
     const prompt = await new ParticipantContext(this.messages, this.teammates, this.chats).createUrgentAsync(item.trigger);
     const reader = this.readerOf(item);
-    const run = Object.isNull(reader) ? undefined : this.state.replyRuns.get(reader);
-    if (Object.isNull(reader) || Object.isUndefined(run) || !run.isSteerable || item.isEnded || this.state.agentStops.isStopped)
+    const run = this.state.replyRuns.get(reader);
+    if (Object.isUndefined(run) || !run.isSteerable || item.isEnded || this.state.agentStops.isStopped)
       return false;
     const outcome = this.raisesMode(item, run.requested) ? SteerOutcome.Refused : await this.steerAsync(item, run, prompt);
     if (outcome === SteerOutcome.Held)
@@ -144,7 +142,7 @@ export class UrgentSends {
   }
 
   private async takeAsync(item: ReplyWork, reader: ReplyWork): Promise<void> {
-    let taken: UrgentTake | null;
+    let taken: UrgentTake;
     try {
       taken = await this.storeAsync(item, reader);
     }
@@ -156,25 +154,25 @@ export class UrgentSends {
     reader.takeIn(item);
     this.noteStep(reader);
     item.end();
-    for (const message of Object.isNull(taken) ? [] : [taken.message, taken.unread])
+    for (const message of [taken.message, taken.unread])
       if (!Object.isNull(message))
         this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
   }
 
-  private async storeAsync(item: ReplyWork, reader: ReplyWork): Promise<UrgentTake | null> {
+  private async storeAsync(item: ReplyWork, reader: ReplyWork): Promise<UrgentTake> {
     const now = new Date().toISOString();
+    const read = item.trigger.withDetails(item.trigger.details.map(t => new MessageDetail(t.sequence, t.kind, t.text,
+      { [ProtocolResources.urgentField]: true, [Resources.steeredIntoField]: reader.message.id }, now)));
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const message = await this.messages.findAsync(item.trigger.id, transaction);
       const waiting = await this.messages.findAsync(item.message.id, transaction);
-      if (Object.isNull(message) || Object.isNull(waiting))
-        return null;
-      const read = message.withDetails(message.details.map(t => UrgentSends.readBy(t, reader.message.id, now)));
-      const note = new MessageDetail(waiting.details.length, DetailKind.Note, Resources.urgentReadNote, { [ProtocolResources.readByField]: reader.message.id }, now);
-      const unread = waiting.status === MessageStatus.Pending ? waiting.withDetail(note).withStatus(MessageStatus.Completed, now) : null;
+      const unread = waiting?.status === MessageStatus.Pending
+        ? waiting.withDetail(new MessageDetail(waiting.details.length, DetailKind.Note, Resources.urgentReadNote,
+          { [ProtocolResources.readByField]: reader.message.id }, now)).withStatus(MessageStatus.Completed, now)
+        : null;
       await this.messages.updateAsync(read, transaction);
       if (!Object.isNull(unread))
         await this.messages.updateAsync(unread, transaction);
-      await this.wakes.takeOverAsync(waiting.id, reader.message.id, transaction);
+      await this.wakes.takeOverAsync(item.message.id, reader.message.id, transaction);
       return new UrgentTake(read, unread);
     });
   }
@@ -197,18 +195,13 @@ export class UrgentSends {
     finally {
       item.end();
     }
-    await this.tellUnfinishedAsync(this.findGroup(item.message.chatId) ?? []);
-  }
-
-  private readerOf(item: ReplyWork): ReplyWork | null {
     const group = this.findGroup(item.message.chatId);
-    return group?.find(t => t !== item && t.isStarted && !t.isEnded && t.message.teammateId === item.message.teammateId && this.state.replyRuns.has(t)) ?? null;
+    if (!Object.isNull(group))
+      await this.tellUnfinishedAsync(group);
   }
 
-  private static readBy(detail: MessageDetail, replyId: string, now: string): MessageDetail {
-    if (detail.kind !== DetailKind.Text)
-      return detail;
-    return new MessageDetail(detail.sequence, detail.kind, detail.text,
-      { ...JsonObjects.is(detail.payload) ? detail.payload : {}, [Resources.steeredIntoField]: replyId }, now);
+  private readerOf(item: ReplyWork): ReplyWork {
+    const group = this.findGroup(item.message.chatId);
+    return group?.find(t => t !== item && t.isStarted && !t.isEnded && t.message.teammateId === item.message.teammateId && this.state.replyRuns.has(t)) ?? item;
   }
 }
