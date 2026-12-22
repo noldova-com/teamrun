@@ -10,28 +10,40 @@ export class MembersReads {
   public static readonly none: MembersReads = new MembersReads(0, 0, 0);
 
   public readonly running: number;
-  public readonly ended: number;
   public readonly succeeded: number;
+  public readonly failed: number;
 
-  public constructor(running: number, ended: number, succeeded: number) {
+  public constructor(running: number, succeeded: number, failed: number) {
     this.running = running;
-    this.ended = ended;
     this.succeeded = succeeded;
+    this.failed = failed;
   }
 
   public start(): MembersReads {
-    return new MembersReads(this.running + 1, this.ended, this.succeeded);
+    return new MembersReads(this.running + 1, this.succeeded, this.failed);
   }
 
-  public end(isSuccess: boolean): MembersReads {
-    return new MembersReads(this.running - 1, this.ended + 1, this.succeeded + (isSuccess ? 1 : 0));
+  public succeed(): MembersReads {
+    return new MembersReads(this.running - 1, this.succeeded + 1, this.failed);
+  }
+
+  public fail(): MembersReads {
+    return new MembersReads(this.running - 1, this.succeeded, this.failed + 1);
+  }
+
+  public overtake(): MembersReads {
+    return new MembersReads(this.running - 1, this.succeeded, this.failed);
   }
 
   public hasSucceededSince(earlier: MembersReads): boolean {
     return this.succeeded > earlier.succeeded;
   }
 
+  public hasFailedSince(earlier: MembersReads): boolean {
+    return this.failed > earlier.failed;
+  }
+
   public isOverSince(earlier: MembersReads): boolean {
-    return this.running === 0 || this.ended > earlier.ended;
+    return this.running === 0 || this.hasFailedSince(earlier);
   }
 }

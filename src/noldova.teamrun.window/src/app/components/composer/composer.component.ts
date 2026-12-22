@@ -1709,9 +1709,10 @@ export class ComposerComponent {
     const warned = this.warnedRecipients();
     const isStopping = this.stopping();
     const stopped = this.stoppedReplies();
-    const watches: (() => void)[] = [];
+    const watches: (() => void)[] = isHeld ? [this.store.keepMembers(conversationId)] : [];
+    const first = this.store.membersReadsOf(conversationId);
     let earlier: MembersReads | null = null;
-    let isKnown = true;
+    let isUnread = false;
     let isInterrupted = false;
     let isLeft = false;
     const isRead = await new Promise<boolean>(resolve => {
@@ -1730,9 +1731,11 @@ export class ComposerComponent {
         else if (!this.isReading() && !holds.includes(SendHold.Acting)) {
           const reads = this.store.membersReadsOf(conversationId);
           earlier ??= reads;
-          isKnown = !isHeld || shown.length === 0 || this.store.areMembersKnown(conversationId) || reads.hasSucceededSince(earlier);
-          if (isKnown || reads.isOverSince(earlier))
+          const isKnown = !isHeld || shown.length === 0 || this.store.areMembersKnown(conversationId) || reads.hasSucceededSince(earlier);
+          if (isKnown || reads.isOverSince(earlier)) {
+            isUnread = !isKnown;
             resolve(true);
+          }
         }
       }, { injector: this.injector });
       watches.push(() => watching.destroy(), this.store.onReplyEnded(t => {
@@ -1753,12 +1756,17 @@ export class ComposerComponent {
       return Resources.heldMessageLeft;
     if (isInterrupted)
       return Resources.heldMessageStopped;
-    if (!isKnown)
-      return Resources.heldMessageTeammatesUnread;
+    if (isUnread)
+      return this.store.holdsMembers(conversationId) || this.store.membersReadsOf(conversationId).hasFailedSince(first)
+        ? Resources.heldMessageTeammatesUnread : Resources.heldMessageLeft;
     if (this.failedLists().some(t => !failed.includes(t)))
       return Resources.heldMessageModelsUnread;
-    return isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices && !shown.some(t => this.allowsMoreThan(t))
-      && this.sendHolds().every(t => t === SendHold.Preparing) && this.warnedRecipients().every(t => warned.includes(t)) ? null : Resources.heldMessageChanged;
+    if (this.sendHolds().includes(SendHold.ImagesUnsupported))
+      return Resources.modelImagesUnsupported;
+    if (isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices && !shown.some(t => this.allowsMoreThan(t))
+      && this.sendHolds().every(t => t === SendHold.Preparing) && this.warnedRecipients().every(t => warned.includes(t)))
+      return null;
+    return Resources.heldMessageChanged;
   }
 
   private destination(): string {

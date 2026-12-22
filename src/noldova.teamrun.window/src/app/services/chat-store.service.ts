@@ -280,6 +280,7 @@ export class ChatStoreService {
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly keptMembers: string[] = [];
   private readonly membersReadsSignal: WritableSignal<ReadonlyMap<string, MembersReads>> = signal(new Map());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -1237,13 +1238,21 @@ export class ChatStoreService {
   }
 
   public reportHeldBack(conversationId: string, reason: string): void {
+    if (this.deletedIds.has(conversationId))
+      return;
     this.notices.post(Resources.messageNotSentNotice, conversationId, Resources.messageNotSentTitle, reason,
       ChatStoreService.openChatOf(this.hasConversation(conversationId) ? conversationId : null), []);
-    this.unsent.set(conversationId, new UnsentMessage(null, null));
+    this.unsent.set(conversationId, new UnsentMessage(null, null, true));
   }
 
   public dismissHeldBack(conversationId: string): void {
-    this.dismissUnsent(t => t === conversationId);
+    if (this.unsent.get(conversationId)?.isHeldBack === true)
+      this.dismissUnsent(t => t === conversationId);
+  }
+
+  public keepMembers(conversationId: string): () => void {
+    this.keptMembers.push(conversationId);
+    return () => void this.keptMembers.splice(this.keptMembers.indexOf(conversationId), 1);
   }
 
   public holdsMembers(conversationId: string): boolean {
@@ -2871,17 +2880,25 @@ export class ChatStoreService {
       this.waitingSignal.update(t => new Map(t).set(chatId, messages));
   }
 
+  private keepsMembers(conversationId: string): boolean {
+    return this.holdsMembers(conversationId) || this.keptMembers.includes(conversationId);
+  }
+
   private async loadMembers(conversationId: string): Promise<void> {
-    if (!this.holdsMembers(conversationId))
+    if (!this.keepsMembers(conversationId))
       return;
-    let isRead = false;
-    this.membersReadsSignal.update(t => new Map(t).set(conversationId, (t.get(conversationId) ?? MembersReads.none).start()));
+    let end = (reads: MembersReads): MembersReads => reads.fail();
+    this.countMembersRead(conversationId, t => t.start());
     try {
-      isRead = await this.readMembers(conversationId);
+      end = await this.readMembers(conversationId) ? (reads): MembersReads => reads.succeed() : (reads): MembersReads => reads.overtake();
     }
     finally {
-      this.membersReadsSignal.update(t => new Map(t).set(conversationId, (t.get(conversationId) ?? MembersReads.none).end(isRead)));
+      this.countMembersRead(conversationId, end);
     }
+  }
+
+  private countMembersRead(conversationId: string, count: (reads: MembersReads) => MembersReads): void {
+    this.membersReadsSignal.update(t => new Map(t).set(conversationId, count(t.get(conversationId) ?? MembersReads.none)));
   }
 
   private async readMembers(conversationId: string): Promise<boolean> {
@@ -2890,14 +2907,14 @@ export class ChatStoreService {
     const ticket = ++this.membersGeneration;
     this.membersTickets.set(conversationId, ticket);
     const result = await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson());
-    const isSetAside = conversationId === this.setAsideConversationIdSignal();
+    const isKept = conversationId === this.setAsideConversationIdSignal() || this.keptMembers.includes(conversationId);
     if (this.disposed || ticket !== this.membersTickets.get(conversationId)
-      || (!isSetAside && (generation !== this.selectionGeneration || conversationId !== this.requestedConversationId)))
+      || (!isKept && (generation !== this.selectionGeneration || conversationId !== this.requestedConversationId)))
       return false;
     const loaded = ChatStoreService.readArray(result, ChatMember.fromJson);
-    this.membersSignal.update(t => [...t.filter(u => u.chatId !== conversationId && this.holdsMembers(u.chatId)), ...loaded]);
-    this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
-    this.membersKnownSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
+    this.membersSignal.update(t => [...t.filter(u => u.chatId !== conversationId && this.keepsMembers(u.chatId)), ...loaded]);
+    this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.keepsMembers(u)).concat(conversationId)));
+    this.membersKnownSignal.update(t => new Set([...t].filter(u => this.keepsMembers(u)).concat(conversationId)));
     return true;
   }
 
@@ -3056,6 +3073,9 @@ export class ChatStoreService {
       const setAside = this.findConversation(this.setAsideConversationIdSignal());
       if (!Object.isNull(setAside))
         await this.loadMembers(setAside.id);
+      for (const id of new Set(this.keptMembers))
+        if (id !== selected?.id && id !== setAside?.id && this.hasConversation(id))
+          await this.loadMembers(id);
       const failure = checks.find(t => !Object.isUndefined(t));
       if (!Object.isUndefined(failure))
         throw failure;

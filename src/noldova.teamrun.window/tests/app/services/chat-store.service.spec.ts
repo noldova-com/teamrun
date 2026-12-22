@@ -7129,6 +7129,29 @@ describe("ChatStoreService", () => {
       expect(context.shownNotices(Resources.chatActionFailedNotice)).toEqual([]);
     });
 
+    it("keeps the notice of a message the runtime refused when a held message's notice is dismissed", async () => {
+      context.fail(MethodName.MessageSend, "Disconnected");
+      await store.initialize();
+      await store.send("hi", settings, "c1");
+      store.reportHeldBack("several", Resources.heldMessageStopped);
+
+      store.dismissHeldBack("c1");
+      store.dismissHeldBack("several");
+      store.dismissHeldBack("none");
+
+      await Wait.until(() => expect(keys(Resources.messageNotSentNotice)).toEqual(["c1"]));
+    });
+
+    it("posts nothing for a held message whose chat was deleted", async () => {
+      await store.initialize();
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+
+      store.reportHeldBack("c1", Resources.heldMessageLeft);
+      store.reportHeldBack("several", Resources.heldMessageLeft);
+
+      expect(keys(Resources.messageNotSentNotice)).toEqual(["several"]);
+    });
+
     it("posts a held message that can't go as Message not sent, with Open chat only for a chat it knows, and dismisses it by its chat", async () => {
       await store.initialize();
 
