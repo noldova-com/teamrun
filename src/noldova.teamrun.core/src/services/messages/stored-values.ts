@@ -28,7 +28,7 @@ export class StoredValues {
   }
 
   public static isStored(json: string): boolean {
-    return json.includes(Resources.storedMarker);
+    return Resources.storedMarkers.some(t => json.includes(t));
   }
 
   public static hasStored(record: DataRecord): boolean {
@@ -102,11 +102,11 @@ export class StoredValues {
   }
 
   private static expandedDetail(detail: JsonValue, contents: ReadonlyMap<string, JsonValue>): JsonValue {
-    const stored = StoredValues.fieldOf(detail, Resources.storedValuesField);
-    if (Object.isUndefined(stored))
+    if (!StoredValues.isShortened(detail))
       return detail;
+    const stored = StoredValues.fieldOf(detail, Resources.storedValuesField);
     let expanded: JsonValue | undefined = Object.fromEntries(Object.entries(StoredValues.objectOf(detail))
-      .filter(([key]) => key !== Resources.storedValuesField && key !== Resources.storedSizeField && key !== Resources.storedHashField));
+      .filter(([key]) => !Resources.storedFields.includes(key)));
     for (const entry of Array.isArray(stored) && stored.length > 0 ? stored : [stored]) {
       const path = StoredValues.fieldOf(entry, Resources.pathField);
       const content = StoredValues.fieldOf(entry, Resources.contentField);
@@ -294,7 +294,7 @@ export class StoredValues {
   }
 
   private static isShortened(detail: JsonValue): boolean {
-    return !Object.isUndefined(StoredValues.fieldOf(detail, Resources.storedValuesField));
+    return Resources.storedFields.some(t => !Object.isUndefined(StoredValues.fieldOf(detail, t)));
   }
 
   private static fieldOf(value: JsonValue | undefined, name: string): JsonValue | undefined {

@@ -4821,8 +4821,10 @@ export declare class Resources {
   public static readonly storedHeadLength: number;
   /** The zstd level stored values are compressed at. */
   public static readonly storedCompressionLevel: number;
-  /** The text a stored message's JSON holds when one of its details keeps values in `messageContents`. */
-  public static readonly storedMarker: string;
+  /** The fields only a shortened detail has, so one that lost some of them still reads as shortened, and as unreadable without its values. */
+  public static readonly storedFields: readonly string[];
+  /** Each of `storedFields` as a shortened detail's JSON holds it. */
+  public static readonly storedMarkers: readonly string[];
   /** Finds a character other than a space, as SQLite's `trim` does. */
   public static readonly unblankPattern: RegExp;
   /** Finds the first half of a surrogate pair at a text's end. */
