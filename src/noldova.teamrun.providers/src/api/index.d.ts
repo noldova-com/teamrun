@@ -44,6 +44,7 @@ import type {
   SharedMcpFailure,
   SharedMcpRefusal,
   SignInCheck,
+  SteerOutcome,
   TaskEnd,
   TaskStart,
   TurnDetail,
@@ -62,7 +63,7 @@ import type {
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
@@ -1102,6 +1103,13 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageS
    * @param mode The permission mode.
    */
   setPermissionMode(mode: PermissionMode): Promise<void>;
+
+  /**
+   * Takes back a message Claude Code hasn't read yet; the SDK has it but doesn't declare it.
+   * @param messageUuid The message's uuid.
+   * @returns Whether the message was taken back, so Claude Code never reads it.
+   */
+  cancelAsyncMessage?(messageUuid: string): Promise<boolean>;
 
   /**
    * Reads model metadata without a user prompt.
@@ -4244,6 +4252,19 @@ export declare class Resources {
    * The first Claude Code version that says when it queued, started and completed each message.
    */
   public static readonly claudeMessageStatesVersion: string;
+  /**
+   * The first Claude Code version that moves a running tool to the background for a message and reads it in the same turn.
+   */
+  public static readonly claudeSteeringVersion: string;
+  /**
+   * How long a tool that reports no task runs before a message may move it, in milliseconds, so that a permission it asks for shows first.
+   */
+  public static readonly claudeSteerSettleTime: number;
+  /**
+   * How long a message sent to be read after the running tool may stay unread before it goes back to the waiting messages, in milliseconds.
+   */
+  public static readonly claudeSteerReadLimit: number;
+  public static readonly claudeSteerUnanswered: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -4256,6 +4277,7 @@ export declare class Resources {
   public static readonly userMessageItemType: string;
   public static readonly streamEventType: "stream_event";
   public static readonly messageStartEventType: "message_start";
+  public static readonly messageStopEventType: "message_stop";
   public static readonly contentBlockDeltaEventType: "content_block_delta";
   public static readonly textDeltaType: "text_delta";
   public static readonly thinkingDeltaType: "thinking_delta";
@@ -5287,6 +5309,10 @@ export declare class Resources {
    * The type of a Claude Code task that runs a shell command: `local_bash`.
    */
   public static readonly claudeShellTaskType: string;
+  /**
+   * The type of a Claude Code task that runs an MCP tool moved to the background: `mcp_task`.
+   */
+  public static readonly claudeMcpTaskType: string;
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent";
   /**
    * The background task status of each status Claude Code ends a task with.
@@ -6526,6 +6552,13 @@ export declare class Resources {
   public static readonly claudeEditToolPattern: RegExp;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string>;
   public static readonly claudeMcpToolPattern: string;
+  public static readonly claudeMcpToolPrefix: string;
+  public static readonly claudeWebTools: readonly string[];
+  public static readonly claudeDetachedCallField: "detachedToolCall";
+  public static readonly claudeMovedCommandField: string;
+  public static readonly claudeSteerNow: "now";
+  public static readonly claudeSteerNext: "next";
+  public static readonly claudePersonOrigin: "human";
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
   /** TeamRun's tools that send a message: `teamrun_send_message` and `teamrun_message_report`. */
@@ -9957,7 +9990,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   public onTitleAsync(title: string): Promise<void>;
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   public onRetrying(retry: TurnRetry | null): void;
   /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
   public onCommandMovable(command: MovableCommand): void;
@@ -10466,8 +10499,29 @@ export declare class ClaudeTasks {
   public noteResult(toolUseId: string, text: string): void;
 
   /**
-   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background, and offers
-   * the listener its move through the query's `backgroundTasks` with its tool use id.
+   * Finds the tool call that started a running task.
+   * @param taskId The task's id.
+   * @returns The tool call's id, or `null` for a task that isn't shown running or that no tool call started.
+   */
+  public callOf(taskId: string): string | null;
+
+  /**
+   * Tells whether a shown task that a tool call started is still running.
+   * @param toolUseId The tool call's id.
+   * @returns Whether one is.
+   */
+  public isRunningCall(toolUseId: string): boolean;
+
+  /**
+   * Tells, once for each call, whether an MCP tool's call moved to the background.
+   * @param toolUseId The tool call's id.
+   * @returns Whether it moved since it was last asked for.
+   */
+  public takeMoved(toolUseId: string): boolean;
+
+  /**
+   * Handles a `task_started` message: a backgrounded shell task starts, an MCP tool moved to the background starts too, a foreground one waits until it moves
+   * to the background, and offers the listener its move through the query's `backgroundTasks` with its tool use id.
    * @param message The message.
    * @param query The session that stops and moves the task.
    * @param listener Receives the task's start, output and end.
@@ -10566,6 +10620,13 @@ export declare class ClaudeSubAgents {
    * @returns The sub-agent, or `undefined`.
    */
   public of(toolUseId: string): IClaudeSubAgent | undefined;
+
+  /**
+   * Tells, once for each call, whether a sub-agent moved to the background after it had started outside it.
+   * @param toolUseId The id of the tool call that started it.
+   * @returns Whether it moved since it was last asked for.
+   */
+  public takeMoved(toolUseId: string): boolean;
 
   /**
    * Finds a sub-agent by its task's id, or by the agent id its tool's result gave.
@@ -11204,6 +11265,33 @@ export declare class ClaudeTurn {
    * @returns A promise that settles once the listener took the note and the turn ended.
    */
   public endUnsentAsync(note: string | null): Promise<void>;
+
+  /**
+   * Takes the result of a Claude Code turn whose reply goes on, since a message the person steered into it starts Claude Code's next turn: the text so far
+   * and the usage are kept, and the turn gets no outcome.
+   * @param message The result.
+   */
+  public continueAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKResultMessage): Promise<void>;
+
+  /**
+   * Gives the turn the outcome its result tells, unless it has one.
+   * @param message The result.
+   */
+  public settleResult(message: import("@anthropic-ai/claude-agent-sdk").SDKResultMessage): void;
+
+  /**
+   * Reports again the result of a call that moved to the background and has now ended, as no longer running; does nothing for another call.
+   * @param toolUseId The tool call's id.
+   * @returns A promise that settles once the listener took the result.
+   */
+  public endMovedAsync(toolUseId: string): Promise<void>;
+
+  /**
+   * Tells whether a tool result only says that the call moved to the background, as a web search's does when a message arrives.
+   * @param structured The result's `tool_use_result`.
+   * @returns Whether the call still runs.
+   */
+  public static isDetached(structured: unknown): boolean;
 
   /**
    * Asks the listener whether a tool may run. `AskUserQuestion` goes to the listener as its questions instead, each
@@ -13475,7 +13563,8 @@ export declare class TerminalToolReader {
    * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
    * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
    * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
-   * {@link Resources.formatTerminalStepTitle} gives.
+   * {@link Resources.formatTerminalStepTitle} gives. A call that moved to the background is read without a result, with `detached` in its payload:
+   * its status is `completed`, its typed keys stay hidden and it has no output.
    * @param tool The tool, `terminal_run` or `terminal_write`.
    * @param input The call's arguments.
    * @param result What the call returned, or `null` while it runs.

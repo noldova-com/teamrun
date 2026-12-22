@@ -131,7 +131,7 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async offersNoSteerSoAMessageSentWhileItRepliesWaitsAndNeverReachesOrStopsTheRunningQuery(): Promise<void> {
+  public async offersNoSteerOnAnOldClaudeCodeSoAMessageSentWhileItRepliesWaitsAndNeverReachesOrStopsTheRunningQuery(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const gate = new GateStep();
@@ -155,7 +155,7 @@ export class ClaudeChatTests {
       const result = await running;
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
-      Assert.areEqual(0, offers.length);
+      Assert.areEqual("null,null", offers.map(t => String(t)).join());
       Assert.areEqual(1, query.inputs.length);
       Assert.areEqual(0, query.interruptCount);
     }

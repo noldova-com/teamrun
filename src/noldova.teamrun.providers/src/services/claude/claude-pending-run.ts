@@ -6,17 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import type { ClaudeTurn } from "./claude-turn.js";
 
 export class ClaudePendingRun {
   public readonly turn: ClaudeTurn;
-  public readonly uuid: string;
+  public uuid: string;
   public readonly done: PromiseWithResolvers<boolean>;
   public readonly environment: Readonly<Record<string, string>>;
   public readonly interrupted: () => void;
   public held: SDKUserMessage | null = null;
+  public ended: SDKResultMessage | null = null;
   public readonly written: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public isReleasing: boolean = false;
   public isWritten: boolean = false;
@@ -48,6 +49,15 @@ export class ClaudePendingRun {
   public markWritten(): void {
     this.isWritten = true;
     this.written.resolve();
+  }
+
+  public continueWith(uuid: string, ended: SDKResultMessage): void {
+    this.uuid = uuid;
+    this.ended = ended;
+    this.isReceived = true;
+    this.isTaken = false;
+    this.isDropped = false;
+    this.isStopSent = false;
   }
 
   public noteWork(): void {

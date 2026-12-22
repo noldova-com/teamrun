@@ -9,5 +9,6 @@
 export enum SteerOutcome {
   Accepted = "Accepted",
   Refused = "Refused",
+  Held = "Held",
   Unknown = "Unknown"
 }

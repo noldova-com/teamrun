@@ -66,8 +66,11 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
-  public refusesClaudeCodeASteerWithWhySoTheMessageWaitsForTheTurnsEnd(): void {
-    Assert.areEqual(Resources.claudeSteerTurnAbility, ProviderAbilityTable.claude.cellOf(ProviderAbility.SteerTurn).reasonAgainst());
+  public takesAMessageIntoARunningClaudeCodeTurnAndSaysWhenItWaits(): void {
+    const cell = ProviderAbilityTable.claude.cellOf(ProviderAbility.SteerTurn);
+
+    Assert.isNull(cell.reasonAgainst());
+    Assert.areEqual(`${AbilityAnswer.Works}|${Resources.claudeSteerTurnAbility}`, `${cell.answer}|${cell.detail}`);
   }
 
   @TestMethod
