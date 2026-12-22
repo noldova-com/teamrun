@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
-import { DetailKind, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -38,6 +38,8 @@ describe("HistoryComponent with a line of another teammate's work under a name",
       "1 message from Bob · Lead working for 40s"),
     "a message woke and who sent one": new NamedLineCase(f => asked(f).from("Bob", "They're new.", 2).replyWith(SendSteps.sent(0, "Dan", OtherChatsFeed.at(2)), 2).lasted(40)
       .reply("Done.", 3, "Ada"), "1 message from Bob · Lead worked for 40s · 1 sent"),
+    "a message woke with nothing to do": new NamedLineCase(f => asked(f).from("Bob", "Ready?", 2).reply(".", 2).reply("Done.", 3, "Ada"), "1 message from Bob · Lead"),
+    "a message woke, who only thought": new NamedLineCase(f => asked(f).from("Bob", "Ready?", 2).thought(".", 2).reply("Done.", 3, "Ada"), "1 message from Bob · Lead"),
     "two finished commands woke with nothing to do": new NamedLineCase(f => asked(f).taskWake(".", 2, "m1").taskWake(".", 2, "m1").reply("Done.", 3, "Ada"), "Lead · 2 commands"),
     "messages woke beside the name's own": new NamedLineCase(f => asked(f).from("Bob", "They're new.", 2).put(3, "m2", steps, MessageStatus.Completed, 2, "Ada").lasted(40)
       .from("Carol", "These too.", 2).replyWith(steps, 2).lasted(40).reply("Done.", 3, "Ada"), "2 messages from Bob, Carol · Ada and Lead worked for 1m 20s"),
@@ -67,6 +69,49 @@ describe("HistoryComponent with a line of another teammate's work under a name",
 
     await Wait.until(() => expect(shownWords()).toEqual([line.words]), MarkdownWait.coldImport);
     expect(Required.of(feed.all(".work-open")[0]).textContent.replaceAll(/\s+/gu, " ")).toContain(line.words);
+  });
+
+  it.each(["a command", "a message", "a message and a command"].flatMap(source => ["steps", "an empty reply"].flatMap(work => [false, true].flatMap(isRunning =>
+    [["Lead"], ["Lead", "Dan"]].flatMap(names => [true, false].map(isLastTextOnly => ({ source, work, isRunning, names, isLastTextOnly })))))))(
+    "names $names on the line of $source with $work, running: $isRunning, with only the last text shown: $isLastTextOnly", async ({ source, work, isRunning, names, isLastTextOnly }) => {
+      feed = asked(new OtherChatsFeed()).set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.emptyRepliesSetting, ["."]);
+      const replies = names.flatMap(name => source === "a message and a command" ? [{ name, isAsked: true }, { name, isAsked: false }] : [{ name, isAsked: source === "a message" }]);
+      let next = 2;
+      replies.forEach(({ name, isAsked }, index) => {
+        const isLive = isRunning && index === replies.length - 1;
+        const done = work === "steps" ? steps.slice(0, isLive ? 2 : steps.length) : isLive ? [] : [SampleData.detail(1, DetailKind.Text, ".")];
+        const status = isLive ? MessageStatus.Running : MessageStatus.Completed;
+        if (isAsked)
+          feed.from("Bob", "Ready?", 2).put(next + 1, `m${next}`, done, status, 2, name);
+        else
+          feed.taskEnded(ProtocolResources.wakeCommandTask, 2, "m1", done.filter(t => t.sequence > 0), status, name);
+        next += 2;
+      });
+      if (!isRunning)
+        feed.reply("Done.", 3, "Ada");
+      await feed.openAsync();
+      const owners = !isLastTextOnly && !isRunning ? [...names, "Ada"] : names;
+      const seen: (string | undefined)[] = [];
+      const read = (): readonly string[] => feed.all(".work-open").flatMap(t => [...t.querySelectorAll<HTMLElement>(".work-worker .work-fixed")]).filter(t => t.checkVisibility()).map(t => t.innerText);
+      await Wait.until(() => expect(read()).toHaveLength(1), MarkdownWait.coldImport);
+      for (const width of ["900px", "340px"]) {
+        feed.view.element().style.width = width;
+        await feed.view.settleAsync();
+        seen.push(...read());
+      }
+
+      const words = Resources.formatNameList(owners);
+      expect(seen).toEqual([words, words]);
+      expect(Required.of(feed.all(".work-open")[0]).textContent.split(words)).toHaveLength(2);
+    });
+
+  it("draws no line for a teammate whom its own finished command woke with nothing to do", async () => {
+    feed = asked(new OtherChatsFeed()).set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, ["."])
+      .put(2, "m1", [WorkingGroup.woke, SampleData.detail(1, DetailKind.Text, ".")], MessageStatus.Completed, 2).reply("Done.", 3, "Ada");
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.all(".nol-markdown-view").map(t => t.textContent.trim())).toContain("Done."), MarkdownWait.coldImport);
+    expect(feed.all("nol-teamrun-work-line .work-open")).toHaveLength(0);
   });
 
   it("counts a line's failed commands after the teammate's name", async () => {
@@ -111,6 +156,30 @@ describe("HistoryComponent with a line of another teammate's work under a name",
       }
 
       expect([[...seen], cut]).toEqual([[`1 message from Bob · ${name} worked for 40s`, `1 message · ${name} worked for 40s`, `${name} worked for 40s`], []]);
+    });
+
+  it.each([{ kind: "nothing", details: [SampleData.detail(0, DetailKind.Text, ".")] },
+    { kind: "only a thought", details: [SampleData.detail(0, DetailKind.Reasoning, "Nothing to do."), SampleData.detail(1, DetailKind.Text, ".")] }])(
+    "keeps the name of who read a message and answered with $kind on the line at every width, in its accessible name too", async ({ details }) => {
+      const name = "Alexandria Montgomery";
+      feed = asked(new OtherChatsFeed()).set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, ["."]).from("Bob", "Ready?", 2)
+        .put(3, "m2", details, MessageStatus.Completed, 2, name).reply("Done.", 3, "Ada");
+      await feed.openAsync();
+      await Wait.until(() => expect(shownWords()).toEqual([`1 message from Bob · ${name}`]), MarkdownWait.coldImport);
+      const seen = new Set<string>();
+      const read = new Set<string>();
+      const cut: string[] = [];
+      for (let width = 640; width >= 260; width -= 10) {
+        feed.view.element().style.width = `${width}px`;
+        await feed.view.settleAsync();
+        seen.add(Required.of(shownWords()[0]));
+        read.add(Required.of(feed.all(".work-worker")[0]).innerText);
+        const worker = Required.of(feed.all(".work-worker .work-fixed")[0]);
+        if (worker.scrollWidth > worker.clientWidth && Required.of(feed.all(".work-count")[0]).checkVisibility())
+          cut.push(`${width}px: ${shownWords().join()}`);
+      }
+
+      expect([[...seen], [...read], cut]).toEqual([[`1 message from Bob · ${name}`, `1 message · ${name}`, name], [name], []]);
     });
 
   it("keeps the name and the time whole above what a teammate does now in a narrow chat", async () => {

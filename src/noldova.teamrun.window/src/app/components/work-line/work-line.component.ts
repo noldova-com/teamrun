@@ -154,7 +154,7 @@ export class WorkLineComponent {
     Resources.formatNameList([this.headerGroups()].filter(t => !Object.isNull(t)).flatMap(t => t.othersOn(this.run(), this.workers()))));
   private readonly isNamed: Signal<boolean> = computed(() => this.worker() !== String.empty);
   protected readonly namesFirst: Signal<boolean> = computed(() => this.isNamed() && this.run().received === 0);
-  protected readonly namesWork: Signal<boolean> = computed(() => this.isNamed() && this.worked() !== String.empty);
+  protected readonly namesWork: Signal<boolean> = computed(() => this.isNamed() && this.run().received > 0);
   protected readonly count: Signal<string> = computed(() => {
     const worked = this.workedFor();
     const working = this.workingFor();
