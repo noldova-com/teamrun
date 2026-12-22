@@ -24,7 +24,7 @@ test("ends and names the programs of an app that left a reply running", async ()
   try {
     await sendHeldAsync(app);
     started = app.runtimeProcesses();
-    ProcessControl.stop(Number(app.electronApp.process().pid));
+    ProcessControl.stopGroup(Number(app.electronApp.process().pid));
     await app.waitForExitAsync();
   }
   finally {
