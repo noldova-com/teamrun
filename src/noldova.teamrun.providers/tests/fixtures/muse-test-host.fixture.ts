@@ -18,6 +18,7 @@ import {
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
+import { SettledProcessTree } from "./settled-process-tree.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 const OPTIONS = [
@@ -34,6 +35,7 @@ export class MuseTestHost implements AsyncDisposable {
   public readonly terminator = new ProcessTerminator(process.platform);
   public readonly timings = new ProviderTimings(2000, 2000, 10_000, 2000, 100, 100, 100, 5000, 100, 1, 10);
   public readonly timer = new HeldDelayTimer(this.timings.killWait, this.timings.requestTimeout, this.timings.initializeTimeout);
+  public readonly tree: SettledProcessTree = new SettledProcessTree();
   public readonly info = new AppServerClientInfo("teamrun-tests", "TeamRun tests", "test");
   public readonly provider = new Provider("m", "muse", "Work", this.directory.resolve("config"), AuthStatus.Unknown, null, null, null, null, "t");
   private readonly adapters: MuseAdapter[] = [];
@@ -43,7 +45,7 @@ export class MuseTestHost implements AsyncDisposable {
     launchDirectory: string = this.directory.resolve("launch")): MuseAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new MuseAdapter(command, { ...this.environment, ...environment }, this.directory.path, this.info, this.programs.wrap(starter), this.timings,
-      locate, this.timer, null, undefined, launchDirectory);
+      locate, this.timer, null, undefined, launchDirectory, this.tree);
     this.adapters.push(adapter);
     return adapter;
   }
