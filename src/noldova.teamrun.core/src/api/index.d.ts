@@ -4843,6 +4843,8 @@ export declare class Resources {
   public static readonly dataColumn: string;
   /** The fewest characters a string, or the JSON of a list of strings or of objects, needs to be kept in `messageContents`. */
   public static readonly storedValueLength: number;
+  /** The most characters of JSON a message may have for `MessagePreparer` to prepare it on the calling thread. */
+  public static readonly directPreparationLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
   /** The zstd level stored values are compressed at. */
@@ -10676,11 +10678,24 @@ export declare class WorkerMessagePreparer implements IMessagePreparer {
 }
 
 /**
+ * Prepares a message of up to `Resources.directPreparationLength` characters on the calling thread, which takes less than starting a worker does, and
+ * hands a longer one on.
+ */
+export declare class MessagePreparer implements IMessagePreparer {
+  /**
+   * @param stored What prepares the messages that aren't handed on.
+   * @param worker What prepares the longer ones.
+   */
+  public constructor(stored: StoredValues, worker: IMessagePreparer);
+  public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/**
  * Stores the long values of new messages apart, after their save. A settled message is saved whole, with a mark in `messageContentUses` in the same
- * transaction; this then takes the marked messages one at a time, prepares each on another thread, and swaps the short form in, in a small
- * transaction of its own, when the message still has the bytes that were prepared. One that changed is done again. The swap changes no time, writes
- * no change and tells no window. A message whose work failed, or was cut off by a quit, stays whole and marked, so the next start finds it by its
- * mark.
+ * transaction; this then takes the marked messages one at a time, prepares each, a long one on another thread, and swaps the short form in, in a
+ * small transaction of its own, when the message still has the bytes that were prepared. One that changed is done again. The swap changes no time,
+ * writes no change and tells no window. A message whose work failed, or was cut off by a quit, stays whole and marked, so the next start finds it
+ * by its mark.
  */
 export declare class MessageShortening implements AsyncDisposable {
   /**
@@ -10689,7 +10704,8 @@ export declare class MessageShortening implements AsyncDisposable {
    * @param room The disk the swaps write to; with too little room the work stops and the messages stay whole.
    * @param log Where a failure is told; by default nowhere.
    * @param pace What rests after each swap; by default real time.
-   * @param createPreparer Creates what prepares the messages, for each run; by default a `WorkerMessagePreparer`.
+   * @param createPreparer Creates what prepares the messages, for each run; by default a `MessagePreparer` with a
+   *   `WorkerMessagePreparer` for the long ones.
    */
   public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, log?: ILog | null, pace?: StepPace,
     createPreparer?: () => IMessagePreparer);

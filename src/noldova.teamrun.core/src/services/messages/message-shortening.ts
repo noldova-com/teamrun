@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 import type { DiskRoom } from "../disk-room.js";
 import { StepPace } from "../step-pace.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { MessagePreparer } from "./message-preparer.js";
 import type { StoredValues } from "./stored-values.js";
 import { WorkerMessagePreparer } from "./worker-message-preparer.js";
 
@@ -33,7 +34,7 @@ export class MessageShortening implements AsyncDisposable {
   private isPending: boolean = false;
 
   public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, log: ILog | null = null, pace: StepPace = new StepPace(),
-    createPreparer: () => IMessagePreparer = () => new WorkerMessagePreparer(stored.threshold)) {
+    createPreparer: () => IMessagePreparer = () => new MessagePreparer(stored, new WorkerMessagePreparer(stored.threshold))) {
     this.connection = connection;
     this.stored = stored;
     this.room = room;

@@ -861,6 +861,7 @@ export class Resources {
   public static readonly hashColumn: string = "hash";
   public static readonly dataColumn: string = "data";
   public static readonly storedValueLength: number = 2048;
+  public static readonly directPreparationLength: number = 256 * 1024;
   public static readonly storedHeadLength: number = 200;
   public static readonly storedCompressionLevel: number = 3;
   public static readonly storedFields: readonly string[] = [Resources.storedValuesField, Resources.storedSizeField, Resources.storedHashField];

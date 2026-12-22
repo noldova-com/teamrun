@@ -42,6 +42,27 @@ export class MessageShorteningTests {
   }
 
   @TestMethod
+  @TestData(0, 0)
+  @TestData(1, 1)
+  public async startsAWorkerOnlyForALongMessage(extra: number, workers: number): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const length = Resources.directPreparationLength + extra - LongReply.jsonOf("m1", String.empty).length;
+    const reply = LongReply.of("m1", 1, "x".repeat(length));
+    let started = 0;
+    const count = (): number => ++started;
+    process.on("worker", count);
+
+    await new MessagesService(host.context).insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
+    process.off("worker", count);
+
+    Assert.areEqual(Resources.directPreparationLength + extra, JSON.stringify(reply.toJson()).length);
+    Assert.areEqual(workers, started);
+    Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+    Assert.areEqual(JSON.stringify(reply.toJson()), await MessageShorteningTests.readWholeAsync(host));
+  }
+
+  @TestMethod
   public async doesAMessageAgainThatChangedWhileItWasPrepared(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     await MessageShorteningTests.saveAsync(host, "m1", 1);
