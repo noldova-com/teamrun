@@ -57,17 +57,12 @@ export class ScratchRulesService implements IScratchRulesService {
   }
 
   public async followAsync(signal: AbortSignal): Promise<void> {
-    try {
-      await this.timer.delayAsync(Resources.scratchRulesStartWait, signal);
-      while (!signal.aborted) {
-        await this.followOnceAsync(signal);
-        await this.timer.delayAsync(Resources.scratchRulesCheckWait, signal);
-      }
-    }
-    catch (error) {
-      if (!signal.aborted)
-        this.log?.write(Resources.formatScratchRulesFailed(Resources.formatFailureKind(error)));
-    }
+    for (let wait = Resources.scratchRulesStartWait; await this.waitAsync(wait, signal); wait = Resources.scratchRulesCheckWait)
+      await this.followOnceAsync(signal);
+  }
+
+  private waitAsync(milliseconds: number, signal: AbortSignal): Promise<boolean> {
+    return this.timer.delayAsync(milliseconds, signal).then(() => !signal.aborted, () => false);
   }
 
   private async followOnceAsync(signal: AbortSignal): Promise<void> {

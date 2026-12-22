@@ -16,9 +16,9 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchUnusedTitle }}</span>
       <span class="nol-teamrun-scratch-rule-text">{{ resources.scratchUnusedText }}</span>
       <span class="nol-teamrun-scratch-rule-control">
-        <nol-checkbox [checked]="chosen.cleansUnused" [disabled]="isCleaning()" (checkedChange)="chooseUnused($event)">{{ resources.scratchUnusedLabel }}</nol-checkbox>
+        <nol-checkbox [checked]="chosen.cleansUnused" [disabled]="isCleaning()" (checkedChange)="chooseUnused(chosen, $event)">{{ resources.scratchUnusedLabel }}</nol-checkbox>
         <input nol-text-field type="number" class="nol-teamrun-scratch-rule-number" min="1" step="1" [attr.max]="resources.scratchUnusedLimit"
-          [attr.aria-label]="resources.scratchUnusedField" [value]="chosen.unusedDays" [disabled]="isCleaning()" (change)="setDays($event)" />
+          [attr.aria-label]="resources.scratchUnusedField" [value]="chosen.unusedDays" [disabled]="isCleaning()" (change)="setDays(chosen, $event)" />
         {{ resources.scratchUnusedUnit }}
       </span>
     </div>
@@ -26,9 +26,9 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchLimitTitle }}</span>
       <span class="nol-teamrun-scratch-rule-text">{{ resources.scratchLimitText }}</span>
       <span class="nol-teamrun-scratch-rule-control">
-        <nol-checkbox [checked]="chosen.limitsTotal" [disabled]="isCleaning()" (checkedChange)="chooseLimit($event)">{{ resources.scratchLimitLabel }}</nol-checkbox>
+        <nol-checkbox [checked]="chosen.limitsTotal" [disabled]="isCleaning()" (checkedChange)="chooseLimit(chosen, $event)">{{ resources.scratchLimitLabel }}</nol-checkbox>
         <input nol-text-field type="number" class="nol-teamrun-scratch-rule-number" min="1" step="1" [attr.max]="resources.scratchLimitLimit"
-          [attr.aria-label]="resources.scratchLimitField" [value]="chosen.totalGigabytes" [disabled]="isCleaning()" (change)="setGigabytes($event)" />
+          [attr.aria-label]="resources.scratchLimitField" [value]="chosen.totalGigabytes" [disabled]="isCleaning()" (change)="setGigabytes(chosen, $event)" />
         {{ resources.scratchLimitUnit }}
       </span>
     </div>
@@ -36,7 +36,7 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchAutomaticTitle }}</span>
       <span class="nol-teamrun-scratch-rule-text">{{ resources.scratchAutomaticText }}</span>
       <span class="nol-teamrun-scratch-rule-control">
-        <nol-switch [checked]="chosen.isAutomatic" [disabled]="isCleaning()" [label]="resources.scratchAutomaticTitle" (checkedChange)="chooseAutomatic($event)" />
+        <nol-switch [checked]="chosen.isAutomatic" [disabled]="isCleaning()" [label]="resources.scratchAutomaticTitle" (checkedChange)="chooseAutomatic(chosen, $event)" />
       </span>
     </div>
     <div class="nol-teamrun-scratch-rule nol-teamrun-scratch-now">

@@ -176,8 +176,7 @@ export class ScratchDialogComponent {
     const folders = new ScratchFolders(this.context());
     try {
       const scratch = await folders.readAsync(this.conversationId(), reading.signal);
-      if (reading.signal.aborted)
-        return;
+      reading.signal.throwIfAborted();
       const names = new Set(scratch.items.map(t => t.name));
       this.counted.set(new Map([...counted].filter(t => names.has(t[0]))));
       this.picked.update(t => new Set([...t].filter(u => names.has(u))));

@@ -49,7 +49,8 @@ export class ScratchRulesComponent {
   private planning: AbortController = new AbortController();
   private saving: Promise<void> = Promise.resolve();
 
-  protected readonly hasPlan: Signal<boolean> = computed(() => (this.plan()?.length ?? 0) > 0);
+  private readonly planned: Signal<readonly ChatScratchSize[]> = computed(() => this.plan() ?? []);
+  protected readonly hasPlan: Signal<boolean> = computed(() => this.planned().length > 0);
   protected readonly planText: Signal<string> = computed(() => {
     const rules = this.rules();
     if (Object.isNull(rules) || !rules.cleansUnused && !rules.limitsTotal)
@@ -73,30 +74,30 @@ export class ScratchRulesComponent {
     void this.readAsync();
   }
 
-  protected chooseUnused(isChosen: boolean): void {
-    this.save(t => new ScratchRules(isChosen, t.unusedDays, t.limitsTotal, t.totalGigabytes, t.isAutomatic));
+  protected chooseUnused(rules: ScratchRules, isChosen: boolean): void {
+    this.save(new ScratchRules(isChosen, rules.unusedDays, rules.limitsTotal, rules.totalGigabytes, rules.isAutomatic));
   }
 
-  protected chooseLimit(isChosen: boolean): void {
-    this.save(t => new ScratchRules(t.cleansUnused, t.unusedDays, isChosen, t.totalGigabytes, t.isAutomatic));
+  protected chooseLimit(rules: ScratchRules, isChosen: boolean): void {
+    this.save(new ScratchRules(rules.cleansUnused, rules.unusedDays, isChosen, rules.totalGigabytes, rules.isAutomatic));
   }
 
-  protected chooseAutomatic(isChosen: boolean): void {
-    this.save(t => new ScratchRules(t.cleansUnused, t.unusedDays, t.limitsTotal, t.totalGigabytes, isChosen));
+  protected chooseAutomatic(rules: ScratchRules, isChosen: boolean): void {
+    this.save(new ScratchRules(rules.cleansUnused, rules.unusedDays, rules.limitsTotal, rules.totalGigabytes, isChosen));
   }
 
-  protected setDays(event: Event): void {
-    this.save(t => new ScratchRules(t.cleansUnused, ScratchRulesComponent.numberOf(event, t.unusedDays, Resources.scratchUnusedLimit), t.limitsTotal, t.totalGigabytes,
-      t.isAutomatic));
+  protected setDays(rules: ScratchRules, event: Event): void {
+    const days = ScratchRulesComponent.numberOf(event, rules.unusedDays, Resources.scratchUnusedLimit);
+    this.save(new ScratchRules(rules.cleansUnused, days, rules.limitsTotal, rules.totalGigabytes, rules.isAutomatic));
   }
 
-  protected setGigabytes(event: Event): void {
-    this.save(t => new ScratchRules(t.cleansUnused, t.unusedDays, t.limitsTotal, ScratchRulesComponent.numberOf(event, t.totalGigabytes, Resources.scratchLimitLimit),
-      t.isAutomatic));
+  protected setGigabytes(rules: ScratchRules, event: Event): void {
+    const gigabytes = ScratchRulesComponent.numberOf(event, rules.totalGigabytes, Resources.scratchLimitLimit);
+    this.save(new ScratchRules(rules.cleansUnused, rules.unusedDays, rules.limitsTotal, gigabytes, rules.isAutomatic));
   }
 
   protected ask(): void {
-    const plan = this.plan() ?? [];
+    const plan = this.planned();
     const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-confirm");
     dialog.componentRef?.setInput("request", new ConfirmRequest(Resources.formatScratchPlanTitle(plan.length),
       Resources.formatScratchPlanQuestion(plan.length, Resources.formatFileSize(ScratchRulesComponent.sizeOf(plan))), Resources.scratchMoveConfirmLabel));
@@ -107,16 +108,12 @@ export class ScratchRulesComponent {
     });
   }
 
-  private save(change: (rules: ScratchRules) => ScratchRules): void {
-    const rules = this.rules();
-    if (Object.isNull(rules))
-      return;
-    const next = change(rules);
-    this.rules.set(next);
+  private save(rules: ScratchRules): void {
+    this.rules.set(rules);
     this.changes.detectChanges();
     this.plan.set(null);
     this.planning.abort();
-    this.saving = this.saving.then(() => this.saveAsync(next));
+    this.saving = this.saving.then(() => this.saveAsync(rules));
   }
 
   private async saveAsync(rules: ScratchRules): Promise<void> {
@@ -148,8 +145,8 @@ export class ScratchRulesComponent {
     this.plan.set(null);
     try {
       const plan = await this.folders.planRulesAsync(planning.signal);
-      if (!planning.signal.aborted)
-        this.plan.set(plan);
+      planning.signal.throwIfAborted();
+      this.plan.set(plan);
     }
     catch (error) {
       this.fail(error, planning.signal);

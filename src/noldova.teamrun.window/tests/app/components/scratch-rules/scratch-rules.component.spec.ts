@@ -8,10 +8,11 @@
 
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ErrorCode, MethodName, ScratchRules } from "@noldova/teamrun.protocol";
+import { ChatScratchSize, ErrorCode, MethodName, ScratchRules } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer } from "@noldova/ui.components.angular";
 
 import { ScratchRulesComponent } from "../../../../src/app/components/scratch-rules/scratch-rules.component";
@@ -101,6 +102,8 @@ describe("ScratchRulesComponent", () => {
 
     expect(numberOf("limit").value).toBe("30");
     await Wait.until(() => expect(context.allParametersOf(MethodName.ScratchRulesSave).length).toBe(6));
+    fixture.debugElement.query(By.css(".nol-teamrun-scratch-unused input[type=number]")).triggerEventHandler("change", { target: document.createElement("div") });
+    await Wait.until(() => expect(context.allParametersOf(MethodName.ScratchRulesSave).length).toBe(7));
     expect(chat.rules).toEqual(ScratchRules.usual);
   });
 
@@ -159,6 +162,36 @@ describe("ScratchRulesComponent", () => {
 
     expect(fields).toEqual([true, true]);
     expect(cleanings).toBe(1);
+  });
+
+  it("reads nothing more once it closes, whether it was planning or cleaning, and counts a folder of unknown size as empty", async () => {
+    await createAsync(() => {
+      planned();
+      context.answer(MethodName.ScratchRulesPlan, () => new Promise(() => undefined));
+    });
+    await Wait.until(() => expect(context.count(MethodName.ScratchRulesPlan)).toBe(1));
+    fixture.destroy();
+    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.scratchRulesPlan"]));
+    TestBed.resetTestingModule();
+
+    const held = new HeldCall();
+    await createAsync(() => {
+      planned();
+      chat.holdAsync = () => held.promise;
+      context.answer(MethodName.ScratchRulesPlan, () => [new ChatScratchSize("c1", null, ScratchChat.usedAt).toJson()]);
+    });
+    await Wait.until(() => expect(planText()).toBe(Resources.formatScratchPlan(1, Resources.formatFileSize(0))));
+    const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
+    cleanNow().click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(context.count(MethodName.ScratchRulesRun)).toBe(1));
+    fixture.destroy();
+    held.release();
+    await Wait.until(() => expect(announce).toHaveBeenCalledTimes(1));
+
+    expect(context.count(MethodName.ScratchRulesPlan)).toBe(1);
+    expect(cleanings).toBe(0);
   });
 
   it("says why a read, a save, a plan or a cleaning failed, and shows the rules that are kept", async () => {

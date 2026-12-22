@@ -12,6 +12,7 @@ import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResu
   ScratchRulesRunParams } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { ListNotArrayException } from "../exceptions/list-not-array.exception";
 
 export class ScratchFolders {
   private readonly context: IWindowPartContext;
@@ -21,8 +22,7 @@ export class ScratchFolders {
   }
 
   public async listAsync(signal: AbortSignal): Promise<readonly ChatScratchSize[]> {
-    const listed = await this.request(MethodName.ChatScratchList, null, signal);
-    return Array.isArray(listed) ? listed.map(t => ChatScratchSize.fromJson(t)) : [];
+    return ScratchFolders.sizesOf(await this.request(MethodName.ChatScratchList, null, signal));
   }
 
   public async readAsync(chatId: string, signal: AbortSignal): Promise<ChatScratch> {
@@ -46,12 +46,17 @@ export class ScratchFolders {
   }
 
   public async planRulesAsync(signal: AbortSignal): Promise<readonly ChatScratchSize[]> {
-    const planned = await this.request(MethodName.ScratchRulesPlan, null, signal);
-    return Array.isArray(planned) ? planned.map(t => ChatScratchSize.fromJson(t)) : [];
+    return ScratchFolders.sizesOf(await this.request(MethodName.ScratchRulesPlan, null, signal));
   }
 
   public async runRulesAsync(chatIds: readonly string[]): Promise<ScratchRulesResult> {
     return ScratchRulesResult.fromJson(await this.request(MethodName.ScratchRulesRun, new ScratchRulesRunParams(chatIds).toJson()));
+  }
+
+  private static sizesOf(listed: JsonValue): readonly ChatScratchSize[] {
+    if (!Array.isArray(listed))
+      throw new ListNotArrayException(Resources.formatValueKind(listed));
+    return listed.map(t => ChatScratchSize.fromJson(t));
   }
 
   private request(method: MethodName, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue> {

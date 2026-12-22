@@ -214,6 +214,39 @@ export class ScratchRulesServiceTests {
   }
 
   @TestMethod
+  public async movesNothingMoreOnceTheAppCloses(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await ScratchRulesServiceTests.chatAsync(host, 50, 5);
+    await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
+    const stop = new AbortController();
+    host.trash.onMove = () => {
+      stop.abort();
+      return Promise.resolve();
+    };
+
+    const done = host.scratchRules.followAsync(stop.signal);
+    await ScratchRulesServiceTests.dueAsync(host, Resources.scratchRulesStartWait);
+    host.timer.advance(Resources.scratchRulesStartWait);
+    await done;
+
+    Assert.areEqual(`${first}.bin`, host.trash.asked.join());
+    Assert.isFalse(host.log.lines.some(t => t.includes(Resources.formatScratchRulesFailed("AbortError"))));
+  }
+
+  @TestMethod
+  public async movesNothingWhileItIsAutomaticWithNoRuleChosen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await ScratchRulesServiceTests.chatAsync(host, 400, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(false, 30, false, 1, true));
+
+    await ScratchRulesServiceTests.roundAsync(host);
+
+    Assert.areEqual(0, host.trash.asked.length);
+    Assert.isFalse(host.log.lines.some(t => t.includes(Resources.formatScratchRulesFollowed(0, 0))));
+  }
+
+  @TestMethod
   public async cleansTheNextChatInPlaceOfOneInUseOrRefusedWhileTheTotalIsOverTheLimit(): Promise<void> {
     for (const kind of ["command", "owed", "user", "refused"]) {
       await using host = await CoreHost.createAsync();
@@ -254,7 +287,7 @@ export class ScratchRulesServiceTests {
     await using host = await CoreHost.createAsync();
     await ScratchRulesServiceTests.chatAsync(host, 40, 5);
     await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
-    const failing = mock.method(host.scratch, "listAsync", () => Promise.reject(new RangeError("other")));
+    const failing = mock.method(host.scratch, "measureAsync", () => Promise.reject(new RangeError("other")));
     const stop = new AbortController();
     const done = host.scratchRules.followAsync(stop.signal);
 
@@ -338,9 +371,13 @@ export class ScratchRulesServiceTests {
     return response.payload;
   }
 
-  private static async passAsync(host: CoreHost, milliseconds: number): Promise<void> {
+  private static async dueAsync(host: CoreHost, milliseconds: number): Promise<void> {
     while (host.timer.pendingWithin(milliseconds) === 0)
       await new Promise<void>(resolve => setImmediate(resolve));
+  }
+
+  private static async passAsync(host: CoreHost, milliseconds: number): Promise<void> {
+    await ScratchRulesServiceTests.dueAsync(host, milliseconds);
     const { begun } = host.timer;
     host.timer.advance(milliseconds);
     while (host.timer.begun === begun)
