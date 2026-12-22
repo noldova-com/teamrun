@@ -9,11 +9,12 @@
 import { DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
+import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StepPace, StoredValues } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
+import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { ShrinkingDiskRoom } from "../fixtures/shrinking-disk-room.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
@@ -22,6 +23,7 @@ import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 export class MessageCompactionTests {
   private static readonly TIME: string = "2026-12-21T00:00:00.000Z";
   private static readonly FULL: number = 2;
+  private static readonly SEVERAL_STEPS: number = 24;
   private static readonly OUTPUT: string = Array.from({ length: 200 }, (_, i) => `line ${i} of the build output`).join("\n");
 
   @TestMethod
@@ -101,7 +103,7 @@ export class MessageCompactionTests {
   @TestMethod
   public async stopsBetweenStepsAndTheNextRunCarriesOnFromWhereItStopped(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
-    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const ids = MessageCompactionTests.idsOf(MessageCompactionTests.SEVERAL_STEPS);
     const whole = await MessageCompactionTests.saveAllAsync(host, ids);
     await MessageCompactionTests.oweAsync(host);
     const stop = new AbortController();
@@ -151,13 +153,13 @@ export class MessageCompactionTests {
   @TestMethod
   public async stopsBeforeTheStepThatFindsTheDiskNearlyFullAndTheNextRunCarriesOn(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
-    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const ids = MessageCompactionTests.idsOf(MessageCompactionTests.SEVERAL_STEPS);
     const whole = await MessageCompactionTests.saveAllAsync(host, ids);
     await MessageCompactionTests.oweAsync(host);
     const signal = new AbortController().signal;
     const room = new ShrinkingDiskRoom(host.context.dataDirectory, 1);
 
-    await Assert.throwsAsync(() => new MessageCompaction(host.connection, new StoredValues(), room).runAsync(signal), DiskRoomException);
+    await Assert.throwsAsync(() => new MessageCompaction(host.connection, new StoredValues(), room, new StepPace(new RecordedRests())).runAsync(signal), DiskRoomException);
     const position = await MessageCompactionTests.readPositionAsync(host);
     const between = (await host.readMessagesAsync()).map(t => StoredValues.isStored(t));
     const isDone = await MessageCompactionTests.compactionOf(host).runAsync(signal);
@@ -208,7 +210,7 @@ export class MessageCompactionTests {
   public async anAppThatEndsDuringTheCompactionLosesNoMessageAndTheNextStartFinishesIt(way: string): Promise<void> {
     const timer = new ManualTimer();
     await using host = await MessageChangeHost.createAsync(null, timer);
-    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const ids = MessageCompactionTests.idsOf(MessageCompactionTests.SEVERAL_STEPS);
     const whole = await MessageCompactionTests.saveAllAsync(host, ids);
     await MessageCompactionTests.oweAsync(host);
     const resting = timer.delayed;
@@ -254,7 +256,7 @@ export class MessageCompactionTests {
   @TestMethod
   public async aMessageSavedRightAfterAStepStillWaitsForTheDisk(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
-    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const ids = MessageCompactionTests.idsOf(MessageCompactionTests.SEVERAL_STEPS);
     await MessageCompactionTests.saveAllAsync(host, ids);
     await MessageCompactionTests.oweAsync(host);
     const saves: Promise<string>[] = [];
@@ -323,7 +325,7 @@ export class MessageCompactionTests {
   }
 
   private static compactionOf(host: MessageChangeHost, reserve?: number): MessageCompaction {
-    return new MessageCompaction(host.connection, new StoredValues(), new DiskRoom(host.context.dataDirectory, reserve));
+    return new MessageCompaction(host.connection, new StoredValues(), new DiskRoom(host.context.dataDirectory, reserve), new StepPace(new RecordedRests()));
   }
 
   private static jsonOf(id: string): string {
