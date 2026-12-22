@@ -847,6 +847,15 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
 
   /**
+   * Says whether a model id is a name the provider can move to another model, such as `opus`, so a choice of it is read again before it is saved.
+   * Without it, an id the provider lists never moves.
+   * @param provider The provider the model is chosen for.
+   * @param model The model's id.
+   * @returns Whether the id can come to mean another model.
+   */
+  isMovingModel?(provider: Provider, model: string): boolean;
+
+  /**
    * Says whether the tool compacts its own session in a model window of this size; where it doesn't, TeamRun compacts the session itself.
    * Without it, the provider's Compacts on its own ability decides.
    * @param windowTokens The model's context length in tokens.
@@ -2755,6 +2764,16 @@ export interface IProviderKindsService {
    * answer says it is signed in.
    */
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * The exact id to save for a chosen model: when the last catalog read has no model under that id, or the id can move, reads the provider's catalog now and takes the
+   * model that lists the name in its `movingIds`.
+   * @param providerId The provider.
+   * @param model The chosen model, or null for the provider default.
+   * @returns The exact id, or the model as given when it is null or already exact, the provider is missing, disabled or has no adapter, or its
+   * catalog can't be read, is partial or names none.
+   */
+  exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
 
   /**
    * Lists the providers TeamRun installs at once, each with where its installation stands and the versions last read, and reads each one's
@@ -4679,6 +4698,8 @@ export declare class Resources {
    * as does one whose JSON, or a row of it, isn't valid.
    */
   public static readonly joinOpenReplySteps: string;
+  /** Joins the rows of every message in `openReplySteps`, as `joinOpenReplySteps` does for one, for a migration that reads or changes the JSON. */
+  public static readonly joinAllOpenReplySteps: string;
   /** Deletes a message's rows of `openReplySteps`, by its id. */
   public static readonly deleteOpenReplySteps: string;
   /** Deletes the rows of `openReplySteps` of a chat's messages, by chat id. */
@@ -5032,6 +5053,29 @@ export declare class Resources {
    * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
    */
   public static readonly replaceMessageTextInsert: readonly string[];
+  /** The fixed id of the migration that keeps what the lists ask of a message. */
+  public static readonly messageFactsMigrationId: string;
+  /** The table that keeps what the lists ask of each message, one row per message. */
+  public static readonly messageFactsTable: string;
+  /**
+   * Saves a message's row of `messageFacts`, taking `MessageFacts.values`, and leaves a row that already says the same alone.
+   */
+  public static readonly saveMessageFacts: string;
+  /** Removes a message's text from `messageText`, by the message's id. */
+  public static readonly removeMessageText: string;
+  /** Removes a message's text from `messageText`, by the message's id, unless it is the given text. */
+  public static readonly removeChangedMessageText: string;
+  /** Adds a text to `messageText` for a message, by its id, unless the message has one there. */
+  public static readonly addMissingMessageText: string;
+  /** Selects each saved message's row of `messageFacts` from the indexes that hold the same answers, before `replaceMessageIndexes` drops them. */
+  public static readonly selectFactsOfIndexes: string;
+  /** Fills `messageFacts` for the messages already saved from the indexes that hold the same answers, reading no stored JSON. */
+  public static readonly fillMessageFacts: string;
+  /**
+   * The statements that drop the indexes of `messages` that search its JSON and index `messageFacts` in their place, drop the triggers that
+   * read a message's text from its JSON, and have a trigger remove a deleted message's row of `messageFacts`.
+   */
+  public static readonly replaceMessageIndexes: readonly string[];
   /**
    * Reads the next rowids after a position that `messages` or `messageText` holds, in order, each with the bytes a step reads for it, so a
    * step also covers entries whose message is gone, after the last message too. It takes the position and the limit for each of the two,
@@ -8566,6 +8610,14 @@ export declare class Resources {
   public static formatLikePattern(query: string): string;
 
   /**
+   * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
+   *
+   * @param row The message row's name in the statement, such as `new`.
+   * @returns The condition.
+   */
+  public static formatSettled(row: string): string;
+
+  /**
    * Renders the SQL condition for a Completed provider reply with valid JSON, the condition the last-reply index covers, so `json_extract` never reads
    * a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
@@ -8574,7 +8626,8 @@ export declare class Resources {
   public static formatFinishedReply(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexes.
+   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexed
+   * before `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -8582,14 +8635,16 @@ export declare class Resources {
 
   /**
    * Renders the SQL condition that a message row's JSON may hold a `SubAgent` detail still running, the condition
-   * `IX_messages_chatId_sequence_runningSubAgents` indexes; it also holds while the reply itself runs, so the details decide.
+   * `IX_messages_chatId_sequence_runningSubAgents` indexed before `messageFacts`, kept for the migrations; it also holds while the reply itself
+   * runs, so the details decide.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatMayRunSubAgent(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexes.
+   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexed before
+   * `messageFacts`, kept for the migrations.
    * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
@@ -8597,8 +8652,8 @@ export declare class Resources {
   public static formatHasAttachments(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexes; never a
-   * row whose JSON isn't valid.
+   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexed before
+   * `messageFacts`, kept for the migrations; never a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -8612,14 +8667,16 @@ export declare class Resources {
   public static formatChatsFound(rows: string): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexes.
+   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexed before
+   * `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatHasPlanDetail(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
+   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written`
+   * indexed before `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -10183,9 +10240,9 @@ export declare class SearchIndexRebuild extends SteppedWork {
 
   /**
    * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
-   * removes their entries, makes them again from the settled messages and records the last rowid. The triggers on `messages` keep both the part
-   * that's done and the part that isn't right for a message saved, changed or deleted meanwhile. The step that finds no row left clears
-   * `Resources.indexWork`.
+   * removes their entries, makes them again from the settled messages and records the last rowid. `MessageTable.saveFactsAsync` keeps both the
+   * part that's done and the part that isn't right for a message saved or changed meanwhile, and the delete trigger on `messages` for a deleted
+   * one. The step that finds no row left clears `Resources.indexWork`.
    */
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
@@ -12061,7 +12118,7 @@ export declare class MessagesService implements IMessagesService {
    * @param teammateId The teammate's id.
    * @returns The working folder of each chat it answered in, the latest first, and at most 20 Markdown and text files its replies created or changed,
    * each once, the latest changed first; a relative path is resolved against the chat's working folder, and a deleted file is left out.
-   * @remarks Two queries through the `IX_messages_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
+   * @remarks Two queries through the `IX_messageFacts_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
    */
   public readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
 
@@ -12395,9 +12452,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * @param planUsage Where `readPlanUsageAsync` keeps what it reads; a `PlanUsageService` on `events` by default.
    * @param teammates Whose speeds `modelCatalogAsync` clears when the catalog no longer lists them; none by default.
    * @param log Where `listAsync` writes a kind whose `refreshDescriptorAsync` failed, with the kind of failure; none by default.
+   * @param keepSetting Saves the exact model in a setting that names one, given a provider's id and its catalog; none by default.
    */
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
-    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null);
+    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null,
+    keepSetting?: ((providerId: string, list: ProviderModelList) => void) | null);
 
   /**
    * Lists the registered kinds, each saying whether it can name a chat: whether its adapter has `askIsolated`.
@@ -12418,8 +12477,14 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * Returns provider-discovered models and their reported capabilities, with whether the provider's
    * answer says it is signed in; a teammate of that provider whose model the catalog lists without the teammate's speed loses its speed.
+   * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * @inheritdoc
+   */
+  public exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
 
   /**
    * @inheritdoc
@@ -15670,9 +15735,20 @@ export interface ITeammatesService {
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
   /**
+   * Saves each choice of a provider's model made under a name that can move, one of a listed model's `movingIds`, as that model's exact
+   * id: a teammate's own model and its take-over list, a chat's own model for a teammate and for the default teammate, the default
+   * teammate and the message box's last choice. A take-over entry that then repeats an earlier one is left out.
+   * @param providerId The provider whose catalog this is.
+   * @param list The provider's catalog.
+   * @returns Whether it changed a choice.
+   */
+  keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
+
+  /**
    * Clears the speed of each teammate of a provider, and of the default teammate on it, unless the provider's catalog lists the model with that
    * speed, and their permission mode unless the catalog lists that mode; a catalog that names no modes clears none. A teammate's context window
-   * is cleared too unless the catalog's model offers it.
+   * is cleared too unless the catalog's model offers it. A teammate whose model the catalog no longer lists keeps its speed and context
+   * window, since the catalog says nothing of them.
    * @param providerId The provider whose catalog this is.
    * @param list The provider's catalog.
    * @returns The teammates changed; a cleared default teammate is saved through the preference's own change.
@@ -15745,6 +15821,11 @@ export declare class TeammatesService implements ITeammatesService {
    * Organization chats whose title the person didn't choose.
    */
   public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
+
+  /**
+   * @inheritdoc
+   */
+  public keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
 
   /**
    * @inheritdoc
@@ -16995,6 +17076,19 @@ export declare class DraftWritesMigration extends SqlMigration {
 }
 
 /**
+ * Creates the `messageFacts` table, one row per message with what the lists ask of it, so a write no longer searches the message's whole JSON
+ * for each index. It joins the steps of the open replies, fills the table from the indexes of `messages` that hold the same answers, reading no
+ * other stored JSON, and drops those indexes and the triggers that read a message's text from its JSON.
+ */
+export declare class MessageFactsMigration extends SqlMigration {
+  /** Uses the fixed message facts migration id. */
+  public constructor();
+
+  /** Creates and fills the table, and replaces the indexes and the triggers. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Keys the `accountLimits` and `sustainAttempts` tables by an account's limit pool too, empty for the whole account: it keeps the limits stored
  * before, each for its whole account, and empties `sustainAttempts`, whose chains end at a restart.
  */
@@ -17036,6 +17130,39 @@ export declare class MessageChangeIdsMigration extends SqlMigration {
 }
 
 /**
+ * What the lists and the search ask of a message, worked out from the whole message: its row of `messageFacts` and its text in `messageText`.
+ * Each flag is 1 or 0. `teammateId` is kept for a finished reply or one with usage, `endedAt` for a finished reply, and `text`, its text details
+ * joined by spaces, for a message that isn't open.
+ */
+export declare class MessageFacts {
+  public readonly messageId: string;
+  public readonly chatId: string;
+  public readonly sequence: number;
+  public readonly teammateId: string | null;
+  public readonly endedAt: string | null;
+  public readonly isFinished: number;
+  public readonly hasUsage: number;
+  public readonly hasAttachments: number;
+  public readonly hasPlan: number;
+  public readonly hasSubAgent: number;
+  public readonly hasRunningSubAgent: number;
+  public readonly hasWrites: number;
+  public readonly isOpen: boolean;
+  public readonly text: string | null;
+  public constructor(message: Message);
+  /** The row's values, in the order `Resources.saveMessageFacts` takes them. */
+  public get values(): readonly (string | number | null)[];
+  /** Whether a message with the status is still open, and so isn't in the search yet. */
+  public static isOpenStatus(status: MessageStatus): boolean;
+  /**
+   * Whether the lists get the same answers of a step before and after it changed.
+   * @param before The step as it was, or undefined for a new one.
+   * @param after The step as it is now.
+   */
+  public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean;
+}
+
+/**
  * One row of `openReplySteps`: what changed in an open reply since its message was last written whole, either the step at a position or, at
  * `Resources.headerPosition`, all but the steps.
  */
@@ -17053,6 +17180,13 @@ export declare class SavedReply {
   public constructor(message: Message);
   /** Notes that the save was committed; until then, the next save writes the message whole. */
   public markStored(): void;
+  /**
+   * Whether the next save leaves the message's row of `messageFacts` and its text in the search as this one saved them.
+   * @param next The same reply as it is saved now.
+   * @param step The row that leads from this reply to the next, as `stepTo` gives it.
+   * @returns True when the reply is open and the one step that changed gives the lists the same answers; false otherwise.
+   */
+  public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean;
   /**
    * The one row that leads from this reply to the next.
    * @param next The same reply as it is saved now.
@@ -17187,6 +17321,11 @@ export declare class MessageTable {
    * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    */
   public updateOpenAsync(message: Message): Promise<void>;
+  /**
+   * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
+   * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
+   */
+  public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */

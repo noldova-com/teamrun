@@ -19,7 +19,8 @@ import {
   type ProviderKindParams,
   ProviderKindInstallation,
   ProviderKindInstallState,
-  type ProviderListModelsParams,
+  ProviderListModelsParams,
+  ProviderModel,
   type ProviderModelList,
   type ProviderTool
 } from "@noldova/teamrun.protocol";
@@ -53,10 +54,13 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly failures: Map<string, string> = new Map();
   private readonly versions: Map<string, ProviderKindVersions> = new Map();
   private readonly reads: Map<string, ProviderKindsRead> = new Map();
+  private readonly catalogs: Map<string, ProviderModelList> = new Map();
+  private readonly keepSetting: ((providerId: string, list: ProviderModelList) => void) | null;
   private listed: boolean = false;
 
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
-    planUsage: IPlanUsageService = new PlanUsageService(events), teammates: ITeammatesService | null = null, log: ILog | null = null) {
+    planUsage: IPlanUsageService = new PlanUsageService(events), teammates: ITeammatesService | null = null, log: ILog | null = null,
+    keepSetting: ((providerId: string, list: ProviderModelList) => void) | null = null) {
     this.registry = registry;
     this.providers = providers;
     this.events = events;
@@ -64,6 +68,7 @@ export class ProviderKindsService implements IProviderKindsService {
     this.planUsage = planUsage;
     this.teammates = teammates;
     this.log = log;
+    this.keepSetting = keepSetting;
     updateChecks.onAllowed(() => this.checkListed());
     registry.onDescriptorChanged(() => this.events.publish(new Event(EventName.ProviderKindsChanged, null)));
   }
@@ -89,10 +94,24 @@ export class ProviderKindsService implements IProviderKindsService {
     if (provider?.enabled === false)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
     const list = await adapter.listModels(provider, params.refresh, params.workingDirectory);
-    if (!Object.isNull(provider) && !list.partial && Object.isNull(params.workingDirectory))
+    if (!Object.isNull(provider) && !list.partial && Object.isNull(params.workingDirectory)) {
+      this.catalogs.set(provider.id, list);
+      await this.keepExactModelsAsync(provider.id, list);
       await this.teammates?.clearUnlistedAsync(provider.id, list);
+    }
     const planMode = adapter.planMode ?? null;
     return !Object.isNull(planMode) && list.modes.some(t => t.id === planMode) ? list.withPlanMode(planMode) : list;
+  }
+
+  public async exactModelAsync(providerId: string, model: string | null): Promise<string | null> {
+    const provider = Object.isNull(model) ? null : await this.providers.findAsync(providerId);
+    if (Object.isNull(model) || Object.isNull(provider) || !provider.enabled || !this.registry.has(provider.kind))
+      return model;
+    const isListed = this.catalogs.get(providerId)?.models.some(t => t.id === model) === true;
+    if (isListed && this.registry.get(provider.kind).isMovingModel?.(provider, model) !== true)
+      return model;
+    const list = await this.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
+    return Object.isNull(list) || list.partial ? model : ProviderModel.exactIdIn(list.models, model);
   }
 
   public listInstallations(): Promise<readonly ProviderKindInstallation[]> {
@@ -182,6 +201,12 @@ export class ProviderKindsService implements IProviderKindsService {
       void this.readVersions(kind, installation, this.updateChecks.takeCheck());
     }
     return this.describe(kind, installation);
+  }
+
+  private async keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<void> {
+    this.keepSetting?.(providerId, list);
+    if (await this.teammates?.keepExactModelsAsync(providerId, list) === true)
+      this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 
   private async refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<void> {

@@ -340,7 +340,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".work-open");
 
       expect([closed, shown()]).toEqual([[checks, checks], [checks, checks]]);
-      expect(feed.shownTexts(".work-text")).toEqual(["Step 0", code === 0 ? "Step 1" : "Step 1 · Failed (exit code 1)", "Lead · Empty reply"]);
+      expect(feed.shownTexts(".work-text")).toEqual(["Step 0", code === 0 ? "Step 1" : "Step 1 · Failed (exit code 1)"]);
     });
 
     it.each([
@@ -370,7 +370,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".work-entry:nth-child(2) .work-row");
 
       expect(closed).toEqual(["3 tasks · 1 failed · 12:01 PM", 0]);
-      expect(rows).toEqual(["Run the tests", "Search", "Build · Failed (exit code 1)", "Lead · Empty reply"]);
+      expect(rows).toEqual(["Run the tests", "Search", "Build · Failed (exit code 1)"]);
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual(["Nothing is old."]), MarkdownWait.coldImport);
     });
 
@@ -463,7 +463,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     const closed = [feed.all(".empty-reply").length, inside()];
     check().focus();
     await userEvent.keyboard("{Enter}");
-    await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(40));
+    await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(20));
     const opened = [check().getAttribute("aria-expanded"), feed.all(".empty-reply").length, inside(), document.activeElement === check()];
     await userEvent.keyboard("{Enter}");
     await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(0));

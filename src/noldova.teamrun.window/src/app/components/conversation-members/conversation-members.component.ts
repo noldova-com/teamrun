@@ -220,13 +220,8 @@ export class ConversationMembersComponent {
     return this.currentSettingsOf(teammate).speed ?? catalog.defaultSpeedOf(model);
   }
 
-  protected isChosenModel(teammate: Teammate, model: ProviderModel): boolean {
-    const chosen = this.chosenModelOf(teammate);
-    return Object.isNull(chosen) ? model.isDefault : model.matches(chosen);
-  }
-
   protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: ProviderModel): void {
-    if (this.isChosenModel(teammate, model))
+    if (catalog.isChosen(model, this.chosenModelOf(teammate)))
       return;
     const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, model.id, catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed));
