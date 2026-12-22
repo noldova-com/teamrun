@@ -232,6 +232,7 @@ export class Resources {
   public static readonly contextWindowNextMessage: string = "A change applies from the teammate's next message.";
   public static readonly recommendedEffortTag: string = "Recommended";
   public static readonly permissionModeLabel: string = "Permission mode";
+  public static readonly shownChatOwnChoices: number = 3;
   public static readonly permissionsLabel: string = "Permissions";
   public static readonly defaultModeTag: string = "Default";
   public static readonly noEffortLevels: string = "Effort levels unavailable. The model's default is used.";
@@ -3593,6 +3594,22 @@ export class Resources {
 
   public static formatDefaultContextWindowSummary(window: string | null): string {
     return Object.isNull(window) ? "The chat is summarised as it nears the model's window." : `The chat is summarised as it nears the model's ${window} window.`;
+  }
+
+  public static formatChatOwnChoice(title: string, choice: string): string {
+    return `The chat “${title}” keeps its own choice: ${choice}.`;
+  }
+
+  public static formatMoreChatOwnChoices(count: number): string {
+    return `${count} more chats keep their own choice.`;
+  }
+
+  public static formatEffortChoice(level: string): string {
+    return `${level} effort`;
+  }
+
+  public static formatSpeedChoice(speed: string): string {
+    return `${speed} speed`;
   }
 
   public static formatUnlisted(value: string): string {
