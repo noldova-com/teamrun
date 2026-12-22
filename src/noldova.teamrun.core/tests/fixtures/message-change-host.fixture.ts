@@ -16,6 +16,7 @@ import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from
 
 import { RecordedRests } from "./recorded-rests.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
+import { TestDatabase } from "./test-database.fixture.js";
 
 export class MessageChangeHost implements AsyncDisposable {
   public static readonly DEEP: string = `${"{\"a\":".repeat(100)}{}${"}".repeat(100)}`;
@@ -35,7 +36,7 @@ export class MessageChangeHost implements AsyncDisposable {
 
   public static async createAsync(log: ILog | null = null, timer: ITimer = new RecordedRests()): Promise<MessageChangeHost> {
     const directory = new TemporaryDataDirectory();
-    const host = new MessageChangeHost(directory, await DatabaseContext.openAsync(directory.path, log, timer));
+    const host = new MessageChangeHost(directory, await TestDatabase.openFlushedAsync(directory.path, log, timer));
     await host.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
       [MessageChangeHost.TIME, MessageChangeHost.TIME]));
     return host;

@@ -21,6 +21,7 @@ export class TestDatabaseTests {
   private static readonly SETTINGS: readonly string[] = ["application_id", "auto_vacuum", "encoding", "foreign_keys", "journal_mode", "page_size", "secure_delete", "synchronous",
     "user_version"];
   private static readonly SYNCHRONOUS_NORMAL: number = 1;
+  private static readonly SYNCHRONOUS_FULL: number = 2;
 
   @TestMethod
   public async opensTheDataDirectorysDatabaseMigratedWithoutWaitingOnTheDiskAtEachCommit(): Promise<void> {
@@ -31,6 +32,17 @@ export class TestDatabaseTests {
 
     Assert.areEqual(TestDatabaseTests.SYNCHRONOUS_NORMAL, rows[0]?.readInteger("synchronous"));
     Assert.areEqual(join(directory.path, TestDatabase.FILE_NAME), context.database.connection.dataSource.location);
+    Assert.areEqual(MigrationCatalog.all.map(t => t.id).join(","), (await context.database.getAppliedMigrationsAsync()).join(","));
+  }
+
+  @TestMethod
+  public async opensAMigratedCopyThatWaitsOnTheDiskAtEachCommitWhenAsked(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await TestDatabase.openFlushedAsync(directory.path);
+
+    const rows = await context.database.connection.queryAsync(new SqlQuery("PRAGMA synchronous"));
+
+    Assert.areEqual(TestDatabaseTests.SYNCHRONOUS_FULL, rows[0]?.readInteger("synchronous"));
     Assert.areEqual(MigrationCatalog.all.map(t => t.id).join(","), (await context.database.getAppliedMigrationsAsync()).join(","));
   }
 
