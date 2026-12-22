@@ -141,7 +141,11 @@ export class ClaudeSteering {
     const flight = this.flight;
     if (Object.isNull(flight) || flight.uuid !== state?.uuid)
       return;
-    if (state.isStarted || state.isCompleted)
+    if (state.isQueued) {
+      flight.isQueued = true;
+      this.moveCommands(flight);
+    }
+    else if (state.isStarted || state.isCompleted)
       this.end(flight, SteerOutcome.Accepted);
     else if (state.isDropped && flight.isReturning)
       flight.isDropped = true;
@@ -208,6 +212,18 @@ export class ClaudeSteering {
       this.reading.stop();
       flight.returned = this.returnAsync(flight);
     }
+    else if (!Object.isNull(flight))
+      this.moveCommands(flight);
+  }
+
+  private moveCommands(flight: ClaudeSteerFlight): void {
+    if (!flight.isQueued || !flight.canReturn || ![...this.tools.values()].every(t => t.isCommand && t.isReported))
+      return;
+    for (const id of this.tools.keys())
+      if (!flight.moved.has(id)) {
+        flight.moved.add(id);
+        void this.query?.backgroundTasks(id).catch(() => undefined);
+      }
   }
 
   private movesNow(steer: TurnSteer): boolean {
@@ -250,6 +266,7 @@ export class ClaudeSteering {
     flight.uuid = randomUUID();
     flight.isNow = this.movesNow(flight.steer);
     flight.isDropped = false;
+    flight.isQueued = false;
     this.hand(flight);
   }
 

@@ -20,6 +20,10 @@ export class ClaudeMessageState {
     this.state = state;
   }
 
+  public get isQueued(): boolean {
+    return this.state === Resources.claudeMessageQueuedState;
+  }
+
   public get isStarted(): boolean {
     return this.state === Resources.claudeMessageStartedState;
   }
