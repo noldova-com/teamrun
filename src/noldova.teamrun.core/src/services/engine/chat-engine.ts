@@ -750,7 +750,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async reconcileAsync(): Promise<readonly Message[]> {
-    const kept = await this.keptReplies.takeAsync((await this.messages.listOpenAsync()).filter(t => t.author === MessageAuthor.Provider));
+    const waited = await this.keptReplies.takeAsync((await this.messages.listOpenAsync()).filter(t => t.author === MessageAuthor.Provider));
+    const kept = new Set([...waited.keys()].map(t => t.id));
     const now = new Date().toISOString();
     const interrupted: Message[] = [];
     const ended = await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -808,7 +809,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     await this.dropQuietWakesAsync(null, kept);
     const waiting = (await this.wakes.listAsync(ChatWakeState.Waiting)).filter(t => !t.watchedIds.some(u => kept.has(u)));
-    await this.startKeptAsync(kept);
+    await this.startKeptAsync(waited);
     const folded = new Set<string>();
     for (const wake of waiting) {
       if (folded.has(wake.id))
@@ -1770,28 +1771,33 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     item.end();
   }
 
-  private async startKeptAsync(kept: ReadonlyMap<string, KeptReply>): Promise<void> {
-    const chats = new Map<string, ReplyWork[]>();
-    for (const { replyId, hop, turns } of kept.values()) {
-      const reply = await this.requireMessageAsync(replyId);
-      const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-      const provider = await this.findProviderAsync(ReplyProvenance.of(reply).providerId);
-      const item = new ReplyWork(reply, provider, teammate?.role ?? null, await this.requireMessageAsync(String(reply.inReplyTo)), hop, null, null, null, turns);
-      chats.set(reply.chatId, [...chats.get(reply.chatId) ?? [], item]);
-    }
-    for (const [chatId, work] of chats)
+  private async startKeptAsync(waited: ReadonlyMap<Message, KeptReply>): Promise<void> {
+    for (const chatId of new Set([...waited.keys()].map(t => t.chatId))) {
+      const waiting = new Map([...waited].filter(([t]) => t.chatId === chatId).toSorted(([t], [u]) => t.sequence - u.sequence));
       try {
-        const folder = await this.workFolders.requireWorkFolderAsync(await this.requireChatAsync(chatId), true);
-        const lease = this.context.projectActivity.enterTurn(folder.path);
-        for (const item of work)
-          this.state.runs.set(item.message.id, item.run);
-        this.runWork(chatId, chatId, work.sort((t, u) => t.place - u.place), folder, lease);
+        await this.startKeptInAsync(chatId, waiting);
       }
       catch (error) {
         this.log?.write(Resources.formatKeptReplyNotStarted(chatId, Resources.formatFailureKind(error)));
-        for (const item of work)
-          await this.replyStops.endForUpdateAsync(item.message);
+        for (const reply of waiting.keys())
+          await this.replyStops.endForUpdateAsync(reply);
       }
+    }
+  }
+
+  private async startKeptInAsync(chatId: string, waiting: ReadonlyMap<Message, KeptReply>): Promise<void> {
+    const work: ReplyWork[] = [];
+    for (const [reply, { hop, turns }] of waiting) {
+      const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+      const provider = await this.findProviderAsync(ReplyProvenance.of(reply).providerId);
+      const trigger = await this.requireMessageAsync(String(reply.inReplyTo));
+      work.push(new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, null, null, turns));
+    }
+    const folder = await this.workFolders.requireWorkFolderAsync(await this.requireChatAsync(chatId), true);
+    const lease = this.context.projectActivity.enterTurn(folder.path);
+    for (const item of work)
+      this.state.runs.set(item.message.id, item.run);
+    this.runWork(chatId, chatId, work, folder, lease);
   }
 
   private runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void {
@@ -1946,7 +1952,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.settleWakesAsync(open.message.chatId, work, true);
   }
 
-  private async dropQuietWakesAsync(watchedChatIds: readonly string[] | null, kept: ReadonlyMap<string, KeptReply> = new Map()): Promise<void> {
+  private async dropQuietWakesAsync(watchedChatIds: readonly string[] | null, kept: ReadonlySet<string> = new Set()): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting, transaction))
         if (wake.isQuiet && !wake.watchedIds.some(t => kept.has(t)) && (Object.isNull(watchedChatIds) ? !await this.isUnfinishedAsync(wake, transaction) : watchedChatIds.includes(wake.watchedChatId)))

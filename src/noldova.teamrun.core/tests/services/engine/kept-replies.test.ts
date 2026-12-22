@@ -312,6 +312,28 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
+  public async startsTwoWaitingRepliesOfOneChatInTheirOrderAfterTheRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.teamAsync(host, "Alice", "Bob");
+    host.adapter.turnTexts = [["First."], ["Second."]];
+    host.engine.prepareUpdate();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go on", null, null, [], team.map(t => t.id)));
+    await KeptRepliesTests.keptAsync(host, 2);
+    await host.engine.shutdown();
+    const before = host.adapter.requests.length;
+
+    await KeptRepliesTests.restartAsync(host);
+    const answers = (await KeptRepliesTests.chatAsync(host, chat)).slice(1);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(sent.replies.map(t => t.id).join(), answers.map(t => t.id).join());
+    Assert.areEqual(team.map(t => t.id).join(), answers.map(t => t.teammateId).join());
+    Assert.areEqual("First.,Second.", answers.map(t => KeptRepliesTests.textsOf(t)).join());
+  }
+
+  @TestMethod
   public async writesToTheLogWhenAWaitingReplyCannotBeKeptAndStillStartsItOnceTheUpdateIsGivenUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

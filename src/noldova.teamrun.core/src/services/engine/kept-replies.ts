@@ -66,16 +66,17 @@ export class KeptReplies {
     this.kept.delete(replyId);
   }
 
-  public async takeAsync(open: readonly Message[]): Promise<ReadonlyMap<string, KeptReply>> {
-    const waiting = new Set(open.filter(t => t.status === MessageStatus.Pending).map(t => t.id));
-    const found = new Map<string, KeptReply>();
+  public async takeAsync(open: readonly Message[]): Promise<ReadonlyMap<Message, KeptReply>> {
+    const waiting = new Map(open.filter(t => t.status === MessageStatus.Pending).map(t => [t.id, t]));
+    const found = new Map<Message, KeptReply>();
     for (const row of await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectKeptReplies))) {
       const reply = new KeptReply(row.readString(Resources.replyIdColumn), row.readInteger(Resources.hopColumn), row.readInteger(Resources.turnsColumn));
       this.kept.add(reply.replyId);
-      if (waiting.has(reply.replyId))
-        found.set(reply.replyId, reply);
-      else
+      const message = waiting.get(reply.replyId);
+      if (Object.isUndefined(message))
         await this.startAsync(reply.replyId);
+      else
+        found.set(message, reply);
     }
     return found;
   }
