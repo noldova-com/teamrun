@@ -1751,11 +1751,12 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async sendsPiThePlanToolRuleInEachPromptWithTheTeammatesInstructions(): Promise<void> {
+  public async sendsPiThePlanToolRuleAndTheSteeredMessageRuleInEachPromptWithTheTeammatesInstructions(): Promise<void> {
     await using host = new PiTestHost();
     const provider = host.createProvider();
     const adapter = host.createAdapter();
-    const instructions = CoreResources.formatTeammateInstructions("Review carefully", null);
+    const instructions = CoreResources.formatTeammateInstructions("Review carefully", null, false, null, null, [], CoreResources.noInstructionEdits,
+      adapter.descriptor.takesSteers);
 
     const first = await adapter.runTurn(host.createRequest("Plan it", provider, null, null, null, null, [], false, instructions), new RecordingTurnListener(),
       new AbortController().signal);
@@ -1764,6 +1765,7 @@ export class PiAdapterTests {
 
     Assert.areEqual("Completed:Completed", [first.outcome, second.outcome].join(":"), first.error ?? second.error ?? "");
     Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.planToolInstructions))).join(":"));
+    Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.steeredInstructions))).join(":"));
   }
 
   private static stopAndFailAsync(controller: AbortController): Promise<void> {

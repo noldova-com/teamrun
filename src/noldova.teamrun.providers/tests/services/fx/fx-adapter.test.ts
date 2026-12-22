@@ -508,10 +508,10 @@ export class FxAdapterTests {
   }
 
   @TestMethod
-  public async sendsFxThePlanToolRuleWithTheTeammatesInstructions(): Promise<void> {
+  public async sendsFxThePlanToolRuleAndTheSteeredMessageRuleWithTheTeammatesInstructions(): Promise<void> {
     await using host = new FxTestHost();
 
-    await PlanToolRule.expectSentAsync(host.createAdapter(), host.request("role-payload"));
+    await PlanToolRule.expectSentAsync(host.createAdapter(), host.request("role-payload"), true);
   }
 
   private static options(fast: boolean): Record<string, unknown>[] {

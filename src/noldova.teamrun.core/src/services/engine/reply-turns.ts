@@ -198,7 +198,7 @@ export class ReplyTurns {
         const scratch = this.context.chatScratch.prepare(reply.chatId);
         const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
           Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
-          scratch, extras, edits);
+          scratch, extras, edits, descriptor.takesSteers);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const told = (text: string): string => {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;

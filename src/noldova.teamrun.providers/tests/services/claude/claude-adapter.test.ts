@@ -3214,6 +3214,25 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async tellsClaudeToAnswerAMessageSentWhileItRepliesInItsSystemInstructions(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    try {
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("steer-rule", "none", null, []), SdkMessages.success("steer-rule", "ok")]);
+      const request = host.createRequest("task");
+      const instructions = CoreResources.formatTeammateInstructions(null, null, false, null, null, [], CoreResources.noInstructionEdits,
+        adapter.descriptor.takesSteers);
+      await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], instructions),
+        new RecordingTurnListener(), new AbortController().signal);
+
+      const prompt = host.factory.lastOptions?.systemPrompt;
+      Assert.areEqual(`${CoreResources.planToolInstructions}\n${CoreResources.steeredInstructions}`,
+        typeof prompt === "object" && !Array.isArray(prompt) && prompt.type === "preset" ? prompt.append : undefined);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async suppliesAndClearsTheTeammateRoleInSystemInstructions(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));

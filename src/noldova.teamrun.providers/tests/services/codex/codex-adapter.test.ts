@@ -35,6 +35,7 @@ import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
+import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -378,6 +379,16 @@ export class CodexAdapterTests {
     Assert.isUndefined(usual.config["plugins"]);
     Assert.isUndefined(usual.config["notify"]);
     Assert.isUndefined(usual.config["web_search"]);
+  }
+
+  @TestMethod
+  public async sendsCodexThePlanToolRuleAndTheSteeredMessageRuleWithTheTeammatesInstructions(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    try {
+      await PlanToolRule.expectSentAsync(adapter, host.createRequest("role-payload"), true);
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

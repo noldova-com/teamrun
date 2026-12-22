@@ -7866,6 +7866,12 @@ export declare class ProviderKind {
   public get supportsFork(): boolean;
 
   /**
+   * `true` when a message can go into a running turn of the kind: from the SteerTurn cell when it has `abilities`, one not checked yet
+   * included; `false` without them.
+   */
+  public get takesSteers(): boolean;
+
+  /**
    * Why the kind's own MCP servers can't be switched on, which the Providers panel shows beside the switch; `null` when they can:
    * when the kind has `abilities`, the OwnServersSwitch cell's `reasonAgainst` in `Resources.formatAbilityRefused`'s sentence;
    * without them, `ownMcpServersUnavailable` in the JSON, or `null`.
@@ -8005,6 +8011,8 @@ export declare class ProviderApiKeySetParams {
 export declare enum InstructionKey {
   /** The plan tool note, every turn. */
   Plan = "Plan",
+  /** How to answer a message the person sends into a running reply, every turn of a provider that takes one. */
+  Steered = "Steered",
   /** The scratch folder note. */
   Scratch = "Scratch",
   /** The note naming a chat's folders beside its working folder. */

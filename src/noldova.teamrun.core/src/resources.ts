@@ -94,6 +94,9 @@ export class Resources {
   public static readonly planToolInstructions: string = "When work takes several steps, keep them in your own plan tool, such as your task list, to-do list or plan, "
     + "and update each step's status as you go: TeamRun shows that list as your reply's one live plan. "
     + "Never repeat the plan as a typed checklist, such as `- [ ]` or `- [x]` lines, in your messages.";
+  public static readonly steeredInstructions: string = "When the person sends a message while your reply is running, answer it first, before your next step, "
+    + "in a short text of its own, then go on with the work; don't keep the answer for the reply's end. "
+    + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes.";
   public static readonly mcpTokenBytes: number = 32;
   public static readonly mcpTokenRefused: string = "This MCP token names no member of a chat: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted.";
   public static readonly sessionTokenLifetime: number = 12 * 60 * 60 * 1000;
@@ -549,6 +552,7 @@ export class Resources {
     InstructionKey.PiRefused, InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable]);
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Plan tool",
+    [InstructionKey.Steered]: "A message while a reply runs",
     [InstructionKey.Scratch]: "Scratch folder",
     [InstructionKey.ExtraFolders]: "Extra folders",
     [InstructionKey.HandOff]: "Handing work to a teammate",
@@ -657,6 +661,7 @@ export class Resources {
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
+    [InstructionKey.Steered]: "Every turn of providers that take a message while a reply runs",
     [InstructionKey.Scratch]: "Every turn, when the chat has a scratch folder",
     [InstructionKey.ExtraFolders]: "Every turn, when the chat has folders beside the working folder",
     [InstructionKey.HandOff]: "Every turn, with TeamRun's tools or command line",
@@ -3214,8 +3219,11 @@ export class Resources {
   }
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
-    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
+    takesSteers: boolean = false): string {
     const lines = [Resources.formatInstruction(InstructionKey.Plan, edits)];
+    if (takesSteers)
+      lines.push(Resources.formatInstruction(InstructionKey.Steered, edits));
     if (!Object.isNull(scratch))
       lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
@@ -4292,6 +4300,8 @@ export class Resources {
     switch (key) {
       case InstructionKey.Plan:
         return Resources.planToolInstructions;
+      case InstructionKey.Steered:
+        return Resources.steeredInstructions;
       case InstructionKey.Scratch:
         return `Your scratch folder is ${Resources.formatVariableToken(Resources.scratchFolderVariable)}: keep the scripts, notes, probes and outputs you make `
           + "for yourself there, never in the working folder, and write there freely, since TeamRun removes it with the chat. "

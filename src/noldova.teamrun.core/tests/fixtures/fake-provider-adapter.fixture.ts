@@ -163,6 +163,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const works = AbilityCell.works(AbilitySource.Acp);
     const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works.toJson()])) }).cells;
     const abilities = new ProviderAbilities({ ...cells, [ProviderAbility.Fork]: supportsFork ? works : AbilityCell.cannot("The fake provider doesn't fork."),
+      [ProviderAbility.SteerTurn]: AbilityCell.cannot("The fake provider offers no steer by itself."),
       [ProviderAbility.OwnServersSwitch]: Object.isNull(ownMcpServersUnavailable) ? works : AbilityCell.cannot(ownMcpServersUnavailable),
       [ProviderAbility.SeveralAccounts]: Object.isNull(singleAccount) ? works : AbilityCell.cannot(singleAccount) });
     this.descriptor = new ProviderKind(id, "Fake provider", true, supportsSignIn, null,
