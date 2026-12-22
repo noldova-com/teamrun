@@ -64,6 +64,7 @@ import {
   type Project,
   Provenance,
   type ProviderMode,
+  ProviderModel,
   type McpToolCallParams,
   type McpToolListParams,
   ReplyPlan,
@@ -663,10 +664,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberSettingsOutsideChat(params.chatId), [params.chatId]);
     const sender = Object.isNull(by) ? null : await this.sendPlanner.senderOfAsync(by);
     const teammate = await this.requireTeammateAsync(params.teammateId);
-    const settings = Object.isNull(params.settings) || (Object.isNull(params.settings.model) && Object.isNull(params.settings.effort)
+    const given = Object.isNull(params.settings) || (Object.isNull(params.settings.model) && Object.isNull(params.settings.effort)
       && Object.isNull(params.settings.speed)) ? null : params.settings;
-    if (!Object.isNull(settings))
-      await this.refuseUnofferedAsync(teammate, settings);
+    const settings = Object.isNull(given) ? null : await this.requireOfferedAsync(teammate, given);
     const change = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<MemberSettingsChange> => {
       const chat = await this.requireChatAsync(params.chatId, transaction);
       if (Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id), transaction)))
@@ -1164,14 +1164,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return teammate;
   }
 
-  private async refuseUnofferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<void> {
+  private async requireOfferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<ChatMemberSettings> {
     const provider = await this.providers.findAsync(teammate.providerId);
-    if (Object.isNull(provider) || !this.registry.has(provider.kind))
-      return;
-    const list = await this.registry.get(provider.kind).listModels(provider).catch(() => null);
-    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
+    const list = Object.isNull(provider) || !this.registry.has(provider.kind) ? null
+      : await this.registry.get(provider.kind).listModels(provider).catch(() => null);
+    if (Object.isNull(provider) || Object.isNull(list) || list.partial)
+      return settings;
+    const refusal = OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
+    return new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed);
   }
 
   private canReply(provider: Provider | null): boolean {

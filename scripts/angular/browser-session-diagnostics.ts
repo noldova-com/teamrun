@@ -23,12 +23,12 @@ export class BrowserSessionDiagnostics {
   private readonly followed: WeakSet<IBrowserSessions> = new WeakSet();
 
   public readonly name: string = BrowserSessionDiagnostics.NAME;
-  public readonly configureVitest: (context: ISessionRunContext) => void = context => this.follow(context.vitest);
+  public readonly configureVitest: (context: ISessionRunContext) => void = context => BrowserSessionRecord.observe(() => this.follow(context.vitest));
 
   private follow(run: ISessionRun): void {
     const sessions = run._browserSessions;
     if (Object.isUndefined(sessions)) {
-      run.logger.log(BrowserSessionDiagnostics.OFF);
+      BrowserSessionRecord.observe(() => run.logger.log(BrowserSessionDiagnostics.OFF));
       return;
     }
     if (this.followed.has(sessions))
@@ -36,14 +36,22 @@ export class BrowserSessionDiagnostics {
     this.followed.add(sessions);
     const create = sessions.createSession.bind(sessions);
     sessions.createSession = (sessionId, project, ...rest) => {
-      const record = new BrowserSessionRecord();
       const opening = create(sessionId, project, ...rest);
-      BrowserSessionDiagnostics.time(sessions.getSession(sessionId), record);
-      BrowserSessionDiagnostics.expectPage(project, sessionId, record);
-      return opening.catch((error: unknown) => {
-        run.logger.log(record.report(sessionId));
-        throw error;
-      }).finally(() => record.stop());
+      BrowserSessionRecord.observe(() => {
+        const record = new BrowserSessionRecord();
+        let pages: WatchedPages | undefined;
+        const stop = (): void => {
+          BrowserSessionRecord.observe(() => pages?.forget(sessionId));
+          BrowserSessionRecord.observe(() => record.stop());
+        };
+        void opening.then(stop, () => {
+          BrowserSessionRecord.observe(() => run.logger.log(record.report(sessionId)));
+          stop();
+        });
+        BrowserSessionRecord.observe(() => BrowserSessionDiagnostics.time(sessions.getSession(sessionId), record));
+        pages = BrowserSessionDiagnostics.expectPage(project, sessionId, record);
+      });
+      return opening;
     };
   }
 
@@ -52,16 +60,16 @@ export class BrowserSessionDiagnostics {
       return;
     const { connected, ready } = session;
     session.connected = () => {
-      record.connect();
-      connected();
+      connected.call(session);
+      BrowserSessionRecord.observe(() => record.connect());
     };
     session.ready = () => {
-      record.ready();
-      ready();
+      ready.call(session);
+      BrowserSessionRecord.observe(() => record.ready());
     };
   }
 
-  private static expectPage(project: ISessionProject, sessionId: string, record: BrowserSessionRecord): void {
+  private static expectPage(project: ISessionProject, sessionId: string, record: BrowserSessionRecord): WatchedPages | undefined {
     const provider = project.browser?.provider;
     const pages = provider?.pages;
     if (Object.isUndefined(provider) || Object.isUndefined(pages))
@@ -69,5 +77,6 @@ export class BrowserSessionDiagnostics {
     const watched = pages instanceof WatchedPages ? pages : new WatchedPages(pages);
     provider.pages = watched;
     watched.expect(sessionId, record);
+    return watched;
   }
 }

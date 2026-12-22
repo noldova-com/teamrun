@@ -80,6 +80,13 @@ export class HeaderGroups {
     return !Object.isNull(before) && this.partOf(before).groupEnd > run.first.sequence;
   }
 
+  public othersOn(run: WorkRun, workers: readonly Message[]): readonly string[] {
+    const above = this.rows.shownBefore(run.first);
+    const replies = [...run.replies, ...workers].filter(t => !this.formatter.isWaitingForTurn(t));
+    return above?.author !== MessageAuthor.Provider || replies.every(t => this.headers.isSameAuthor(above, t)) ? []
+      : [...new Set(replies.sort((a, b) => a.sequence - b.sequence).map(t => this.headers.authorOf(t).name))];
+  }
+
   public partUnder(run: WorkRun): ReplyPart | null {
     return Object.isNull(run.follower) || ChatDetails.lastTextOnly() ? null : this.partOf(run.follower);
   }

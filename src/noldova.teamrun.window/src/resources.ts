@@ -43,7 +43,9 @@ export class Resources {
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
   public static readonly headingWordsSelector: string = ".work-fixed";
+  public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
@@ -935,6 +937,7 @@ export class Resources {
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly lastNameSeparator: string = " and ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
@@ -4733,6 +4736,19 @@ export class Resources {
 
   public static formatGroupedWorking(duration: string): string {
     return ` · working for ${duration}`;
+  }
+
+  public static formatNameList(names: readonly string[]): string {
+    const last = names.slice(-1).join();
+    return names.length < 2 ? last : `${names.slice(0, -1).join(Resources.wakeNamesSeparator)}${Resources.lastNameSeparator}${last}`;
+  }
+
+  public static formatNamedWork(duration: string): string {
+    return ` worked for ${duration}`;
+  }
+
+  public static formatNamedWorking(duration: string): string {
+    return ` working for ${duration}`;
   }
 
   public static formatTurnsWaiting(count: number): string {

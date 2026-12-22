@@ -196,6 +196,9 @@ export class SustainSettingsComponent {
       return;
     const catalog = await this.store().modelCatalogs.load(provider.kind, provider.id);
     this.catalogs.set(new Map([...this.catalogs(), [providerId, catalog]]));
+    const isMoving = (entry: TeammateFallback): boolean => entry.providerId === providerId && catalog.exactModelOf(entry.model) !== entry.model;
+    if (this.fallbacks().some(isMoving))
+      this.fallbacks.set(this.fallbacks().map(t => isMoving(t) ? new TeammateFallback(providerId, catalog.exactModelOf(t.model), t.effort) : t));
   }
 
   private providerLabel(providerId: string): string {
