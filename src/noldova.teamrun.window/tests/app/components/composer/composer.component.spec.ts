@@ -4250,6 +4250,23 @@ describe("ComposerComponent", () => {
         expect(held).toEqual([true, 0]);
       });
 
+      it.each(people)("sends a message it held for %s when the first load brings permissions the provider no longer offers", async who => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        await hold(who, "ask", chat, list, members);
+        list.resolve(listed());
+        chat.resolve(page());
+        await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+        await key("Enter");
+        const held = [box().readOnly, sent().length];
+
+        members.resolve(zoe("retired"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        expect(held).toEqual([true, 0]);
+      });
+
       it.each(people)("sends a message it held for %s when only the chat's waiting messages can't be read", async who => {
         const chat = new DeferredResponse();
         const list = new DeferredResponse();
