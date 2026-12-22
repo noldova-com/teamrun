@@ -86,10 +86,7 @@ export class MessageChangeCutTests {
   public async stopsBetweenStepsAndTheNextRunCarriesOnWithTheMessagesAsTheyAreThen(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const count = Resources.indexStepRows + 2;
-    for (let i = 1; i <= count; i++) {
-      await host.saveAsync(`m${i}`, i);
-      await host.copyAsync(`m${i}`);
-    }
+    await host.saveAllWithCopiesAsync(Array.from({ length: count }, (_, i) => `m${i + 1}`));
     await host.oweAsync();
     const stop = new AbortController();
     let isDone = true;
@@ -224,10 +221,7 @@ export class MessageChangeCutTests {
     const timer = new ManualTimer();
     await using host = await MessageChangeHost.createAsync(null, timer);
     const ids = Array.from({ length: Resources.indexStepRows + 2 }, (_, i) => `m${i + 1}`);
-    for (const [i, id] of ids.entries()) {
-      await host.saveAsync(id, i + 1);
-      await host.copyAsync(id);
-    }
+    await host.saveAllWithCopiesAsync(ids);
     await host.oweAsync();
     const resting = timer.delayed;
     host.context.reclaimOwedSpace();

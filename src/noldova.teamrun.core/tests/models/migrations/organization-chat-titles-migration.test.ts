@@ -60,7 +60,7 @@ export class OrganizationChatTitlesMigrationTests {
       await legacy.database.changeFeed.appendAsync("Chat", "c5", ChangeOperation.Update, "not json");
       await legacy.database.changeFeed.appendAsync("Message", "m1", ChangeOperation.Insert, JSON.stringify({ title: "Organization · Ada" }));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT json, updatedAt FROM chats ORDER BY id"));
     const chats = rows.map(t => Chat.fromJson(JsonReader.parse(t.readString("json")).toJson()));
     const changes = await current.database.changeFeed.readAfterAsync(0);

@@ -8,10 +8,11 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, Resources } from "@noldova/teamrun.core";
+import { type DatabaseContext, Resources } from "@noldova/teamrun.core";
 
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
+import { TestDatabase } from "../fixtures/test-database.fixture.js";
 import { WorkingRests } from "../fixtures/working-rests.fixture.js";
 
 @TestClass
@@ -42,7 +43,7 @@ export class SearchIndexStructureTests {
   private static async checkAsync(segments: number, rowsMeanwhile: number, remaining: number, isMergeExpected: boolean): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const rests = new WorkingRests();
-    await using context = await DatabaseContext.openAsync(directory.path, null, rests);
+    await using context = await TestDatabase.openFlushedAsync(directory.path, null, rests);
     for (let segment = 0; segment < segments; segment++)
       await SearchIndexStructureTests.indexAsync(context, 1 + segment * SearchIndexStructureTests.SEGMENT_ROWS, SearchIndexStructureTests.SEGMENT_ROWS);
     const before = await SearchIndexStructureTests.countSegmentsAsync(context);
