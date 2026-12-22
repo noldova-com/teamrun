@@ -1130,8 +1130,7 @@ export class LocalAdapterTests {
     LocalAdapterTests.download(turn);
 
     const both = Promise.all([turn.runAsync({ managed: true }), turn.runAsync({ managed: true })]);
-    await Wait.until(() => turn.listener.observations.length === 2 && turn.serverStarts === 1 && existsSync(turn.record),
-      "The two turns never both reached the server's start.");
+    await Wait.untilOrSettled(() => turn.listener.observations.length === 2 && turn.serverStarts === 1 && existsSync(turn.record), both);
     writeFileSync(FakeLlamaServer.releaseOf(turn.record), String.empty);
     const results = await both;
 
@@ -1243,11 +1242,13 @@ export class LocalAdapterTests {
     const stop = new AbortController();
 
     const running = turn.runAsync({ mode: "allow-all", signal: stop.signal });
-    await Wait.until(() => turn.starter.processes.length === 1, "The command never started.");
+    await Wait.untilOrSettled(() => turn.starter.processes.length === 1, running);
     stop.abort();
     const result = await running;
-    await Wait.until(() => turn.starter.processes[0]?.hasExited === true, "The command still runs.");
+    const isKilled = turn.starter.processes[0]?.killed;
+    await Wait.forAsync(() => turn.starter.processes[0]?.hasExited === true);
 
+    Assert.isTrue(isKilled === true);
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     Assert.areEqual(turn.directory.path, turn.starter.directories[0]);
   }
@@ -1262,10 +1263,12 @@ export class LocalAdapterTests {
 
     const running = turn.runAsync({ mode: "allow-all" });
     await Wait.untilOrSettled(() => existsSync(printed), running);
+    const early = turn.timer.pendingWithin(1499);
     turn.timer.advance(1500);
     const result = await running;
 
     const output = String(turn.server.messages(1).at(-1)?.["content"]);
+    Assert.areEqual(0, early);
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.isTrue(output.startsWith("begun"), output);
     Assert.isTrue(output.includes("\n[stopped after 1.5 s, the longest a command may run]\n[exit code "), output);

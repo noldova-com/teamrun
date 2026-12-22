@@ -449,7 +449,7 @@ export class LocalMcpServersTests {
     if (end === "stop")
       stop.abort();
     if (end === "limit")
-      chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
+      LocalMcpServersTests.passLimit(chat);
     if (end === "quit")
       await chat.adapter.shutdown();
     const result = await running;
@@ -556,7 +556,7 @@ export class LocalMcpServersTests {
 
     const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => starts().length === 1);
     await Wait.until(() => starts().length === 2, "The second try didn't start.", 20_000);
-    chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
+    LocalMcpServersTests.passLimit(chat);
     await Wait.until(() => !StdioMcpServer.isRunning(Number(starts()[1])), "The second try didn't end.", 20_000);
     const end = Date.now() + 20_000;
     while (starts().length < 3 && Date.now() < end)
@@ -637,7 +637,12 @@ export class LocalMcpServersTests {
     options: ISharedTurnOptions = {}): Promise<TurnResult> {
     const running = chat.runAsync(servers, options);
     await Wait.untilOrSettled(isAsked, running);
-    chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
+    LocalMcpServersTests.passLimit(chat);
     return await running;
+  }
+
+  private static passLimit(chat: SharedChat): void {
+    Assert.areEqual(0, chat.timer.pendingWithin(LocalMcpServersTests.CONNECT_LIMIT - 1));
+    chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
   }
 }
