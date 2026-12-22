@@ -57,6 +57,7 @@ import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
 import { StampedVersionReader } from "../../fixtures/stamped-version-reader.fixture.js";
+import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -1517,6 +1518,105 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 2]), JSON.stringify([changed.outcome, kept, host.factory.queries.length]));
     Assert.areEqual(JSON.stringify(["", Resources.claudeChatEndedForToolsChange]),
       JSON.stringify([next, listener].map(t => t.details.filter(u => u.kind === DetailKind.Note).map(u => u.text).join("|"))));
+  }
+
+  @TestMethod
+  public async runsEachReplyWithTheStepLimitSetWhenItStartsAndResumesTheChatOnANewQueryOnlyWhenItChanged(): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => limit);
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-kept", "Second")),
+      new WaitForCloseStep()
+    ]);
+    const answering = (): FakeClaudeQuery => new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Done")), new WaitForCloseStep()]);
+    host.factory.queued.push(answering(), answering());
+    const runs: StepLimitRun[] = [];
+    const runAsync = async (resume: string | null): Promise<void> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Go on", null, resume), listener, new AbortController().signal);
+      const options = host.factory.lastOptions;
+      runs.push(new StepLimitRun(host.factory.queries.length, options?.maxTurns ?? null, options?.resume ?? null,
+        listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|")));
+    };
+
+    try {
+      await runAsync(null);
+      await runAsync("s-kept");
+      limit = null;
+      await runAsync("s-kept");
+      limit = 3;
+      await runAsync("s-kept");
+
+      Assert.areEqual(JSON.stringify([new StepLimitRun(1, 500, null, ""), new StepLimitRun(1, 500, null, ""),
+        new StepLimitRun(2, null, "s-kept", Resources.claudeChatEndedForStepLimit), new StepLimitRun(3, 3, "s-kept", "")]), JSON.stringify(runs));
+      Assert.isFalse("maxTurns" in (host.factory.optionsList[1] ?? { maxTurns: 0 }));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async letsAWorkingWakeReplyEndBeforeAMessageWithAChangedStepLimitEndsItsQueryAlsoWhenThatMessageIsStopped(stopped: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const changedRead = Promise.withResolvers<void>();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => {
+      if (Object.isNull(limit))
+        changedRead.resolve();
+      return limit;
+    });
+    const reply = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "tests", undefined, true, "npm test"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      SdkMessages.taskNotification("s-kept", "tests", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The tests passed")], "claude-opus-5"),
+      reply,
+      SdkMessages.success("s-kept", "Done"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Answered")), new WaitForCloseStep()]));
+    const first = new RecordingTurnListener();
+    const woken = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const following = first.wakeTurn.follow(woken, new AbortController().signal);
+    const stopping = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("Test"), first, new AbortController().signal);
+      await woken.textAsync("The tests passed");
+      limit = null;
+      const next = adapter.runTurn(host.createRequest("Next", null, "s-kept"), new RecordingTurnListener(), stopping.signal);
+      await changedRead.promise;
+      await new Promise(resolve => setImmediate(resolve));
+      if (stopped) {
+        stopping.abort();
+        await next;
+      }
+      const during = [host.factory.queries.length, query.interruptCount, query.closeCount].join();
+      reply.open();
+      const wake = await following;
+      const answered = await next;
+
+      Assert.areEqual("1,0,0", during);
+      Assert.areEqual(TurnOutcome.Completed, wake.outcome);
+      Assert.areEqual(stopped ? TurnOutcome.Interrupted : TurnOutcome.Completed, answered.outcome);
+      Assert.areEqual(stopped ? 1 : 2, host.factory.queries.length);
+      Assert.areEqual(stopped, "maxTurns" in (host.factory.lastOptions ?? {}));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

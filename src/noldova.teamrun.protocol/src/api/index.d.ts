@@ -17305,7 +17305,12 @@ export declare enum ReplyAction {
   /**
    * The reply failed again in the session the teammate's last reply failed in: start a new session for that teammate in the chat.
    */
-  NewSession = "NewSession"
+  NewSession = "NewSession",
+  /**
+   * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
+   * error detail's text says so itself.
+   */
+  RaiseStepLimit = "RaiseStepLimit"
 }
 
 /**
