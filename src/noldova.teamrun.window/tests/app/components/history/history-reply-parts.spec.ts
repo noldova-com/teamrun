@@ -27,7 +27,7 @@ import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with one row that speaks for each part of a group of replies", () => {
   const stop = ".cancel, .work-stop";
-  const dot = ".name-work .activity-dot, .footer-work .activity-dot, .work-dot";
+  const dot = ".name-work .activity-dot, .footer-work .activity-dot, .work-dot, .live-mark";
   const lineTools = [".work-copy", ".work-stats"].map(t => `nol-teamrun-work-line ${t}`);
   const said = (text: string): MessageDetail => SampleData.detail(1, DetailKind.Text, text);
   const stepAt = (minute: number): MessageDetail =>
@@ -104,6 +104,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     ] as const)("shows that %s, waits for the person only while it asks for permission", async (_, place, sequence, origin, start) => {
       const owner = isLastTextOnly ? "m1" : place;
       const details = [...origin === "m2" ? [WorkingGroup.woke] : [], stepAt(3)];
+      const worker = isLastTextOnly ? owner : `m${sequence}`;
       const asked = asking(sequence);
       await start().put(sequence, origin, details, MessageStatus.Running, 3).openAsync();
       const seen = [tones()];
@@ -113,17 +114,17 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
         seen.push(tones());
       }
 
-      expect(seen).toEqual([[origin === "m2" ? "the line works" : `${owner} works`], [`${owner} waits for you`], [`${owner} works`]]);
+      expect(seen).toEqual([[origin === "m2" ? "the line works" : `${worker} works`], [`${owner} waits for you`], [`${worker} works`]]);
     });
 
     it.each([["the name row", "m1", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1)], ["the line", "the line", chatLine]] as const)(
-      "shows on %s that an earlier reply waits for the person while a later one runs, and stops the one that runs", async (_, place, start) => {
+      "shows on %s that an earlier reply waits for the person while a later one runs with the dot on its step, and stops the one that runs", async (_, place, start) => {
         const first = place === "m1" ? 2 : 3;
         const owner = isLastTextOnly ? "m1" : place;
         feed.context.answer(MethodName.ApprovalList, () => [asking(first).toJson()]);
         await start().put(first, "m0", [stepAt(3)], MessageStatus.AwaitingApproval, 3).put(first + 1, "m0", [stepAt(4)], MessageStatus.Running, 4).openAsync();
 
-        expect([tones(), ownersOf(stop)]).toEqual([[`${owner} waits for you`], [owner]]);
+        expect([tones(), ownersOf(stop)]).toEqual([[`${owner} waits for you`, ...isLastTextOnly ? [] : [`m${first + 1} works`]], [owner]]);
         expect(feed.shownTexts("nol-teamrun-work-line .work-live .work-words")).toEqual(owner === "m1" ? [] : [Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]);
         expect(await stoppedAsync()).toEqual([`m${first + 1}`]);
       });
@@ -171,7 +172,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     it("keeps a running reply after a message that still waits on the name row above, since the waiting message draws no line", async () => {
       await chatLine().put(3, "m2", [], MessageStatus.Pending, 2).put(4, "m0", [stepAt(3)], MessageStatus.Running, 3).openAsync();
 
-      expect([feed.all(".work-head").length, feed.all(".in-work-line").length, ownersOf(dot), ownersOf(stop)]).toEqual([0, 0, ["m1"], ["m1"]]);
+      expect([feed.all(".work-head").length, feed.all(".in-work-line").length, ownersOf(dot), ownersOf(stop)]).toEqual([0, 0, [isLastTextOnly ? "m1" : "m4"], ["m1"]]);
       expect(await stoppedAsync()).toEqual(["m4"]);
     });
 
@@ -326,7 +327,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
 
       it("says that there are more replies than TeamRun reads at once, and counts and copies only the first ones", async () => {
         const count = Resources.historyHeldRows + 200;
-        await jumpAsync(count, all => all);
+        await jumpAsync(count, all => all.tallRows());
         await openStatsAsync();
         await Wait.until(() => expect(notes()).toContain(Resources.tooManyRepliesNote));
         Required.of(buttonOf(copy)).click();

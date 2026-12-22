@@ -62,7 +62,8 @@ describe("HistoryComponent with the dot of running work", () => {
 
   it.each([true, false])("takes the place of the dot before the work on a name row, which is back once the work ends, with only the last text shown %s",
     async isLastTextOnly => {
-      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).replyWith(steps, 1, MessageStatus.Running);
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1)
+        .replyWith(isLastTextOnly ? steps : written, 1, MessageStatus.Running);
       await feed.openAsync();
       const row = (): HTMLElement => Required.of(feed.all(".name-work")[0]);
       const read = (): readonly unknown[] => [row().querySelectorAll(".running-dot").length, PartReads.texts(row(), ".name-dot"),
@@ -81,7 +82,8 @@ describe("HistoryComponent with the dot of running work", () => {
     "keeps the words after it on the baseline of the name and the time, running and ended, with only the last text shown %s, at size %i and zoom %f",
     async (isLastTextOnly, size, zoom) => {
       document.documentElement.style.zoom = `${zoom}`;
-      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).replyWith(steps, 1, MessageStatus.Running);
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1)
+        .replyWith(isLastTextOnly ? steps : written, 1, MessageStatus.Running);
       SizedChat.paint(TextSizeCase.default.withMessage(size));
       await feed.openAsync();
       const header = (): HTMLElement => Required.of(feed.all("[data-message-id=m1] .nol-message-header")[0]);

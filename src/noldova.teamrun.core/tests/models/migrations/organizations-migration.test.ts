@@ -55,7 +55,7 @@ export class OrganizationsMigrationTests {
         ['{"teammateId":"t2","parent":{"kind":"Person","id":null},"order":0}']);
       await execute("INSERT INTO preferences (name, json, updatedAt) VALUES ('organizationLayout', '{\"collapsed\":[\"d2\"]}', 'u')");
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     const service = new OrganizationService(current);
     const organizations = await service.listAsync();
@@ -85,7 +85,7 @@ export class OrganizationsMigrationTests {
       for (const id of ["t1", "t2"])
         await legacy.database.connection.executeAsync(new SqlQuery("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, '{}', 't', 't')", [id, id]));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
@@ -97,7 +97,7 @@ export class OrganizationsMigrationTests {
   @TestMethod
   public async startsAnEmptyDatabaseWithNoOrganization(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual(0, (await new OrganizationService(current).listAsync()).length);
   }

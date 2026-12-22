@@ -103,11 +103,12 @@ export class FakeClaude {
     const descriptor = process.env["CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"];
     if (descriptor !== undefined)
       return readFileSync(Number(descriptor), "utf8").trim();
-    const at = process.argv.indexOf("--settings");
-    if (at < 0)
+    const joined = process.argv.find(t => t.startsWith("--settings="))?.slice("--settings=".length);
+    const settings = joined ?? (process.argv.includes("--settings") ? process.argv[process.argv.indexOf("--settings") + 1] : undefined);
+    if (settings === undefined)
       return process.env["ANTHROPIC_API_KEY"] ?? "no-key";
     try {
-      return execSync(JsonReader.parse(process.argv[at + 1]!).readString("apiKeyHelper"), { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      return execSync(JsonReader.parse(settings).readString("apiKeyHelper"), { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     }
     catch {
       return "helper-failed";

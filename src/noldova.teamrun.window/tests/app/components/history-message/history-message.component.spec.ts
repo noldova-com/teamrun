@@ -1211,7 +1211,7 @@ describe("HistoryMessageComponent", () => {
 
     it("holds nothing in the chat list as the line appears on a reply wholly above the view, where the list keeps the rows in view itself", async () => {
       const held: Element[] = [];
-      const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+      const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
       TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
       render(running());
       const view = document.body.appendChild(document.createElement("div"));
@@ -1233,7 +1233,7 @@ describe("HistoryMessageComponent", () => {
     it("holds the part a reader is on under a finished reply's Worked for line in the chat list as the reply works again while they read inside it, with only a reply's last text shown",
       async () => {
         const held: Element[] = [];
-        const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+        const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
         TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         const text = detail(2, DetailKind.Text, Array.from({ length: 12 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n"));
@@ -1386,14 +1386,14 @@ describe("HistoryMessageComponent", () => {
       expect(line()).toBeNull();
     });
 
-    it("sets the icon at its content's start edge, 1rem wide, centred on its title, after its name row's dot, and the step inside, in rem", async () => {
+    it("sets the icon at its content's start edge, 1rem wide, centred on its title, under its name row, after its own dot, and the step inside, in rem", async () => {
       render(running(ls));
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const icon = box(".activity-step-glyph");
-      const spinner = box(".activity-line .activity-dot");
 
       expect(icon.left).toBeCloseTo(box(".nol-message-content").left, 1);
-      expect(spinner.bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
+      expect(box(".activity-line .name-dot").bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
+      expect(DotGap.ofRem(one(".live-mark"), icon.left)).toBeCloseTo(DotGap.rems, 2);
       expect(box(".activity-step-title").left).toBeGreaterThanOrEqual(icon.right - 0.5);
       expect(box(".activity-step").bottom).toBeLessThanOrEqual(Math.min(box(".nol-message-content").bottom, box(".nol-message-footer").top) + 0.5);
       expect(Math.abs(middleOf(icon) - middleOf(box(".activity-step-title")))).toBeLessThanOrEqual(1);
@@ -1415,6 +1415,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("starts a working reply's line with the dot of running work, amber while it asks the person, hidden from assistive technology", async () => {
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
     const working = [one(".activity-line .activity-dot").matches(".running-dot:not(.waiting)"), one(".activity-dot").getAttribute("aria-hidden"),
       one(".activity-dot").getBoundingClientRect().width, one(".activity-dot").getBoundingClientRect().height];
@@ -1434,22 +1435,24 @@ describe("HistoryMessageComponent", () => {
     await fixture.whenStable();
     const words = (): HTMLElement => one(".activity-line:not(.name-work) :is(.activity-text, .activity-label)");
     const started = words().getBoundingClientRect().left;
-    const gap = DotGap.ofRem(one(".activity-line:not(.name-work) .running-dot"), started);
+    const gaps = [...element().querySelectorAll<HTMLElement>(".activity-line:not(.name-work) .running-dot")].map(t => DotGap.ofRem(t, started));
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
 
     expect([element().querySelectorAll(".running-dot").length, words().getBoundingClientRect().left]).toEqual([0, started]);
-    expect(gap).toBeCloseTo(DotGap.rems, 2);
+    expect(gaps).toHaveLength(isLastTextOnly ? 1 : 0);
+    for (const gap of gaps)
+      expect(gap).toBeCloseTo(DotGap.rems, 2);
   });
 
-  it("keeps a working reply's line, with its working dot, on its name row, shows its time once, shows its only step on its live line while it runs and closed until asked after it ends, and runs its clock until it ends", async () => {
+  it("keeps a working reply's line on its name row, shows its time once, shows its only step on its live line with the working dot while it runs and closed until asked after it ends, and runs its clock until it ends", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
 
     expect(textOf(".activity-label")).toBe("Working for 12s");
     expect([element().querySelector(".run-toggle"), element().querySelector("nol-teamrun-activity-block"), textOf(".activity-step-title")])
       .toEqual([null, null, "Listed the folder"]);
     const times = (time: string): number => Required.of(element().textContent).split(time).length - 1;
-    expect(element().querySelectorAll(".nol-message-header .name-work .activity-dot")).toHaveLength(1);
-    expect(element().querySelectorAll(".activity-line .activity-dot")).toHaveLength(1);
+    expect(element().querySelectorAll(".activity-step .running-dot")).toHaveLength(1);
+    expect(element().querySelectorAll(".running-dot")).toHaveLength(1);
     expect(times("12s")).toBe(1);
 
     clock.advance(2_000);
@@ -1489,7 +1492,7 @@ describe("HistoryMessageComponent", () => {
 
   it("brings a step asked for into view where it stands: in its own row that doesn't open, and opened on the line of what the reply does now", async () => {
     const revealed: string[] = [];
-    const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => {
+    const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => {
       if (part instanceof HTMLElement)
         revealed.push(`${index}:${part.dataset["step"]}`);
     }, holdPart: () => undefined };
@@ -1727,7 +1730,7 @@ describe("HistoryMessageComponent", () => {
       detail(0, DetailKind.Command, text, { command: "npm test", cwd: "D:\\repo", exitCode, status });
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("$ npm test\n", null, "inProgress")]));
     await fixture.whenStable();
-    expect([element().querySelector(".run-toggle"), element().querySelectorAll(".nol-tool-call").length, one(".activity-step .step-live-state").getAttribute("aria-label")])
+    expect([element().querySelector(".run-toggle"), element().querySelectorAll(".nol-tool-call").length, textOf(".activity-step .step-live-state")])
       .toEqual([null, 0, Resources.liveStepRunningLabel]);
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("$ npm test\nFailed to create unified exec process\n(exit -1)", -1, "failed"),
@@ -1749,7 +1752,7 @@ describe("HistoryMessageComponent", () => {
     await click(toggle);
     await Wait.until(() => expect(element().querySelectorAll(".live-step-card .call-body")).toHaveLength(1));
     expect([toggle.getAttribute("aria-expanded"), element().querySelectorAll(".calls > li").length, element().querySelectorAll(".live-step-card .call-row").length,
-      element().querySelector(".step-move"), one(".activity-step .step-live-state").getAttribute("aria-label")]).toEqual(["true", 1, 0, null, Resources.liveStepRunningLabel]);
+      element().querySelector(".step-move"), textOf(".activity-step .step-live-state")]).toEqual(["true", 1, 0, null, Resources.liveStepRunningLabel]);
     expect(box("nol-teamrun-activity-block").top).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
     await click(toggle);
@@ -1839,7 +1842,7 @@ describe("HistoryMessageComponent", () => {
     const cut = [detail(0, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" })];
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, cut));
     await fixture.whenStable();
-    expect([element().querySelector(".run-toggle"), one(".activity-step .step-live-state").getAttribute("aria-label")]).toEqual([null, Resources.liveStepRunningLabel]);
+    expect([element().querySelector(".run-toggle"), textOf(".activity-step .step-live-state")]).toEqual([null, Resources.liveStepRunningLabel]);
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled, cut));
     expect(element().querySelector(".activity-step")).toBeNull();
@@ -1863,7 +1866,7 @@ describe("HistoryMessageComponent", () => {
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("inProgress")]));
     await Wait.until(() => expect(element().querySelector(".activity-step .step-live-waiting")).toBeNull());
-    expect([one(".activity-step .step-live-state").getAttribute("aria-label"), element().querySelectorAll(".live-step-card .call-body").length])
+    expect([textOf(".activity-step .step-live-state"), element().querySelectorAll(".live-step-card .call-body").length])
       .toEqual([Resources.liveStepRunningLabel, 1]);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("failed")]));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-activity-block .call-body.titled-error")).toHaveLength(1));
@@ -1964,7 +1967,7 @@ describe("HistoryMessageComponent", () => {
 
     expect([one(".name-work").lastElementChild?.classList.contains("cancel"), element().querySelectorAll(".nol-message-footer-end > *").length]).toEqual([true, 0]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
-    expect(box(".name-work .running-dot").right).toBeLessThanOrEqual(box(".name-work .cancel").left + 0.5);
+    expect(box(".name-work .name-text").right).toBeLessThanOrEqual(box(".name-work .cancel").left + 0.5);
     expect([textOf(".name-work .cancel"), one(".name-work .cancel").getAttribute("aria-label")]).toEqual([Resources.stopGlyph, Resources.cancelReplyLabel]);
     await userEvent.unhover(Required.of(element().querySelector(".nol-message")));
     expect(document.querySelectorAll(".nol-message:is(:hover, :focus-within)")).toHaveLength(0);
@@ -2332,7 +2335,7 @@ describe("HistoryMessageComponent", () => {
     }
     expect(box(".activity-line").bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
     expect(VisibleText.edgesOf(one(".activity-step-title")).capitals).toBeGreaterThanOrEqual(box(".nol-message-content").top - 0.5);
-    expect(DotGap.ofRem(one(".activity-dot"), box(".activity-label").left)).toBeCloseTo(DotGap.rems, 2);
+    expect([element().querySelectorAll(".name-dot").length, element().querySelectorAll(".running-dot").length, element().querySelectorAll(".live-mark").length]).toEqual([1, 1, 1]);
 
     context.emit(EventName.ReplyThinking, new MessageIdParams(running.id).toJson());
     await fixture.whenStable();
@@ -2550,9 +2553,7 @@ describe("HistoryMessageComponent", () => {
       const placed = (): boolean[] => {
         const line = box(".activity-step");
         const button = Required.of(move()).getBoundingClientRect();
-        const state = box(".activity-step .step-live-state");
-        return [button.left >= box(".activity-step-title").right - 0.5, button.right <= state.left + 0.5, Math.abs(middleOf(button) - middleOf(line)) <= 1,
-          state.right <= line.right + 0.5];
+        return [button.left >= box(".activity-step-title").right - 0.5, button.right <= line.right + 0.5, Math.abs(middleOf(button) - middleOf(line)) <= 1];
       };
       render(reply("claude", MessageStatus.Running, [build]));
       await open(reply("claude", MessageStatus.Running, [build]));
@@ -2560,7 +2561,7 @@ describe("HistoryMessageComponent", () => {
         .toEqual([Resources.moveToBackgroundLabel, 1]);
       const wide = placed();
       element().style.width = "240px";
-      expect([wide, placed()]).toEqual([[true, true, true, true], [true, true, true, true]]);
+      expect([wide, placed()]).toEqual([[true, true, true], [true, true, true]]);
       element().style.width = "";
       await click(move());
       await click(move());
@@ -6506,7 +6507,7 @@ describe("HistoryMessageComponent", () => {
       expect(dotOffset).toBeLessThanOrEqual(1);
     });
 
-    it("keeps a reply's line on its name row above its text and its live step while it works and once it ends, its spinner after the name while working, and opens a run's steps right under the run's line, moving nothing above them", async () => {
+    it("keeps a reply's line on its name row above its text and its live step while it works and once it ends, its dot before the live step while working, and opens a run's steps right under the run's line, moving nothing above them", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 3)));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       const header = box(".nol-message-header");
@@ -6518,9 +6519,8 @@ describe("HistoryMessageComponent", () => {
       expect(run.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect([Object.isNull(one(".activity-line").closest(".nol-message-header")), one(".activity-line").closest(".nol-message-footer")]).toEqual([false, null]);
       expect(start.bottom).toBeLessThanOrEqual(run.top + 0.5);
-      expect(box(".activity-line .activity-dot").left).toBeGreaterThanOrEqual(box(".nol-message-author").right - 0.5);
-      expect(DotGap.ofRem(one(".activity-line .activity-dot"), box(".activity-label").left)).toBeCloseTo(DotGap.rems, 2);
-      expect(Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
+      expect(DotGap.ofRem(one(".live-mark"), box(".activity-step-glyph").left)).toBeCloseTo(DotGap.rems, 2);
+      expect(Math.abs(middleOf(box(".live-mark")) - middleOf(box(".activity-step-title")))).toBeLessThanOrEqual(1);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
       await click(element().querySelector(".run-toggle"));

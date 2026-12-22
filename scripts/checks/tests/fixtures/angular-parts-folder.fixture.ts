@@ -19,7 +19,7 @@ import { SeparateTestRun } from "./separate-test-run.fixture.ts";
 
 export class AngularPartsFolder {
   public static readonly SPECS: readonly string[] = ["app/a.spec.ts", "app/b.spec.ts", "app/c.spec.ts"];
-  public static readonly TIMES: Readonly<Record<string, number>> = { "app/c.spec.ts": 90 };
+  public static readonly TIMES: Readonly<Record<string, number>> = { "app/c.spec.ts": 300 };
 
   private static readonly PREFIX: string = "angular-parts-";
   private static readonly CLI_RUN: readonly string[] = ["_build", "cli-run.json"];

@@ -1,0 +1,59 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (error(); as message) {
+  <div class="nol-teamrun-error" role="alert">
+    <span class="nol-teamrun-error-text">{{ message }}</span>
+    <button type="button" nol-button class="nol-teamrun-dismiss nol-teamrun-retry-read" [variant]="text" (click)="retry()">{{ resources.retryLabel }}</button>
+  </div>
+}
+<nol-configuration-table [label]="resources.scratchFoldersTitle" [explanation]="resources.scratchFoldersExplanation">
+  @if (isRead()) {
+    <table nolConfigurationTable [attr.aria-label]="resources.scratchFoldersTitle">
+      <thead>
+        <tr>
+          <th scope="col" nolConfigurationTableFill>{{ resources.scratchChatColumn }}</th>
+          <th scope="col">{{ resources.scratchSizeColumn }}</th>
+          <th scope="col">{{ resources.scratchUsedColumn }}</th>
+          <th scope="col" [attr.aria-label]="resources.instructionActionsColumn"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of shown(); track row.chatId) {
+          <tr class="nol-teamrun-scratch-chat">
+            <td nolConfigurationTableFill>
+              <span class="nol-teamrun-scratch-chat-title">{{ row.title }}</span>
+              @if (row.place; as place) {
+                <span class="nol-teamrun-scratch-chat-place">{{ place }}</span>
+              }
+            </td>
+            <td class="nol-teamrun-scratch-chat-size">{{ sizeOf(row) }}</td>
+            <td class="nol-teamrun-scratch-chat-used">{{ row.used }}</td>
+            <td class="nol-teamrun-scratch-chat-action">
+              <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatRowAction(resources.scratchShowContentsLabel, row.title)"
+                (click)="open(row)">{{ resources.scratchShowContentsLabel }}</button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td class="nol-teamrun-scratch-none" colspan="4">{{ resources.scratchFoldersEmpty }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</nol-configuration-table>
+@if (rows().length > 0) {
+  <div class="nol-teamrun-scratch-foot">
+    <span class="nol-teamrun-scratch-total">{{ total() }}</span>
+    @if (rows().length > shown().length) {
+      <button type="button" nol-button class="nol-teamrun-scratch-show-more" [variant]="text" (click)="showAll()">{{ resources.formatShowMore(rows().length - shown().length) }}</button>
+    }
+  </div>
+}
+<nol-teamrun-scratch-rules [isReady]="isRead() && !isCounting()" (cleaned)="retry()" />

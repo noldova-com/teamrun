@@ -28,7 +28,7 @@ export class RunOutputsMigrationTests {
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"chatId\") REFERENCES \"chats\" (\"id\")") ?? false);
     Assert.isTrue(statements[1]?.includes("\"IX_runOutputs_chatId\" ON \"runOutputs\" (\"chatId\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(
       new SqlQuery("INSERT INTO runOutputs (chatId, messageId, site, block, json, updatedAt) VALUES ('none', 'm', 'body', 0, '{}', 't')")), Error);
   }

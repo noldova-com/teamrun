@@ -53,7 +53,7 @@ export class ApprovalScopesMigrationTests {
       await insert("INSERT INTO approvals (id, messageId, status, json, createdAt, updatedAt) VALUES ('ap1', 'm1', 'Approved', ?, 't', 't')",
         [ApprovalScopesMigrationTests.legacyApproval]);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     const json = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM approvals WHERE id = 'ap1'")))[0]?.readString("json") ?? "";
     const approval = Approval.fromJson(JsonReader.parseValue(json));
