@@ -111,7 +111,13 @@ A name in the middle of a sentence only mentions that teammate: it starts no one
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
 Click **›** or press Enter on it to open a list with a row for each message and its time, such as **From Bob** and the reply's first words, and again to fold it.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
-A reply that failed or was stopped says so in its row.
+A reply that failed or was stopped says so in its row, with the reason, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing.
+Several replies that one stop ended share one row, such as **Bob · 3 replies stopped by you**, or the name of the teammate that stopped them.
+Open such a row to read the messages the replies were for; one the teammate never read ends in **(not read)**.
+The asking teammate hears of such a reply at once, whether or not it asked to be woken, while the other replies to its message go on.
+
+![An opened line of messages from Alice and Bob: Alice · Failed: Out of disk, and Bob · 3 replies stopped by you, opened to the three messages they were for, two of them not read](/screenshots/messages-reply-unfinished.png)
+
 Select a chat named in the opened reply to go there.
 If the work never came back, its row says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.

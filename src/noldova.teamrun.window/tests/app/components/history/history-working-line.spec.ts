@@ -301,7 +301,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".work-entry:nth-child(3) .work-row");
 
       expect(feed.shownTexts(".work-text")).toEqual([`From Bob · ${Resources.wakeLostText}`, `From Bob · ${Resources.wakeChatDeletedText}`,
-        "From Dave · Dave's reply was interrupted.", "From Carol · Carol's reply failed.", "From Erin · Done."]);
+        "Dave · Interrupted", "Carol · Failed", "From Erin · Done."]);
       await Wait.until(() => expect(feed.shownTexts(".work-entry:nth-child(3) .work-body")).toEqual(["Half of the tests ran."]), MarkdownWait.coldImport);
       expect(feed.view.element().textContent).not.toMatch(/gone-chat|\(c2\)|wake-1/);
     });

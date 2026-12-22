@@ -35,7 +35,7 @@ export class LocalMcpServers {
     const kept = this.chats.get(sessionId);
     if (Object.isUndefined(kept) && (request.isolated || request.sharedServers.length === 0))
       return [];
-    const chat = kept ?? new LocalMcpChat(this.sources, this.clientInfo, this.connectTimeout,
+    const chat = kept ?? new LocalMcpChat(this.sources, this.clientInfo, this.connectTimeout, this.timer,
       new Deadline(this.timer, this.idleLimit, () => void this.closeAsync([sessionId])));
     this.chats.set(sessionId, chat);
     return await chat.openAsync(request, listener, signal);

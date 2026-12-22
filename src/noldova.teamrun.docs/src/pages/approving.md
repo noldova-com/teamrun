@@ -279,13 +279,16 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code and Grok, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and can be moved.
+On Claude Code, Codex and Grok, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and can be moved.
 
 ![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 
 It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
-A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
+Codex waits on a command without saying so, so once it has checked on a running command, the button shows after the reply has been quiet for 5 seconds.
+While another of Codex's tools runs beside the command, the reply carries on once that tool ends.
+When Codex waits on several commands at once, they all move together.
+A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved, which had already ended and which were already in the background.
 If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
 
 ## Permission requests

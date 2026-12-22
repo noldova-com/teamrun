@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ActiveRun } from "@noldova/teamrun.core";
+import { ActiveRun, ReplyStop } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ErrorCode, QuestionAnswer } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -36,6 +36,20 @@ export class ActiveRunTests {
     Assert.isFalse(run.isAwaitingDecision);
     Assert.isFalse(run.isCancelled);
     Assert.isFalse(run.signal.aborted);
+  }
+
+  @TestMethod
+  public keepsWhoStoppedItOnceItIsCancelled(): void {
+    const run = new ActiveRun("msg-1");
+    const before = run.stop;
+    const first = new ReplyStop("Ann");
+    run.noteStopper(first);
+    run.cancel();
+    run.noteStopper(new ReplyStop());
+
+    Assert.isNull(before);
+    Assert.isTrue(run.stop === first);
+    Assert.areEqual("Ann", run.stop.teammateName);
   }
 
   @TestMethod

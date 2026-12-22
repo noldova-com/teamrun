@@ -2592,9 +2592,10 @@ export declare class MethodTool implements IToolHandler {
    * `null` by default, for a change that creates none.
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
+   * @param senders What gives a running turn's sender token, sent with a change that names who made it; `null` by default, for one that doesn't.
    */
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
-    placer?: IMethodHandler | null, opener?: IMethodHandler | null);
+    placer?: IMethodHandler | null, opener?: IMethodHandler | null, senders?: ISenderTokens | null);
 
   /**
    * Makes the change for the caller its scope names.
