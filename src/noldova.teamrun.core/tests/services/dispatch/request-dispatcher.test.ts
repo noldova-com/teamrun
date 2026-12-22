@@ -1497,9 +1497,10 @@ export class RequestDispatcherTests {
     await host.until("the sign-in", () => host.adapter.signedInProviders.length === 1, new BoundingWork("the sign-in request", signing));
     controller.abort();
     const response = await signing;
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
 
     Assert.isFalse(response.hasErrors);
-    Assert.areEqual(AuthStatus.LoggedOut, Provider.fromJson(response.payload).authStatus);
+    Assert.areEqual(AuthStatus.Unknown, Provider.fromJson(response.payload).authStatus);
     Assert.areEqual(1, host.adapter.checkedProviders.length);
   }
 

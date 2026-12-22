@@ -2734,13 +2734,13 @@ export interface IProvidersService {
    * Runs the adapter's sign-in for the provider, for at most the service's sign-in timeout, then
    * checks the provider as `checkAsync` does. A cancel, the signal, deleting the provider or the timeout
    * stops it; one that comes after the adapter's sign-in finished still checks the provider. A page
-   * the adapter asks to open is published as `SignInLink`. A sign-in that stops or fails checks a provider that was never
-   * checked, so it is recorded as signed out rather than unknown.
+   * the adapter asks to open is published as `SignInLink`. Once a sign-in that stopped or failed has ended, a provider that was
+   * never checked is checked on its own, so it is recorded as signed out rather than unknown; `ProviderUpdated` says so.
    * Publishes `ProviderSignInsChanged` when the sign-in starts, and when it ends, after that
    * check.
    * @param params The provider id.
    * @param signal Stops the sign-in when it aborts, as a cancel does.
-   * @returns The checked provider, or the provider as recorded when the sign-in was cancelled.
+   * @returns The checked provider, or the provider as it is when the sign-in was cancelled.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist,
    * `ErrorCode.Unavailable` when it is disabled, its provider can't start a sign-in or the sign-in timed out, and
    * `ErrorCode.Conflict` when the provider is already signing in; the adapter's own failure
@@ -13754,6 +13754,12 @@ export declare class ProvidersService implements IProvidersService {
    * `auth.json` entry; a failure is logged by its kind, never its message, and the others go on.
    */
   public releaseAllAsync(): Promise<void>;
+
+  /**
+   * Keeps every check from saving its result from now on, and from starting, when TeamRun closes: a check that fails only because its
+   * tool is stopped then says nothing about the provider.
+   */
+  public stopChecks(): void;
 
   /**
    * @inheritdoc

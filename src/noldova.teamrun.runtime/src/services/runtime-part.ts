@@ -178,6 +178,7 @@ export class RuntimePart implements IRuntimePart {
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
   private registry: ProviderKindRegistry | null = null;
+  private providers: ProvidersService | null = null;
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
@@ -219,6 +220,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
       method.close();
@@ -274,6 +276,7 @@ export class RuntimePart implements IRuntimePart {
           this.database = null;
           this.engine = null;
           this.registry = null;
+          this.providers = null;
           this.awaited = [];
           this.sweepStop = null;
           this.recorder = null;
@@ -303,6 +306,7 @@ export class RuntimePart implements IRuntimePart {
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);
     this.tasks = tasks;
     const providers = new ProvidersService(database, registry, chats, events, undefined, context.log);
+    this.providers = providers;
     const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
