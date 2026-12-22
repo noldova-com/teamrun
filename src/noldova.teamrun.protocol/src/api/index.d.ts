@@ -1472,7 +1472,12 @@ export declare enum MethodName {
    * Reads what a teammate worked on: the folder of the chat it last answered in, every folder of a chat it answered in, and the Markdown and
    * text files its replies created or changed. Parameters: `TeammateIdParams`. Result: `TeammateWork`.
    */
-  TeammateWorkRead = "TeammateWorkRead"
+  TeammateWorkRead = "TeammateWorkRead",
+  /**
+   * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
+   * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
+   */
+  TeammateChatSettingsList = "TeammateChatSettingsList"
 }
 
 /**
@@ -1743,6 +1748,8 @@ export declare class Resources {
   public static readonly lineField: string;
   /** The wire name of a flag's id in the parameters that name one. */
   public static readonly flagIdField: string;
+  /** The line a provider puts before a PowerShell script to have its output in UTF-8, matched in time that grows in step with the script's length. */
+  public static readonly powerShellEncodingLinePattern: RegExp;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;
@@ -14636,8 +14643,14 @@ export declare class ProviderModel {
    */
   public readonly effortNotes: Readonly<Record<string, string>>;
   /**
-   * Creates metadata and retains a copy of effort choices, names, notes and speeds.
-   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason or the configured effort is blank,
+   * The provider's names for this model that can stand for a newer one after an update, such as `opus` for a row whose `id` is
+   * `claude-opus-5-5`. A choice saved under one is saved again as `id`, so it keeps the version it showed. Empty when there is none, and the
+   * wire leaves it out then.
+   */
+  public readonly movingIds: readonly string[];
+  /**
+   * Creates metadata and retains a copy of effort choices, names, notes, speeds and moving names.
+   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason, the configured effort or a moving name is blank,
    * when the default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when a level with a note
    * isn't one of them, when two speeds share an id, or when the default speed isn't one of the speeds.
    */
@@ -14645,7 +14658,7 @@ export declare class ProviderModel {
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort?: string | null,
     effortNames?: Readonly<Record<string, string>>, speeds?: readonly ProviderSpeed[], defaultSpeed?: string | null,
     contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null,
-    effortNotes?: Readonly<Record<string, string>>);
+    effortNotes?: Readonly<Record<string, string>>, movingIds?: readonly string[]);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
   /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */
@@ -14662,7 +14675,19 @@ export declare class ProviderModel {
    * @param id The model id.
    */
   public static nameOf(id: string): string;
-  /** Matches a selected id, resolved alias, or null for the provider default. */
+  /**
+   * The model a saved choice names: the row with that id, else a row other than the default's that matches it, else the default's row.
+   * @param models The provider's listed models.
+   * @param id The saved choice, or null for the provider default.
+   */
+  public static findIn(models: readonly ProviderModel[], id: string | null): ProviderModel | undefined;
+  /**
+   * The id to save for a choice: the exact id of the row that has it among its `movingIds`, else the choice as it is.
+   * @param models The provider's listed models.
+   * @param id The choice, or null for the provider default.
+   */
+  public static exactIdIn(models: readonly ProviderModel[], id: string | null): string | null;
+  /** Matches a selected id, resolved alias, moving name, or null for the provider default. */
   public matches(id: string | null): boolean;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
@@ -15058,6 +15083,12 @@ export declare class Teammate {
    * `resetsSoonestFirst` when false.
    */
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject;
+  /**
+   * Returns the model, effort and speed the teammate's replies in a chat run with.
+   * @param chosen The chat's own settings for the teammate, or `null` when it has none.
+   * @returns The chat's settings with each one left out filled from the teammate's own, where `null` is the provider's or the model's default.
+   */
+  public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
   public toJson(): JsonObject;
 }
@@ -16099,11 +16130,11 @@ export declare class ChatMemberModeParams {
 
 /** A teammate's own model, effort and speed in one chat. */
 export declare class ChatMemberSettings {
-  /** The model id, or `null` for the provider's default model. */
+  /** The model id, or `null` for the teammate's own model. */
   public readonly model: string | null;
-  /** The effort level, or `null` for the model's default. */
+  /** The effort level, or `null` for the teammate's own effort. */
   public readonly effort: string | null;
-  /** The speed id, or `null` for the model's default speed; `null` by default. */
+  /** The speed id, or `null` for the teammate's own speed; `null` by default. */
   public readonly speed: string | null;
   /**
    * Creates a validated immutable value.
@@ -16113,6 +16144,8 @@ export declare class ChatMemberSettings {
 
   /** Reads a wire value, one without `speed` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
+  /** Returns the settings replies in the chat run with: these, with each `null` filled from the teammate's own. */
+  public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -17290,7 +17323,12 @@ export declare enum ReplyAction {
   /**
    * The reply failed again in the session the teammate's last reply failed in: start a new session for that teammate in the chat.
    */
-  NewSession = "NewSession"
+  NewSession = "NewSession",
+  /**
+   * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
+   * error detail's text says so itself.
+   */
+  RaiseStepLimit = "RaiseStepLimit"
 }
 
 /**
@@ -17355,6 +17393,47 @@ export declare class ContextUsage {
    * @throws ArgumentException when the count isn't a non-negative safe integer.
    */
   public static throwIfNotCount(value: number, name: string): void;
+}
+
+/**
+ * What a teammate uses in one chat instead of its own settings, as `TeammateChatSettingsList` returns it.
+ */
+export declare class TeammateChatSettings {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * The chat's title.
+   */
+  public readonly title: string;
+  /**
+   * The permission mode chosen in the chat, or null when the teammate's own applies there.
+   */
+  public readonly mode: string | null;
+  /**
+   * The model, effort and speed chosen in the chat, or null when the teammate's own apply there.
+   */
+  public readonly settings: ChatMemberSettings | null;
+
+  /**
+   * Initializes what the teammate uses in the chat.
+   * @throws ArgumentException when the id, the title or a given mode is blank.
+   */
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null);
+
+  /**
+   * Reads what the teammate uses in the chat from untrusted JSON.
+   * @param value The untrusted value, with `chatId`, `title`, `mode` and `settings`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or has another type.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateChatSettings;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
 }
 
 /**

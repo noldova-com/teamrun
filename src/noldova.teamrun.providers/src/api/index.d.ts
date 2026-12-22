@@ -5037,7 +5037,7 @@ export declare class Resources {
    * `CLAUDE_CODE_SESSION_ID`, those whose name holds a key, token, secret, password, credential, authentication or certificate, the routing switches
    * and the other switches that choose who serves Claude, such as `CLAUDE_CODE_USE_MANTLE`, the settings only the Agent SDK's mode reads, such as
    * `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_EFFORT_LEVEL`,
-   * which would beat the teammate's effort.
+   * which would beat the teammate's effort, and `CLAUDE_CODE_MAX_TURNS`, which would limit a reply the person set no step limit for.
    */
   public static readonly claudeSettingVariables: ReadonlySet<string>;
   public static readonly claudeRoutingVariables: ReadonlySet<string>;
@@ -5063,7 +5063,10 @@ export declare class Resources {
   public static readonly maximumInputKeys: number;
   /** How long one input value may be in a tool's summary before it is cut with `ellipsis`: 200 characters. */
   public static readonly maximumInputValueLength: number;
-  public static readonly claudeMaximumTurns: number;
+  /** The most steps one Claude reply takes when no other limit is given: 400. */
+  public static readonly claudeStepLimit: number;
+  /** The result subtype Claude Code ends a reply with that reached its step limit: `error_max_turns`. */
+  public static readonly claudeStepLimitSubtype: string;
   /**
    * The Claude Code argument that chooses how thinking is shown: `thinking-display`.
    */
@@ -6288,7 +6291,6 @@ export declare class Resources {
   public static readonly powerShellNames: readonly string[];
   public static readonly powerShellFlags: readonly string[];
   public static readonly powerShellScriptFlags: readonly string[];
-  public static readonly powerShellEncodingLinePattern: RegExp;
   public static readonly cmdShellName: string;
   public static readonly cmdFlags: readonly string[];
   public static readonly cmdScriptFlags: readonly string[];
@@ -6594,6 +6596,8 @@ export declare class Resources {
   public static readonly claudeChatEndedForTools: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because the tools TeamRun serves changed. */
   public static readonly claudeChatEndedForToolsChange: string;
+  /** The note on a Claude turn that stopped the open chat, and its background tasks, because the person changed how many steps a reply may take. */
+  public static readonly claudeChatEndedForStepLimit: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because its provider signed out while it ran. */
   public static readonly claudeChatEndedForSignOut: string;
   /**
@@ -8827,6 +8831,14 @@ export declare class Resources {
   public static formatCodexReviewStarted(hint: string): string;
 
   /**
+   * Describes a reply that stopped at the most steps one reply may take, with the ways to go on: sending a message, or raising the setting.
+   * @param kind The kind's display name.
+   * @param limit The limit the reply ran with.
+   * @returns The text.
+   */
+  public static formatStepLimitReached(kind: string, limit: number): string;
+
+  /**
    * Describes a turn that failed because the provider's context is full, with the way to go on: sending `/compact`.
    * @param kind The kind's display name.
    * @returns The text.
@@ -9391,10 +9403,15 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param keyFolder Where `ApiKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
    * TeamRun's data folder; a folder of this process's own in the system's temporary folder by default.
    * @param platform The platform whose key route Claude Code takes: `apiKeyHelper` on `win32`, file descriptor 3 elsewhere; this process's by default.
+   * @param readStepLimit The most steps one reply may take, read as each turn starts, or `null` for no limit; `Resources.claudeStepLimit` by
+   * default. A step is one answer of the model with the tools it calls. Claude Code takes the limit only as a session opens, so a turn that finds
+   * another one than its open session's waits for a wake reply that session works on, then ends the session and resumes it on a new one, with a
+   * note when it ends a running background task. A wake reply before that turn keeps its session's limit. An isolated turn takes one step whatever
+   * it says.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
     installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
-    keyFolder?: string, platform?: string);
+    keyFolder?: string, platform?: string, readStepLimit?: () => number | null);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.
@@ -9494,6 +9511,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns The windows Claude Code's experimental usage read reports, through a control query it closes again, none when it says it has none, each under its own name, or `null` when Claude Code was not found, or the read fails, misses the timeout or answers in another shape; a figure is never estimated.
    */
   public readPlanUsage(provider: Provider | null): Promise<PlanReading | null>;
+
+  /**
+   * Says whether a model id is one of Claude Code's names without a version, such as `opus`, which an update moves to a newer model.
+   * @param provider The provider the model is chosen for.
+   * @param model The model's id.
+   * @returns Whether the id has no version; `false` for a provider with a model server, whose ids stay.
+   */
+  public isMovingModel(provider: Provider, model: string): boolean;
 
   /**
    * Says whether Claude Code compacts its own session in a model window of this size: it takes an auto-compact window of 100,000 tokens or more,
@@ -10688,16 +10713,21 @@ export declare class ClaudeChat {
    * @param reach The servers and account the query launched with. A wake that {@link LaunchReach.exceeds} them ends with
    * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
    * None by default, for a chat whose wakes all run.
+   * @param stepLimit The most steps each of the query's replies may take, wakes included, or `null`, the default, for no limit.
    */
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
     requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
-    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
+    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null);
 
   /**
    * The settings the query was started with.
    */
   public readonly key: string;
+  /**
+   * The most steps each of the query's replies may take, or `null` for no limit.
+   */
+  public readonly stepLimit: number | null;
   /**
    * The query's input.
    */
@@ -10824,6 +10854,13 @@ export declare class ClaudeChat {
    * timeout.
    */
   public listedCommands(signal: AbortSignal): Promise<readonly string[]>;
+
+  /**
+   * Keeps the chat for the next turn and waits until the wake reply it works on, if any, has ended or the chat has closed, so a turn that needs a
+   * new query ends this one between replies only.
+   * @param signal Aborts when the next turn is stopped, which ends the wait and leaves the wake reply working.
+   */
+  public finishWakeAsync(signal: AbortSignal): Promise<void>;
 
   /**
    * Lets the chat go after a turn that sent nothing: a chat with no session yet closes, and an open one closes when idle, as after a reply.
@@ -11022,11 +11059,13 @@ export declare class ClaudeTurn {
    * server fails the turn at once naming the server instead of a key or a sign-in, which a model server's turn never sends.
    * @param diagnostics Hides every key handed to Claude Code in the turn's error, a structured failure's and a failed result's text among them,
    * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
+   * @param stepLimit The most steps the reply may take. A reply that reaches it fails with `Resources.formatStepLimitReached`, offering
+   * `ReplyAction.RaiseStepLimit`; `null`, the default, for a turn the person's limit doesn't bound.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null);
 
   /**
    * Where the turn reports.

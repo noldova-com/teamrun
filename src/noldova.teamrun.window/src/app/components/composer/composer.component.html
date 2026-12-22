@@ -190,7 +190,7 @@ LICENSE file in the root directory of this source tree.
           @if (choice.unavailableReason; as reason) {
             <button type="button" nol-menu-item class="nol-teamrun-unavailable-model" [label]="resources.formatModelUnavailable(choice.displayName, reason)" [checked]="false" [disabled]="true"></button>
           } @else {
-            <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && choice.matches(chosenModel())"
+            <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && catalog().isChosen(choice, chosenModel())"
               [disabled]="modelsLoading() || locked()"
               [nolTooltip]="choice.id" [nolTooltipDisabled]="!choice.isFile" (triggered)="selectModel(choice.id)"></button>
           }

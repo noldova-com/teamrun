@@ -17,13 +17,13 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
-  type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
+  Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -57,6 +57,7 @@ import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
 import { StampedVersionReader } from "../../fixtures/stamped-version-reader.fixture.js";
+import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -1517,6 +1518,105 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 2]), JSON.stringify([changed.outcome, kept, host.factory.queries.length]));
     Assert.areEqual(JSON.stringify(["", Resources.claudeChatEndedForToolsChange]),
       JSON.stringify([next, listener].map(t => t.details.filter(u => u.kind === DetailKind.Note).map(u => u.text).join("|"))));
+  }
+
+  @TestMethod
+  public async runsEachReplyWithTheStepLimitSetWhenItStartsAndResumesTheChatOnANewQueryOnlyWhenItChanged(): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => limit);
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-kept", "Second")),
+      new WaitForCloseStep()
+    ]);
+    const answering = (): FakeClaudeQuery => new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Done")), new WaitForCloseStep()]);
+    host.factory.queued.push(answering(), answering());
+    const runs: StepLimitRun[] = [];
+    const runAsync = async (resume: string | null): Promise<void> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Go on", null, resume), listener, new AbortController().signal);
+      const options = host.factory.lastOptions;
+      runs.push(new StepLimitRun(host.factory.queries.length, options?.maxTurns ?? null, options?.resume ?? null,
+        listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|")));
+    };
+
+    try {
+      await runAsync(null);
+      await runAsync("s-kept");
+      limit = null;
+      await runAsync("s-kept");
+      limit = 3;
+      await runAsync("s-kept");
+
+      Assert.areEqual(JSON.stringify([new StepLimitRun(1, 500, null, ""), new StepLimitRun(1, 500, null, ""),
+        new StepLimitRun(2, null, "s-kept", Resources.claudeChatEndedForStepLimit), new StepLimitRun(3, 3, "s-kept", "")]), JSON.stringify(runs));
+      Assert.isFalse("maxTurns" in (host.factory.optionsList[1] ?? { maxTurns: 0 }));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async letsAWorkingWakeReplyEndBeforeAMessageWithAChangedStepLimitEndsItsQueryAlsoWhenThatMessageIsStopped(stopped: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    let limit: number | null = 500;
+    const changedRead = Promise.withResolvers<void>();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, () => {
+      if (Object.isNull(limit))
+        changedRead.resolve();
+      return limit;
+    });
+    const reply = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "tests", undefined, true, "npm test"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      SdkMessages.taskNotification("s-kept", "tests", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The tests passed")], "claude-opus-5"),
+      reply,
+      SdkMessages.success("s-kept", "Done"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "Answered")), new WaitForCloseStep()]));
+    const first = new RecordingTurnListener();
+    const woken = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const following = first.wakeTurn.follow(woken, new AbortController().signal);
+    const stopping = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("Test"), first, new AbortController().signal);
+      await woken.textAsync("The tests passed");
+      limit = null;
+      const next = adapter.runTurn(host.createRequest("Next", null, "s-kept"), new RecordingTurnListener(), stopping.signal);
+      await changedRead.promise;
+      await new Promise(resolve => setImmediate(resolve));
+      if (stopped) {
+        stopping.abort();
+        await next;
+      }
+      const during = [host.factory.queries.length, query.interruptCount, query.closeCount].join();
+      reply.open();
+      const wake = await following;
+      const answered = await next;
+
+      Assert.areEqual("1,0,0", during);
+      Assert.areEqual(TurnOutcome.Completed, wake.outcome);
+      Assert.areEqual(stopped ? TurnOutcome.Interrupted : TurnOutcome.Completed, answered.outcome);
+      Assert.areEqual(stopped ? 1 : 2, host.factory.queries.length);
+      Assert.areEqual(stopped, "maxTurns" in (host.factory.lastOptions ?? {}));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod
@@ -3035,20 +3135,186 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("default:Opus 5.5|opus:Opus 5.5|sonnet:Sonnet 5.5|haiku:Haiku 4|claude-opus-4-6:Opus 4.6|custom:Custom|other:Other|fable:Fable",
+    Assert.areEqual("default:Opus 5.5|claude-opus-5-5:Opus 5.5|claude-sonnet-5-5:Sonnet 5.5|claude-haiku-4-20251001:Haiku 4|claude-opus-4-6:Opus 4.6|custom:Custom|other:Other|fable:Fable",
       models.map(t => `${t.id}:${t.displayName}`).join("|"));
+  }
+
+  @TestMethod
+  public async listsAModelUnderItsExactIdSoOnlyTheDefaultMovesWhenAnUpdateBringsANewerOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listed = async (version: string): Promise<readonly ProviderModel[]> => {
+      host.factory.next.models = [
+        { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: `claude-opus-${version}` },
+        { value: "opus", displayName: "Opus", description: "", resolvedModel: `claude-opus-${version}` },
+        { value: "claude-opus-5-5", displayName: "Opus 5.5", description: "", resolvedModel: "claude-opus-5-5" }
+      ];
+      return (await adapter.listModels(host.createProvider())).models;
+    };
+
+    const before = await listed("5-5");
+    const picked = ProviderModel.exactIdIn(before, "opus");
+    const after = await listed("5-6");
+
+    Assert.areEqual("default:claude-opus-5-5:|claude-opus-5-5:claude-opus-5-5:opus", before.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).join("|"));
+    Assert.areEqual("default:Opus 5.6:|claude-opus-5-6:Opus 5.6:opus|claude-opus-5-5:Opus 5.5:", after.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+    Assert.areEqual("Opus 5.5 Opus 5.6", `${ProviderModel.findIn(after, picked)?.displayName} ${ProviderModel.findIn(after, null)?.displayName}`);
+  }
+
+  @TestMethod
+  public async listsOneRowForTwoMovingNamesOfOneModelAndNoVersionForANameItCantMakeExact(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = [
+      { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "best", displayName: "Opus 5.5", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "fable[1m]", displayName: "Fable", description: "Fable 5.1 · Most capable", resolvedModel: "claude-fable-5-1" },
+      { value: "sonnet", displayName: "Sonnet", description: "Sonnet 5.5 · Everyday" }
+    ];
+
+    const models = (await host.createAdapter().listModels(host.createProvider())).models;
+
+    Assert.areEqual("claude-opus-5-5:Opus 5.5:opus,best|claude-fable-5-1[1m]:Fable 5.1:fable[1m]|sonnet:Sonnet:",
+      models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+  }
+
+  @TestMethod
+  public async showsNoVersionOnARowWhoseModelItCantName(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = [
+      { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "opus", displayName: "Opus 5.5", description: "" },
+      { value: "sonnet", displayName: "Sonnet 5.5 (1M context)", description: "", resolvedModel: "sonnet" },
+      { value: "haiku", displayName: "5.5", description: "", resolvedModel: "haiku" }
+    ];
+
+    const models = (await host.createAdapter().listModels(host.createProvider())).models;
+
+    Assert.areEqual("default:Opus 5.5:|claude-opus-5-5:Opus 5.5:|opus:Opus:|sonnet:Sonnet (1M context):|haiku:haiku:",
+      models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+  }
+
+  @TestMethod
+  public async listsOneRowForAModelItAlsoListsByIdWithNoResolvedModelInEitherOrder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const rows: ModelInfo[] = [
+      { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "claude-opus-5-5", displayName: "Opus", description: "By id" },
+      { value: "haiku", displayName: "Haiku", description: "", resolvedModel: "claude-haiku-4-5-20251001" },
+      { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "By id" }
+    ];
+    const listed = async (models: readonly ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [...models];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}:${t.resolvedModel}:${t.movingIds.join()}`).join("|");
+    };
+
+    Assert.areEqual("claude-opus-5-5:Opus 5.5:claude-opus-5-5:opus|claude-haiku-4-5:Haiku 4.5:claude-haiku-4-5-20251001:haiku", await listed(rows));
+    Assert.areEqual("claude-haiku-4-5:Haiku 4.5:claude-haiku-4-5-20251001:haiku|claude-opus-5-5:Opus 5.5:claude-opus-5-5:opus", await listed(rows.toReversed()));
+  }
+
+  @TestMethod
+  public async listsEachModelOnceAndFindsAndKeepsEverySavedExactIdWhateverMixOrderAndLongContextMarkClaudeCodeLists(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const [undated, dated, mark] = ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "[1m]"];
+    const rowOf = (value: string, displayName: string, resolvedModel: string | undefined): ModelInfo =>
+      ({ value, displayName, description: "", ...Object.isUndefined(resolvedModel) ? {} : { resolvedModel } });
+    const variants = (value: string, displayName: string, ...resolved: (string | undefined)[]): readonly (readonly ModelInfo[])[] =>
+      [[], ...resolved.map(t => [rowOf(value, displayName, t)])];
+    const ordersOf = (models: readonly ModelInfo[]): readonly (readonly ModelInfo[])[] =>
+      models.length < 2 ? [models] : models.flatMap((t, index) => ordersOf(models.toSpliced(index, 1)).map(u => [t, ...u]));
+    const mixes = variants("haiku", "Haiku", undefined, undated, dated).flatMap(name => variants(undated, "Haiku 4.5", undefined, undated, dated)
+      .flatMap(byId => variants(dated, "Haiku 4.5", undefined, undated, dated).flatMap(byDate => variants("default", "Default", undated, dated, `${dated}${mark}`)
+        .map(chosen => [...name, ...byId, ...byDate, ...chosen]))));
+    const markOf = (id: string): string => id.endsWith(mark) ? mark : "";
+    const exactOf = ({ value, resolvedModel }: ModelInfo): string | null => {
+      if (value.startsWith(undated))
+        return value;
+      return Object.isUndefined(resolvedModel) ? null : `${resolvedModel.replace(mark, "")}${markOf(resolvedModel) || markOf(value)}`;
+    };
+    const wrong: string[] = [];
+    const check = async (models: readonly ModelInfo[]): Promise<void> => {
+      host.factory.next.models = [...models];
+      const listed = (await adapter.listModels(provider)).models;
+      const known = [undated, dated].filter(t => models.some(u => [u.value, u.resolvedModel ?? ""].some(v => v.replace(mark, "") === t)));
+      const marks = ["", mark].filter(t => models.map(exactOf).some(u => !Object.isNull(u) && markOf(u) === t));
+      const namesOf = (context: string): string => [...new Set(models.filter(t => t.value.startsWith("haiku")).filter(t => {
+        const exact = exactOf(t);
+        return !Object.isNull(exact) && markOf(exact) === context;
+      }).map(t => t.value))].toSorted().join();
+      const expected = marks.map(t => `${known[0]}${t}:${known.at(-1)}${t}:${namesOf(t)}`).toSorted().join(" ");
+      const actual = listed.filter(t => t.id.startsWith("claude-")).map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.toSorted().join()}`).toSorted().join(" ");
+      const lost = marks.flatMap(t => known.map(u => `${u}${t}`)).filter(t => ProviderModel.exactIdIn(listed, t) !== t
+        || ProviderModel.findIn(listed, t)?.id !== `${known[0]}${markOf(t)}`);
+      if (actual !== expected || lost.length > 0)
+        wrong.push(`${models.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${actual}, not ${expected}, and loses ${lost.join()}`);
+    };
+
+    for (const mix of mixes) {
+      for (const order of ordersOf(mix))
+        await check(order);
+      const own = mix.filter(t => t.value !== "default");
+      const marked = [own.map(t => ({ ...t, value: `${t.value}${mark}` })), own.map(t => rowOf(t.value, t.displayName, `${t.resolvedModel ?? undated}${mark}`)),
+        own.map(t => rowOf(`${t.value}${mark}`, t.displayName, `${t.resolvedModel ?? undated}${mark}`))];
+      for (const long of marked) {
+        await check([...mix, ...long]);
+        await check([...long.toReversed(), ...mix.toReversed()]);
+      }
+    }
+
+    Assert.areEqual(256, mixes.length);
+    Assert.areEqual("", wrong.slice(0, 5).join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTwoDatesOfOneVersionApartAndGivesTheUndatedIdTheDateItsOwnRowNames(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listed = async (...models: ModelInfo[]): Promise<string> => {
+      host.factory.next.models = models;
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).toSorted().join("|");
+    };
+    const rowOf = (value: string, resolvedModel?: string): ModelInfo =>
+      ({ value, displayName: "Haiku 4.5", description: "", ...Object.isUndefined(resolvedModel) ? {} : { resolvedModel } });
+    const [first, second] = ["claude-haiku-4-5-20250901", "claude-haiku-4-5-20251001"];
+    const named = [rowOf("haiku", "claude-haiku-4-5"), rowOf("claude-haiku-4-5", second), rowOf(first), rowOf(second)];
+    const unnamed = [rowOf("haiku", "claude-haiku-4-5"), rowOf(first), rowOf(second)];
+
+    Assert.areEqual(`${first}:${first}:|claude-haiku-4-5:${second}:haiku`, await listed(...named));
+    Assert.areEqual(await listed(...named), await listed(...named.toReversed()));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:|claude-haiku-4-5:claude-haiku-4-5:haiku`, await listed(...unnamed));
+    Assert.areEqual(await listed(...unnamed), await listed(...unnamed.toReversed()));
+  }
+
+  @TestMethod
+  public async keepsAModelAndItsLongContextApartWhicheverOfThemIsTheDefault(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listed = async (resolvedModel: string, ...others: ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel }, ...others];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}`).join("|");
+    };
+
+    const base = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" });
+    const long = await listed("claude-opus-5[1m]", { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5" });
+    const both = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" },
+      { value: "claude-opus-5", displayName: "Opus 5", description: "" });
+    const unread = await listed("vendor.claude-next-v9");
+
+    Assert.areEqual("default:Default (recommended)", unread);
+    Assert.areEqual("default:Opus 5|claude-opus-5:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)", base);
+    Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", long);
+    Assert.areEqual("default:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", both);
   }
 
   @TestMethod
   public async namesADefaultNoOtherRowSharesByTheModelItResolvesToAndOneItCantReadByClaudeCodesName(): Promise<void> {
     using host = new ClaudeTestHost();
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-fable-5-1" }];
-    const resolved = (await host.createAdapter().listModels(host.createProvider())).models.map(t => t.displayName);
+    const resolved = (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id} ${t.displayName}`);
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "future-model" }];
 
-    const unread = (await host.createAdapter().listModels(host.createProvider())).models.map(t => t.displayName);
+    const unread = (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id} ${t.displayName}`);
 
-    Assert.areEqual("Fable 5.1|Default (recommended)", [...resolved, ...unread].join("|"));
+    Assert.areEqual("default Fable 5.1|claude-fable-5-1 Fable 5.1|default Default (recommended)", [...resolved, ...unread].join("|"));
   }
 
   @TestMethod
@@ -3065,8 +3331,8 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("default:Opus 5 (1M context)|opus[1m]:Opus 5 (1M context)|claude-fable-5-1[1m]:Fable 5.1|sonnet:Sonnet 5|haiku:Haiku 4.5"
-      + "|sonnet[1m]:Sonnet 5 (1M context)", models.map(t => `${t.id}:${t.displayName}`).join("|"));
+    Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-fable-5-1[1m]:Fable 5.1|claude-sonnet-5:Sonnet 5"
+      + "|claude-haiku-4-5-20251001:Haiku 4.5|claude-sonnet-5[1m]:Sonnet 5 (1M context)", models.map(t => `${t.id}:${t.displayName}`).join("|"));
   }
 
   @TestMethod
@@ -3083,7 +3349,7 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("low,medium,high,xhigh,max|low,medium,high,xhigh|low,medium,high|null", models.map(t => t.effortLevels?.join(",") ?? "null").join("|"));
+    Assert.areEqual("low,medium,high,xhigh,max|low,medium,high,xhigh,max|low,medium,high,xhigh|low,medium,high|null", models.map(t => t.effortLevels?.join(",") ?? "null").join("|"));
     Assert.isTrue(models.every(t => Object.keys(t.effortNames).length === 0 && Object.isNull(t.defaultEffort)));
   }
 
@@ -3301,6 +3567,18 @@ export class ClaudeAdapterTests {
     Assert.areEqual("", listed(await adapter.listOwnMcpServers(host.createProvider("acc-2", "missing"))));
     writeFileSync(join(provider.profileDir, ".claude.json"), JSON.stringify({ theme: "dark" }));
     Assert.areEqual("", listed(await adapter.listOwnMcpServers(provider)));
+  }
+
+  @TestMethod
+  public tellsWhichModelNamesAnUpdateCanMoveAndThatAModelServersNeverDo(): void {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const served = Provider.fromJson({ ...provider.toJson(), serverAddress: "http://127.0.0.1:11434" });
+
+    const answers = ["opus", "opus[1m]", "default", "claude-opus-5-5", "claude-opus-5-5[1m]"].map(t => adapter.isMovingModel(provider, t));
+
+    Assert.areEqual("true,true,false,false,false false", `${answers.join()} ${adapter.isMovingModel(served, "opus")}`);
   }
 
   @TestMethod
@@ -6831,6 +7109,42 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([none, [["low", "high", "xhigh"], null, "high", { xhigh: "Extra high" }], [["medium", "low"], null, "low", {}],
       [["low", "medium", "high"], "medium", null, {}], none]), JSON.stringify(listed));
     Assert.areEqual(JSON.stringify(["xhigh", "xhigh", "high", "high", "low", null, "medium", null, null]), JSON.stringify(sent));
+  }
+
+  @TestMethod
+  @Timeout(60_000)
+  @TestData(null, 406)
+  @TestData(3, 3)
+  public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    const file = host.directory.resolve("note.txt");
+    writeFileSync(file, "A note.");
+    let answered = 0;
+    let conversation = String.empty;
+    model.answer = (tools, messages) => {
+      if (!tools.includes("Read"))
+        return [{ type: "text", text: "Title" }];
+      answered += 1;
+      conversation = messages;
+      return answered < 406 ? [model.toolUse("Read", { file_path: file })] : [{ type: "text", text: "Read it all." }];
+    };
+    const provider = host.createProvider().withServerAddress(model.address);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env, CLAUDE_CODE_MAX_TURNS: "5" }, "0.0.1-test",
+      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, () => limit);
+
+    const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
+      new RecordingTurnListener(), AbortSignal.timeout(45_000));
+    await adapter.shutdown();
+    await Promise.all(exits);
+
+    const reached = Object.isNull(limit) ? null : Resources.formatStepLimitReached(Resources.claudeDisplayName, limit);
+    Assert.areEqual(JSON.stringify([Object.isNull(limit) ? TurnOutcome.Completed : TurnOutcome.Failed, reached, steps]),
+      JSON.stringify([result.outcome, result.error, answered]));
+    Assert.isTrue(conversation.includes(`"tool_use_id":"toolu_Read_${String(steps - 1)}"`));
   }
 
   @TestMethod

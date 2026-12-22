@@ -90,6 +90,33 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await DocsShot.takeAsync("messages-grouped-task", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
+  it("shows a name row's count of all its replies' running tasks over a working line with its own Stop, in light and dark", async () => {
+    await page.viewport(1600, viewportHeight);
+    feed = new OtherChatsFeed("760px", "Trail notes").own("Check the release notes.", 1).reply("I asked Bob, and the build runs meanwhile.", 1).from("Bob", "The Windows link is new.", 3)
+      .put(3, "m2", LineSteps.at(LineSteps.ran.slice(0, 2), OtherChatsFeed.at(3)), MessageStatus.Running, 3);
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(["m1", "m3"].map(t => new BackgroundTask(`b${t}`, "c1", t, "claude", "npm run build",
+      BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, ""))));
+    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
+    await feed.openAsync();
+    await feed.passAsync(5.5 * Resources.minuteMilliseconds);
+
+    await Wait.until(() => expect(feed.shownTexts(".nol-message-header .nol-teamrun-running-tasks")).toEqual(["2 tasks running"]), MarkdownWait.coldImport);
+    expect([feed.shownTexts(".work-live .work-words"), feed.shownTexts("nol-teamrun-work-line .nol-chip"), feed.all(".work-live .work-stop").length])
+      .toEqual([["Running a command…"], [], 1]);
+    await DocsShot.takeAsync("messages-grouped-name", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows whose work a line holds under another teammate's name, in light and dark", async () => {
+    await page.viewport(1600, viewportHeight);
+    feed = new OtherChatsFeed("640px", "Trail notes").own("Check the release notes.", 1).reply("The links work. I asked Bob about the pictures.", 1, "Ada")
+      .from("Bob", "The pictures are new.", 2).replyWith(LineSteps.at(LineSteps.ran, OtherChatsFeed.at(2)), 2).lasted(40).reply("The notes are ready.", 3, "Ada");
+    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .work-worker")).toEqual(["Lead"]), MarkdownWait.coldImport);
+    await DocsShot.takeAsync("messages-grouped-other", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
   it("shows an open line with a working reply's steps between its texts and the running step last, in light and dark", async () => {
     feed = new OtherChatsFeed("560px", "Trail notes").from("Bob", "Are the trail links right?", 3)
       .put(1, "m0", [...OrderedSteps.worked, ...OrderedSteps.runs(8, "Mend the link", 10)], MessageStatus.Running, 3);

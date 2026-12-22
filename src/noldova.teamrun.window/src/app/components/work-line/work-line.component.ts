@@ -71,7 +71,7 @@ import { TextClickDirective } from "../text-click.directive";
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css",
     "../running-dot.css", "./work-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0 || waiting().length > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "needsWorkRow()", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
@@ -133,9 +133,12 @@ export class WorkLineComponent {
   });
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
-  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.working()).length);
+  protected readonly counted: Signal<readonly Message[]> = computed(() => this.working().filter(t => this.headerGroups()?.isCounted(t) !== true));
+  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.counted()).length);
+  protected readonly showsWork: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0
+    || this.working().some(t => this.formatter.canStop(t)));
   protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
-    || this.runningKinds() > 0 && (!Object.isNull(this.part()) || this.waiting().length > 0));
+    || this.runningKinds() > 0 && this.waiting().length > 0);
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
     ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.flatMap(t => t.entries) : []]);
   private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
@@ -147,13 +150,24 @@ export class WorkLineComponent {
       && (!Object.isNull(t.runningCall) || isWriting && t.kind === WorkEntryKind.Note)) ?? null;
   });
   protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && !Object.isNull(this.liveRow()));
+  protected readonly worker: Signal<string> = computed(() =>
+    Resources.formatNameList([this.headerGroups()].filter(t => !Object.isNull(t)).flatMap(t => t.othersOn(this.run(), this.workers()))));
+  private readonly isNamed: Signal<boolean> = computed(() => this.worker() !== String.empty);
+  protected readonly namesFirst: Signal<boolean> = computed(() => this.isNamed() && this.run().received === 0);
+  protected readonly namesWork: Signal<boolean> = computed(() => this.isNamed() && this.run().received > 0);
   protected readonly count: Signal<string> = computed(() => {
-    const { received, sent, commands, entries } = this.run();
     const worked = this.workedFor();
-    if (received > 0)
-      return Resources.formatGroupedCount(received);
+    const working = this.workingFor();
+    if (this.run().received > 0)
+      return Resources.formatGroupedCount(this.run().received);
     if (!Object.isNull(worked))
-      return Resources.formatWorkedFor(Resources.formatDuration(worked));
+      return this.isNamed() ? Resources.formatNamedWork(Resources.formatDuration(worked)) : Resources.formatWorkedFor(Resources.formatDuration(worked));
+    if (!this.isNamed())
+      return this.untimed();
+    return Object.isNull(working) ? `${Resources.workSeparator}${this.untimed()}` : Resources.formatNamedWorking(Resources.formatDuration(working));
+  });
+  private readonly untimed: Signal<string> = computed(() => {
+    const { sent, commands, entries } = this.run();
     if (sent > 0)
       return Resources.formatWorkSent(sent);
     if (commands === 0)
@@ -172,8 +186,10 @@ export class WorkLineComponent {
     if (this.run().received === 0)
       return String.empty;
     if (!Object.isNull(working))
-      return Resources.formatGroupedWorking(Resources.formatDuration(working));
-    return Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
+      return this.isNamed() ? Resources.formatNamedWorking(Resources.formatDuration(working)) : Resources.formatGroupedWorking(Resources.formatDuration(working));
+    if (Object.isNull(worked))
+      return String.empty;
+    return this.isNamed() ? Resources.formatNamedWork(Resources.formatDuration(worked)) : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
   private readonly isWorking: Signal<boolean> = computed(() => this.lines().isLive(this.run(), this.workers()));
   private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
@@ -199,11 +215,13 @@ export class WorkLineComponent {
     computation: (line, previous) => Object.isUndefined(previous) ? line.stats : line.shownAfter(previous.value)
   });
   protected readonly statsLabel: Signal<string | null> = computed(() => ReplyTools.labelOf(this.stats()));
+  protected readonly needsWorkRow: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0
+    || this.showsWork() && (this.isNamed() || !Object.isNull(this.statsLabel())));
   protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages()) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
-  protected readonly besideNames: Signal<string> = computed(() => [this.count(), this.sent(), this.worked(), this.failures(), this.time(), this.working().length,
+  protected readonly besideNames: Signal<string> = computed(() => [this.worker(), this.count(), this.sent(), this.worked(), this.failures(), this.time(), this.working().length,
     this.waiting().length, this.checked().length, Object.isNull(this.part())].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });

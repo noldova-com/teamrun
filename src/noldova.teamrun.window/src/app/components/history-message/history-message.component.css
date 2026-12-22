@@ -119,6 +119,10 @@
   margin-inline-start: auto;
 }
 
+.nol-teamrun-running-tasks.starts-row {
+  margin-inline-start: 0;
+}
+
 .activity-toggle,
 .run-toggle,
 .run-note,
@@ -228,6 +232,10 @@
   visibility: hidden;
   white-space: nowrap;
   content: attr(data-shortest);
+}
+
+.name-work.activity-line:has(~ .nol-teamrun-running-tasks) .name-fit::before {
+  content: attr(data-worked);
 }
 
 .name-work.activity-line > .activity-toggle {

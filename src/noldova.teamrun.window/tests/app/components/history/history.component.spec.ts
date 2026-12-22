@@ -797,7 +797,7 @@ describe("HistoryComponent", () => {
       });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph of it, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign and shrinks by its request's extra lines once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
           const ask = SampleData.approval;
           const asking = (status: ApprovalStatus, option: string | null, decidedAt: string | null): JsonObject =>
             new Approval("ap9", "r9", ask.kind, ask.nativeKind, ask.summary, null, ask.options, status, option, ask.createdAt, decidedAt).toJson();
@@ -821,6 +821,7 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
           }, part);
           const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
+          const waiting = Required.of(line() ?? undefined).getBoundingClientRect().height;
           const changed = await steps.paintedAsync(last, async () => {
             context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
             await says(`${Resources.usageStoppedGlyph}Bob${Resources.waitingLineWaited}`);
@@ -832,13 +833,16 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
             await userEvent.unhover(message);
           });
+          const shrunk = waiting - Required.of(line() ?? undefined).getBoundingClientRect().height;
           const went = await feed.paintedAsync(async () => {
             context.emit(EventName.ChatRewound, new ChatRewoundPayload(id, 12).toJson());
             await Wait.until(() => expect(line()).toBeNull());
             await feed.settleAsync();
           }, part);
 
-          expect([came.places.length, came.heights.length, changed, went.places.length, went.heights.length]).toEqual([1, 2, [0], 1, 2]);
+          expect(shrunk).toBeGreaterThan(0);
+          expect([came.places.length, came.heights.length, new Set([0, ...changed]), went.places.length, went.heights.length])
+            .toEqual([1, 2, new Set(isAtEnd ? [0, Math.round(shrunk)] : [0]), 1, 2]);
           expect(went.heights.at(-1)).toBe(came.heights[0]);
           expect(went.places).toEqual(came.places);
         });
@@ -2622,7 +2626,7 @@ describe("HistoryComponent", () => {
       expect(none).toEqual([false, false, false]);
     });
 
-    it("joins a reply 9 minutes 59 seconds after the one before under that reply's name row, gives a stopped reply and the one after it their own, a send from outside its own avatar and name line, and lists sends from other chats on one line",
+    it("joins a reply 9 minutes 59 seconds after the one before under that reply's name row, gives a stopped reply its own, which also counts what the reply after it still runs, a send from outside its own avatar and name line, and lists sends from other chats on one line",
       async () => {
         const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Nearly ten minutes on.", "Stopped there.",
           "Running the checks.", "Can you look?", "Still there?", "From the other chat.", "From outside.", "Outside again."] as const;
@@ -2643,7 +2647,7 @@ describe("HistoryComponent", () => {
         fixture.componentRef.setInput("chatId", "c3");
         await feed.openAsync("c3");
         await Wait.until(() => expect(rows.replyOf(outsideAgain)).toBeDefined());
-        await Wait.until(() => expect(rows.replyOf(checking)?.querySelector(".nol-teamrun-running-tasks")).not.toBeNull());
+        await Wait.until(() => expect([stopped, checking].map(t => rows.replyOf(t)?.querySelectorAll(".nol-teamrun-running-tasks").length)).toEqual([1, 0]));
         await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line")).toHaveLength(1));
         await feed.settleAsync();
         await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line .work-entry .work-text")).toHaveLength(3));
@@ -2652,7 +2656,7 @@ describe("HistoryComponent", () => {
         const sent: readonly string[] = [asked, again, elsewhere];
 
         expect(texts.filter(t => !sent.includes(t)).map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)]))
-          .toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [false, 1], [false, 1]]);
+          .toEqual([[false, 1], [true, 0], [false, 1], [true, 0], [false, 1], [false, 1]]);
         expect([ReplyRows.textOf(opened, ".sent-toggle").map(t => t.replaceAll(/\s+/gu, " ")),
           ReplyRows.textOf(opened, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")),
           opened.querySelectorAll(".nol-avatar, .nol-message-author").length]).toEqual([["3 messages from Alice"], sent.map(t => `From Alice · ${t}`), 0]);

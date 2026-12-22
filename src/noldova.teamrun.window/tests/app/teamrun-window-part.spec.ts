@@ -569,6 +569,17 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.chainTurnLimit");
   });
 
+  it("declares the step limit of one reply right after the turn limit, a whole number from 1 to 10,000 or Unlimited, 400 by default, telling a step from a teammate's turn and naming Claude", () => {
+    const index = settings.settings.findIndex(t => t.name === "teamrun.replyStepLimit");
+    const limit = settings.settings[index];
+
+    expect([settings.settings[index - 1]?.name, limit?.title, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
+      .toEqual(["teamrun.chainTurnLimit", "Steps per reply", { kind: "Number", minimum: 1, maximum: 10000, step: 1, unlimited: true }, 400, "Shared", "TeamRun", "Replies"]);
+    expect(limit?.description).toContain("How many steps one Claude reply may take: a step is one answer of the model with the tools it calls");
+    expect(limit?.description).toContain("while Teammate turns bounds how many replies may follow one another");
+    expect(declaration.contributes.settings).toContain("teamrun.replyStepLimit");
+  });
+
   it("is tested against a window that, like the real one, refuses a view TeamRun's module.json doesn't declare", () => {
     const view = new ViewContribution("teamrun.undeclared", "Undeclared", "folder", DockSide.Left, false, () => Promise.resolve(ProjectsViewComponent));
 
