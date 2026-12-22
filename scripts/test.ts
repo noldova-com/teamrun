@@ -40,6 +40,7 @@ import { ReadingChecks } from "./checks/reading-checks.ts";
 import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
 import { TypeCheck } from "./checks/type-check.ts";
+import { TypeOnlyPackageCheck } from "./checks/type-only-package-check.ts";
 import { UpdateDataCheck } from "./checks/update-data-check.ts";
 import { VersionFileCheck } from "./checks/version-file-check.ts";
 import { PackageBuild } from "./packages/package-build.ts";
@@ -308,6 +309,7 @@ export class Test {
       new OnPushCheck(this.root, async () => await files.listAsync()),
       new PreInstallImportCheck(this.root),
       new VersionFileCheck(this.root),
+      new TypeOnlyPackageCheck(this.root),
       new UpdateDataCheck(this.root)
     ];
   }
