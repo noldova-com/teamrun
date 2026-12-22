@@ -104,6 +104,7 @@ export class ClaudeTurn {
   private readonly server: string | null;
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly stepLimit: number | null;
+  private readonly planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
@@ -114,7 +115,7 @@ export class ClaudeTurn {
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<string | null>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
     keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics(),
-    stepLimit: number | null = null) {
+    stepLimit: number | null = null, planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -131,6 +132,7 @@ export class ClaudeTurn {
     this.server = server;
     this.diagnostics = diagnostics;
     this.stepLimit = stepLimit;
+    this.planAgainAsync = planAgainAsync;
   }
 
   public get turnListener(): ITurnListener {
@@ -510,8 +512,11 @@ export class ClaudeTurn {
         return;
       if (await this.listener.onPlanLeavingAsync?.() === true)
         this.leavePlanMode();
-      else
+      else {
+        if (!this.interrupted)
+          await this.planAgainAsync?.(this);
         await this.reportPlanAsync(PlanDetails.text(ReplyPlan.fromJson(detail.payload).text, true));
+      }
       return;
     }
 

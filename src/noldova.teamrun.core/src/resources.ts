@@ -1851,6 +1851,7 @@ export class Resources {
   public static readonly wakeSource: string = ProtocolResources.wakeSource;
   public static readonly wentAheadSource: string = ProtocolResources.wentAheadSource;
   public static readonly commandMovedSource: string = "commandMoved";
+  public static readonly taskEndedSource: string = "taskEnded";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
@@ -2545,6 +2546,10 @@ export class Resources {
 
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
     return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
+  }
+
+  public static formatTaskEndNotRecorded(chatId: string, failureKind: string): string {
+    return `A background task in the chat ${chatId} ended, but the note saying why wasn't saved: ${failureKind}.`;
   }
 
   public static formatNoMovableCommand(messageId: string): string {
@@ -3336,8 +3341,16 @@ export class Resources {
       return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
     if (Object.isNull(command) || String.isNullOrWhitespace(command))
       return "Started when a background task ended.";
+    return `Started when the background task ${Resources.quotedCommandOf(command)} ended.`;
+  }
+
+  public static formatTaskEndedNote(description: string | null, command: string, reason: string): string {
+    return `The background task ${Object.isNull(description) ? Resources.quotedCommandOf(command) : Resources.firstLineOf(description)} ended. ${reason}`;
+  }
+
+  private static quotedCommandOf(command: string): string {
     const shown = Resources.firstLineOf(command);
-    return `Started when the background task \`${shown === command.trim() ? shown : `${shown}${Resources.ellipsis}`}\` ended.`;
+    return `\`${shown === command.trim() ? shown : `${shown}${Resources.ellipsis}`}\``;
   }
 
   private static firstLineOf(text: string): string {
