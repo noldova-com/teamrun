@@ -81,20 +81,21 @@ class ComposerScroll {
     return 1 - (Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)) / list.clientHeight;
   }
 
-  public static async expectTrackBetweenCornersAsync(list: HTMLElement): Promise<void> {
-    await Wait.until(() => {
-      const content = Required.of(list.querySelector<HTMLElement>(".nol-teamrun-waiting-list")).getBoundingClientRect();
-      const bubbles = [...list.querySelectorAll<HTMLElement>(".nol-message-content")];
-      const first = Required.of(bubbles.at(0));
-      const end = Required.of(bubbles.at(-1)).getBoundingClientRect().bottom;
-      const radius = Number.parseFloat(getComputedStyle(first).borderTopRightRadius);
-      const style = getComputedStyle(list, "::-webkit-scrollbar-track");
+  public static async expectTrackAtBoxEdgesAsync(list: HTMLElement): Promise<void> {
+    for (const part of [0, 0.5, 1])
+      await Wait.until(() => {
+        list.scrollTop = (list.scrollHeight - list.clientHeight) * part;
+        const view = list.getBoundingClientRect();
+        const strip = getComputedStyle(list, "::after");
+        const end = strip.visibility === "visible" ? view.bottom - Number.parseFloat(strip.height) : view.bottom;
+        const boxes = [...list.querySelectorAll<HTMLElement>(".nol-message-content")].map(t => t.getBoundingClientRect()).filter(t => t.bottom > view.top && t.top < end);
+        const track = getComputedStyle(list, "::-webkit-scrollbar-track");
 
-      expect([list.scrollHeight > list.clientHeight, radius > 0]).toEqual([true, true]);
-      expect(ComposerScroll.trackShareOf(list)).toBeGreaterThan(0.5);
-      AppearanceFixture.expectPixels(Number.parseFloat(style.marginTop), first.getBoundingClientRect().top - content.top + radius);
-      AppearanceFixture.expectPixels(Number.parseFloat(style.marginBottom), content.bottom - end + radius);
-    });
+        expect([list.scrollHeight > list.clientHeight, strip.visibility]).toEqual([true, part === 1 ? "hidden" : "visible"]);
+        expect(ComposerScroll.trackShareOf(list)).toBeGreaterThan(0.5);
+        AppearanceFixture.expectPixels(view.top + (Number.parseFloat(track.marginTop) || 0), Math.max(view.top, Math.min(...boxes.map(t => t.top))));
+        AppearanceFixture.expectPixels(view.bottom - Number.parseFloat(track.marginBottom), Math.min(end, Math.max(...boxes.map(t => t.bottom))));
+      });
   }
 }
 
@@ -121,11 +122,11 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
-  it.each(ComposerScroll.layouts)("keeps the waiting list's track between its messages' rounded corners in a chat %s wide, in a panel: %s",
+  it.each(ComposerScroll.layouts)("runs the waiting list's track from its messages' top edge to their bottom edge, at the start, the middle and the end of its scroll, in a chat %s wide, in a panel: %s",
     async (width, inPanel) => {
       const fixture = await ComposerScroll.showAsync(context, width, inPanel);
 
-      await ComposerScroll.expectTrackBetweenCornersAsync(ComposerScroll.listOf(fixture));
+      await ComposerScroll.expectTrackAtBoxEdgesAsync(ComposerScroll.listOf(fixture));
     });
 
   it.each(ComposerScroll.layouts)("ends the waiting list's track above a last message with one to three lines of failure in a chat %s wide, in a panel: %s",
@@ -137,7 +138,7 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
       for (const failure of ["Failed", "Failed\nagain", "Failed\nagain\ntoday"]) {
         ComposerScroll.list(context, ComposerScroll.failed("w1", null), ComposerScroll.failed("w2", failure));
         await Wait.until(() => expect(ComposerScroll.failureLinesOf(list)).toBe(failure.split("\n").length));
-        await ComposerScroll.expectTrackBetweenCornersAsync(list);
+        await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
         heights.push(foot.getBoundingClientRect().height);
       }
 
@@ -152,23 +153,23 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
     const plain = ComposerScroll.footOf(list).getBoundingClientRect().height;
     ComposerScroll.list(context, ComposerScroll.failed("w1", failure));
     await Wait.until(() => expect(list.querySelectorAll(".failed")).toHaveLength(1));
-    await ComposerScroll.expectTrackBetweenCornersAsync(list);
+    await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
     const wide = ComposerScroll.failureLinesOf(list);
     host.style.width = `${AppearanceFixture.toPixels(26)}px`;
     await Wait.until(() => expect(ComposerScroll.failureLinesOf(list)).toBeGreaterThan(Math.max(wide, 2)));
-    await ComposerScroll.expectTrackBetweenCornersAsync(list);
+    await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
     ComposerScroll.list(context, ComposerScroll.failed("w1", null));
     await Wait.until(() => AppearanceFixture.expectPixels(ComposerScroll.footOf(list).getBoundingClientRect().height, plain));
-    await ComposerScroll.expectTrackBetweenCornersAsync(list);
+    await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
     ComposerScroll.list(context, ComposerScroll.failed("w1", null), ComposerScroll.failed("w2", failure));
     await Wait.until(() => expect(list.querySelectorAll(".nol-message-content")).toHaveLength(2));
-    await ComposerScroll.expectTrackBetweenCornersAsync(list);
+    await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
     ComposerScroll.list(context);
     await Wait.until(() => expect(host.querySelector(".nol-teamrun-waiting")).toBeNull());
     ComposerScroll.list(context, ComposerScroll.failed("w3", failure));
     await Wait.until(() => expect(host.querySelectorAll(".nol-teamrun-waiting .nol-message-content")).toHaveLength(1));
 
-    await ComposerScroll.expectTrackBetweenCornersAsync(ComposerScroll.listOf(fixture));
+    await ComposerScroll.expectTrackAtBoxEdgesAsync(ComposerScroll.listOf(fixture));
   });
 
   it.each([["the only message", 1], ["the last of two messages", 2]] as const)(
@@ -182,11 +183,31 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
         expect(ComposerScroll.footOf(list).getBoundingClientRect().height).toBeGreaterThan(list.clientHeight);
         expect(ComposerScroll.trackShareOf(list)).toBeCloseTo(0.5, 1);
       });
-      const first = Required.of(list.querySelector<HTMLElement>(".nol-message-content"));
-      const start = first.getBoundingClientRect().top - Required.of(list.querySelector<HTMLElement>(".nol-teamrun-waiting-list")).getBoundingClientRect().top;
+      const track = getComputedStyle(list, "::-webkit-scrollbar-track");
+      list.scrollTop = 0;
 
-      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(list, "::-webkit-scrollbar-track").marginTop),
-        start + Number.parseFloat(getComputedStyle(first).borderTopRightRadius));
+      expect(Number.parseFloat(track.marginTop) || 0).toBe(0);
+      AppearanceFixture.expectPixels(Required.of(list.querySelector<HTMLElement>(".nol-message-content")).getBoundingClientRect().top, list.getBoundingClientRect().top);
+    });
+
+  it.each(ComposerScroll.layouts)("lines the waiting messages up with the message box, with a bar beside them and without one, in a chat %s wide, in a panel: %s",
+    async (width, inPanel) => {
+      const fixture = await ComposerScroll.showAsync(context, width, inPanel);
+      const list = ComposerScroll.listOf(fixture);
+      const card = Required.of((fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(".nol-teamrun-composer-card"));
+      const expectInLine = (isScrolling: boolean): void => {
+        const box = Required.of([...list.querySelectorAll<HTMLElement>(".nol-message-content")].at(-1)).getBoundingClientRect();
+        const foot = ComposerScroll.footOf(list).getBoundingClientRect();
+        expect(list.scrollHeight > list.clientHeight).toBe(isScrolling);
+        AppearanceFixture.expectPixels(box.right, card.getBoundingClientRect().right);
+        AppearanceFixture.expectPixels(foot.left, card.getBoundingClientRect().left);
+        AppearanceFixture.expectPixels(foot.right, card.getBoundingClientRect().right);
+      };
+      expectInLine(true);
+      ComposerScroll.list(context, Waiting.waiting("w3", "Then the roof."));
+      await Wait.until(() => expect(list.querySelectorAll(".nol-message-content")).toHaveLength(1));
+
+      await Wait.until(() => expectInLine(false));
     });
 
   it.each(ComposerScroll.layouts)("keeps the draft's own track inside the message box's rounded corner in a chat %s wide, in a panel: %s",

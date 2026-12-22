@@ -93,6 +93,12 @@ export class WaitingMessagesFixture {
     return WaitingMessagesFixture.present(target).getBoundingClientRect();
   }
 
+  public static contentOf(target: HTMLElement | null): DOMRect {
+    const area = WaitingMessagesFixture.present(target);
+    const box = area.getBoundingClientRect();
+    return new DOMRect(box.left + area.clientLeft, box.top + area.clientTop, area.clientWidth, area.clientHeight);
+  }
+
   public static middle(rect: DOMRect): number {
     return rect.top + rect.height / 2;
   }
