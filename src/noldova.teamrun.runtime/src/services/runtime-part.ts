@@ -83,6 +83,7 @@ import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
+import { ReplyStepLimitSetting } from "./reply-step-limit-setting.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
 import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
@@ -285,7 +286,8 @@ export class RuntimePart implements IRuntimePart {
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
-    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
+    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
+      ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);

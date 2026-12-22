@@ -352,9 +352,11 @@ export interface IProviderKindRegistryFactory {
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null,
+    readStepLimit?: () => number | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -1602,6 +1604,10 @@ export declare class Resources {
    * The setting bounding how many turns a chain of teammates takes from the person's message.
    */
   public static readonly chainTurnLimitSetting: string;
+  /**
+   * The setting bounding how many steps one Claude reply takes.
+   */
+  public static readonly replyStepLimitSetting: string;
   /**
    * The setting naming the model that titles a new chat.
    */
@@ -3518,6 +3524,18 @@ export declare class ClaudeMemorySetting {
 }
 
 /**
+ * Reads `teamrun.replyStepLimit`, how many steps one Claude reply may take.
+ */
+export declare class ReplyStepLimitSetting {
+  /**
+   * Makes a reader of the setting's current value, so a change applies from the next message on.
+   * @param settings The module's settings.
+   * @returns A function giving the number the person set, `null`, no limit, for Unlimited, and 400 for any other value.
+   */
+  public static readerOf(settings: IModuleSettings): () => number | null;
+}
+
+/**
  * Reads the chain's limits for the chat engine: how deep it goes, `teamrun.chainHopLimit`, and how many turns it takes, `teamrun.chainTurnLimit`.
  */
 export declare class HopLimitSetting {
@@ -3995,10 +4013,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.

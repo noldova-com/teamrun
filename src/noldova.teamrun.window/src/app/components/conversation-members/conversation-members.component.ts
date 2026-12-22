@@ -318,10 +318,7 @@ export class ConversationMembersComponent {
   }
 
   private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
-    const chosen = this.memberSettingsOf(teammate);
-    if (Object.isNull(chosen))
-      return new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
-    return new ChatMemberSettings(chosen.model ?? teammate.model, chosen.effort ?? teammate.effort, chosen.speed ?? teammate.speed);
+    return teammate.settingsWith(this.memberSettingsOf(teammate));
   }
 
   private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {
