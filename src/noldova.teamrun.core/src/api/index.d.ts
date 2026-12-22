@@ -4870,6 +4870,14 @@ export declare class Resources {
   public static readonly selectMessageContentData: string;
   /** Records that a message uses each stored value in a JSON array of ids. */
   public static readonly insertMessageContentUses: string;
+  /** Marks a message as stored whole after its last save, with the content id 0, which no stored value has, until `MessageShortening` takes it. */
+  public static readonly markUnshortened: string;
+  /** Reads one settled message marked by `markUnshortened`, except those whose ids a JSON array holds. */
+  public static readonly selectUnshortenedMessage: string;
+  /** Finds a message that still has the same JSON: `id`, `json`. */
+  public static readonly selectSameMessage: string;
+  /** The worker program that makes a message's short form, beside `WorkerMessagePreparer`. */
+  public static readonly storedValuesWorkerFile: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -6923,6 +6931,8 @@ export declare class Resources {
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
+  /** The event a worker thread and its port emit for each message. */
+  public static readonly messageEvent: string;
   /**
    * The event a process emits once it has ended and its streams have closed.
    */
@@ -8425,6 +8435,20 @@ export declare class Resources {
    * @returns The reason, for the middle of a sentence.
    */
   public static formatDiskRoomShort(needed: number, free: number): string;
+
+  /**
+   * Composes the log line for new messages that stay whole until the next start.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatMessagesNotShortened(reason: string): string;
+
+  /**
+   * Composes the log line for one message whose short form couldn't be made.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatMessageNotShortened(reason: string): string;
 
   /**
    * The log's line for the older messages a compaction kept whole because they couldn't be read.
