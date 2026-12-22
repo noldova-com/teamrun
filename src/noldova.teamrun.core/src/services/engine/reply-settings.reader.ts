@@ -85,12 +85,13 @@ export class ReplySettingsReader {
     const run = Object.isUndefined(turn) ? undefined : this.state.replyRuns.get(turn);
     if (Object.isUndefined(turn) || Object.isUndefined(run))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    const { requested, observed } = run.running;
     const provider = turn.provider;
-    const names = new ModelNames(await ReplySettingsReader.modelsOfAsync(requested.kind, provider?.id ?? null, models));
-    const model = ReplySettingsReader.modelOf(run.running);
+    const names = new ModelNames(await ReplySettingsReader.modelsOfAsync(run.requested.kind, provider?.id ?? null, models));
+    const running = run.running;
+    const { requested, observed } = running;
+    const model = ReplySettingsReader.modelOf(running);
     const speed = Object.isNull(observed.speedUnavailable) ? observed.speed ?? requested.speed : observed.speed;
-    const mode = run.ceiling.name;
+    const mode = run.ceiling.runningName;
     return new RunningSettings(provider?.label ?? this.registry.get(requested.kind).descriptor.displayName, names.modelName(model),
       names.effortName(model, observed.effort ?? requested.effort), Object.isNull(speed) ? null : names.speedName(model, speed),
       mode === Resources.handOffModeUnknown ? null : mode);

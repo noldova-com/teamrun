@@ -177,6 +177,10 @@ export class WakeTurn implements ITurnListener {
     });
   }
 
+  public onWorkingMode(mode: string): void {
+    this.forward(t => t.onWorkingMode?.(mode));
+  }
+
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     return this.relayAsync(t => t.onQuestionsAsked(ask, signal));
   }

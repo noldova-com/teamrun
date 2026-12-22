@@ -1348,6 +1348,13 @@ export interface ITurnListener {
    * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanReturned?(): void;
+
+  /**
+   * Notes the mode the turn's session says it works in once it left its plan mode by itself. It only names the mode: what the turn and its
+   * sub-agents may do doesn't change, which `onPlanLeftAsync` alone does. Absent on a listener that doesn't track it.
+   * @param mode The id of the mode, as the adapter lists it.
+   */
+  onWorkingMode?(mode: string): void;
 }
 
 /**
@@ -11315,6 +11322,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeft(): void;
   /** @inheritdoc */
   public onPlanReturned(): void;
+  /** @inheritdoc */
+  public onWorkingMode(mode: string): void;
 
   /**
    * @inheritdoc
@@ -15042,6 +15051,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanReturned(): void;
 
   /**
+   * Notes the mode the reply's session says it left its plan mode for, as `ModeCeiling.noteMode`, without lifting its mode ceiling.
+   * @param mode The id of the mode.
+   */
+  public onWorkingMode(mode: string): void;
+
+  /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
    * @param helper The helper.
    */
@@ -16805,6 +16820,12 @@ export declare class ModeCeiling {
   public get name(): string;
 
   /**
+   * The name of the mode the turn works in now: the plan mode while it plans, whether Plan was chosen directly or it plans first, then the mode it
+   * left it for. It differs from `name` for a turn that left a plan mode chosen directly, whose ceiling stays read-only.
+   */
+  public get runningName(): string;
+
+  /**
    * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
    * none of the adapters is, is read-only.
    * @param adapters The registered provider kinds.
@@ -16841,11 +16862,20 @@ export declare class ModeCeiling {
    * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
    * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
-   * doesn't list, so the ceiling stays read-only.
+   * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public leavePlan(mode: string, grant: number): void;
+
+  /**
+   * Notes the mode the turn's session says it left its plan mode for, which changes `runningName` alone and never the level. Nothing when the
+   * turn already runs in another mode than the plan mode, Plan first was turned on again since the grant, or the mode is the plan mode or one the
+   * provider doesn't list.
+   * @param mode The id of the mode.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
+   */
+  public noteMode(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.

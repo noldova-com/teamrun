@@ -5257,6 +5257,30 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData("before", "default")
+  @TestData("after", "default")
+  @TestData("never", "")
+  @TestData("kept", "")
+  public async namesTheModeClaudeLeftAPlanChosenDirectlyForOnceItsPlanIsApprovedWithoutReportingAConfirmedLeave(told: string, expected: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(told === "kept" ? "deny" : "allow");
+    const plan = { plan: "# Move the cache" };
+    const status = SdkMessages.modeStatus("s-direct", "default");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-direct", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told === "before" || told === "kept" ? [status] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Answered.", told === "kept")]),
+      ...told === "after" ? [status] : [], SdkMessages.success("s-direct", "Done.")]);
+
+    const result = await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), null, [], null, null), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(`${expected}|`, `${listener.workingModes.join(",")}|${listener.leftPlans.join(",")}`);
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async liftsTheRepliesCeilingWithTheReportedLeaveOnlyWhenPlanFirstWasNotTurnedOnAgainWhileTheSwitchWasPendingAndThenReturnsItToPlan(replanned: boolean): Promise<void> {

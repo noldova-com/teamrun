@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatListParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams,
@@ -334,6 +334,57 @@ export class ReplySettingsReaderTests {
     await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
 
     Assert.areEqual("Plan|Ask first|Plan", modes.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async readsTheModeAReplyThatChosePlanDirectlyWorksInOnceItLeftItAndPlanAgainOnceItReturnsToIt(confirmed: boolean): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, "fake-small",
+      "medium", null, "plan"));
+    const modes: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment) ?? String.empty;
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      if (confirmed)
+        await host.adapter.lastListener?.onPlanLeftAsync("ask");
+      else
+        host.adapter.lastListener?.onWorkingMode?.("ask");
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("Plan|Ask first|Plan", modes.join("|"));
+  }
+
+  @TestMethod
+  public async readsTheModelEffortAndSpeedOfOneMomentWhenTheProviderReportsNewOnesWhileItsModelsAreRead(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const read: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const models = Promise.withResolvers<void>();
+      const asked = host.adapter.refreshes.length;
+      host.adapter.listModelsHold = models.promise;
+      const reading = ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty);
+      await host.until("the models are read", () => host.adapter.refreshes.length > asked);
+      await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", "fake-large", "high", null, false, "fast"));
+      models.resolve();
+      read.push(JSON.stringify((await reading).payload));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify({ provider: "fake", model: "fake-large", effort: "High", speed: "Fast", mode: "Ask first" })]),
+      JSON.stringify(read));
   }
 
   @TestMethod

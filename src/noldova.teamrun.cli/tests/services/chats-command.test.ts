@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   AuthStatus, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, ChatReplySettings, Harness, MessageStatus, Provider,
@@ -95,6 +95,29 @@ export class ChatsCommandTests {
       result.text);
     Assert.areEqual(JSON.stringify([["/work/plans", ["/work/site", "/work/docs"]], [null, null]]),
       JSON.stringify((result.value as Record<string, JsonValue>[]).map(t => [t["mainFolder"], t["extraFolders"]])));
+  }
+
+  @TestMethod
+  @TestData("\n")
+  @TestData("\r")
+  @TestData("\r\n")
+  @TestData("\v")
+  @TestData("\f")
+  @TestData("\u0085")
+  @TestData("\u2028")
+  @TestData("\u2029")
+  public async givesOnlyTheFirstLineOfATeammatesRole(lineBreak: string): Promise<void> {
+    const teammate = new Teammate("t1", "Alice", `Reviews${lineBreak}Her own instructions`, "a1", Harness.Provider, null, null, SampleData.time,
+      SampleData.time);
+    const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
+      .answer("teamrun.chatList", () => [SampleData.release.toJson()])
+      .answer("teamrun.teammateList", () => [teammate.toJson()])
+      .answer("teamrun.chatReplySettingsList", () => [new ChatReplySettings("c1", "t1", "a1", new RequestedSettings("codex", null, null), []).toJson()]);
+
+    const result = await context.runAsync("teamrun.listChats", { project: "p1" });
+
+    Assert.areEqual("Alice's own: provider Work; role: Reviews", result.text.split("\n").at(-1));
+    Assert.isFalse(JSON.stringify(result.value).includes("instructions"));
   }
 
   @TestMethod

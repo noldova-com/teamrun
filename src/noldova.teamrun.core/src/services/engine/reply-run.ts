@@ -478,6 +478,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.leftPlan = false;
   }
 
+  public onWorkingMode(mode: string): void {
+    this.ceiling.noteMode(mode, this.leaveGrant);
+  }
+
   public onPlanLeft(helper: string | null = null): void {
     if (Object.isNull(helper))
       this.leftPlan = true;

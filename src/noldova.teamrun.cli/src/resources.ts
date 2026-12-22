@@ -100,6 +100,7 @@ export class Resources {
   public static readonly homePattern: RegExp = /^~(?=$|[\\/])/u;
   public static readonly byteOrderMarkPattern: RegExp = /^\uFEFF/;
   public static readonly windowsLineSeparator: string = "\r\n";
+  public static readonly lineBreakPattern: RegExp = /[\n\v\f\r\u0085\u2028\u2029]/u;
   public static readonly finalLineSeparatorPattern: RegExp = /\n$/;
   public static readonly emptyInput: string = "The message read from standard input is empty.";
   public static readonly terminalInput: string = "- reads the message from standard input, which is a terminal here: "
@@ -414,7 +415,7 @@ export class Resources {
   }
 
   public static publicRoleOf(teammate: Teammate): string | null {
-    return teammate.role?.split(Resources.lineSeparator)[0] ?? null;
+    return teammate.role?.split(Resources.lineBreakPattern)[0] ?? null;
   }
 
   public static formatTeammate(teammate: Teammate, provider: Provider | null, chats: readonly Chat[], answering: boolean): string {

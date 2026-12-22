@@ -109,6 +109,8 @@ export class ClaudeTurn {
   private compactable: boolean = false;
   private compacting: boolean = false;
   private retrying: boolean = false;
+  private sessionMode: string | null = null;
+  private leftAlone: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
@@ -268,8 +270,10 @@ export class ClaudeTurn {
         await this.handleInit(message, query);
       else if (message.subtype === Resources.thinkingTokensSubtype)
         this.listener.onThinking();
-      else if (message.subtype === Resources.statusSubtype)
+      else if (message.subtype === Resources.statusSubtype) {
         this.reportCompacting(message.status === Resources.compactingStatus);
+        this.noteMode(message.permissionMode);
+      }
       else if (message.subtype === Resources.compactBoundarySubtype) {
         await this.stream.flushAsync();
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.claudeDisplayName), Resources.compactionPayload,
@@ -571,6 +575,19 @@ export class ClaudeTurn {
       : new TurnDetail(plan.kind, plan.text, plan.payload, [plan.providerItemId, parent.itemId].join(Resources.requestIdSeparator), parent.itemId));
   }
 
+  private noteMode(mode: string | undefined): void {
+    if (Object.isUndefined(mode))
+      return;
+    this.sessionMode = mode;
+    if (this.leftAlone)
+      this.reportMode();
+  }
+
+  private reportMode(): void {
+    if (!Object.isNull(this.sessionMode))
+      this.listener.onWorkingMode?.(this.sessionMode);
+  }
+
   private leavePlanMode(): void {
     if (Object.isNull(this.leavePlan)) {
       this.listener.onPlanLeft?.();
@@ -582,8 +599,12 @@ export class ClaudeTurn {
     });
     this.leaving = Promise.race([this.leavePlan(), timeout]).then(async mode => {
       this.listener.onPlanLeft?.();
-      if (!Object.isNull(mode))
+      if (!Object.isNull(mode)) {
         await this.listener.onPlanLeftAsync(mode);
+        return;
+      }
+      this.leftAlone = true;
+      this.reportMode();
     }, (error: unknown) => {
       this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
     }).finally(() => clearTimeout(timer));

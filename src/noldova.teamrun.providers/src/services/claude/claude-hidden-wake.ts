@@ -100,6 +100,10 @@ export class ClaudeHiddenWake extends WakeTurn {
       this.#hidden.onPlanReturned();
   }
 
+  public override onWorkingMode(mode: string): void {
+    this.#hidden.onWorkingMode?.(mode);
+  }
+
   public override onWakeOwed(taskId: string | null): void {
     this.#hidden.onWakeOwed?.(taskId);
   }

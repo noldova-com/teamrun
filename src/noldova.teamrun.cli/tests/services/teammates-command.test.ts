@@ -89,9 +89,17 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
-  public async givesOnlyTheFirstLineOfATeammatesRoleInItsTextAndItsJson(): Promise<void> {
+  @TestData("\n")
+  @TestData("\r")
+  @TestData("\r\n")
+  @TestData("\v")
+  @TestData("\f")
+  @TestData("\u0085")
+  @TestData("\u2028")
+  @TestData("\u2029")
+  public async givesOnlyTheFirstLineOfATeammatesRoleInItsTextAndItsJson(lineBreak: string): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
-    const teammate = new Teammate("t1", "Alice", "Reviews pull requests\nHer own instructions", "a1", Harness.Provider, null, null, SampleData.time,
+    const teammate = new Teammate("t1", "Alice", `Reviews pull requests${lineBreak}Her own instructions`, "a1", Harness.Provider, null, null, SampleData.time,
       SampleData.time);
     context.answer("teamrun.teammateList", () => [teammate.toJson()]);
 
