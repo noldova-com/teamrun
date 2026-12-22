@@ -165,22 +165,24 @@ export class ConversationMembersComponent {
   }
 
   private mainFolderOf(chat: Chat): MainFolder | null {
-    const inherited = chat.attachedFolder ?? this.organizationOf(chat)?.folder ?? null;
-    if (Object.isNull(inherited) && this.isFolderUnread(chat))
+    if (!Object.isNull(chat.attachedFolder))
+      return this.namedFolderOf(chat.attachedFolder, this.store.isAttachedFolderMissing(chat));
+    if (!Object.isNull(chat.projectId))
+      return this.namedFolderOf(this.store.projects().find(t => t.id === chat.projectId)?.rootPath ?? null, this.store.isFolderMissing(chat.projectId));
+    if (this.isFolderUnread(chat))
       return null;
-    const path = inherited ?? this.store.folderOf(chat.id);
-    if (Object.isNull(path))
-      return null;
-    const isOwn = Object.isNull(inherited) && Object.isNull(chat.projectId);
-    const isMissing = Object.isNull(chat.attachedFolder) && !Object.isNull(chat.projectId) ? this.store.isFolderMissing(chat.projectId)
-      : this.store.isAttachedFolderMissing(chat);
+    const shared = this.organizationOf(chat)?.folder ?? null;
+    if (!Object.isNull(shared))
+      return this.namedFolderOf(shared, false);
+    return Object.isNull(chat.ownFolder) ? null : new MainFolder(chat.ownFolder, Resources.ownFolderLabel, false);
+  }
 
-    return new MainFolder(path, isOwn ? Resources.ownFolderLabel : this.folderNameOf(path), isMissing);
+  private namedFolderOf(path: string | null, isMissing: boolean): MainFolder | null {
+    return Object.isNull(path) ? null : new MainFolder(path, this.folderNameOf(path), isMissing);
   }
 
   protected isFolderUnread(chat: Chat): boolean {
-    return this.store.isFolderInherited(chat.id)
-      || !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed() && Object.isNull(this.organizationOf(chat));
+    return !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed() && Object.isNull(this.organizationOf(chat));
   }
 
   private organizationOf(chat: Chat): Organization | null {

@@ -145,7 +145,7 @@ export class ChatsService implements IChatsService {
     const id = Guid.createVersion7().toString();
     const folder = Object.isNull(params.projectId) ? this.context.chatFolders.prepare(id) : null;
     const chat = new Chat(id, params.projectId, title, now, now, false, null, null, false, folder, false, [], false, false, null,
-      organizationChat, params.place);
+      organizationChat, params.place, [], [], [], null, folder);
     const json = JSON.stringify(chat.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.insertChat, [chat.id, chat.projectId, json, now, now]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Insert, json, transaction);
@@ -914,7 +914,9 @@ export class ChatsService implements IChatsService {
 
   private read(record: DataRecord): Chat {
     const chat = Chat.fromJson(ChatsService.parse(record));
-    return Object.isNull(chat.projectId)
-      ? chat.withFolder(chat.attachedFolder ?? this.context.chatFolders.pathOf(chat.id)) : chat;
+    if (!Object.isNull(chat.projectId))
+      return chat;
+    const own = this.context.chatFolders.pathOf(chat.id);
+    return chat.withFolder(chat.attachedFolder ?? own).withOwnFolder(own);
   }
 }

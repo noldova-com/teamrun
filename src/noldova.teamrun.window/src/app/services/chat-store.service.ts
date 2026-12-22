@@ -282,7 +282,6 @@ export class ChatStoreService {
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
   private readonly missingAttachedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly inheritedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly organizationInViewSignal: WritableSignal<string | null> = signal(null);
@@ -752,10 +751,6 @@ export class ChatStoreService {
   public folderOf(conversationId: string): string | null {
     const conversation = this.findConversation(conversationId);
     return conversation?.folder ?? this.projects().find(t => t.id === conversation?.projectId)?.rootPath ?? null;
-  }
-
-  public isFolderInherited(conversationId: string): boolean {
-    return this.inheritedFoldersSignal().has(conversationId);
   }
 
   public isFolderMissing(projectId: string): boolean {
@@ -1570,10 +1565,6 @@ export class ChatStoreService {
     return this.perform(async () => {
       const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatIdParams(conversationId).toJson()));
       this.storeConversation(conversation);
-      if (Object.isNull(conversation.organizationChat ?? conversation.place))
-        return;
-      ChatStoreService.mark(this.inheritedFoldersSignal, conversationId, true);
-      await this.reloadCatalog();
     }, this.actionFailed(ChatAction.DetachFolder, conversationId, conversationId));
   }
 
@@ -2985,7 +2976,6 @@ export class ChatStoreService {
       const dropped = [...this.conversationsByProjectSignal().values()].flat().filter(t => !existing.has(t.id));
       conversations.forEach((listed, projectId) => conversations.set(projectId, [...listed, ...dropped.filter(t => t.projectId === projectId)]));
       this.conversationsByProjectSignal.set(conversations);
-      this.inheritedFoldersSignal.set(new Set());
       const checks = await Promise.all(dropped.map(t => this.confirmDropped(t.id).catch((u: unknown) => u)));
       this.replaceWorking(open, ChatStoreService.messagesOf(events));
       this.thinkingSignal.update(t => new Set([...t].filter(u => this.workingSignal().has(u))));
@@ -3292,7 +3282,6 @@ export class ChatStoreService {
 
   private storeConversation(conversation: Chat): void {
     const folders = this.linkedFoldersKeyOf(conversation.id);
-    ChatStoreService.mark(this.inheritedFoldersSignal, conversation.id, false);
     this.conversationsByProjectSignal.update(t => {
       const next = new Map(t);
       next.forEach((listed, projectId) => {

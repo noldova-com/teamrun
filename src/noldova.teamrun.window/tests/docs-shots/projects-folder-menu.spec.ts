@@ -28,7 +28,7 @@ describe("the projects page's docs shot of a chat's folder menu", () => {
   const own = "/home/ada/.noldova/teamrun/chats/c1";
   const extra = "/home/ada/work/clone";
   const chat = new Chat("c1", null, "Trail notes", SampleData.timestamp, SampleData.timestamp, false, null, null, false, own)
-    .withExtraFolders([extra], SampleData.timestamp);
+    .withOwnFolder(own).withExtraFolders([extra], SampleData.timestamp);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationMembersComponent>;
   let folders: FoldersMenu;
