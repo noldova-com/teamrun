@@ -11,11 +11,19 @@ LICENSE file in the root directory of this source tree.
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
-        <span class="work-cut" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span
+        @if (namesFirst()) {
+          <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
+        }
+        <span class="work-cut work-count" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span
           class="work-fixed">{{ count() }}@if (run().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
         <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span></span></span>
+        @if (namesWork()) {
+          <span class="work-joint">{{ resources.workSeparator }}</span>
+          <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
+        }
         <span class="work-last">
-          <span class="work-cut" [attr.data-least]="resources.leastCutOf(sent() + worked() + failures())"><span class="work-room"><span class="work-fixed">{{ sent() }}{{ worked() }}{{ failures() }}</span></span></span>
+          @let work = namesWork() ? worked() + sent() : sent() + worked();
+          <span class="work-cut" [attr.data-least]="resources.leastCutOf(work + failures())"><span class="work-room"><span class="work-fixed">{{ work }}{{ failures() }}</span></span></span>
         </span>
       </span>
       <span class="work-time">{{ time() }}</span>

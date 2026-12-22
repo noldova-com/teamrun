@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ProviderContextWindows, type ProviderMode, type ProviderModel, type ProviderSpeed, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type ProviderContextWindows, type ProviderMode, ProviderModel, type ProviderSpeed, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
@@ -66,7 +66,11 @@ export class ModelCatalog {
   }
 
   public modelOf(model: string | null): ProviderModel | undefined {
-    return this.models.find(t => t.matches(model)) ?? this.familyOf(model);
+    return ProviderModel.findIn(this.models, model) ?? this.familyOf(model);
+  }
+
+  public isChosen(model: ProviderModel, chosen: string | null): boolean {
+    return Object.isNull(chosen) ? model.isDefault : ProviderModel.findIn(this.models, chosen) === model;
   }
 
   public familyOf(model: string | null): ProviderModel | undefined {
@@ -103,6 +107,10 @@ export class ModelCatalog {
 
   public resolveModel(model: string | null): string | null {
     return Object.isNull(model) || !Object.isUndefined(this.modelOf(model)) ? model : null;
+  }
+
+  public exactModelOf(model: string | null): string | null {
+    return ProviderModel.exactIdIn(this.models, model);
   }
 
   public speedsOf(model: string | null): readonly ProviderSpeed[] {
