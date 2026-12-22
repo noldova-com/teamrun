@@ -43,10 +43,12 @@ export class StepShortenerTests {
   }
 
   @TestMethod
-  public returnsTheSameStepWhenNothingIsLonger(): void {
+  public returnsTheSameStepWhenNothingIsLongerOrItHasNoText(): void {
     const step = { kind: DetailKind.Command, text: "o".repeat(256), payload: { command: StepShortenerTests.long } };
 
     Assert.isTrue(step === StepShortener.shortened(step, 256));
+    const bare = { kind: DetailKind.Note };
+    Assert.isTrue(bare === StepShortener.shortened(bare, 256));
   }
 
   @TestMethod
