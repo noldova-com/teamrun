@@ -1144,12 +1144,13 @@ describe("ConversationMembersComponent", () => {
     const separators = document.querySelectorAll("nol-menu nol-menu-separator").length;
     await userEvent.keyboard("{End}");
     const focused = document.activeElement;
-    const manage = menuItem(Resources.showTeammatesTitle);
+    const manage = page.getByRole("menuitem", { name: "Manage teammates", exact: true }).query();
     await userEvent.keyboard("{Enter}");
     await settle();
 
     expect(rows).toEqual([[Resources.noTeammatesToAdd, true, "menuitem"], ["Manage teammates", false, "menuitem"]]);
     expect(separators).toBe(1);
+    expect(manage).not.toBeNull();
     expect(focused).toBe(manage);
     expect(context.openedDocuments.map(t => [t.name, t.instance, t.title])).toEqual([["teamrun.teammates", "teammates", "Teammates"]]);
     expect(menuItems()).toEqual([]);
