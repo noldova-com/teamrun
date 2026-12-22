@@ -15,6 +15,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalS
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
+import { SessionOpening } from "./enums/session-opening.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
@@ -1267,17 +1268,24 @@ export class Resources {
   public static readonly repeatsField: string = "repeats";
   public static readonly restoredField: string = "restored";
   public static readonly dueAtField: string = "dueAt";
+  public static readonly lifetimeField: string = "lifetime";
   public static readonly missedField: string = "missed";
   public static readonly heldField: string = "held";
-  public static readonly reminderLifetime: number = 31 * 86_400_000;
   public static readonly reminderCheckInterval: number = 30_000;
   public static readonly reminderLead: number = 180_000;
   public static readonly reminderEarliness: number = 120_000;
   public static readonly reminderLateness: number = 60_000;
+  public static readonly reminderLateAfter: number = 120_000;
+  public static readonly reminderRunWait: number = 120_000;
   public static readonly reminderChatWait: number = 600_000;
   public static readonly reminderNote: string = "Started by a reminder.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
+  public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
+    [SessionOpening.Ended, "it ended before the reminder's turn"],
+    [SessionOpening.FolderMissing, "the chat's folder isn't there"],
+    [SessionOpening.Refused, "it may not start with its present settings"]
+  ]);
   public static readonly runOutputsMigrationId: string = "20261107000000_RunOutputs";
   public static readonly runOutputsTable: string = "runOutputs";
   public static readonly messageTextMigrationId: string = "20261108000000_MessageText";

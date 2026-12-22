@@ -6768,6 +6768,10 @@ export declare class Resources {
   public static readonly claudeCronRecurringKey: string;
   public static readonly claudeCronScheduleKey: string;
   public static readonly claudeCutPrompt: RegExp;
+  /** For how long Claude Code keeps a repeating reminder: 30 days from this version on, 7 days when an earlier one set it. */
+  public static readonly claudeLongRemindersVersion: string;
+  public static readonly reminderLifetime: number;
+  public static readonly earlierReminderLifetime: number;
   public static readonly reminderOpenWindow: number;
   public static readonly reminderOnceGrace: number;
   public static readonly reminderRepeatGrace: number;
@@ -10773,6 +10777,9 @@ export declare class ClaudeReminders {
 
   public get waiting(): readonly TurnReminder[];
 
+  /** Follows the version of Claude Code, which decides for how long it keeps the repeating reminders that Claude sets now. */
+  public noteVersion(version: string): void;
+
   /** Sets the reminder that a resumed session is opened for. */
   public expect(reminder: TurnReminder): void;
 
@@ -10785,6 +10792,9 @@ export declare class ClaudeReminders {
    * @returns Whether the waiting reminders changed.
    */
   public noteTool(name: string, input: unknown, response: unknown, now: number): boolean;
+
+  /** Hands over the ids of the reminders that Claude cancelled since the last call. */
+  public takeRemoved(): readonly string[];
 
   /** Takes over the reminders that Claude Code lists at the end of a turn, with the whole prompt where it cut one. */
   public read(crons: readonly SessionCronSummary[], now: number): void;
@@ -11003,11 +11013,12 @@ export declare class ClaudeChat {
    * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
    * None by default, for a chat whose wakes all run.
    * @param stepLimit The most steps each of the query's replies may take, wakes included, or `null`, the default, for no limit.
+   * @param resumedId The session the query resumes, or `null`, the default, for a new one.
    */
   public constructor(launch: ClaudeLaunch, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
     requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
-    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null);
+    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null, resumedId?: string | null);
 
   /**
    * What the query was started with.
@@ -11319,6 +11330,9 @@ export declare class ClaudeChat {
    * Ends the input and closes the query, tolerating one that already ended.
    */
   public close(): void;
+
+  /** The session the chat holds: the one its process reported, or before that the one it was started to resume. */
+  public get heldSessionId(): string | null;
 
   /** When the chat's process was started, in milliseconds since 1970. */
   public readonly openedAt: number;

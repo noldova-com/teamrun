@@ -491,7 +491,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public sessionOpenedAt(nativeSessionId: string): number | null {
-    return [...this.chats].find(t => !t.isClosed && t.sessionId === nativeSessionId)?.openedAt ?? null;
+    return [...this.chats].find(t => !t.isClosed && t.heldSessionId === nativeSessionId)?.openedAt ?? null;
   }
 
   public async openSessionAsync(asked: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void> {
@@ -852,7 +852,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       undefined, served?.token ?? null, this.diagnostics, this.timings.requestTimeout,
       withheld ? (t, named, stopped) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named], stopped) : null,
       this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit, LaunchReach.of(request, ClaudeAdapter.startsOwnServers(request)),
-      stepLimit);
+      stepLimit, continued);
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),

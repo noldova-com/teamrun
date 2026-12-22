@@ -9,20 +9,31 @@
 import type { SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { CronSchedule, TurnReminder } from "@noldova/teamrun.core";
+import { CronSchedule, SemanticVersion, TurnReminder } from "@noldova/teamrun.core";
 
 import { Resources } from "../../resources.js";
 
 export class ClaudeReminders {
-  private readonly prompts: Map<string, boolean> = new Map();
+  private readonly wakeups: Set<string> = new Set();
+  private lifetime: number = Resources.earlierReminderLifetime;
+  private readonly removed: string[] = [];
   private known: readonly TurnReminder[] = [];
 
   public get waiting(): readonly TurnReminder[] {
     return this.known;
   }
 
+  public noteVersion(version: string): void {
+    this.lifetime = SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeLongRemindersVersion)) >= 0
+      ? Resources.reminderLifetime : Resources.earlierReminderLifetime;
+  }
+
   public expect(reminder: TurnReminder): void {
     this.known = [reminder];
+  }
+
+  public takeRemoved(): readonly string[] {
+    return this.removed.splice(0);
   }
 
   public noteTool(name: string, input: unknown, response: unknown, now: number): boolean {
@@ -30,14 +41,16 @@ export class ClaudeReminders {
     if (name === Resources.claudeCronDeleteTool) {
       const id = asked.readNonBlankString(Resources.claudeCronIdKey);
       this.known = this.known.filter(t => t.id !== id);
+      this.removed.push(id);
       return true;
     }
     if (!asked.hasField(Resources.claudeCronPromptKey))
       return false;
     const prompt = asked.readNonBlankString(Resources.claudeCronPromptKey);
-    this.prompts.set(prompt, name === Resources.claudeCronCreateTool);
-    if (name !== Resources.claudeCronCreateTool)
+    if (name !== Resources.claudeCronCreateTool) {
+      this.wakeups.add(prompt);
       return false;
+    }
     const repeats = !asked.hasField(Resources.claudeCronRecurringKey) || asked.readBoolean(Resources.claudeCronRecurringKey);
     const kept = this.reminderOf(JsonReader.fromValue(response).readNonBlankString(Resources.claudeCronIdKey),
       asked.readNonBlankString(Resources.claudeCronScheduleKey), repeats, prompt, now);
@@ -55,11 +68,13 @@ export class ClaudeReminders {
   }
 
   private reminderOf(id: string, schedule: string, repeats: boolean, shown: string, now: number): readonly TurnReminder[] {
+    const known = this.known.find(t => t.id === id);
     const start = Resources.claudeCutPrompt.exec(shown)?.[1];
-    const prompt = Object.isUndefined(start) ? shown : [...this.prompts.keys()].find(t => t.startsWith(start)) ?? start;
-    const known = this.known.find(t => t.id === id && !t.repeats);
-    const dueAt = known?.dueAt ?? CronSchedule.parse(schedule)?.nextAfter(now);
+    const prompt = Object.isUndefined(start) ? shown
+      : [...Object.isUndefined(known) ? [] : [known.prompt], ...this.wakeups].find(t => t.startsWith(start)) ?? start;
+    const dueAt = (repeats ? null : known?.dueAt) ?? CronSchedule.parse(schedule)?.nextAfter(now);
     return Object.isNullOrUndefined(dueAt) || String.isNullOrWhitespace(prompt) ? []
-      : [new TurnReminder(id, schedule, repeats, prompt, this.prompts.get(prompt) ?? true, dueAt)];
+      : [new TurnReminder(id, schedule, repeats, prompt, known?.isRestored ?? !this.wakeups.has(prompt), dueAt,
+        repeats ? known?.lifetime ?? this.lifetime : null)];
   }
 }

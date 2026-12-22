@@ -18,6 +18,7 @@ import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { SessionOpening } from "../../enums/session-opening.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -32,8 +33,8 @@ import type { LaunchServers } from "../../models/launch-servers.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { SessionReminder } from "../../models/session-reminder.js";
+import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import type { WorkFolder } from "../../models/work-folder.js";
@@ -85,6 +86,7 @@ export class ReplyTurns {
   private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
+  private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
@@ -118,6 +120,7 @@ export class ReplyTurns {
     this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
+    this.isIdleAsync = callbacks.isIdleAsync;
     this.releaseAdopted = turns.releaseAdopted;
   }
 
@@ -252,11 +255,12 @@ export class ReplyTurns {
     item.end();
   }
 
-  public async openSessionAsync(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings, reminder: SessionReminder): Promise<void> {
+  public async openSessionAsync(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings,
+    reminder: SessionReminder): Promise<SessionOpening> {
     const reply = item.message;
     const adapter = this.registry.get(requested.kind);
     if (Object.isUndefined(adapter.openSessionAsync))
-      return;
+      return SessionOpening.Unsupported;
     const command = await this.readCommand();
     const edits = await this.context.instructionEdits.readTextsAsync();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
@@ -267,15 +271,19 @@ export class ReplyTurns {
     try {
       const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null);
       if (!Object.isNull(refusal))
-        return;
+        return SessionOpening.Refused;
       const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
       const scratch = this.context.chatScratch.prepare(reply.chatId);
       const extras = await this.extraFoldersOfAsync(await this.requireChatAsync(reply.chatId), folder.path);
       const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
+      const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
+      if (!await this.isIdleAsync(reply.chatId))
+        return SessionOpening.Busy;
       await adapter.openSessionAsync(new TurnRequest(servers.provider, folder.path, Resources.reminderNote, requested, reminder.sessionId, [],
         instructionsOf(hasTools), null, { ...command?.environment, ...SenderEnvironment.of(token) }, false, tools, servers.shared.servers, null,
         undefined, servers.shared.values, hasTools ? instructionsOf(false) : null, false, null, this.readIdleCompaction(), scratch, extras,
-        await this.memories.ofAsync(reply.teammateId, requested.kind), true, edits), reminder.reminder, run, item.run.signal);
+        memories, true, edits), reminder.reminder, run, item.run.signal);
+      return SessionOpening.Opened;
     }
     finally {
       leaveScratch();

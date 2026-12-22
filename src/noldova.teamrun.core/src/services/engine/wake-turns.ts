@@ -18,8 +18,8 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
-import type { ITimer } from "../../interfaces/i-timer.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
@@ -231,8 +231,8 @@ export class WakeTurns {
         }
       const stored = isAwaited ? created.withAwaited() : created;
       await this.messages.insertAsync(stored, transaction);
-      if (reminder?.reminder.repeats === false)
-        await this.reminders.removeAsync(reminder.id, transaction);
+      if (!Object.isNull(reminder))
+        await this.reminders.moveOnAsync(reminder, this.timer.now(), transaction);
       return stored;
     }).catch((error: unknown) => {
       activity.leave(lease);

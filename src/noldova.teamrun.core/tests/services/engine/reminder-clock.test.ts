@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rmSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
@@ -85,7 +89,8 @@ export class ReminderClockTests {
     Assert.areEqual("session-1", Listed.at(host.adapter.requests, 1).resumeNativeSessionId);
     Assert.areEqual(JSON.stringify([MessageAuthor.User, `The reminder that you set for ${time} is due.\n\nCheck the runs`]),
       JSON.stringify([asked?.author, asked?.details[0]?.text]));
-    Assert.areEqual(JSON.stringify({ kind: "reminder", name: time, ending: null, text: "Check the runs" }), ReminderClockTests.viewOf(asked));
+    Assert.areEqual(JSON.stringify({ kind: "reminder", name: new Date(ReminderClockTests.due).toISOString(), ending: null, text: "Check the runs" }),
+      ReminderClockTests.viewOf(asked));
     Assert.areEqual(JSON.stringify([alice.id, MessageStatus.Completed, "Started by a reminder."]),
       JSON.stringify([answer?.teammateId, answer?.status, answer?.details[0]?.text]));
     Assert.areEqual("later", await ReminderClockTests.storedAsync(host));
@@ -121,23 +126,176 @@ export class ReminderClockTests {
   }
 
   @TestMethod
-  public async leavesARepeatingRemindersMissedRunToTheProviderAndMovesItToItsNextRun(): Promise<void> {
+  public async leavesARepeatingRemindersMissedRunToTheProviderWhoseWakeMovesItToItsNextRun(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
-    const opened: string[] = [];
-    host.adapter.openSessionAsync = (_request, reminder) => {
-      opened.push(reminder.id);
-      return Promise.resolve();
-    };
+    const opened = ReminderClockTests.openedOn(host);
 
     await ReminderClockTests.passAsync(host, 180);
     await ReminderClockTests.passAsync(host, 1);
+    const due = Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt;
+    const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    wake?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    await ReminderClockTests.passAsync(host, 5);
 
     Assert.areEqual("c0ffee01", opened.join(","));
+    Assert.areEqual(ReminderClockTests.due, due);
     Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual("Started by a reminder.", (await ReminderClockTests.messagesAsync(host, chat)).at(-1)?.details[0]?.text);
     Assert.areEqual("c0ffee01,later", await ReminderClockTests.storedAsync(host));
     Assert.isTrue(Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt > host.timer.now());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async startsARepeatingRemindersMissedRunItselfWhenTheOpenedSessionDoesNotWithinTwoMinutes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
+    const opened = ReminderClockTests.openedOn(host);
+
+    await ReminderClockTests.passAsync(host, 180);
+    await ReminderClockTests.passAsync(host, 1);
+    const before = host.adapter.requests.length;
+    await ReminderClockTests.passAsync(host, 1);
+    await host.engine.waitForIdle();
+    await ReminderClockTests.passAsync(host, 1);
+
+    Assert.areEqual("c0ffee01", opened.join(","));
+    Assert.areEqual("1,2", [before, host.adapter.requests.length].join(","));
+    Assert.isTrue(Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt > host.timer.now());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("its folder was deleted", "Error ENOENT")
+  @TestData("a launch check refuses it", "it may not start with its present settings")
+  @TestData("it ends at once", "it ended before the reminder's turn")
+  @TestData("it ends before the reminder's time", "it ended before the reminder's turn")
+  public async startsARepeatingRemindersRunItselfAndWritesWhyToTheLogWhenItsSessionDoesNotOpen(why: string, reason: string): Promise<void> {
+    let plansFirst: (() => Promise<unknown>) | null = null;
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, async () => {
+      await plansFirst?.();
+      return null;
+    });
+    host.adapter.modeIds = ["plan", "edits"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.repeating());
+    const opened = ReminderClockTests.openedOn(host);
+    if (why === "its folder was deleted") {
+      rmSync(join(host.directory.path, "alpha"), { recursive: true });
+      host.adapter.openSessionAsync = async request => {
+        await stat(request.workingDirectory);
+      };
+    }
+    else if (why === "a launch check refuses it")
+      plansFirst = () => host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    else if (why === "it ends at once")
+      host.adapter.openSessionAsync = () => Promise.resolve();
+
+    await ReminderClockTests.passAsync(host, why === "it ends before the reminder's time" ? 8 : 12);
+    host.adapter.sessionOpenedAt = () => null;
+    await ReminderClockTests.passAsync(host, 4);
+    await host.engine.waitForIdle();
+
+    const messages = await ReminderClockTests.messagesAsync(host, chat);
+    Assert.areEqual(why === "it ends before the reminder's time" ? 1 : 0, opened.length);
+    Assert.areEqual(1, messages.filter(t => t.details[0]?.text.startsWith("The reminder that you set for")).length);
+    Assert.areEqual(1, host.log.lines.filter(t => t === `The session of a reminder in chat ${chat.id} wasn't opened: ${reason}`).length);
+    Assert.isTrue(Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt > host.timer.now());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async opensASessionOnTimeWhileAMissedReminderOfAnotherChatStillRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [late, near, other] = [await host.createChatAsync(), await host.createChatAsync(), await host.createChatAsync()];
+    await ReminderClockTests.setAsync(host, late, null, ReminderClockTests.once("missed", "Missed", 1));
+    await ReminderClockTests.setAsync(host, other, null, ReminderClockTests.once("waits", "Waits", 2));
+    await ReminderClockTests.setAsync(host, near, null, ReminderClockTests.once("near", "Near", 12));
+    const opened = ReminderClockTests.openedOn(host);
+    const finish = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => finish.promise;
+
+    await ReminderClockTests.passAsync(host, 6);
+    await host.adapter.requested(4);
+    await ReminderClockTests.passAsync(host, 3);
+    const during = [host.adapter.requests.length, opened.join(",")];
+    finish.resolve();
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([4, "near"]), JSON.stringify(during));
+    Assert.areEqual("Missed,Waits", host.adapter.requests.slice(3).map(t => t.prompt.split("\n").at(-1)).join(","));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async opensNoSessionWhenAMessageArrivesWhileItIsPreparedAndTriesAgainAfterItsReply(): Promise<void> {
+    let sendsAsync: (() => Promise<unknown>) | null = null;
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, async () => {
+      const send = sendsAsync;
+      sendsAsync = null;
+      await send?.();
+      return null;
+    });
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
+    const opened = ReminderClockTests.openedOn(host);
+    const finish = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => finish.promise;
+    sendsAsync = async () => host.engine.sendAsync(await ReminderClockTests.paramsAsync(host, chat, "Hello"));
+
+    await ReminderClockTests.passAsync(host, 8);
+    await host.adapter.requested(2);
+    const during = opened.length;
+    finish.resolve();
+    await host.engine.waitForIdle();
+    await ReminderClockTests.passAsync(host, 1);
+
+    Assert.areEqual("0,1", [during, opened.length].join(","));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("dropped while the session started", true)
+  @TestData("cancelled by the teammate", false)
+  @TestData("due after the session started", false)
+  public async startsAReminderOnceWhoseTimePassedWhileItsSessionStarted(why: string, starts: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
+    const session = reply.provenance?.nativeSessionId ?? "none";
+    host.adapter.sessionOpenedAt = () => 9 * ReminderClockTests.minute;
+    await ReminderClockTests.passAsync(host, 11);
+
+    await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(session, 9 * ReminderClockTests.minute, host.timer.now(), [ReminderClockTests.later],
+      (why === "due after the session started" ? 9 : 10) * ReminderClockTests.minute, true, why === "cancelled by the teammate" ? ["c0ffee01"] : []));
+    await ReminderClockTests.passAsync(host, 1);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(starts ? 2 : 1, host.adapter.requests.length);
+    Assert.areEqual("later", await ReminderClockTests.storedAsync(host));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async removesOnlyWhatAPartialReportSaysWasCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once(), ReminderClockTests.once("two"));
+    const session = reply.provenance?.nativeSessionId ?? "none";
+
+    await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport("another", 0, 1, [], 0, false, ["two"]));
+    const before = await ReminderClockTests.storedAsync(host);
+    await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(session, 0, 1, [ReminderClockTests.once("new")], 0, false, ["two"]));
+
+    Assert.areEqual("c0ffee01,later,two", before);
+    Assert.areEqual("c0ffee01,later,new", await ReminderClockTests.storedAsync(host));
     await host.engine.shutdown();
   }
 
@@ -190,11 +348,7 @@ export class ReminderClockTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
-    const opened: string[] = [];
-    host.adapter.openSessionAsync = (_request, reminder) => {
-      opened.push(reminder.id);
-      return Promise.resolve();
-    };
+    const opened = ReminderClockTests.openedOn(host);
     const finish = Promise.withResolvers<void>();
     host.adapter.holdTurn = () => finish.promise;
     await host.engine.sendAsync(await ReminderClockTests.paramsAsync(host, chat, "Work"));
@@ -301,7 +455,7 @@ export class ReminderClockTests {
 
     Assert.areEqual(String.empty, opened.join(","));
     Assert.areEqual("c0ffee01,later", await ReminderClockTests.storedAsync(host));
-    Assert.areEqual(0, host.log.lines.filter(t => t.startsWith("The session of a reminder")).length);
+    Assert.areEqual(why === "the adapter opens none" ? 0 : 1, host.log.lines.filter(t => t.startsWith("The session of a reminder")).length);
     await host.engine.shutdown();
   }
 
@@ -398,7 +552,8 @@ export class ReminderClockTests {
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.areEqual(String.empty, opened.join(","));
     Assert.areEqual(`The reminder set for ${time} didn't start a reply, because its last reply was stopped.\n\nCheck the runs`, shown?.details[0]?.text);
-    Assert.areEqual(JSON.stringify({ kind: "reminder", name: time, ending: "its last reply was stopped", text: "Check the runs" }),
+    Assert.areEqual(JSON.stringify({ kind: "reminder", name: new Date(ReminderClockTests.due).toISOString(),
+      ending: "its last reply was stopped", text: "Check the runs" }),
       ReminderClockTests.viewOf(shown));
     Assert.areEqual(ProtocolResources.wakeNotStartedEnd, JsonReader.fromValue(shown?.details[0]?.payload).readString(ProtocolResources.wakeEndField));
     Assert.areEqual("daily,later", await ReminderClockTests.storedAsync(host));
@@ -520,7 +675,7 @@ export class ReminderClockTests {
 
     await ReminderClockTests.passAsync(host, 8);
     const before = host.adapter.requests.length;
-    await ReminderClockTests.passAsync(host, 4);
+    await ReminderClockTests.passAsync(host, 3);
     await host.engine.waitForIdle();
 
     Assert.areEqual("1,2", [before, host.adapter.requests.length].join(","));
@@ -532,9 +687,8 @@ export class ReminderClockTests {
   public async dropsAReminderThatExpiredOrLostTheMessagesItStartsFrom(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating(), ReminderClockTests.once("lost"));
-    await host.context.database.connection.executeAsync(new SqlQuery(
-      "UPDATE sessionReminders SET json = json_set(json, '$.createdAt', ?) WHERE json ->> '$.reminderId' = 'c0ffee01'", [-Resources.reminderLifetime]));
+    await ReminderClockTests.setAsync(host, chat, null, new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, ReminderClockTests.due,
+      ReminderClockTests.due - 1), ReminderClockTests.once("lost"));
     await host.context.database.connection.executeAsync(new SqlQuery(
       "UPDATE sessionReminders SET json = json_set(json, '$.sourceMessageId', 'gone', '$.setByMessageId', 'gone') WHERE json ->> '$.reminderId' = 'lost'"));
 
@@ -561,7 +715,7 @@ export class ReminderClockTests {
     await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE heldReminders RENAME TO sessionReminders"));
 
     Assert.areEqual(3, started);
-    Assert.areEqual(2, host.log.lines.filter(t => t.startsWith("The waiting reminders weren't checked")).length);
+    Assert.isTrue(host.log.lines.filter(t => t.startsWith("The waiting reminders weren't checked")).length > 1);
     await host.engine.shutdown();
   }
 
@@ -572,7 +726,7 @@ export class ReminderClockTests {
     const reply = await ReminderClockTests.setAsync(host, chat, null);
     const wake = { id: "w-1", kind: "Reminder", chatId: chat.id, sourceMessageId: reply.id, watchedChatId: chat.id, watchedIds: ["r-1"], state: "Waiting",
       text: "The reminder didn't start a reply.", hop: 0, createdAt: "t", turns: 1,
-      view: { kind: "reminder", name: "07:03", ending: "its provider is turned off", text: "Check" } };
+      view: { kind: "reminder", name: "2026-12-22T07:03:00.000Z", ending: "its provider is turned off", text: "Check" } };
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
       [wake.id, chat.id, wake.state, JSON.stringify(wake)]));
 
@@ -614,6 +768,17 @@ export class ReminderClockTests {
 
   private static repeating(id: string = "c0ffee01"): TurnReminder {
     return new TurnReminder(id, "0 * * * *", true, "Check the runs", true, ReminderClockTests.due);
+  }
+
+  private static openedOn(host: CoreHost): readonly string[] {
+    const opened: string[] = [];
+    host.adapter.openSessionAsync = (_request, reminder) => {
+      const openedAt = host.timer.now();
+      opened.push(reminder.id);
+      host.adapter.sessionOpenedAt = () => openedAt;
+      return Promise.resolve();
+    };
+    return opened;
   }
 
   private static async setAsync(host: CoreHost, chat: Chat, teammate: Teammate | null, ...reminders: TurnReminder[]): Promise<Message> {

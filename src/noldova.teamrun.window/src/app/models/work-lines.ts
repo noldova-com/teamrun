@@ -19,6 +19,7 @@ import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
+import { TimeFormatService } from "../services/time-format.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { FoundRuns } from "./found-runs";
@@ -37,8 +38,10 @@ import { WorkEntry } from "./work-entry";
 import { WorkRun } from "./work-run";
 
 export class WorkLines {
+  private static readonly times: TimeFormatService = new TimeFormatService();
   private readonly entriesHeld: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
     ChatDetails.emptyReplies();
+    TimeFormatService.formats();
     return new WeakMap();
   });
   private readonly heads: Set<string> = new Set();
@@ -483,7 +486,7 @@ export class WorkLines {
   private static taskEntry(message: Message, task: WakeTask, end: string | null, key: string): WorkEntry {
     if (task.kind === ProtocolResources.wakeReminderTask)
       return new WorkEntry(`${message.id}:${key}`, WorkEntryKind.Notice, message, message.createdAt,
-        Resources.formatTaskWakeLabel(task.kind, task.name, task.ending), String.empty, task.text);
+        Resources.formatTaskWakeLabel(task.kind, WorkLines.times.wakeTaskName(task, message.createdAt), task.ending), String.empty, task.text);
     const isCommand = task.kind === ProtocolResources.wakeCommandTask;
     const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
     const id = `${message.id}:${key}`;

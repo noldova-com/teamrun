@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources, SessionReminder, TurnReminder } from "@noldova/teamrun.core";
+import { SessionReminder, TurnReminder } from "@noldova/teamrun.core";
 
 @TestClass
 export class SessionReminderTests {
@@ -41,21 +41,41 @@ export class SessionReminderTests {
     const reported = SessionReminderTests.reminder(false, true, 900, "Check").held();
     const other = SessionReminderTests.reminder(true, true, 900, "Another prompt");
 
-    const replaced = old.held().replacedBy(reported);
+    const replaced = old.held().replacedBy(reported, 0);
 
     Assert.areEqual(JSON.stringify(["Check the runs", 500, false]), JSON.stringify([replaced.reminder.prompt, replaced.dueAt, replaced.isHeld]));
     Assert.areEqual(JSON.stringify(["Another prompt", 900]),
-      JSON.stringify([SessionReminderTests.reminder(true).replacedBy(other)].flatMap(t => [t.reminder.prompt, t.dueAt])));
-    Assert.areEqual(500, SessionReminderTests.reminder(true, true, 500).missed().replacedBy(other).dueAt);
-    Assert.isFalse(SessionReminderTests.reminder(false, false).replacedBy(other).reminder.isRestored);
+      JSON.stringify([SessionReminderTests.reminder(true).replacedBy(other, 0)].flatMap(t => [t.reminder.prompt, t.dueAt])));
+    Assert.areEqual(500, SessionReminderTests.reminder(true, true, 500).missed().replacedBy(other, 0).dueAt);
+    Assert.isFalse(SessionReminderTests.reminder(false, false).replacedBy(other, 0).reminder.isRestored);
   }
 
   @TestMethod
-  public expiresOnlyWhenItRepeatsAndIsOlderThanTheLongestLifetime(): void {
-    const after = 100 + Resources.reminderLifetime;
+  public keepsTheDueTimeOfARunThatNoSessionHasStartedAndOfOneThatIsNoLongerAhead(): void {
+    const next = SessionReminderTests.reminder(true, true, 900);
 
-    Assert.areEqual("true,false,false", [SessionReminderTests.reminder(true).isExpired(after + 1), SessionReminderTests.reminder(true).isExpired(after),
-      SessionReminderTests.reminder(false).isExpired(after + 1)].join(","));
+    Assert.areEqual("500,900,1000", [SessionReminderTests.reminder(true).replacedBy(next, 500), SessionReminderTests.reminder(true).replacedBy(next, 499),
+      SessionReminderTests.reminder(true, true, 1_000).replacedBy(next, 0)].map(t => t.dueAt).join(","));
+  }
+
+  @TestMethod
+  public leavesAMissedRunToASessionOpenedLaterForTwoMinutesOnly(): void {
+    const minute = 60_000;
+
+    Assert.areEqual("true,false,true,false", [
+      SessionReminderTests.reminder(true).isAwaitedFrom("s-1", 600, 600 + 2 * minute - 1),
+      SessionReminderTests.reminder(true).isAwaitedFrom("s-1", 600, 600 + 2 * minute),
+      SessionReminderTests.reminder(true).isAwaitedFrom("s-1", 100, 30 * minute), SessionReminderTests.reminder(true).isAwaitedFrom("s-2", 100, 200)
+    ].join(","));
+  }
+
+  @TestMethod
+  public expiresWithItsFirstRunAfterItsLifetimeAndKeepsThatLifetimeInLaterReports(): void {
+    const kept = SessionReminderTests.reminder(true, true, 500, "Check the runs", 400);
+    const next = kept.replacedBy(SessionReminderTests.reminder(true, true, 501, "Check the runs", 9_000), 0);
+
+    Assert.areEqual("false,true,false", [kept, next, SessionReminderTests.reminder(true, true, 9_999)].map(t => t.isExpired).join(","));
+    Assert.areEqual(400, next.reminder.lifetime);
   }
 
   @TestMethod
@@ -64,10 +84,13 @@ export class SessionReminderTests {
 
     Assert.areEqual(JSON.stringify([new Date(2026, 11, 23, 7).getTime(), false]), JSON.stringify([next?.dueAt, next?.isMissed]));
     Assert.isNull(SessionReminderTests.reminder(false).nextRun(0));
+    Assert.areEqual(new Date(2026, 11, 24, 7).getTime(),
+      SessionReminderTests.reminder(true, true, new Date(2026, 11, 23, 7).getTime()).nextRun(new Date(2026, 11, 23, 6, 59).getTime())?.dueAt);
   }
 
-  private static reminder(repeats: boolean = false, isRestored: boolean = true, dueAt: number = 500, prompt: string = "Check the runs"): SessionReminder {
+  private static reminder(repeats: boolean = false, isRestored: boolean = true, dueAt: number = 500, prompt: string = "Check the runs",
+    lifetime: number | null = null): SessionReminder {
     return new SessionReminder("r-1", "c-1", null, "fake", "s-1", "m-1", "m-1", 0, 1, 100, 300,
-      new TurnReminder("c0ffee01", "0 7 * * *", repeats, prompt, isRestored, dueAt));
+      new TurnReminder("c0ffee01", "0 7 * * *", repeats, prompt, isRestored, dueAt, lifetime));
   }
 }

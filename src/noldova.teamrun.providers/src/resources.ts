@@ -2707,6 +2707,9 @@ export class Resources {
   public static readonly claudeCronRecurringKey: string = "recurring";
   public static readonly claudeCronScheduleKey: string = "cron";
   public static readonly claudeCutPrompt: RegExp = /^(.*)… \[\+\d+ chars\]$/su;
+  public static readonly claudeLongRemindersVersion: string = "2.1.330";
+  public static readonly reminderLifetime: number = 30 * 86_400_000;
+  public static readonly earlierReminderLifetime: number = 7 * 86_400_000;
   public static readonly reminderOpenWindow: number = 70 * 60_000;
   public static readonly reminderOnceGrace: number = 5 * 60_000;
   public static readonly reminderRepeatGrace: number = 35 * 60_000;

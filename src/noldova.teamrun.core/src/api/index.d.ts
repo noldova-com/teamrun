@@ -880,7 +880,7 @@ export interface IProviderAdapter {
   openSessionAsync?(request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
 
   /**
-   * Tells when the session that is open now was opened.
+   * Tells when the session that is open now was opened. A session counts as open from the moment it starts to open.
    * @param nativeSessionId The session.
    * @returns The time in milliseconds since 1970, or null when the session isn't open.
    */
@@ -1280,7 +1280,7 @@ export interface ITurnListener {
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
 
   /**
-   * Reports the reminders that wait in the turn's session, all of them, each time they may have changed.
+   * Reports the reminders that wait in the turn's session, each time they may have changed.
    * @param report The session's waiting reminders.
    */
   onRemindersAsync?(report: ReminderReport): Promise<void>;
@@ -5035,13 +5035,15 @@ export declare class Resources {
   public static readonly repeatsField: string;
   public static readonly restoredField: string;
   public static readonly dueAtField: string;
+  public static readonly lifetimeField: string;
   public static readonly missedField: string;
   public static readonly heldField: string;
-  public static readonly reminderLifetime: number;
   public static readonly reminderCheckInterval: number;
   public static readonly reminderLead: number;
   public static readonly reminderEarliness: number;
   public static readonly reminderLateness: number;
+  public static readonly reminderLateAfter: number;
+  public static readonly reminderRunWait: number;
   public static readonly reminderChatWait: number;
   public static readonly reminderNote: string;
   public static readonly reminderReplyStopped: string;
@@ -14716,8 +14718,9 @@ export declare class TurnReminder {
    * @param prompt Its prompt.
    * @param isRestored Whether the provider keeps it when the session is closed and opened again.
    * @param dueAt When it is next due, in milliseconds since 1970.
+   * @param lifetime For how many milliseconds after it was set the provider keeps it, or `null`, the default, for no limit.
    */
-  public constructor(id: string, schedule: string, repeats: boolean, prompt: string, isRestored: boolean, dueAt: number);
+  public constructor(id: string, schedule: string, repeats: boolean, prompt: string, isRestored: boolean, dueAt: number, lifetime?: number | null);
 
   public readonly id: string;
   public readonly schedule: string;
@@ -14725,10 +14728,11 @@ export declare class TurnReminder {
   public readonly prompt: string;
   public readonly isRestored: boolean;
   public readonly dueAt: number;
+  public readonly lifetime: number | null;
 }
 
 /**
- * All the reminders that wait in a session at one time.
+ * The reminders that wait in a session at one time.
  */
 export declare class ReminderReport {
   /**
@@ -14737,13 +14741,20 @@ export declare class ReminderReport {
    * @param openedAt When the session was opened, in milliseconds since 1970.
    * @param reportedAt When they were read.
    * @param reminders The reminders.
+   * @param readyAt When the session had started, `openedAt` by default: a one-time reminder due between the two is one that no session ran.
+   * @param isWhole Whether these are all that wait, as by default; otherwise the reminders the session held before the change aren't listed.
+   * @param removedIds The provider's ids of the reminders that the teammate cancelled; none by default.
    */
-  public constructor(sessionId: string, openedAt: number, reportedAt: number, reminders: readonly TurnReminder[]);
+  public constructor(sessionId: string, openedAt: number, reportedAt: number, reminders: readonly TurnReminder[], readyAt?: number, isWhole?: boolean,
+    removedIds?: readonly string[]);
 
   public readonly sessionId: string;
   public readonly openedAt: number;
   public readonly reportedAt: number;
   public readonly reminders: readonly TurnReminder[];
+  public readonly readyAt: number;
+  public readonly isWhole: boolean;
+  public readonly removedIds: readonly string[];
 }
 
 /**
@@ -14797,11 +14808,32 @@ export declare class SessionReminder {
    */
   public isHeldBy(sessionId: string, openedAt: number): boolean;
 
-  /** Tells whether a repeating reminder is older than any provider keeps one. */
-  public isExpired(now: number): boolean;
+  /**
+   * Tells whether TeamRun leaves this reminder's turn to an open session: as {@link isHeldBy}, except for a repeating reminder's run that was
+   * missed before the session was opened, which the session has two minutes to start.
+   * @param sessionId The open session.
+   * @param openedAt When it was opened.
+   * @param now The time in milliseconds since 1970.
+   */
+  public isAwaitedFrom(sessionId: string, openedAt: number, now: number): boolean;
 
-  /** The reminder after a newer report of it: it keeps its own id, the reply that set it, its whole prompt and a one-time reminder's due time. */
-  public replacedBy(next: SessionReminder): SessionReminder;
+  /**
+   * Tells whether the provider dropped this one-time reminder, whose time passed while its session was starting.
+   * @param openedAt When the session was opened.
+   * @param readyAt When it had started.
+   */
+  public isDroppedBy(openedAt: number, readyAt: number): boolean;
+
+  /** Tells whether its next run comes after the time for which the provider keeps it. */
+  public get isExpired(): boolean;
+
+  /**
+   * The reminder after a newer report of it: it keeps its own id, the reply that set it, its whole prompt, its lifetime, a one-time reminder's due
+   * time and that of a repeating one's run that was missed before the session was opened.
+   * @param next The reminder as reported.
+   * @param openedAt When the session that reported it was opened.
+   */
+  public replacedBy(next: SessionReminder, openedAt: number): SessionReminder;
 
   /** The reminder once its turn was turned down. */
   public missed(): SessionReminder;
@@ -14809,7 +14841,7 @@ export declare class SessionReminder {
   /** The reminder once the person stopped the teammate's reply. */
   public held(): SessionReminder;
 
-  /** A repeating reminder at its next time after `now`, or `null` when there is none. */
+  /** A repeating reminder at its first time after both `now` and its own due time, or `null` when there is none. */
   public nextRun(now: number): SessionReminder | null;
 
   public toJson(): JsonObject;
@@ -14833,12 +14865,18 @@ export declare class SessionReminders {
   /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
   public firedAsync(source: Message, now: number): Promise<SessionReminder | null>;
 
-  /** Stores a report: new reminders are added, known ones updated, and those its session kept and no longer lists removed. */
+  /**
+   * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed. One
+   * whose time passed while the session was starting stays, as missed.
+   */
   public keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void>;
 
   /** Marks a teammate's reminders in a chat as held, until the teammate runs again. */
   public holdAsync(chatId: string, teammateId: string | null): Promise<void>;
   public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
+
+  /** Moves a repeating reminder to its next run, and removes a one-time one. */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void>;
 
   /** Stores a reminder as missed, also when it was removed already. */
   public keepMissedAsync(reminder: SessionReminder): Promise<void>;

@@ -53,7 +53,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
   const asked = (): OtherChatsFeed => feed.own("Check the release.", 0)
     .put(1, "m0", [command(0), text(1, "The checks run.")], MessageStatus.Completed, 0);
   const checked = (sequence: number, words: string, status: MessageStatus = MessageStatus.Completed, kind: string = "command"): OtherChatsFeed =>
-    feed.put(sequence, "m1", [woken(`Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
+    feed.put(sequence, "m1", [woken(kind === "reminder" ? at : `Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
   const shown = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
     .filter(t => t.getBoundingClientRect().height > 0).map(t => t.textContent.trim());
   const bright = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")

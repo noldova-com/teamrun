@@ -56,7 +56,7 @@ export class SessionReminder {
       reader.readInteger(Resources.reportedAtField),
       new TurnReminder(reader.readNonBlankString(Resources.reminderIdField), reader.readNonBlankString(Resources.scheduleField),
         reader.readBoolean(Resources.repeatsField), reader.readNonBlankString(Resources.promptField), reader.readBoolean(Resources.restoredField),
-        reader.readInteger(Resources.dueAtField)),
+        reader.readInteger(Resources.dueAtField), reader.readNullableInteger(Resources.lifetimeField)),
       reader.readBoolean(Resources.missedField), reader.readBoolean(Resources.heldField));
   }
 
@@ -70,17 +70,28 @@ export class SessionReminder {
     return this.reminder.repeats || (this.reminder.isRestored ? this.dueAt > openedAt : this.reportedAt >= openedAt);
   }
 
-  public isExpired(now: number): boolean {
-    return this.reminder.repeats && now - this.createdAt > Resources.reminderLifetime;
+  public isAwaitedFrom(sessionId: string, openedAt: number, now: number): boolean {
+    return this.isHeldBy(sessionId, openedAt)
+      && !(this.reminder.repeats && this.dueAt <= openedAt && now >= openedAt + Resources.reminderRunWait);
   }
 
-  public replacedBy(next: SessionReminder): SessionReminder {
+  public isDroppedBy(openedAt: number, readyAt: number): boolean {
+    return !this.reminder.repeats && this.reminder.isRestored && this.dueAt > openedAt && this.dueAt <= readyAt;
+  }
+
+  public get isExpired(): boolean {
+    const { lifetime } = this.reminder;
+    return !Object.isNull(lifetime) && this.dueAt > this.createdAt + lifetime;
+  }
+
+  public replacedBy(next: SessionReminder, openedAt: number): SessionReminder {
     const old = this.reminder;
     const reported = next.reminder;
-    const keepsDue = !old.repeats || this.isMissed;
+    const keepsDue = !old.repeats || this.isMissed || old.dueAt <= openedAt;
     return new SessionReminder(this.id, next.chatId, next.teammateId, next.kind, next.sessionId, next.sourceMessageId, this.setByMessageId, next.hop,
       next.turns, this.createdAt, next.reportedAt, new TurnReminder(reported.id, reported.schedule, reported.repeats,
-        old.prompt.startsWith(reported.prompt) ? old.prompt : reported.prompt, old.isRestored && reported.isRestored, keepsDue ? old.dueAt : reported.dueAt),
+        old.prompt.startsWith(reported.prompt) ? old.prompt : reported.prompt, old.isRestored && reported.isRestored,
+        keepsDue ? old.dueAt : Math.max(old.dueAt, reported.dueAt), old.lifetime),
       this.isMissed);
   }
 
@@ -93,7 +104,7 @@ export class SessionReminder {
   }
 
   public nextRun(now: number): SessionReminder | null {
-    const next = this.reminder.repeats ? CronSchedule.parse(this.reminder.schedule)?.nextAfter(now) : null;
+    const next = this.reminder.repeats ? CronSchedule.parse(this.reminder.schedule)?.nextAfter(Math.max(now, this.dueAt)) : null;
     return Object.isNullOrUndefined(next) ? null : this.with(next, false, this.isHeld);
   }
 
@@ -116,14 +127,15 @@ export class SessionReminder {
       [Resources.promptField]: this.reminder.prompt,
       [Resources.restoredField]: this.reminder.isRestored,
       [Resources.dueAtField]: this.reminder.dueAt,
+      [Resources.lifetimeField]: this.reminder.lifetime,
       [Resources.missedField]: this.isMissed,
       [Resources.heldField]: this.isHeld
     };
   }
 
   private with(dueAt: number, isMissed: boolean, isHeld: boolean): SessionReminder {
-    const { id, schedule, repeats, prompt, isRestored } = this.reminder;
+    const { id, schedule, repeats, prompt, isRestored, lifetime } = this.reminder;
     return new SessionReminder(this.id, this.chatId, this.teammateId, this.kind, this.sessionId, this.sourceMessageId, this.setByMessageId, this.hop,
-      this.turns, this.createdAt, this.reportedAt, new TurnReminder(id, schedule, repeats, prompt, isRestored, dueAt), isMissed, isHeld);
+      this.turns, this.createdAt, this.reportedAt, new TurnReminder(id, schedule, repeats, prompt, isRestored, dueAt, lifetime), isMissed, isHeld);
   }
 }

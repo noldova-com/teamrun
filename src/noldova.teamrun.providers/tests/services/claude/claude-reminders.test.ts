@@ -32,6 +32,7 @@ import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js"
 @TestClass
 export class ClaudeRemindersTests {
   private static readonly minute: number = 60_000;
+  private static readonly day: number = 86_400_000;
   private static readonly now: number = new Date(2026, 11, 22, 7, 0).getTime();
 
   @TestMethod
@@ -52,9 +53,39 @@ export class ClaudeRemindersTests {
     Assert.areEqual("true,true,false,false,false,true", [...noted, deleted].join(","));
     Assert.areEqual(JSON.stringify([
       new TurnReminder("one", "5 7 22 12 *", false, "Check once", true, now + 5 * ClaudeRemindersTests.minute),
-      new TurnReminder("two", "0 * * * *", true, "Check hourly", true, now + 60 * ClaudeRemindersTests.minute)
+      new TurnReminder("two", "0 * * * *", true, "Check hourly", true, now + 60 * ClaudeRemindersTests.minute, 7 * ClaudeRemindersTests.day)
     ]), JSON.stringify(set));
     Assert.areEqual("two", reminders.waiting.map(t => t.id).join(","));
+    Assert.areEqual("one|", [reminders.takeRemoved().join(","), reminders.takeRemoved().join(",")].join("|"));
+  }
+
+  @TestMethod
+  @TestData("2.1.329", 7)
+  @TestData("2.1.330", 30)
+  public keepsARepeatingReminderForAsLongAsTheVersionThatSetItDoes(version: string, days: number): void {
+    const reminders = new ClaudeReminders();
+    const { now, day } = ClaudeRemindersTests;
+    reminders.noteVersion(version);
+    reminders.noteTool("CronCreate", { cron: "0 * * * *", prompt: "Check hourly" }, { id: "one" }, now);
+    reminders.noteVersion(version === "2.1.330" ? "2.1.329" : "2.1.330");
+
+    reminders.read([ClaudeRemindersTests.cron("one", "0 * * * *", true, "Check hourly"), ClaudeRemindersTests.cron("two", "5 7 22 12 *", false, "Once")], now);
+
+    Assert.areEqual(JSON.stringify([days * day, null]), JSON.stringify(reminders.waiting.map(t => t.lifetime)));
+  }
+
+  @TestMethod
+  public keepsTheOwnWholePromptOfEachOfTwoRemindersThatStartAlike(): void {
+    const reminders = new ClaudeReminders();
+    const { now } = ClaudeRemindersTests;
+    const start = "x".repeat(1_000);
+    const ids = ["first", "second"];
+    for (const id of ids)
+      reminders.noteTool("CronCreate", { cron: "5 7 22 12 *", prompt: start + id, recurring: false }, { id }, now);
+
+    reminders.read(ids.map(t => ClaudeRemindersTests.cron(t, "5 7 22 12 *", false, `${start}… [+6 chars]`)), now);
+
+    Assert.areEqual(ids.join(","), reminders.waiting.map(t => t.prompt.slice(1_000)).join(","));
   }
 
   @TestMethod
@@ -76,7 +107,7 @@ export class ClaudeRemindersTests {
     Assert.areEqual(JSON.stringify([
       new TurnReminder("one", "5 7 22 12 *", false, long, true, now + 5 * minute),
       new TurnReminder("two", "10 7 22 12 *", false, "Look again", false, now + 10 * minute),
-      new TurnReminder("three", "15 7 * * *", true, "Unknown start", true, now + 15 * minute)
+      new TurnReminder("three", "15 7 * * *", true, "Unknown start", true, now + 15 * minute, 7 * ClaudeRemindersTests.day)
     ]), JSON.stringify(reminders.waiting));
   }
 
@@ -133,7 +164,7 @@ export class ClaudeRemindersTests {
 
       Assert.areEqual(JSON.stringify([0, 0, null]), JSON.stringify(early));
       const reminder = new TurnReminder(cron.id, cron.schedule, false, cron.prompt, true, due.getTime());
-      Assert.areEqual(JSON.stringify([new ReminderReport("s-cron", 0, 0, [reminder]), new ReminderReport("s-cron", 0, 0, [reminder])]),
+      Assert.areEqual(JSON.stringify([new ReminderReport("s-cron", 0, 0, [reminder], 0, false), new ReminderReport("s-cron", 0, 0, [reminder])]),
         JSON.stringify(listener.reminders));
       Assert.isNull(adapter.sessionOpenedAt("s-cron"));
     }
@@ -290,6 +321,33 @@ export class ClaudeRemindersTests {
   }
 
   @TestMethod
+  public async opensNoSecondProcessForASessionWhoseMessageItsProcessHasNotAnsweredYet(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const ready = new GateStep();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), ready, SdkMessages.init("s-cron", "none", null, []),
+      new StampedStep(SdkMessages.success("s-cron", "Here")), new WaitForCloseStep()]);
+    const listener = new RecordingTurnListener();
+
+    try {
+      const turn = adapter.runTurn(host.createRequest("Hello", null, "s-cron"), listener, new AbortController().signal);
+      await Wait.until(() => host.factory.promptTexts.length === 1, "The message wasn't sent.");
+      const early = adapter.sessionOpenedAt("s-cron");
+      await adapter.openSessionAsync(host.createRequest("Note", null, "s-cron"), new TurnReminder("c0ffee01", "0 1 * * *", false, "Check", true, 0),
+        new RecordingTurnListener(), new AbortController().signal);
+      host.idleTimer.advance(5);
+      ready.open();
+      await turn;
+      await ClaudeRemindersTests.hookAsync(host, "Stop", { stop_hook_active: false, session_crons: [] });
+
+      Assert.areEqual(0, early);
+      Assert.areEqual(1, host.factory.queries.length);
+      Assert.areEqual(JSON.stringify([new ReminderReport("s-cron", 0, 5, [], 5)]), JSON.stringify(listener.reminders));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async writesRemindersThatCouldNotBeKeptToTheLog(): Promise<void> {
     using host = new ClaudeTestHost();
     const log = new RecordingLog();
@@ -318,7 +376,7 @@ export class ClaudeRemindersTests {
     inner.wakeTurn = new WakeTurn({});
     const followed = inner.wakeTurn.follow(woken, new AbortController().signal);
     const hidden = new ClaudeHiddenListener(inner, diagnostics);
-    const report = new ReminderReport("s-1", 1, 2, [new TurnReminder("one", "* * * * *", true, `Use ${key}`, true, 3)]);
+    const report = new ReminderReport("s-1", 1, 2, [new TurnReminder("one", "* * * * *", true, `Use ${key}`, true, 3, 9)], 4, false, ["two"]);
 
     await hidden.onRemindersAsync(report);
     const wake = await hidden.onWakeAsync(new TurnWake(null, null));
@@ -326,6 +384,8 @@ export class ClaudeRemindersTests {
 
     Assert.areEqual(1, inner.reminders.length);
     Assert.areEqual(1, woken.reminders.length);
+    Assert.areEqual(JSON.stringify([4, false, ["two"], 9]),
+      JSON.stringify(inner.reminders.flatMap(t => [t.readyAt, t.isWhole, t.removedIds, ...t.reminders.map(u => u.lifetime)])));
     Assert.isFalse(JSON.stringify([inner.reminders, woken.reminders]).includes(key));
     Assert.isFalse(Object.isNull(followed));
   }

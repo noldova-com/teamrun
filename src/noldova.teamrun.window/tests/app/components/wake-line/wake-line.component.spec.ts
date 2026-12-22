@@ -180,13 +180,14 @@ describe("WakeLineComponent", () => {
   });
 
   it("shows a reminder that started no reply with its time, the reason and its own words", async () => {
-    const reminder = new WakeTask(ProtocolResources.wakeReminderTask, "07:03", "its provider is turned off", "Check the **runs**.");
+    const due = new Date(SampleData.userMessage.createdAt).setHours(13, 3);
+    const reminder = new WakeTask(ProtocolResources.wakeReminderTask, new Date(due).toISOString(), "its provider is turned off", "Check the **runs**.");
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeNotStartedEnd, reminder));
     await part.toggleAsync();
 
     expect([part.text(".wake-toggle"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"),
       part.texts(".wake-reply-text").map(t => t.trim())]).toEqual([
-      "Reminder for 07:03 · Not started: its provider is turned off", Resources.wakeReminderLabel, ["Check the runs."]]);
+      "Reminder for 1:03 PM · Not started: its provider is turned off", Resources.wakeReminderLabel, ["Check the runs."]]);
   });
 
   it("shows a finished command's last lines in its own look", async () => {

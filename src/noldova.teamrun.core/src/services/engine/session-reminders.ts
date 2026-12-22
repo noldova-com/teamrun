@@ -52,11 +52,12 @@ export class SessionReminders {
         const next = new SessionReminder(Guid.createVersion7().toString(), source.chatId, source.teammateId, kind, report.sessionId, source.id, source.id, hop,
           turns, report.reportedAt, report.reportedAt, reminder);
         const old = stored.find(t => t.sessionId === report.sessionId && t.reminder.id === reminder.id);
-        await (Object.isUndefined(old) ? this.addAsync(next, transaction) : this.updateAsync(old.replacedBy(next), transaction));
+        await (Object.isUndefined(old) ? this.addAsync(next, transaction) : this.updateAsync(old.replacedBy(next, report.openedAt), transaction));
       }
       for (const old of stored)
-        if (old.isHeldBy(report.sessionId, report.openedAt) && !report.reminders.some(t => t.id === old.reminder.id))
-          await this.removeAsync(old.id, transaction);
+        if (SessionReminders.isGone(old, report))
+          await (old.isDroppedBy(report.openedAt, report.readyAt) && !report.removedIds.includes(old.reminder.id)
+            ? this.updateAsync(old.missed(), transaction) : this.removeAsync(old.id, transaction));
     });
     this.changed();
   }
@@ -73,6 +74,11 @@ export class SessionReminders {
       [JSON.stringify(reminder.toJson()), new Date().toISOString(), reminder.id]));
   }
 
+  public async moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void> {
+    const next = reminder.nextRun(now);
+    await (Object.isNull(next) ? this.removeAsync(reminder.id, transaction) : this.updateAsync(next, transaction));
+  }
+
   public async keepMissedAsync(reminder: SessionReminder): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.removeAsync(reminder.id, transaction);
@@ -87,6 +93,12 @@ export class SessionReminders {
 
   public async removeAsync(id: string, transaction?: SqlTransaction): Promise<void> {
     await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.deleteSessionReminder, [id]));
+  }
+
+  private static isGone(reminder: SessionReminder, report: ReminderReport): boolean {
+    if (report.removedIds.includes(reminder.reminder.id))
+      return reminder.sessionId === report.sessionId;
+    return report.isWhole && reminder.isHeldBy(report.sessionId, report.openedAt) && !report.reminders.some(t => t.id === reminder.reminder.id);
   }
 
   private async addAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<void> {

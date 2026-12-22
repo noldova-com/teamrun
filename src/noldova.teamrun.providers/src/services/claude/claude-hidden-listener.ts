@@ -149,7 +149,8 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public async onRemindersAsync(report: ReminderReport): Promise<void> {
     await this.#listener.onRemindersAsync?.(new ReminderReport(report.sessionId, report.openedAt, report.reportedAt, report.reminders.map(t =>
-      new TurnReminder(t.id, t.schedule, t.repeats, this.#diagnostics.hide(t.prompt), t.isRestored, t.dueAt))));
+      new TurnReminder(t.id, t.schedule, t.repeats, this.#diagnostics.hide(t.prompt), t.isRestored, t.dueAt, t.lifetime)),
+      report.readyAt, report.isWhole, report.removedIds));
   }
 
   public onWakeOwed(taskId: string | null): void {

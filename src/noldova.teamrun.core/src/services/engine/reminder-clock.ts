@@ -7,11 +7,11 @@
  */
 
 import "@noldova/context.core";
-import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Chat, ChatMemberParams, type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { SessionOpening } from "../../enums/session-opening.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IReminderCallbacks } from "../../interfaces/i-reminder-callbacks.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
@@ -37,6 +37,8 @@ export class ReminderClock {
   private readonly timer: ITimer;
   private readonly own: IReminderCallbacks;
   private readonly tried: Map<string, number> = new Map();
+  private readonly opened: Map<string, number> = new Map();
+  private readonly following: Map<string, Promise<void>> = new Map();
   private readonly stopped: AbortController = new AbortController();
   private running: Promise<void> | null = null;
 
@@ -74,21 +76,29 @@ export class ReminderClock {
       catch (error) {
         this.services.log?.write(Resources.formatRemindersNotChecked(Resources.formatFailureKind(error)));
       }
-      await this.waitAsync(Resources.reminderCheckInterval);
+      await this.waitAsync(Resources.reminderCheckInterval, [...this.following.values()]);
     }
   }
 
-  private async waitAsync(time: number): Promise<void> {
+  private async waitAsync(time: number, others: readonly Promise<void>[]): Promise<void> {
+    const settled = new AbortController();
     if (!this.stopped.signal.aborted)
-      await this.timer.delayAsync(time, this.stopped.signal).catch(() => undefined);
+      await Promise.race([this.timer.delayAsync(time, AbortSignal.any([this.stopped.signal, settled.signal])).catch(() => undefined), ...others]);
+    settled.abort();
+  }
+
+  private follow(chatId: string): void {
+    this.following.set(chatId, this.waitAsync(Resources.reminderChatWait, [this.own.whenIdleAsync(chatId)]).then(() => {
+      this.following.delete(chatId);
+    }));
   }
 
   private async checkAsync(): Promise<boolean> {
     const reminders = await this.reminders.listAsync();
     for (const chatId of new Set(reminders.map(t => t.chatId)))
       try {
-        while (await this.startOneAsync(chatId))
-          await Promise.race([this.own.whenIdleAsync(chatId), this.waitAsync(Resources.reminderChatWait)]);
+        if (await this.startOneAsync(chatId))
+          this.follow(chatId);
       }
       catch (error) {
         this.services.log?.write(Resources.formatRemindersNotChecked(Resources.formatFailureKind(error)));
@@ -108,36 +118,46 @@ export class ReminderClock {
     if (this.stopped.signal.aborted || this.state.agentStops.isStopped || now < reminder.dueAt - Resources.reminderLead)
       return false;
     const source = await this.services.messages.findAsync(reminder.sourceMessageId) ?? await this.services.messages.findAsync(reminder.setByMessageId);
-    if (Object.isNull(source) || reminder.isExpired(now)) {
+    const openedAt = this.openedAtOf(reminder);
+    if (Object.isNull(source) || (reminder.isExpired && Object.isNull(openedAt))) {
       await this.reminders.removeAsync(reminder.id);
       return false;
     }
-    const openedAt = this.services.registry.get(reminder.kind).sessionOpenedAt?.(reminder.sessionId) ?? null;
-    if (!Object.isNull(openedAt) && reminder.isHeldBy(reminder.sessionId, openedAt))
+    if (!Object.isNull(openedAt) && reminder.isAwaitedFrom(reminder.sessionId, openedAt, now))
       return false;
     const refusal = reminder.isHeld ? Resources.reminderReplyStopped : await this.isProviderOffAsync(source) ? Resources.reminderProviderOff : null;
     const isKept = !reminder.isMissed && reminder.reminder.isRestored && await this.sessionOfAsync(reminder, source) === reminder.sessionId;
+    const canOpen = isKept && Object.isNull(openedAt) && this.tried.get(reminder.id) !== reminder.dueAt;
     if (now < reminder.dueAt + Resources.reminderLateness && !reminder.isMissed) {
-      if (isKept && Object.isNull(refusal) && now < reminder.dueAt && this.tried.get(reminder.id) !== reminder.dueAt
-        && await this.callbacks.isIdleAsync(reminder.chatId)) {
-        this.tried.set(reminder.id, reminder.dueAt);
-        await this.openAsync(reminder, source);
-      }
-      return false;
-    }
-    if (reminder.reminder.repeats && isKept) {
-      if (!await this.callbacks.isIdleAsync(reminder.chatId))
-        return false;
-      await this.moveOnAsync(reminder, now);
-      if (Object.isNull(refusal))
+      if (canOpen && Object.isNull(refusal) && now < reminder.dueAt)
         await this.openAsync(reminder, source);
       return false;
     }
-    if (reminder.reminder.repeats && !Object.isNull(refusal)) {
-      await this.moveOnAsync(reminder, now);
+    if (!Object.isNull(refusal)) {
+      if (reminder.reminder.repeats)
+        await this.reminders.moveOnAsync(reminder, now);
+      else
+        await this.deliverAsync(reminder, source.id, refusal, now);
       return false;
     }
-    return await this.deliverAsync(reminder, source.id, refusal, now);
+    if (this.isBlocked(reminder, now) || (reminder.reminder.repeats && canOpen
+      && (!await this.openAsync(reminder, source) || !Object.isNull(this.openedAtOf(reminder)))))
+      return false;
+    if (Object.isNull(openedAt) && this.opened.get(reminder.id) === reminder.dueAt)
+      this.noteUnopened(reminder, SessionOpening.Ended);
+    await this.deliverAsync(reminder, source.id, null, now);
+    this.tried.delete(reminder.id);
+    this.opened.delete(reminder.id);
+    return true;
+  }
+
+  private isBlocked(reminder: SessionReminder, now: number): boolean {
+    const isLate = reminder.isMissed || now >= reminder.dueAt + Resources.reminderLateAfter;
+    return isLate ? this.following.size > 0 : this.following.has(reminder.chatId);
+  }
+
+  private openedAtOf(reminder: SessionReminder): number | null {
+    return this.services.registry.get(reminder.kind).sessionOpenedAt?.(reminder.sessionId) ?? null;
   }
 
   private async sessionOfAsync(reminder: SessionReminder, source: Message): Promise<string | null> {
@@ -154,46 +174,55 @@ export class ReminderClock {
     return provider?.enabled === false;
   }
 
-  private async moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void> {
-    const next = reminder.nextRun(now);
-    await (Object.isNull(next) ? this.reminders.removeAsync(reminder.id, transaction) : this.reminders.updateAsync(next, transaction));
-  }
-
-  private async deliverAsync(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): Promise<boolean> {
+  private async deliverAsync(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): Promise<void> {
     const at = new Date(now);
     const { prompt } = reminder.reminder;
     const text = Object.isNull(refusal) ? Resources.formatReminderWake(reminder.dueAt, prompt, at)
       : Resources.formatReminderShown(reminder.dueAt, prompt, refusal, at);
     const waiting = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reminder, reminder.chatId, sourceId, reminder.chatId,
       [reminder.id], ChatWakeState.Waiting, text, reminder.hop, at.toISOString(),
-      ChatWakes.taskViewOf(ProtocolResources.wakeReminderTask, Resources.formatReminderTime(reminder.dueAt, at), refusal, prompt));
+      ChatWakes.taskViewOf(ProtocolResources.wakeReminderTask, new Date(reminder.dueAt).toISOString(), refusal, prompt));
     const ready = waiting.settled(ChatWakeState.Ready, text, reminder.hop, reminder.turns);
     await this.services.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.moveOnAsync(reminder, now, transaction);
+      await this.reminders.moveOnAsync(reminder, now, transaction);
       await this.wakes.addAsync(waiting, transaction);
       if (Object.isNull(refusal))
         await this.wakes.updateAsync(ready, transaction);
     });
     await this.callbacks.settleSafelyAsync(reminder.chatId, () => Object.isNull(refusal) ? this.callbacks.sendWakesAsync(reminder.chatId)
       : this.own.showAsync(ready, text));
-    return Object.isNull(refusal);
   }
 
-  private async openAsync(reminder: SessionReminder, source: Message): Promise<void> {
+  private async openAsync(reminder: SessionReminder, source: Message): Promise<boolean> {
+    if (!await this.callbacks.isIdleAsync(reminder.chatId))
+      return false;
     try {
-      const chat = await this.callbacks.requireChatAsync(reminder.chatId);
-      await this.openInAsync(chat, reminder, source);
+      const opening = await this.openInAsync(await this.callbacks.requireChatAsync(reminder.chatId), reminder, source);
+      if (opening === SessionOpening.Busy || this.stopped.signal.aborted)
+        return false;
+      if (opening === SessionOpening.Opened && !Object.isNull(this.openedAtOf(reminder)))
+        this.opened.set(reminder.id, reminder.dueAt);
+      else
+        this.noteUnopened(reminder, opening === SessionOpening.Opened ? SessionOpening.Ended : opening);
     }
     catch (error) {
       this.services.log?.write(Resources.formatReminderSessionNotOpened(reminder.chatId, Resources.formatFailureKind(error)));
     }
+    this.tried.set(reminder.id, reminder.dueAt);
+    return !this.stopped.signal.aborted;
   }
 
-  private async openInAsync(chat: Chat, reminder: SessionReminder, source: Message): Promise<void> {
+  private noteUnopened(reminder: SessionReminder, opening: SessionOpening): void {
+    const reason = Resources.unopenedSessions.get(opening);
+    if (!Object.isUndefined(reason))
+      this.services.log?.write(Resources.formatReminderSessionNotOpened(reminder.chatId, reason));
+  }
+
+  private async openInAsync(chat: Chat, reminder: SessionReminder, source: Message): Promise<SessionOpening> {
     const provenance = ReplyProvenance.of(source);
     const folder = await this.callbacks.findWorkFolderAsync(chat, true);
     if (Object.isNull(folder))
-      return;
+      return SessionOpening.FolderMissing;
     const provider = await this.callbacks.findProviderAsync(provenance.providerId);
     const teammate = Object.isNull(source.teammateId) ? null : await this.services.teammates.findAsync(source.teammateId);
     const requested = (await this.callbacks.wakeRequestedAsync(source, provenance.requested))
@@ -205,7 +234,7 @@ export class ReminderClock {
     const cancel = (): void => item.run.cancel();
     this.stopped.signal.addEventListener(Resources.abortEvent, cancel, { once: true });
     try {
-      await this.own.openSessionAsync(item, folder, requested, reminder);
+      return await this.own.openSessionAsync(item, folder, requested, reminder);
     }
     finally {
       this.stopped.signal.removeEventListener(Resources.abortEvent, cancel);

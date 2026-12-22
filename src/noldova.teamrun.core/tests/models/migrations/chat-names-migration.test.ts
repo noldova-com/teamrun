@@ -133,7 +133,7 @@ export class ChatNamesMigrationTests {
       "IX_messageFacts_chatId_sequence_attachments", "IX_messageFacts_chatId_sequence_plans", "IX_messageFacts_chatId_sequence_runningSubAgents",
       "IX_messageFacts_chatId_sequence_subAgents", "IX_messageFacts_chatId_sequence_written", "IX_messageFacts_chatId_teammateId_usage",
       "IX_messages_chatId_sequence_open", "IX_messages_chatId_status", "IX_messages_chatId_updatedAt",
-      "IX_runOutputs_chatId",
+      "IX_runOutputs_chatId", "IX_sessionReminders_chatId",
       "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId"].join(","),
       await ChatNamesMigrationTests.namesAsync(connection,
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));

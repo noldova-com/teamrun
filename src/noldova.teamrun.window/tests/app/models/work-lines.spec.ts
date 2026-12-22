@@ -24,6 +24,7 @@ import { ChatDetails } from "../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { FormatterService } from "../../../src/app/services/formatter.service";
 import { OrganizationCatalog } from "../../../src/app/services/organization-catalog";
+import { TimeFormatService } from "../../../src/app/services/time-format.service";
 import { Resources } from "../../../src/resources";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { HistorySamples } from "../../fixtures/history-samples.fixture";
@@ -53,6 +54,7 @@ describe("WorkLines", () => {
   });
 
   afterEach(() => {
+    TimeFormatService.release(context);
     ChatDetails.release(context);
     ChatStoreService.release(context);
   });
@@ -122,12 +124,17 @@ describe("WorkLines", () => {
     expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => t.lead)).toEqual([Resources.formatNoReplyChats(2)]);
   });
 
-  it("lists a reminder with its time, why it started no reply and its own words", () => {
+  it("lists a reminder with its time in the person's format, why it started no reply and its own words", () => {
+    const due = new Date(new Date(at).setHours(13, 3)).toISOString();
     const wake = HistorySamples.sentWake("m0", 0, "Woken.", { wakeEnd: ProtocolResources.wakeNotStartedEnd,
-      wakeTask: { kind: ProtocolResources.wakeReminderTask, name: "07:03", ending: "its provider is turned off", text: "Check the runs." } }, []);
+      wakeTask: { kind: ProtocolResources.wakeReminderTask, name: due, ending: "its provider is turned off", text: "Check the runs." } }, []);
+    const { work } = rowsOf([wake]);
 
-    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
-      .toEqual([[WorkEntryKind.Notice, "Reminder for 07:03 · Not started: its provider is turned off", "", "Check the runs."]]);
+    expect(work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
+      .toEqual([[WorkEntryKind.Notice, "Reminder for 1:03 PM · Not started: its provider is turned off", "", "Check the runs."]]);
+    TimeFormatService.register(context);
+    context.changeSetting("desktop.timeFormat", "HH:mm");
+    expect(work.runOf(wake)?.entries[0]?.lead).toBe("Reminder for 13:03 · Not started: its provider is turned off");
   });
 
   it("names who a message from another chat went to in a chat with a team, and only who it is from in a chat without one", () => {
