@@ -31,6 +31,8 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     "a line": new WaitingPlace(true, ".work-open", t => t.from("Bob", "Bob reports.", 1)),
     "a name row": new WaitingPlace(true, ".activity-toggle", t => testing(t.own("Build it.", 1), 1)),
     "a line over the working reply": new WaitingPlace(false, ".work-open", t => testing(t.own("Build it.", 1).reply("I build it.", 1).from("Bob", "Bob reports.", 1), 3)),
+    "a line over the working reply to the person": new WaitingPlace(false, ".work-open", t =>
+      t.own("Build it.", 1).reply("I build it.", 1).from("Bob", "Bob reports.", 1).put(3, "m0", [WorkingGroup.testing], MessageStatus.Running, 2)),
     "a name row whose earlier reply was there first": new WaitingPlace(true, ".activity-toggle", t =>
       t.own("Build it.", 1).replyWithStep("I build it.", 1).put(2, "m0", [WorkingGroup.testing], MessageStatus.Running, 2)),
     "a line under a name row": new WaitingPlace(true, "nol-teamrun-work-line .work-open", t => t.own("Build it.", 1).replyWithStep("I build it.", 1).put(2, "m1", woken, MessageStatus.Running, 2))
@@ -259,5 +261,63 @@ describe("HistoryComponent with the words of messages that wait for their turn",
 
     expect(ended).toEqual([[], ["From Carol · waiting · Carol asks."]]);
     expect(rows()).toEqual([]);
+  });
+
+  describe.each(["a name row", "a line over the working reply to the person"])("on %s that was open when its reply ended and the next message's turn came", place => {
+    const row = (name: string): string => `From ${name} · waiting · ${name} asks.`;
+    const pressLineAsync = async (): Promise<void> => {
+      Required.of(feed.all(".work-open").at(-1)).click();
+      await feed.view.settleAsync();
+    };
+    const arriveAsync = async (name: string): Promise<void> => {
+      const sequence = feed.count();
+      feed.from(name, `${name} asks.`, 3);
+      await feed.receiveAsync();
+      await feed.putAsync(sequence + 1, `m${String(sequence)}`, [], MessageStatus.Pending, 3);
+    };
+
+    beforeEach(async () => {
+      const { opener } = startAt(place);
+      const first = next;
+      waits("Carol");
+      waits("Dan");
+      await feed.openAsync();
+      await feed.clickAsync(opener);
+      await feed.putAsync(first - 1, "m0", WorkingGroup.answered(1), MessageStatus.Completed, 2);
+      expect([counts(), rows()]).toEqual([[], [row("Carol"), row("Dan")]]);
+      await feed.putAsync(first + 1, `m${String(first)}`, [], MessageStatus.Running, 3);
+    });
+
+    it("has the new line alone decide about the messages that still wait", async () => {
+      const seen = [[counts(), rows()]];
+      for (let press = 0; press < 3; press++) {
+        await pressLineAsync();
+        seen.push([counts(), rows()]);
+      }
+      const closed = [["1 waiting from Dan false"], []];
+      const open = [[], [row("Dan")]];
+
+      expect(seen).toEqual([closed, open, closed, open]);
+    });
+
+    it("counts a message that comes to wait later on the closed line, and has it in view on the open one", async () => {
+      await arriveAsync("Alice");
+      const closed = [counts(), rows()];
+      await pressLineAsync();
+
+      expect([closed, [counts(), rows()]]).toEqual([[["2 waiting from Dan and Alice false"], []], [[], [row("Dan"), row("Alice")]]]);
+    });
+
+    it("counts the messages of a separate later line there", async () => {
+      feed.own("And this?", 3);
+      await feed.receiveAsync();
+      feed.reply("That too.", 3);
+      await feed.receiveAsync();
+      await arriveAsync("Alice");
+      const closed = [counts(), rows()];
+      await pressLineAsync();
+
+      expect([closed, [counts(), rows()]]).toEqual([[["1 waiting from Dan false", "1 waiting from Alice false"], []], [["1 waiting from Alice false"], [row("Dan")]]]);
+    });
   });
 });

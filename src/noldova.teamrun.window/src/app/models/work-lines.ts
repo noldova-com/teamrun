@@ -121,6 +121,10 @@ export class WorkLines {
     const direct = this.lastDirect();
     return !Object.isNull(direct) && this.isRowOpen(direct);
   });
+  private readonly isHeldByDirect: Signal<boolean> = computed(() => {
+    const direct = this.lastDirect();
+    return this.isDirectOpen() && (!Object.isNull(this.direct()) || ![...this.runs().values()].some(t => WorkLines.drawsHead(t) && WorkLines.isAfter(t, direct)));
+  });
   private readonly hasDirectWaiting: Signal<boolean> = computed(() => {
     this.source.revision();
     return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
@@ -340,14 +344,12 @@ export class WorkLines {
   }
 
   private isWaitingRevealed(run: WorkRun): boolean {
-    const direct = this.lastDirect();
     return run.waiting.length > 0 && (!this.isAfterDirect(run) && WorkLines.drawsHead(run) && this.isOpen(run)
-      || !Object.isNull(direct) && run.first.sequence > direct.sequence && this.isDirectOpen());
+      || WorkLines.isAfter(run, this.lastDirect()) && this.isHeldByDirect());
   }
 
   private isAfterDirect(run: WorkRun): boolean {
-    const direct = this.direct();
-    return !Object.isNull(direct) && run.first.sequence > direct.sequence;
+    return WorkLines.isAfter(run, this.direct());
   }
 
   private isAway(run: WorkRun): boolean {
@@ -401,6 +403,10 @@ export class WorkLines {
 
   private static drawsHead(run: WorkRun): boolean {
     return run.entries.length > 0;
+  }
+
+  private static isAfter(run: WorkRun, reply: Message | null): boolean {
+    return !Object.isNull(reply) && run.first.sequence > reply.sequence;
   }
 
   private static lastOf(run: WorkRun): number {
