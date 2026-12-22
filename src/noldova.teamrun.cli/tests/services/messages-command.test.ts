@@ -94,6 +94,29 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
+  public async leavesOutTheReplyThatWaitedForAnUrgentMessageAndListsAnEarlierMessageInstead(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m4", "c1", 3, MessageStatus.Completed);
+    const read = new Message(sample.id, sample.chatId, 3, sample.author, "m3", sample.status,
+      [new MessageDetail(0, DetailKind.Note, "The running reply read this message.", { readBy: "m2" }, SampleData.time)], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const messages = [SampleData.user("m1", "c1", 0, "Write the plan"), SampleData.reply("m2", "c1", 1, MessageStatus.Running), SampleData.user("m3", "c1", 2, "Stop"), read];
+    context.answer("teamrun.messagePage", t => {
+      const { beforeSequence, limit } = MessagePageParams.fromJson(t);
+      const earlier = messages.filter(u => Object.isNull(beforeSequence) || u.sequence < beforeSequence);
+      return new MessagePage(earlier.slice(-limit), earlier.length > limit, !Object.isNull(beforeSequence), 4).toJson();
+    });
+
+    const last = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 1 });
+    const all = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual("#2 User (Completed): Stop", last.text);
+    Assert.areEqual("#0 User (Completed): Write the plan\n#1 Provider (Running): \n#2 User (Completed): Stop", all.text);
+    const page = MessagePage.fromJson(last.value);
+    Assert.areEqual("m3 true false", `${page.messages.map(t => t.id).join()} ${page.hasEarlier} ${page.hasLater}`);
+    Assert.areEqual("null:1,3:1,null:20", context.payloadsOf("teamrun.messagePage").map(t => MessagePageParams.fromJson(t)).map(t => `${t.beforeSequence}:${t.limit}`).join());
+  }
+
+  @TestMethod
   public async stopsReadingOnAfterFiftyMessages(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     context.answer("teamrun.messagePage", t => {

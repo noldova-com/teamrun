@@ -28,6 +28,8 @@ export class PiApiKeys {
   private readonly command: ApiKeyCommand;
   private readonly marker: string;
   private readonly holds: Map<string, PiKeyHold> = new Map();
+  private readonly ending: Set<Promise<void>> = new Set();
+  private isClosed: boolean = false;
 
   public constructor(apiKeys: IProviderApiKeys | null, folder: string, command: ApiKeyCommand = new ApiKeyCommand(process.platform),
     server: ApiKeyServer = new ApiKeyServer(folder)) {
@@ -41,6 +43,8 @@ export class PiApiKeys {
     const apiKeys = this.apiKeys;
     if (Object.isNull(provider) || Object.isNull(apiKeys))
       return null;
+    if (this.isClosed)
+      throw new ProviderStoppedException(Resources.piStopped);
     const key = Resources.formatPiKeyHold(provider.id, provider.apiKeyId, provider.profileDir);
     const held = this.holds.get(key);
     if (!Object.isUndefined(held)) {
@@ -68,12 +72,36 @@ export class PiApiKeys {
     if (hold.count > 0 || this.holds.get(hold.key) !== hold)
       return;
     this.holds.delete(hold.key);
-    await this.endAsync(hold);
+    await this.followAsync(this.endAsync(hold));
   }
 
   public async dropAsync(provider: Provider): Promise<void> {
-    if (Object.isNull(this.apiKeys))
+    if (Object.isNull(this.apiKeys) || this.isClosed)
       return;
+    await this.followAsync(this.dropHoldsAsync(provider));
+  }
+
+  public async closeAsync(): Promise<void> {
+    this.isClosed = true;
+    const holds = [...this.holds.values()];
+    this.holds.clear();
+    const results = await Promise.allSettled([...this.ending, ...holds.map(t => this.endAsync(t))]);
+    const failed = results.find(t => t.status === Resources.rejectedStatus);
+    if (!Object.isUndefined(failed))
+      throw failed.reason;
+  }
+
+  private async followAsync(ending: Promise<void>): Promise<void> {
+    this.ending.add(ending);
+    try {
+      await ending;
+    }
+    finally {
+      this.ending.delete(ending);
+    }
+  }
+
+  private async dropHoldsAsync(provider: Provider): Promise<void> {
     const dropped = [...this.holds.values()].filter(t => t.provider.id === provider.id);
     for (const hold of dropped)
       this.holds.delete(hold.key);

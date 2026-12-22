@@ -11,7 +11,7 @@ import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessT
 export class WatchingProcessStarter implements IProcessStarter {
   private static readonly PROCESS_LISTINGS: readonly string[] = [Resources.psExecutable, Resources.powershellExecutable];
 
-  private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+  private readonly inner: IProcessStarter;
   private readonly onStart: (command: ProcessCommand, started: StartedProcess) => void;
 
   public readonly started: ProcessCommand[] = [];
@@ -22,8 +22,10 @@ export class WatchingProcessStarter implements IProcessStarter {
   public reading: Promise<void> = Promise.resolve();
   public reads: number = 0;
 
-  public constructor(onStart: (command: ProcessCommand, started: StartedProcess) => void) {
+  public constructor(onStart: (command: ProcessCommand, started: StartedProcess) => void,
+    inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform))) {
     this.onStart = onStart;
+    this.inner = inner;
   }
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null): StartedProcess {
