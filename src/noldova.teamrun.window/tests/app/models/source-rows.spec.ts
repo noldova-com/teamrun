@@ -47,7 +47,7 @@ describe("SourceRows", () => {
   const rowsOf = (messages: readonly Message[], hidden: readonly string[] = []): SourceRows => {
     const source = new ConversationHistorySource(new MessagePage(messages, false, false, messages.length), () => Promise.resolve([]));
     return new SourceRows(source, new SourceChoices(), store, TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)),
-      t => hidden.includes(t.id), t => FormatterService.wakeReceivedOf(t), () => [], () => true);
+      t => hidden.includes(t.id), t => FormatterService.wakeReceivedOf(t), () => [], () => true, () => false);
   };
 
   beforeEach(() => {

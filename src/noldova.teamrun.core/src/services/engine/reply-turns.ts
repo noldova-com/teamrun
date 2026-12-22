@@ -31,6 +31,7 @@ import type { LaunchServers } from "../../models/launch-servers.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import type { WorkFolder } from "../../models/work-folder.js";
@@ -208,7 +209,7 @@ export class ReplyTurns {
         await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-          this.readIdleCompaction(), scratch, extras, memories, true, edits), shared.notes, moved,
+          this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
           Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
@@ -287,7 +288,7 @@ export class ReplyTurns {
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {
     try {
-      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && t.watchedIds.includes(reply.id));
+      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && !t.isQuiet && t.watchedIds.includes(reply.id));
     }
     catch (error) {
       this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));
@@ -303,6 +304,17 @@ export class ReplyTurns {
     const servers = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
       provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
     return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
+  }
+
+  private async plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
+    if (!await run.hasLeftPlanAsync())
+      return SharedMcpSelection.none;
+    const reply = item.message;
+    const selection = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal]));
+    if (signal.aborted || !await run.hasLeftPlanAsync())
+      return SharedMcpSelection.none;
+    await run.noteServersAsync(selection.notes);
+    return selection;
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {

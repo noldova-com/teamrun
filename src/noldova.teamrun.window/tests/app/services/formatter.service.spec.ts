@@ -52,9 +52,11 @@ import { ReplyActivity } from "../../../src/app/enums/reply-activity";
 import { SegmentKind } from "../../../src/app/enums/segment-kind";
 import { StepCategory } from "../../../src/app/enums/step-category";
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
+import { AskedMessage } from "../../../src/app/models/asked-message";
 import { ChatThread } from "../../../src/app/models/chat-thread";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
+import { WakeEnding } from "../../../src/app/models/wake-ending";
 import { Resources } from "../../../src/resources";
 import { ChatDetails } from "../../../src/app/services/chat-details";
 import { FormatterService } from "../../../src/app/services/formatter.service";
@@ -94,11 +96,17 @@ describe("FormatterService", () => {
       { name: "Bob", status: MessageStatus.Completed, text: null },
       { name: 7, status: MessageStatus.Completed, text: "Done." },
       { name: "Carol", status: "Asleep", text: "Done." },
+      { name: "Erin", status: MessageStatus.Failed, text: null, ending: "failed: It broke", reason: "It broke" },
+      { name: "Finn", status: MessageStatus.Cancelled, text: null, ending: "was stopped by Ann", stop: "s1", stoppedBy: "Ann", asked: "Fix it", unread: true },
+      { name: "Gina", status: MessageStatus.Interrupted, text: null, ending: "was interrupted" },
       "Dave"
     ]));
 
     expect(read?.chatId).toBe("c2");
-    expect(read?.replies.map(t => [t.name, t.status, t.text])).toEqual([["Bob", MessageStatus.Completed, null]]);
+    expect(read?.replies.map(t => [t.name, t.status, t.text, t.ending])).toEqual([["Bob", MessageStatus.Completed, null, null],
+      ["Erin", MessageStatus.Failed, null, new WakeEnding("It broke")],
+      ["Finn", MessageStatus.Cancelled, null, new WakeEnding(null, "s1", "Ann", [new AskedMessage("Fix it", true)])],
+      ["Gina", MessageStatus.Interrupted, null, new WakeEnding(null)]]);
     expect(FormatterService.wakeReceivedOf(received("Bob"))).toBeNull();
   });
 
@@ -192,6 +200,50 @@ describe("FormatterService", () => {
       detail(1, DetailKind.Plan, "Tidy the cache", new ReplyPlan([], null, "# Tidy the cache\n\n1. Drop stale entries.").toJson())]);
 
     expect(formatter().segments(message).map(t => `${t.kind}:${t.key}`)).toEqual(shown);
+  });
+
+  it("says a web call that moved to the background still runs while its reply does, then only that it moved", () => {
+    const moved = (status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Note, "Search the web", { toolUseId: "t1", tool: "WebSearch" }),
+        detail(1, DetailKind.Note, "Still running", { toolUseId: "t1", isError: false, detached: true }), detail(2, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.note)).toEqual([Resources.stepDetachedNote, Resources.stepDetachedNote]);
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded]);
+  });
+
+  it("says a command that moved to the background ended once its result says so, while its reply still runs", () => {
+    const message = reply([detail(0, DetailKind.Command, "npm test", { toolUseId: "t1", tool: "Bash", command: "npm test" }),
+      detail(1, DetailKind.Note, "Moved", { toolUseId: "t1", isError: false, detached: false }), detail(2, DetailKind.Text, "42")], MessageStatus.Running);
+
+    const call = Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+
+    expect([call.note, call.status]).toEqual([Resources.stepDetachedNote, ToolCallStatus.Succeeded]);
+  });
+
+  it.each(["terminal_run", "terminal_write"])("says a %s step that moved to the background runs until its task ends or its reply does", tool => {
+    const callOf = (detached: boolean, status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Command, "$ npm test", { toolUseId: "t1", tool, command: "npm test", status: "completed", detached }),
+        detail(1, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+    const calls = [callOf(true, MessageStatus.Running), callOf(false, MessageStatus.Running), callOf(true, MessageStatus.Completed)];
+
+    expect(calls.map(t => t.note)).toEqual(calls.map(() => Resources.stepDetachedNote));
+    expect(calls.map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded, ToolCallStatus.Succeeded]);
+  });
+
+  it("says a sub-agent moved to the background, before the mode it was capped at", () => {
+    const noteOf = (mode: string | null, isMoved: boolean): string | null | undefined => {
+      const agent = new SubAgent("t1", "Explore", "Explore the parser", null, SubAgentStatus.Running, true).toJson() as Record<string, unknown>;
+      const message = reply([detail(0, DetailKind.SubAgent, "Explore the parser", { ...agent, ...mode === null ? {} : { mode } } as never),
+        detail(1, DetailKind.Note, "Launched", { toolUseId: "t1", isError: false, ...isMoved ? { detached: true } : {} })], MessageStatus.Running);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]).note;
+    };
+
+    expect([noteOf(null, true), noteOf("Default", true), noteOf("Default", false)])
+      .toEqual([Resources.stepDetachedNote, `${Resources.stepDetachedNote}${Resources.titleSeparator}Default`, "Default"]);
   });
 
   it("sorts a reply's steps into runs once for each version of the reply, giving a call in an earlier run its answer", () => {

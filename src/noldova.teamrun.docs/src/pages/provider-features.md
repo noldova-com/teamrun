@@ -21,7 +21,7 @@ For OpenCode, fx and Pi, **Install** works by running the tool's own installer i
 ## At a glance
 
 - **Codex and Claude Code:** rewind, compaction, plan and read-only modes, plan usage meters, and carrying on with another account when usage runs out.
-  Codex takes a message into a running reply; Claude Code answers it after.
+  Both take a message into a running reply; Claude Code does while it uses a tool.
 - **Grok:** rewind, compaction, plan and read-only modes, plan usage meters, and messages into a running reply.
 - **GitHub Copilot:** compaction, plan and read-only modes and plan usage meters; no rewind within its session, and it doesn't ask you questions.
 - **Pi:** rewind, compaction, a read-only mode and messages into a running reply; no plan mode.
@@ -44,7 +44,7 @@ The tables below have every ability: read down your provider's column.
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Works | Works | Can't | Not checked yet |
-| Steer a message into a running turn | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
+| Steer a message into a running turn | Works | Works | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
 | Chat title written by the model | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Can't | Can't |
 | Choose a model | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works |
 | Choose an effort | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Works |
@@ -63,7 +63,7 @@ The tables below have every ability: read down your provider's column.
 | A background sub-agent outlives its turn | Works | Works | Works | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
 | Stop one sub-agent | Can't | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | Follow and stop background commands | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works |
-| Move a running command to the background | Can't | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Move a running command to the background | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | TeamRun's explorer sub-agent | Can't | Works | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works | Can't | Not built yet |
 | Generated images in the reply | Works | Can't | Works | Can't | Not checked yet | Works | Can't | Works | Can't | Not checked yet | Works |
 | TeamRun's tools in a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
@@ -94,7 +94,7 @@ Commands you type in the composer starting with `/`.
 
 **Claude Code**
 
-- It can't take a message into a running turn: Claude Code answers such a message only after the reply, in a turn of its own that TeamRun doesn't show.
+- It takes a message into a running turn only while it uses a tool, and only from Claude Code 2.1.286 on; while it writes or asks you, the message waits.
 
 **Codex**
 

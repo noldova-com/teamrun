@@ -13,6 +13,7 @@ export enum PanelName {
   Projects = "Projects",
   Activity = "Activity",
   Changes = "Changes",
+  Work = "Work",
   EditedFiles = "EditedFiles",
   Plan = "Plan",
   SubAgents = "SubAgents",

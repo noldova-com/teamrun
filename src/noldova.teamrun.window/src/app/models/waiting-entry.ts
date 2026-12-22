@@ -20,6 +20,10 @@ export class WaitingEntry {
     return [this.entry, ...this.others];
   }
 
+  public get waitsByName(): boolean {
+    return this.entry.kind !== WorkEntryKind.Note;
+  }
+
   public get lead(): string {
     const entries = this.entries;
     if (entries.length === 1)
@@ -27,5 +31,10 @@ export class WaitingEntry {
     if (entries.every(t => t.kind === WorkEntryKind.Command))
       return Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length);
     return `${Resources.formatGroupedCount(entries.length)}${Resources.groupedFrom}${Resources.formatNames([...new Set(entries.flatMap(t => t.names))])}`;
+  }
+
+  public static sendersOf(waiting: readonly WaitingEntry[]): readonly string[] {
+    const entries = waiting.flatMap(t => t.entries);
+    return entries.some(t => t.names.length === 0) ? [] : [...new Set(entries.flatMap(t => t.names))];
   }
 }

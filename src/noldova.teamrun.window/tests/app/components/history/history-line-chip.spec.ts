@@ -55,6 +55,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(chip)).toEqual([label]));
   };
+  const partsOf = (extra: string, isOpen: boolean): readonly string[] => Required.of(extras.get(extra)).filter(t => !isOpen || t !== ".work-waiting");
   const isReachable = (part: HTMLElement): boolean => {
     const box = part.getBoundingClientRect();
     return [0.1, 0.5, 0.9].every(t => part.contains(document.elementFromPoint(box.left + box.width * t, box.top + box.height / 2)));
@@ -87,10 +88,11 @@ describe("HistoryComponent with the running tasks of a line", () => {
           const shown = Required.of(feed.all(chip)[0]);
           const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
             .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
-          const buttons = [...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
+          const buttons = [...partsOf(extra, isOpen), `${chip} button`].map(t => feed.all(t));
           const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
           AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, line.right);
+          expect(feed.all(".work-waiting")).toHaveLength(extra === "a waiting message" && !isOpen ? 1 : 0);
           expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
           expect(feed.all(checks)).toEqual([]);
           expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
@@ -125,7 +127,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
       await feed.openAsync();
       if (isOpen)
         await feed.clickAsync(".work-open");
-      const buttons = [".work-stop", ...Required.of(extras.get(extra))].map(t => feed.all(t));
+      const buttons = [".work-stop", ...partsOf(extra, isOpen)].map(t => feed.all(t));
       const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));

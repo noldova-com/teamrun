@@ -22,6 +22,7 @@ export class ChatDetails {
   private static readonly otherChatsShownOpen: WritableSignal<boolean> = signal(false);
   private static readonly emptyReplyTexts: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private static readonly groupedMinutes: WritableSignal<number> = signal(Resources.defaultGroupMinutes);
+  private static readonly otherChatFlagsShown: WritableSignal<number> = signal(Resources.defaultOtherChatFlags);
   private static readonly footerShownAlways: WritableSignal<boolean> = signal(false);
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
 
@@ -32,6 +33,7 @@ export class ChatDetails {
   public static readonly otherChatsOpen: Signal<boolean> = ChatDetails.otherChatsShownOpen.asReadonly();
   public static readonly emptyReplies: Signal<ReadonlySet<string>> = ChatDetails.emptyReplyTexts.asReadonly();
   public static readonly groupMinutes: Signal<number> = ChatDetails.groupedMinutes.asReadonly();
+  public static readonly otherChatFlags: Signal<number> = ChatDetails.otherChatFlagsShown.asReadonly();
   public static readonly footerAlways: Signal<boolean> = ChatDetails.footerShownAlways.asReadonly();
 
   public static register(context: IWindowPartContext): void {
@@ -42,7 +44,8 @@ export class ChatDetails {
       ChatDetails.follow(context, Resources.openFailedStepsSetting, ChatDetails.failedStepsOpened, Resources.defaultOpenFailedSteps),
       ChatDetails.followOpen(context),
       ChatDetails.followEmptyReplies(context),
-      ChatDetails.followMinutes(context),
+      ChatDetails.followNumber(context, Resources.groupMinutesSetting, ChatDetails.groupedMinutes, 0, Resources.defaultGroupMinutes),
+      ChatDetails.followNumber(context, Resources.otherChatFlagsSetting, ChatDetails.otherChatFlagsShown, 1, Resources.defaultOtherChatFlags),
       ChatDetails.followFooter(context)
     ]);
   }
@@ -58,6 +61,7 @@ export class ChatDetails {
     ChatDetails.otherChatsShownOpen.set(false);
     ChatDetails.emptyReplyTexts.set(new Set());
     ChatDetails.groupedMinutes.set(Resources.defaultGroupMinutes);
+    ChatDetails.otherChatFlagsShown.set(Resources.defaultOtherChatFlags);
     ChatDetails.footerShownAlways.set(false);
   }
 
@@ -75,13 +79,10 @@ export class ChatDetails {
     return context.onSettingChanged(Resources.messageFooterSetting, t => apply(t));
   }
 
-  private static followMinutes(context: IWindowPartContext): () => void {
-    ChatDetails.applyMinutes(context.readSetting(Resources.groupMinutesSetting));
-    return context.onSettingChanged(Resources.groupMinutesSetting, t => ChatDetails.applyMinutes(t));
-  }
-
-  private static applyMinutes(value: JsonValue | undefined): void {
-    ChatDetails.groupedMinutes.set(Number.isInteger(value) && Number(value) >= 0 ? Number(value) : Resources.defaultGroupMinutes);
+  private static followNumber(context: IWindowPartContext, name: string, shown: WritableSignal<number>, minimum: number, fallback: number): () => void {
+    const apply = (value: JsonValue | undefined): void => shown.set(Number.isInteger(value) && Number(value) >= minimum ? Number(value) : fallback);
+    apply(context.readSetting(name));
+    return context.onSettingChanged(name, t => apply(t));
   }
 
   private static followEmptyReplies(context: IWindowPartContext): () => void {

@@ -35,8 +35,8 @@ export class CodexKeyDelivery {
     return new CodexKeyTicket(provider, this.generationOf(provider), signal);
   }
 
-  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart {
-    return new CodexKeyStart(ticket, provider, CodexKeyDelivery.isKeyed(provider));
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial: boolean = false): CodexKeyStart {
+    return new CodexKeyStart(ticket, provider, CodexKeyDelivery.isKeyed(provider), isTrial);
   }
 
   public check(ticket: CodexKeyTicket): void {
@@ -49,7 +49,7 @@ export class CodexKeyDelivery {
     const barred = this.barredOf(start.provider, start.generation);
     if (!Object.isNull(barred))
       throw barred;
-    if (start.isKeyed && !start.isWanted)
+    if (start.isEnded || (start.isKeyed && !start.isWanted))
       throw new ProviderStoppedException(Resources.codexStartWithdrawn);
   }
 
