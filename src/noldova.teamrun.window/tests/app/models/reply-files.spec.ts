@@ -32,7 +32,7 @@ describe("ReplyFiles", () => {
   });
 
   it("has changes only while a file isn't back in place", () => {
-    const back = new FileChangeSummary("/repo/back.ts", "update", 0, 0, true);
+    const back = new FileChangeSummary("/repo/back.ts", "move", 0, 0, false, false, ["/repo/back.ts", "/repo/other.ts"]);
     const changesOf = (...files: readonly FileChangeSummary[]): boolean => ReplyFiles.of(reply.withFiles(files)).hasChanges;
 
     expect([ReplyFiles.of(reply).hasChanges, ReplyFiles.of(shortened).hasChanges, changesOf(back), changesOf()]).toEqual([true, true, false, false]);
