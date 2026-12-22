@@ -50,6 +50,11 @@ With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`,
 The permissions button then shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
 
 For a named teammate, what you choose applies to that teammate in this chat only.
+If the teammate follows the provider's default, you can choose that default in the list.
+If the teammate has its own model, choose that model again to follow the teammate, including later changes in **Edit teammate**.
+
+![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
+
 **Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
 Without a teammate, the picker also lets you switch to another provider.
 

@@ -252,6 +252,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A teammate's mode in one chat is its membership's `ChatMember.mode`, set with `ChatSetMemberMode`; `null` follows the teammate's own mode, and so does one its provider no longer lists, so a reply runs in the chat's mode while its provider lists it and in the teammate's otherwise, a hand-off's reply included.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
   `Teammate.settingsWith` is that one rule, which the engine, the message box, the members bar and Edit teammate share.
+  The message box offers the provider's default row only when the responder has no model of its own.
+  Choosing the teammate's own model clears the chat's choice so later edits to the teammate reach this chat.
+  After resolving model names, the engine compares the requested model, effort and speed with the stored choice in the transaction.
+  An unchanged choice adds no history line and publishes no message.
   A reply on the chat's own model keeps the teammate's context window only when that model is the teammate's own; on another it runs with the model's default.
   Moving the teammate to another provider forgets them in every chat, with its session and its mode, since its models are the provider's own.
   As with the teammate's own model, a chat's model that the provider's model list no longer names isn't cleared: its next reply still asks the provider for that model; a refresh of the list clears only a teammate's unlisted speed, mode and context window (`TeammatesService.clearUnlistedAsync`), and keeps the context window of a teammate whose model it no longer names.
