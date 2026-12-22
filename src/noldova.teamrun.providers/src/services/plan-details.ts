@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, PlanStep, type PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
 
@@ -34,6 +34,15 @@ export class PlanDetails {
       return null;
     const plan = new ReplyPlan([], null, text, rejected, approved);
     return new TurnDetail(DetailKind.Plan, plan.title!, plan.toJson(), Resources.planTextDetailId);
+  }
+
+  public static further(request: JsonObject | readonly JsonValue[], ownFields: readonly string[]): JsonObject {
+    const rest = PlanDetails.without(request, ownFields);
+    return Object.keys(rest).length === 0 ? {} : { [Resources.inputField]: rest };
+  }
+
+  public static without(fields: JsonObject | readonly JsonValue[], names: readonly string[]): JsonObject {
+    return Object.fromEntries(Object.entries(fields).filter(([name]) => !names.includes(name)));
   }
 
   public static decisions(approveId: string, keepId: string): readonly ApprovalOption[] {

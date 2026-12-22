@@ -1226,6 +1226,21 @@ export class Resources {
     ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalPlanField: string = "plan";
+  public static readonly planHiddenParts: readonly RegExp[] = [
+    /^[ \t>*+\-\d.)]*\[(?:[^[\]\\]|\\[\s\S])+\]:/mu,
+    /&(?!(?:amp|lt|gt|quot|apos|nbsp);)(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/iu,
+    /!\[/u,
+    /\[\s*\]\(/u,
+    /\]\(\s*</u,
+    /\]\((?:[^()\\]|\\[\s\S]|\([^()]{0,999}\)){0,999}\s["'(]/u,
+    /\]\([^()]{0,999}\([^()]{0,999}\(/u,
+    /\]\(\s*(?!(?:https?|mailto|file):)[a-z][a-z\d+.\-]+:(?!\d)/iu,
+    /^[ \t>*+\-\d.)]*(?:`{3,}[ \t]*[^\s`]+[ \t]+[^\s`]|~{3,}[ \t]*[^\s~]\S*[ \t]+\S)/mu
+  ];
+  public static readonly planTableDelimiter: RegExp = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/u;
+  public static readonly planTableEdges: RegExp = /^[ \t>]*\|?|\|$/gu;
+  public static readonly planTableCellEnd: RegExp = /(?<!\\)\|/u;
+  public static readonly planAsWrittenNote: string = "Shown as written, since formatting would hide part of this plan.";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;

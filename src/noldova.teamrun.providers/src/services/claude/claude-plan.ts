@@ -38,9 +38,8 @@ export class ClaudePlan {
     const shown = PlanDetails.text(plan);
     if (Object.isNull(shown) || !Object.isString(plan))
       return null;
-    const rest = Object.fromEntries(Object.entries(input).filter(([name]) => !Resources.claudePlanOwnFields.includes(name)));
     return new ApprovalAsk(requestId, ApprovalKind.Plan, toolName, shown.text,
-      { [Resources.planField]: plan, ...Object.keys(rest).length === 0 ? {} : { [Resources.inputField]: rest }, ...further },
+      { [Resources.planField]: plan, ...PlanDetails.further(input, Resources.claudePlanOwnFields), ...further },
       PlanDetails.decisions(Resources.claudeAllowDecision, Resources.claudeDenyDecision));
   }
 

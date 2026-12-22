@@ -108,8 +108,7 @@ export class ApprovalPermission {
   }
 
   public static planOf(approval: Approval): string | null {
-    const plan = approval.kind === ApprovalKind.Plan ? ApprovalPermission.payloadTextOf(approval, Resources.approvalPlanField) : null;
-    return Object.isNull(plan) ? null : UnseenCharacters.escapeFileText(plan);
+    return approval.kind === ApprovalKind.Plan ? ApprovalPermission.payloadTextOf(approval, Resources.approvalPlanField) : null;
   }
 
   public static subAgentOf(approval: Approval): string | null {

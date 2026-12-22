@@ -11,12 +11,23 @@
   min-width: 0;
 }
 
-.nol-teamrun-plan-further {
-  margin: var(--nol-space-2) 0 0;
+.nol-teamrun-plan-note {
+  margin: 0 0 var(--nol-space-2);
   color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+:is(.nol-teamrun-plan-written, .nol-teamrun-plan-further) {
+  margin: 0;
   font-family: var(--nol-font-mono);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.nol-teamrun-plan-further {
+  margin-block-start: var(--nol-space-2);
+  color: var(--nol-text-muted);
 }

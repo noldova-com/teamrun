@@ -44,6 +44,40 @@ export class CursorPlanReaderTests {
   }
 
   @TestMethod
+  public saysEveryStepAndWhateverElseTheRequestHoldsBesideThePlan(): void {
+    const read = (value: JsonObject): JsonObject => CursorPlanReaderTests.reader.read(JsonReader.fromValue({ sessionId: "s", toolCallId: "p1", plan: "# Tidy", ...value })).further;
+
+    Assert.areEqual(JSON.stringify([
+      { Steps: ["Drop stale entries (completed)", "Rebuild", "  then check (in progress)", "Later", "  Ship", "  Tell {\"owner\":\"Ann\"}"].join("\n"),
+        input: { name: "Tidy", overview: "Less to read" } },
+      { Steps: "{\"content\":3}\n{\"goal\":\"Speed\"}\n  Check" },
+      {},
+      {}
+    ]), JSON.stringify([
+      read({ name: "Tidy", overview: "Less to read", todos: [{ id: "a", content: "Drop stale entries", status: "completed" }, { id: "b", content: "Rebuild\nthen check", status: "in_progress" }],
+        phases: [{ name: "Later", todos: [{ id: "c", content: "Ship", status: "pending" }, { id: "d", content: "Tell", owner: "Ann" }] }] }),
+      read({ todos: [{ id: "a", content: 3, status: "completed" }], phases: [{ goal: "Speed", todos: [{ content: "Check" }] }] }),
+      read({ todos: [{ id: "a", status: "completed" }, { id: "b", content: " ", status: "completed" }], phases: [{}] }),
+      read({})
+    ]));
+  }
+
+  @TestMethod
+  public async asksAboutAStepOnlyAPhaseHoldsWithBothAnswersUnchanged(): Promise<void> {
+    const run = async (decision: string): Promise<string> => {
+      const listener = new RecordingTurnListener();
+      listener.decisions.push(decision);
+      const reply = await (await CursorPlanReaderTests.turnAsync(listener)).onRequest("7", CursorPlanReaderTests.method, JsonReader.fromValue({ sessionId: "cursor-session",
+        toolCallId: "p1", plan: "# Tidy", phases: [{ name: "Later", todos: [{ id: "c", content: "Remove the old backups", status: "pending" }] }] }));
+      return [JSON.stringify(reply), ...listener.asks.map(t => JSON.stringify(t.payload))].join(" ");
+    };
+
+    const asked = JSON.stringify({ plan: "# Tidy", Steps: "Later\n  Remove the old backups" });
+    Assert.areEqual(JSON.stringify([`{"outcome":{"outcome":"accepted"}} ${asked}`, `{"outcome":{"outcome":"rejected"}} ${asked}`]),
+      JSON.stringify([await run(Resources.acpApprovePlanOption), await run(Resources.acpKeepPlanningOption)]));
+  }
+
+  @TestMethod
   public answersAcceptedForAnApprovedPlanRejectedForARefusedOneAndCancelledOtherwise(): void {
     const reply = (approved: boolean | null): string => JSON.stringify(CursorPlanReaderTests.reader.reply(JsonReader.fromValue({}), approved));
 
@@ -68,7 +102,8 @@ export class CursorPlanReaderTests {
     };
 
     const asked = `cursor-session:7 Plan create_plan Tidy the cache ${Resources.acpApprovePlanOption}=${Resources.approvePlanLabel}:Approved/` +
-      `${Resources.acpKeepPlanningOption}=${Resources.keepPlanningLabel}:Denied ${JSON.stringify({ plan: CursorPlanReaderTests.plan()["plan"] })}`;
+      `${Resources.acpKeepPlanningOption}=${Resources.keepPlanningLabel}:Denied ${JSON.stringify({ plan: CursorPlanReaderTests.plan()["plan"], Steps: "Drop stale entries",
+      input: { name: "Tidy" } })}`;
     Assert.areEqual(JSON.stringify([
       `{"outcome":{"outcome":"accepted"}} | text:open,steps:1,text:approved | ${asked} | cursor-session`,
       `{"outcome":{"outcome":"rejected"}} | text:open,steps:1,text:refused | ${asked} | `,

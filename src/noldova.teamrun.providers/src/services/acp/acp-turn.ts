@@ -633,7 +633,7 @@ export class AcpTurn implements IAcpClientListener {
     const cancel = new AbortController();
     this.asking.set(id, cancel);
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`, ApprovalKind.Plan, reader.nativeKind, shown.text,
-      { [Resources.planField]: plan.text }, PlanDetails.decisions(Resources.acpApprovePlanOption, Resources.acpKeepPlanningOption)), cancel.signal).catch((error: unknown) => {
+      { [Resources.planField]: plan.text, ...plan.further }, PlanDetails.decisions(Resources.acpApprovePlanOption, Resources.acpKeepPlanningOption)), cancel.signal).catch((error: unknown) => {
       if (FailureDescriber.isClosedRun(error) || cancel.signal.aborted)
         return null;
       throw error;

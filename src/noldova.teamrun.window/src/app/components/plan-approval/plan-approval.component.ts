@@ -6,9 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OutputEmitterRef, input, output } from "@angular/core";
+import { Component, type InputSignal, type OutputEmitterRef, type Signal, computed, input, output } from "@angular/core";
 import type { LinkOpenEvent, MentionCandidate } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
+
+import { Resources } from "../../../resources";
+import { PlanSource } from "../../models/plan-source";
+import { UnseenCharacters } from "../../models/unseen-characters";
 
 @Component({
   selector: "nol-teamrun-plan-approval",
@@ -22,4 +26,7 @@ export class PlanApprovalComponent {
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
   public readonly fileActivate: OutputEmitterRef<string> = output<string>();
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly written: Signal<string | null> = computed(() => PlanSource.hidesPart(this.plan()) ? UnseenCharacters.escapeFileText(this.plan()) : null);
 }

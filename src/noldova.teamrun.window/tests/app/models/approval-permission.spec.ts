@@ -236,7 +236,7 @@ describe("ApprovalPermission", () => {
     expect(request.options.map(t => t.label)).toEqual(["Allow\\u{200B}", "Deny\\u{202E}"]);
   });
 
-  it("heads a plan by what it asks, tells only what stands beside the plan, and gives the plan with its unseen characters by their codes", () => {
+  it("heads a plan by what it asks, tells only what stands beside the plan, and gives the plan as it is", () => {
     const flip = String.fromCodePoint(0x202e);
     const plan = `# Move the cache\n\n1. Move\tit${flip}.`;
     const ask = (kind: ApprovalKind, payload: JsonValue): Approval => new Approval("ap1", "m2", kind, "ExitPlanMode", "Move the cache", payload, SampleData.approval.options,
@@ -250,7 +250,7 @@ describe("ApprovalPermission", () => {
       ["Approve the plan", "Claude Code · plan", `${Resources.askReasonLabel}: To go on\nallowedPrompts: ["run tests"]`, "Explorer asks"],
       ["Approve the plan", "Claude Code · plan", "Move the cache\nKind: ExitPlanMode", null]]);
     expect(requests[3]?.details).toContain("plan:");
-    expect(asked.map(t => ApprovalPermission.planOf(t))).toEqual([...Array.from({ length: 2 }, () => `# Move the cache\n\n1. Move\tit${UnseenCharacters.escape(flip)}.`), null, null]);
+    expect(asked.map(t => ApprovalPermission.planOf(t))).toEqual([plan, plan, null, null]);
   });
 
   it("leaves the risk unknown, so a deny is the default, and heads each request by its kind", () => {

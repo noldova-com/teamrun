@@ -2352,6 +2352,12 @@ export class Resources {
   public static readonly cursorCreatePlanTool: string = "create_plan";
   public static readonly cursorTodosField: string = "todos";
   public static readonly cursorPhasesField: string = "phases";
+  public static readonly cursorToDoOwnFields: readonly string[] = [Resources.idField, Resources.contentField, Resources.statusField];
+  public static readonly cursorPhaseOwnFields: readonly string[] = [Resources.nameField, Resources.cursorTodosField];
+  public static readonly cursorPendingStatus: string = "pending";
+  public static readonly planRequestOwnFields: readonly string[] = [Resources.sessionIdField, Resources.acpToolCallIdField, Resources.acpMetaField, Resources.planField, Resources.xaiPlanContentField];
+  public static readonly planStepsLabel: string = "Steps";
+  public static readonly planStepIndent: string = "  ";
   public static readonly cursorUpdateToDosMethods: readonly string[] = ["cursor/update_todos"];
   public static readonly cursorMergeField: string = "merge";
   public static readonly cursorAcceptedOutcome: string = "accepted";
@@ -4376,6 +4382,10 @@ export class Resources {
 
   public static formatTreeListingFailed(source: string, milliseconds: number, failure: string, phases: string | null = null): string {
     return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}${Object.isNull(phases) ? "" : `; ${phases}`}).`;
+  }
+
+  public static formatPlanStepStatus(status: string): string {
+    return `(${status.replaceAll("_", Resources.space)})`;
   }
 
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string {

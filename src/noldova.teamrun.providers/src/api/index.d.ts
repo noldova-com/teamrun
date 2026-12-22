@@ -5989,6 +5989,18 @@ export declare class Resources {
   public static readonly cursorTodosField: string;
   /** The `cursor/create_plan` field that groups to-dos into named phases: `phases`. */
   public static readonly cursorPhasesField: string;
+  /** The fields of a Cursor to-do its line in a plan's approval says in words, or that only name it: its id, content and status. */
+  public static readonly cursorToDoOwnFields: readonly string[];
+  /** The fields of a phase of Cursor's plan its lines in the plan's approval say in words: its name and to-dos. */
+  public static readonly cursorPhaseOwnFields: readonly string[];
+  /** The status of a Cursor to-do not started yet, which a plan's approval doesn't name: `pending`. */
+  public static readonly cursorPendingStatus: string;
+  /** The fields of an ACP agent's plan request its approval doesn't list again: the session's and the tool call's id, `_meta` and the plan itself. */
+  public static readonly planRequestOwnFields: readonly string[];
+  /** The field of a plan approval's payload with the steps the provider sent beside the plan, and their name on the card: `Steps`. */
+  public static readonly planStepsLabel: string;
+  /** What a phase's steps, and a step's further lines, start with in a plan approval's steps. */
+  public static readonly planStepIndent: string;
   /** The notification Cursor sends its to-do list with as it works: `cursor/update_todos`. */
   public static readonly cursorUpdateToDosMethods: readonly string[];
   /** The `cursor/update_todos` field that says whether its to-dos update the list by id rather than replace it: `merge`. */
@@ -7319,6 +7331,8 @@ export declare class Resources {
    * @param phases Its phases, from `formatListingPhases`.
    */
   public static formatTreeListing(source: string, milliseconds: number, phases: string): string;
+  /** Where a step of a plan to approve stands, after its text, such as `(in progress)`. */
+  public static formatPlanStepStatus(status: string): string;
 
   /**
    * The phases a listing on Windows reached, from the lines its script printed: how long a new PowerShell took to start the script, then the CIM
@@ -12708,6 +12722,19 @@ export declare class PlanDetails {
   public static text(text: unknown, rejected?: boolean, approved?: boolean): TurnDetail | null;
 
   /**
+   * What a plan's approval says beside the plan: whatever else the provider's request holds, as the payload's `input`.
+   * @param request The provider's request.
+   * @param ownFields The request's fields the approval already says, or that say nothing to a person.
+   * @returns The payload's `input`, or no field when nothing is left.
+   */
+  public static further(request: JsonObject | readonly JsonValue[], ownFields: readonly string[]): JsonObject;
+
+  /**
+   * An object without some of its fields.
+   */
+  public static without(fields: JsonObject | readonly JsonValue[], names: readonly string[]): JsonObject;
+
+  /**
    * The two answers to a request to approve a plan: Approve plan and Keep planning.
    * @param approveId The id of the option that approves the plan, as the provider's adapter reads it.
    * @param keepId The id of the option that refuses it, so the provider plans on.
@@ -15179,7 +15206,8 @@ export declare class CursorPlanReader implements IAcpPlanReader {
   public readonly leavesPlan: boolean;
   /**
    * The request's `plan` as the plan text, and its `todos`, then each phase's, as steps, a status Cursor's ACP documents don't name read as
-   * pending.
+   * pending. Its `further` lists each to-do and phase as a line of text, with its status and whatever else it holds, under `Steps`, and the rest of
+   * the request as the payload's `input`, so the person approves nothing unseen.
    * @throws JsonException when the plan is missing or blank, or a to-do list isn't an array of objects.
    */
   public read(params: JsonReader): AcpPlan;
@@ -16693,7 +16721,9 @@ export declare class AcpPlan {
   public readonly text: string;
   /** The plan's to-dos, in order; empty when the plan names none. */
   public readonly steps: readonly PlanStep[];
-  public constructor(text: string, steps: readonly PlanStep[]);
+  /** What the plan's approval says beside the plan, as fields of its payload; empty when the request holds nothing else. */
+  public readonly further: JsonObject;
+  public constructor(text: string, steps: readonly PlanStep[], further?: JsonObject);
 }
 
 /**
