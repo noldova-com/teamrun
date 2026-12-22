@@ -17,7 +17,7 @@ export class ReplyPart {
 
   public constructor(public readonly members: readonly Message[], public readonly workers: readonly Message[], public readonly isUnderLine: boolean = false,
     public readonly unreadBefore: number | null = null, public readonly unreadAfter: number | null = null, groupEnd: number | null = null,
-    public readonly lines: readonly WorkRun[] = []) {
+    public readonly lines: readonly WorkRun[] = [], public readonly counted: readonly Message[] = members) {
     this.first = members.reduce(first => first);
     this.last = members.reduce((_, member) => member);
     this.groupEnd = groupEnd ?? this.last.sequence;
@@ -25,7 +25,7 @@ export class ReplyPart {
 
   public equals(other: ReplyPart): boolean {
     return this.isUnderLine === other.isUnderLine && this.unreadBefore === other.unreadBefore && this.unreadAfter === other.unreadAfter
-      && ReplyPart.areSame(this.members, other.members) && ReplyPart.areSame(this.workers, other.workers)
+      && ReplyPart.areSame(this.members, other.members) && ReplyPart.areSame(this.workers, other.workers) && ReplyPart.areSame(this.counted, other.counted)
       && ReplyPart.areSame(this.lines.flatMap(t => t.messages), other.lines.flatMap(t => t.messages));
   }
 

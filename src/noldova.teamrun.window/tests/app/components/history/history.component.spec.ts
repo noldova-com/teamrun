@@ -2626,7 +2626,7 @@ describe("HistoryComponent", () => {
       expect(none).toEqual([false, false, false]);
     });
 
-    it("joins a reply 9 minutes 59 seconds after the one before under that reply's name row, gives a stopped reply and the one after it their own, a send from outside its own avatar and name line, and lists sends from other chats on one line",
+    it("joins a reply 9 minutes 59 seconds after the one before under that reply's name row, gives a stopped reply its own, which also counts what the reply after it still runs, a send from outside its own avatar and name line, and lists sends from other chats on one line",
       async () => {
         const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Nearly ten minutes on.", "Stopped there.",
           "Running the checks.", "Can you look?", "Still there?", "From the other chat.", "From outside.", "Outside again."] as const;
@@ -2647,7 +2647,7 @@ describe("HistoryComponent", () => {
         fixture.componentRef.setInput("chatId", "c3");
         await feed.openAsync("c3");
         await Wait.until(() => expect(rows.replyOf(outsideAgain)).toBeDefined());
-        await Wait.until(() => expect(rows.replyOf(checking)?.querySelector(".nol-teamrun-running-tasks")).not.toBeNull());
+        await Wait.until(() => expect([stopped, checking].map(t => rows.replyOf(t)?.querySelectorAll(".nol-teamrun-running-tasks").length)).toEqual([1, 0]));
         await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line")).toHaveLength(1));
         await feed.settleAsync();
         await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line .work-entry .work-text")).toHaveLength(3));
@@ -2656,7 +2656,7 @@ describe("HistoryComponent", () => {
         const sent: readonly string[] = [asked, again, elsewhere];
 
         expect(texts.filter(t => !sent.includes(t)).map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)]))
-          .toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [false, 1], [false, 1]]);
+          .toEqual([[false, 1], [true, 0], [false, 1], [true, 0], [false, 1], [false, 1]]);
         expect([ReplyRows.textOf(opened, ".sent-toggle").map(t => t.replaceAll(/\s+/gu, " ")),
           ReplyRows.textOf(opened, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")),
           opened.querySelectorAll(".nol-avatar, .nol-message-author").length]).toEqual([["3 messages from Alice"], sent.map(t => `From Alice · ${t}`), 0]);

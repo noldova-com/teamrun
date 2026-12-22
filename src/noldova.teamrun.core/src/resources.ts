@@ -196,6 +196,9 @@ export class Resources {
   public static readonly deleteTeammate: string = "DELETE FROM teammates WHERE id = ?";
   public static readonly selectMembersByChat: string = "SELECT json FROM chatTeammates WHERE chatId = ? ORDER BY joinedAt, rowid";
   public static readonly selectMembersByTeammate: string = "SELECT json FROM chatTeammates WHERE teammateId = ? ORDER BY joinedAt, rowid";
+  public static readonly selectChatSettingsByTeammate: string =
+    "SELECT m.json AS json, json_extract(c.json, '$.title') AS title FROM chatTeammates m JOIN chats c ON c.id = m.chatId WHERE m.teammateId = ? "
+    + "AND (json_extract(m.json, '$.mode') IS NOT NULL OR json_extract(m.json, '$.settings') IS NOT NULL) ORDER BY c.updatedAt DESC, c.rowid DESC";
   public static readonly selectMember: string = "SELECT json FROM chatTeammates WHERE chatId = ? AND teammateId = ?";
   public static readonly selectMembersWithSessionsByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "

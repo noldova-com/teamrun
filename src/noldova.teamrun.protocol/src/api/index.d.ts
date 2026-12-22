@@ -1472,7 +1472,12 @@ export declare enum MethodName {
    * Reads what a teammate worked on: the folder of the chat it last answered in, every folder of a chat it answered in, and the Markdown and
    * text files its replies created or changed. Parameters: `TeammateIdParams`. Result: `TeammateWork`.
    */
-  TeammateWorkRead = "TeammateWorkRead"
+  TeammateWorkRead = "TeammateWorkRead",
+  /**
+   * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
+   * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
+   */
+  TeammateChatSettingsList = "TeammateChatSettingsList"
 }
 
 /**
@@ -15060,6 +15065,12 @@ export declare class Teammate {
    * `resetsSoonestFirst` when false.
    */
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject;
+  /**
+   * Returns the model, effort and speed the teammate's replies in a chat run with.
+   * @param chosen The chat's own settings for the teammate, or `null` when it has none.
+   * @returns The chat's settings with each one left out filled from the teammate's own, where `null` is the provider's or the model's default.
+   */
+  public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
   public toJson(): JsonObject;
 }
@@ -16101,11 +16112,11 @@ export declare class ChatMemberModeParams {
 
 /** A teammate's own model, effort and speed in one chat. */
 export declare class ChatMemberSettings {
-  /** The model id, or `null` for the provider's default model. */
+  /** The model id, or `null` for the teammate's own model. */
   public readonly model: string | null;
-  /** The effort level, or `null` for the model's default. */
+  /** The effort level, or `null` for the teammate's own effort. */
   public readonly effort: string | null;
-  /** The speed id, or `null` for the model's default speed; `null` by default. */
+  /** The speed id, or `null` for the teammate's own speed; `null` by default. */
   public readonly speed: string | null;
   /**
    * Creates a validated immutable value.
@@ -16115,6 +16126,8 @@ export declare class ChatMemberSettings {
 
   /** Reads a wire value, one without `speed` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
+  /** Returns the settings replies in the chat run with: these, with each `null` filled from the teammate's own. */
+  public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -17362,6 +17375,47 @@ export declare class ContextUsage {
    * @throws ArgumentException when the count isn't a non-negative safe integer.
    */
   public static throwIfNotCount(value: number, name: string): void;
+}
+
+/**
+ * What a teammate uses in one chat instead of its own settings, as `TeammateChatSettingsList` returns it.
+ */
+export declare class TeammateChatSettings {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * The chat's title.
+   */
+  public readonly title: string;
+  /**
+   * The permission mode chosen in the chat, or null when the teammate's own applies there.
+   */
+  public readonly mode: string | null;
+  /**
+   * The model, effort and speed chosen in the chat, or null when the teammate's own apply there.
+   */
+  public readonly settings: ChatMemberSettings | null;
+
+  /**
+   * Initializes what the teammate uses in the chat.
+   * @throws ArgumentException when the id, the title or a given mode is blank.
+   */
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null);
+
+  /**
+   * Reads what the teammate uses in the chat from untrusted JSON.
+   * @param value The untrusted value, with `chatId`, `title`, `mode` and `settings`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or has another type.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateChatSettings;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
