@@ -683,6 +683,7 @@ It answers the GitHub module's requests to github.com and api.github.com: a devi
 On macOS the fixture starts the app with `--use-mock-keychain`, so saving the token never waits on a Keychain prompt.
 An ACP registry double stands in for the live ACP registry in every spec: `tests/e2e/fixtures/acp-registry-double.ts`, which the fixture loads with `-r` after a spec's own doubles on each start and which reaches the runtime the same two ways.
 It answers the registry's address with `tests/e2e/fixtures/acp-registry.json` and each icon that file lists with `tests/e2e/fixtures/acp-registry-icon.svg`, and refuses and logs any other request to the registry's host, whether through `fetch` or a TLS connection such as `https.get` makes, so no spec waits on the network for the registry.
+It also answers the addresses the browser's ad blocking downloads its filter lists and scriptlets from with 503, so in every spec those downloads fail and nothing is blocked; a spec that needs blocking puts its own rules in place before it starts the app, with `StoredFilters.writeAsync` of `tests/e2e/fixtures/stored-filters.ts`.
 The fixture reads that log once the app has ended, and a spec that passed fails when the log holds a refused request; the log is attached to each spec's results as `acp-registry.log`.
 
 ### Antigravity latest

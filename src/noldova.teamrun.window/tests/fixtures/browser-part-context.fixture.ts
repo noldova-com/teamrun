@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { StatusBarItem, type CommandContribution, type DocumentContribution, type StatusBarItemContribution } from "@noldova/desktop.window";
+import {
+  StatusBarItem, type CommandContribution, type DocumentContribution, type SettingsPageContribution, type SettingsRow, type StatusBarItemContribution
+} from "@noldova/desktop.window";
 
 import { RecordingWindowPartContext } from "./recording-window-part-context.fixture";
 
@@ -23,6 +25,14 @@ export class BrowserPartContext extends RecordingWindowPartContext {
     const registered = new StatusBarItem(item, () => undefined);
     this.statusBarItems.push(registered);
     return registered;
+  }
+
+  public override registerSettingsPage(page: SettingsPageContribution): void {
+    this.settingsPages.push(page);
+  }
+
+  public override setSettingsRows(page: string, rows: readonly SettingsRow[]): void {
+    this.settingsRows.set(page, [...rows]);
   }
 
   public override onDocumentClosed(_name: string, listener: (instance: string) => void): () => void {
