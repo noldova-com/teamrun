@@ -27,8 +27,8 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
   UsageLimit } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow, ReplyUsage }
-  from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow,
+  ReplyPlan, ReplyUsage } from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionAnswer, QuestionOption, ReplyAction,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -52,6 +52,7 @@ import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
+import { PlanDetails } from "../plan-details.js";
 import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
@@ -504,8 +505,12 @@ export class ClaudeTurn {
       const allowed = this.allowed.has(block.tool_use_id);
       const detail = plan.noteResult(block.tool_use_id, block.is_error ?? false, structured, this.denied.has(block.tool_use_id), allowed);
       await this.reportPlanAsync(detail, parent);
-      if (allowed && !Object.isNull(detail) && Object.isNull(parent) && await this.listener.onPlanLeavingAsync?.() === true)
+      if (!allowed || Object.isNull(detail) || !Object.isNull(parent))
+        return;
+      if (await this.listener.onPlanLeavingAsync?.() === true)
         this.leavePlanMode();
+      else
+        await this.reportPlanAsync(PlanDetails.text(ReplyPlan.fromJson(detail.payload).text, true));
       return;
     }
 

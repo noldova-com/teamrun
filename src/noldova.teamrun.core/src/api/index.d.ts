@@ -3876,6 +3876,10 @@ export declare class Resources {
    */
   public static readonly planFirstBeforeLaunch: string;
   /**
+   * The note on a reply that goes on planning because Plan first was turned on after the person approved its plan.
+   */
+  public static readonly planApprovalWithdrawn: string;
+  /**
    * The refusal of a send whose Starts changed before the person allowed it.
    */
   public static readonly sendChangedBeforeAllowed: string;
@@ -14400,7 +14404,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Notes which of the chat's Plan first requests came before the person approved a plan, so a later one withdraws that approval. A card that
-   * doesn't hand in a plan is left alone.
+   * doesn't hand in a plan is left alone. A handed teammate's card is told by its own provider's `planExitKind`, not by the reply's.
    * @param approval The card the person approved.
    * @param planVersion The gate's {@link ModeGate.planVersion} when the decision arrived.
    */
@@ -14408,7 +14412,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it. A turn may not leave, and goes on
-   * planning, once the person turned Plan first on after approving its plan.
+   * planning, once the person turned Plan first on after approving its plan; a note in the reply then says so.
    * @param helper The id of the helper whose turn leaves it, or `null` (the default) for the reply's own turn.
    * @returns Whether the turn may leave.
    */

@@ -392,7 +392,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
     const gated = this.gated;
-    const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.gate.decisionPathOf(gated.kind, approval.nativeKind);
+    const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.decisionPathOf(this.gate, gated, approval);
     for (;;) {
       const verdict = await this.grantVerdictAsync(path, this.helperApprovals.get(approval.id) ?? null);
       if (!Object.isNull(verdict.refusal) || this.readOnlyAsks.has(approval.id))
@@ -430,7 +430,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public notePlanDecision(approval: Approval, planVersion: number): void {
     const gated = this.gated;
-    if (!Object.isNull(this.gate) && !Object.isNull(gated) && this.gate.decisionPathOf(gated.kind, approval.nativeKind) === ModeGatePath.PlanExit)
+    if (!Object.isNull(this.gate) && !Object.isNull(gated) && this.decisionPathOf(this.gate, gated, approval) === ModeGatePath.PlanExit)
       this.planDecisions.set(this.helperApprovals.get(approval.id) ?? null, planVersion);
   }
 
@@ -438,8 +438,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const grant = this.ceiling.grantLeave();
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
     if (Object.isNull(verdict.refusal)) {
-      if (this.plansAgain(helper))
+      if (this.plansAgain(helper)) {
+        await this.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.planApprovalWithdrawn, null, null, helper));
         return false;
+      }
       if (Object.isNull(helper))
         this.leaveGrant = grant;
       return true;
@@ -475,6 +477,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public trackHelper(helper: ITrackedSubAgent): void {
     this.helpers.set(helper.id, helper);
+  }
+
+  private decisionPathOf(gate: ModeGate, gated: ModeGateItem, approval: Approval): ModeGatePath {
+    const item = this.itemOf(ModeGatePath.ApprovalDecision, gated, this.helperApprovals.get(approval.id) ?? null);
+    return gate.decisionPathOf(Object.isNull(item.planner) ? item.kind : item.planner.kind, approval.nativeKind);
   }
 
   private plansAgain(helper: string | null): boolean {

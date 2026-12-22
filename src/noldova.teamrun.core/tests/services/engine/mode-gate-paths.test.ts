@@ -338,6 +338,7 @@ export class ModeGatePathsTests {
 
     Assert.areEqual([first, "true,true"].join("|"), leaves.join("|"));
     Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(planned));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.planApprovalWithdrawn));
     Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
   }
 

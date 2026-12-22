@@ -3756,6 +3756,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - Grant paths, the asks and the send, take a `ModeGateVerdict`: a teammate whose own mode only reads, or a run that plans first, is refused without stopping its run, since nothing that needs permission may run for it before its plan is approved, and its card is denied or cancelled.
   The plan's approval itself is TeamRun's own (`approvePlanAsync`), not a card, and a question card is no grant: its answers always reach the provider.
   A helper's ask goes through its reply's gate, but a handed teammate's is judged by its own planning: each `SubAgentRun` registers with its reply (`ReplyRun.trackHelper`), and a handed one gives a `HelperPlanner`, so the item carries the helper's own planning and the gate reads Plan first for that teammate's id and kind, as `handedAsync` did when it launched (#1264).
+  Its plan's card is told from its other cards by its own provider's `planExitKind`, so a teammate of another provider than the reply's can have its plan approved (#1763).
+  An approval that Plan first withdraws leaves a note in the reply (`Resources.planApprovalWithdrawn`), and each adapter then stores the plan as not approved.
   Every other refusal stops the run.
 - `ModeGate.verdictAsync` keeps a generation per teammate and per chat, bumped by `ChatEngine.modeChanged` before and after a mode change, a teammate update or the Plan first toggle; it checks again when the generation moved while the ceiling was read.
   Each verdict carries the generation it read, and `ReplyRun` checks it again synchronously as it resumes, so a change queued between the check and its use checks again.
