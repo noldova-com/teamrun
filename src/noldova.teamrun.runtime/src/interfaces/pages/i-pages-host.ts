@@ -18,5 +18,11 @@ export interface IPagesHost {
 
   authorOf(call: ToolCall): PageAuthor;
 
+  findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
   hasChatAsync(chatId: string): Promise<boolean>;
+
+  deletedChatsAsync(): Promise<readonly string[]>;
+
+  pagesRemovedAsync(chatId: string): Promise<void>;
 }
