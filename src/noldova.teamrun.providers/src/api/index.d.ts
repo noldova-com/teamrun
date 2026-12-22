@@ -18128,8 +18128,9 @@ export declare class CursorAgent implements IAcpAgent {
  * is the person's own, made with `fx login` in a TeamRun terminal; signed out, its
  * `initialize` refuses with `-32600` naming `fx login`, which `isSignedOutRefusal` reads as signed out; any other refusal stays an error with fx's words. Its Auto, Ask and Full access modes, its `model` and `effort`
  * config options, a resumed session, images and team MCP servers over stdio and HTTP go through the shared adapter; its `provider` option stays
- * as the person's fx has it. It reports each reply's tokens with `FxUsageReader`; it can't fork, compact, report plan usage, follow sub-agents or
- * stop a background command, and TeamRun doesn't sign it out.
+ * as the person's fx has it. When fx lists `/compact`, TeamRun can ask it to compact its context and fx reports the result in its reply.
+ * It reports each reply's tokens with `FxUsageReader`. It can't fork, report plan usage, follow sub-agents or stop a background command,
+ * and TeamRun doesn't sign it out.
  */
 export declare class FxAgent implements IAcpAgent {
   /**
