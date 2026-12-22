@@ -491,6 +491,34 @@ export class UrgentSendsTests {
   }
 
   @TestMethod
+  public async handsAnUrgentMessageOverAfterThePersonsHeldOneThatNamesNobody(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    const listener = host.adapter.lastListener;
+    const steers: string[] = [];
+
+    listener?.onSteerable?.(null, SteerHold.Tool);
+    await chat.writeAsync("p", MessageDelivery.Steer, []);
+    const sent = await chat.sendUrgentAsync("u");
+    await chat.goOnAsync();
+    const waiting = await chat.waitingAsync();
+    listener?.onSteerable?.(t => {
+      steers.push(t.text.slice(-1));
+      return ChangeSignal.after(Promise.resolve(true));
+    });
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    release();
+
+    Assert.areEqual("a", await chat.endsAsync(1));
+    Assert.areEqual(`p:${MessageDelivery.Steer}`, waiting);
+    Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
+    Assert.areEqual("p,u", steers.join());
+  }
+
+  @TestMethod
   public async handsAnUrgentMessageOverOnceThePersonTakesTheirWaitingOneBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);

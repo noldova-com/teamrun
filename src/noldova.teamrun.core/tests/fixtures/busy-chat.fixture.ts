@@ -155,7 +155,8 @@ export class BusyChat {
   }
 
   private paramsOf(label: string, teammates: readonly Teammate[]): MessageSendParams {
-    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [], teammates.map(t => t.id));
+    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`,
+      teammates.length === 0 ? new RequestedSettings("fake", null, null) : null, null, [], teammates.map(t => t.id));
   }
 
   private static labelOf(request: TurnRequest): string {
