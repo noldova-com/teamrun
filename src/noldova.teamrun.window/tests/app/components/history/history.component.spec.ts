@@ -797,7 +797,7 @@ describe("HistoryComponent", () => {
       });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph of it, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign and shrinks by its request's extra lines once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
           const ask = SampleData.approval;
           const asking = (status: ApprovalStatus, option: string | null, decidedAt: string | null): JsonObject =>
             new Approval("ap9", "r9", ask.kind, ask.nativeKind, ask.summary, null, ask.options, status, option, ask.createdAt, decidedAt).toJson();
@@ -821,6 +821,7 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
           }, part);
           const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
+          const waiting = Required.of(line() ?? undefined).getBoundingClientRect().height;
           const changed = await steps.paintedAsync(last, async () => {
             context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
             await says(`${Resources.usageStoppedGlyph}Bob${Resources.waitingLineWaited}`);
@@ -832,13 +833,16 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
             await userEvent.unhover(message);
           });
+          const shrunk = waiting - Required.of(line() ?? undefined).getBoundingClientRect().height;
           const went = await feed.paintedAsync(async () => {
             context.emit(EventName.ChatRewound, new ChatRewoundPayload(id, 12).toJson());
             await Wait.until(() => expect(line()).toBeNull());
             await feed.settleAsync();
           }, part);
 
-          expect([came.places.length, came.heights.length, changed, went.places.length, went.heights.length]).toEqual([1, 2, [0], 1, 2]);
+          expect(shrunk).toBeGreaterThan(0);
+          expect([came.places.length, came.heights.length, new Set([0, ...changed]), went.places.length, went.heights.length])
+            .toEqual([1, 2, new Set(isAtEnd ? [0, Math.round(shrunk)] : [0]), 1, 2]);
           expect(went.heights.at(-1)).toBe(came.heights[0]);
           expect(went.places).toEqual(came.places);
         });

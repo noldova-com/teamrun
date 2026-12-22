@@ -1372,8 +1372,16 @@ export class Resources {
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
   public static readonly answerLineGuardMilliseconds: number = 500;
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
-  public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
+  public static readonly answerLineBreaks: RegExp = /(?<!\s)\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
+  public static readonly posixShellCall: RegExp = /^(?:[^\s'"]*\/)?(?:bash|zsh|sh)(?:\.exe)?\s+-l?c\s+((?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\])+\\?)\s*$/u;
+  public static readonly powerShellCall: RegExp =
+    /^(?:"[^"]*[\\/]|[^\s'"]*[\\/])?(?:pwsh|powershell)(?:\.exe)?"?(?:\s+-(?:nologo|noprofile))*\s+-(?:command|c)\s+([^]+)$/iu;
+  public static readonly cmdShellCall: RegExp = /^(?:"[^"]*[\\/]|[^\s'"]*[\\/])?cmd(?:\.exe)?"?(?:\s+\/[dsq])*\s+\/[ck]\s+([^]+)$/iu;
+  public static readonly shellQuotedWord: RegExp = /^(?:'[^']*'|"(?:\\[^]|[^"\\])*"|[^\s'"\\])+$/u;
+  public static readonly shellWordParts: RegExp = /'([^']*)'|"((?:\\[^]|[^"\\])*)"|\\([^])/gu;
+  public static readonly shellDoubleQuotedEscapes: RegExp = /\\([$`"\\\n])/gu;
+  public static readonly folderSeparator: RegExp = /^[\\/]$/u;
   public static readonly answerLineSpace: string = " ";
   public static readonly answerLineSpaces: RegExp = /( )/u;
   public static readonly answerLineReview: string = "Review";
@@ -1381,6 +1389,8 @@ export class Resources {
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
   public static readonly answerLineFolderGlyph: IconName = "folder";
   public static readonly answerLineFolder: string = "Folder";
+  public static readonly answerLineRunSuffix: string = "-run";
+  public static readonly answeredRunAttribute: string = "data-nol-teamrun-run";
   public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
   public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
@@ -1390,14 +1400,21 @@ export class Resources {
   };
   public static readonly answerLineCut: string = "Part of it can't be shown";
   public static readonly answerLineRefused: string = "Answered before yours arrived";
-  public static readonly answerLineAllowedGlyph: IconName = "check_circle";
-  public static readonly answerLineDeniedGlyph: IconName = "block";
-  public static readonly answerLineWithdrawnGlyph: IconName = "undo";
-  public static readonly answerLineWithdrawn: string = "Withdrawn";
   public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
     [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
   };
+  public static readonly answeredAllowed: string = "Allowed";
+  public static readonly answeredDenied: string = "Denied";
+  public static readonly answeredRequest: string = "request";
+  public static readonly answeredNouns: Readonly<Record<ApprovalKind, string>> = {
+    [ApprovalKind.Command]: "command",
+    [ApprovalKind.FileChange]: "file change",
+    [ApprovalKind.Tool]: "tool call",
+    [ApprovalKind.Question]: Resources.answeredRequest,
+    [ApprovalKind.Permission]: Resources.answeredRequest
+  };
+  public static readonly answeredByYou: string = " by you";
   public static readonly answerLineQuestionOutcomes: Readonly<Record<ApprovalStatus, string>> = {
     [ApprovalStatus.Pending]: "Asked",
     [ApprovalStatus.Approved]: "Answered",
@@ -3158,8 +3175,18 @@ export class Resources {
     return `${risk} risk`;
   }
 
-  public static formatAnswerLineDecidedBy(time: string): string {
-    return `${Resources.approvalDecidedBy}, ${time}`;
+  public static formatAnsweredWith(label: string): string {
+    return `You chose "${label}"`;
+  }
+
+  public static formatAnsweredFolder(folder: string): string {
+    return `in ${folder}`;
+  }
+
+  public static formatAnsweredRun(count: number, noun: string, outcomes: ReadonlyMap<string, number>): string {
+    const counted = `${count} ${noun}s`;
+    const [only, ...others] = outcomes.keys();
+    return others.length === 0 ? `${counted} ${only}` : `${counted}: ${[...outcomes].map(([outcome, times]) => `${times} ${outcome}`).join(", ")}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
