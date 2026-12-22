@@ -9052,6 +9052,8 @@ describe("ComposerComponent", () => {
       });
 
     describe("with no provider added", () => {
+      const gone = new ComposerSettings("codex", "gpt-5", null, "gone");
+
       afterEach(() => AppearanceFixture.reset());
 
       const start = async (installed: readonly string[], found: readonly string[]): Promise<void> => {
@@ -9100,6 +9102,94 @@ describe("ComposerComponent", () => {
 
         expect(summary()).toContain("Grok");
         expect(ChatResponderParams.fromJson(context.parametersOf(MethodName.ChatResponderSet)).responder?.providerId).toBe("grok-1");
+      });
+
+      it.each([{ title: "another account of the same kind", kind: "codex", id: "codex-2" }, { title: "a provider of another kind", kind: "grok", id: "grok-1" }])(
+        "leaves out the last-used provider once it's deleted, and starts the open chat with $title that replaces it", async ({ kind, id }) => {
+          context.answer(MethodName.ComposerDefaultRead, () => gone.toJson());
+          await start([], []);
+          expect([summary(), holds(), hint()]).toEqual(["Model and effort: No provider", expect.stringContaining(SendHold.NoKind), Resources.formatNoProviderYet([])]);
+          expect([Object.isNull(quiet()), context.count(MethodName.ChatResponderSet)]).toEqual([false, 0]);
+
+          context.emit(EventName.ProviderUpdated, providerOf(kind, id).toJson());
+          await Wait.until(() => expect(hinted()).toBeNull());
+          await ready();
+
+          const written = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
+            .map(t => ChatResponderParams.fromJson(t.parameters).responder?.providerId);
+          expect(new Set(written)).toEqual(new Set([id]));
+        });
+
+      it("waits for the providers before it takes the last-used one, and leaves it out once they show it's deleted", async () => {
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ComposerDefaultRead, () => gone.toJson()).answer(MethodName.ProviderList, () => answer.promise)
+          .answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+        configure();
+        const store = ChatStoreService.of(context);
+        await render();
+        await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.providerId).toBe("gone"));
+        await Wait.until(() => expect(store.kinds().length).toBeGreaterThan(0));
+        await fixture.whenStable();
+        expect([store.loaded(), holds()]).toEqual([false, expect.stringContaining(SendHold.NoKind)]);
+
+        const disabled = new Provider("claude-1", "claude", "Work", "/profiles/claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
+        answer.resolve([disabled.toJson()]);
+        await Wait.until(() => expect(store.loaded()).toBe(true));
+        await ready();
+        expect(hint()).toBe(Resources.formatProviderNeeded("Claude Code"));
+        expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
+          .map(t => ChatResponderParams.fromJson(t.parameters).responder?.providerId)).not.toContain("gone");
+      });
+
+      it("carries no deleted provider from the chat shown before into a new one", async () => {
+        context.answer(MethodName.ChatCreate, () => new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).toJson())
+          .answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+          .answer(MethodName.ChatListMembers, () => []);
+        const store = await prepare();
+        remember(gone);
+        await render();
+        await ready();
+        expect([summary()?.includes("Codex"), quiet()]).toEqual([true, null]);
+
+        expect((await store.createConversation(null, "p1"))?.id).toBe("c2");
+        fixture.componentRef.setInput("conversationId", "c2");
+        await fixture.whenStable();
+        await ready();
+
+        expect(summary()).toBe("Model and effort: No provider");
+        expect([Object.isNull(quiet()), choice("c2")]).toEqual([false, null]);
+      });
+
+      it("names only the installed kinds once a later search of this computer fails", async () => {
+        await start(["grok"], ["claude"]);
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"])));
+
+        context.fail(MethodName.ProviderProfileDiscover, "The folder can't be read.");
+        await ChatStoreService.of(context).searchFoundKinds();
+        await fixture.whenStable();
+
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"]));
+      });
+
+      it("keeps the newest search's kinds when an older search ends after it", async () => {
+        await start([], []);
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(1));
+        const [older, newer] = [new DeferredResponse(), new DeferredResponse()];
+        const store = ChatStoreService.of(context);
+        context.answer(MethodName.ProviderProfileDiscover, () => older.promise);
+        const first = store.searchFoundKinds();
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(2));
+        context.answer(MethodName.ProviderProfileDiscover, () => newer.promise);
+        const second = store.searchFoundKinds();
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(3));
+
+        newer.resolve(new ProviderProfileDiscovery([]).toJson());
+        await second;
+        older.resolve(new ProviderProfileDiscovery([new DiscoveredProfile("claude", "/home/me/.claude", "claude", true, AuthStatus.Unknown)]).toJson());
+        await first;
+        await fixture.whenStable();
+
+        expect(hint()).toBe(Resources.formatNoProviderYet([]));
       });
 
       it("still says a provider is needed when the search of this computer fails", async () => {

@@ -261,6 +261,7 @@ export class ChatStoreService {
   private readonly runningSignInsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
   private readonly foundKindsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private foundKindSearches: number = 0;
   private readonly toolsSignal: WritableSignal<ReadonlyMap<string, ProviderTool>> = signal(new Map());
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installChecksSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -2201,6 +2202,13 @@ export class ChatStoreService {
     return (enabled.find(t => t.id === usual) ?? enabled[0])?.id ?? null;
   }
 
+  public inheritedChoiceOf(choice: ComposerSettings | null): ComposerSettings | null {
+    const providers = this.providers().filter(t => t.kind === choice?.kind);
+    if (Object.isNull(choice) || providers.length === 0)
+      return null;
+    return Object.isNull(choice.providerId) || providers.some(t => t.id === choice.providerId) ? choice : choice.withProvider(this.startingProviderOf(choice.kind));
+  }
+
   public startingChoiceOf(teammateIds: readonly string[], found: ComposerSettings | null): ComposerSettings | null {
     const enabled = this.enabledProviders();
     const members = new Set(teammateIds);
@@ -2405,9 +2413,11 @@ export class ChatStoreService {
   }
 
   public async searchFoundKinds(): Promise<void> {
+    this.foundKindSearches += 1;
+    const search = this.foundKindSearches;
     const profiles = await this.discoverProfiles(() => undefined, this.kinds().map(t => t.id), false);
-    if (!Object.isNull(profiles))
-      this.foundKindsSignal.set(new Set(profiles.map(t => t.kind)));
+    if (search === this.foundKindSearches)
+      this.foundKindsSignal.set(new Set(profiles?.map(t => t.kind)));
   }
 
   public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],

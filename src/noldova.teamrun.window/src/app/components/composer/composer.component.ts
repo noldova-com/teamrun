@@ -681,7 +681,9 @@ export class ComposerComponent {
         const current = this.currentSettings();
         const carried = Object.isNull(current) ? this.defaults.defaultChoice()
           : conversationId === this.keptConversationId ? null : current.withResponder(null);
-        const found = own ?? fresh ?? carried?.withMode(null) ?? null;
+        const found = own ?? store.inheritedChoiceOf(fresh ?? carried?.withMode(null) ?? null);
+        if (Object.isNull(found) && Object.isNullOrUndefined(kept) && conversationId !== this.keptConversationId)
+          this.applySettings(null);
         const opens = Object.isNull(own) && Object.isNullOrUndefined(kept) && (!Object.isNull(found) || Object.isNull(this.kind()));
         const local = opens ? this.store.startingChoiceOf(this.store.membersOf(conversationId).map(t => t.teammateId), found) : found;
         const listed = Object.isNull(local) || !kinds.some(t => t.id === local.kind) ? null : local;
@@ -1620,15 +1622,15 @@ export class ComposerComponent {
     return a === b || (!Object.isNullOrUndefined(a) && !Object.isNullOrUndefined(b) && JSON.stringify(a.toJson()) === JSON.stringify(b.toJson()));
   }
 
-  private applySettings(settings: ComposerSettings): void {
+  private applySettings(settings: ComposerSettings | null): void {
     this.reconcileProvider = null;
-    this.kind.set(settings.kind);
-    this.model.set(settings.model);
-    this.effort.set(settings.effort);
-    this.speed.set(settings.speed);
-    this.mode.set(settings.mode);
-    this.providerId.set(settings.providerId);
-    this.responderId.set(settings.responderTeammateId);
+    this.kind.set(settings?.kind ?? null);
+    this.model.set(settings?.model ?? null);
+    this.effort.set(settings?.effort ?? null);
+    this.speed.set(settings?.speed ?? null);
+    this.mode.set(settings?.mode ?? null);
+    this.providerId.set(settings?.providerId ?? null);
+    this.responderId.set(settings?.responderTeammateId ?? null);
   }
 
   private async send(delivery: MessageDelivery | null = null): Promise<void> {
