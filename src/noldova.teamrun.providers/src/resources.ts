@@ -3383,7 +3383,6 @@ export class Resources {
   public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
   public static readonly localGeneratedImagesAbility: string = "its replies carry only text, thinking and tool calls";
-  public static readonly localSharedServersAbility: string = "it reaches TeamRun's tools only, not shared servers";
   public static readonly localOwnServersAbility: string = "it has no servers of its own";
   public static readonly localSignInAbility: string = "a model server needs no sign-in";
   public static readonly localAccountAbility: string = "a model server has no account";

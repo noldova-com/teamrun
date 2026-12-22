@@ -14727,6 +14727,8 @@ export declare class LocalAdapter implements IProviderAdapter {
    * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
    * @param starter What starts `llama-server`, the model's commands, `icacls` on the key's folder and the check for a leftover server, which
    * owns their stops; in the app, Noldova Desktop's process starter, which ends a stopped command's whole tree and a crashed TeamRun's server.
+   * It starts the shared stdio MCP servers too.
+   * @param clientInfo How TeamRun names itself to the shared MCP servers.
    * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
    * leftover `llama-server` is found; this computer's by default.
    * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
@@ -14736,9 +14738,13 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
    * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
    * two minutes by default.
+   * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
+   * without those that didn't; 30 seconds by default.
+   * @param idleTimer Tells the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
+   * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
    */
-  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform?: string, serverCommand?: ProcessCommand | null,
-    startTimeout?: number, commandTimeout?: number);
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, idleTimer?: ITimer, idleLimit?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -14751,6 +14757,21 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  /**
+   * Refuses only a server that names the variable of TeamRun's own sender token.
+   */
+  public sharedServerUnavailable(server: SharedMcpServerDefinition): SharedMcpRefusal | null;
+  /**
+   * `null`: TeamRun itself gives a saved value to the server, and writes it nowhere.
+   */
+  public savedSecretsUnavailable(): SharedMcpRefusal | null;
+  /**
+   * Closes the shared MCP servers the sessions' chats keep connected.
+   */
+  public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
+  /**
+   * Stops `llama-server` and closes every chat's shared MCP servers.
+   */
   public shutdown(): Promise<void>;
 }
 

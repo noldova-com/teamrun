@@ -15,7 +15,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
-import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
+import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
@@ -103,7 +103,7 @@ export class LocalAdapterTests {
 
   @TestMethod
   public namesWhatEachModeLetsTheModelDoSoAskRanksAsAskingBeforeEdits(): void {
-    const modes = new LocalAdapter({}, new TrackedProcessStarter()).modes;
+    const modes = new LocalAdapter({}, new TrackedProcessStarter(), new AppServerClientInfo("teamrun", "TeamRun", "1.0.0")).modes;
 
     Assert.areEqual(JSON.stringify([["ask", false, false, false, true], ["read-only", false, true, false, false], ["allow-all", true, false, false, false]]),
       JSON.stringify(modes.map(t => [t.id, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));
@@ -2081,7 +2081,8 @@ class LocalTurn implements AsyncDisposable {
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
     const startTimeout = Object.isNull(health) || [LocalTurn.HELD, FakeLlamaServer.REFUSES_FIRST].includes(health) ? undefined : 600;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, startTimeout, commandTimeout);
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), platform, command, startTimeout,
+      commandTimeout);
   }
 
   public get provider(): Provider {

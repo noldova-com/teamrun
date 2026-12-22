@@ -2499,6 +2499,29 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A summary request the server refuses for its size is sent again with half the transcript, down to an eighth.
   The session marks where the summary starts in its first message, so the next one takes its place however the person edits its heading.
   A tool's result goes to the model cut in the middle to at most a quarter of the window, while the chat shows it whole; an image counts as 1,600 tokens.
+  A local model has no tool of its own that speaks MCP, so TeamRun is the client of its shared MCP servers, `LocalMcpServers`, with the MCP SDK's `Client`.
+  A chat's servers connect together at its first turn that has them, within 30 seconds, and stay for its next turns, so a server keeps its state; they close after the idle limit of the other providers' sessions, when the chat's session closes and when TeamRun quits.
+  A server whose definition, value or folder changed, or whose connection broke, connects again at the next turn, and one taken away closes.
+  A server that stays silent for those 30 seconds holds up only that one turn: `LocalMcpRetry` tries it again beside the later ones, and its tools are offered from the first turn after it answers.
+  A server that says its tools changed is asked for them again before the next turn.
+  A stdio server starts through `SharedMcpLaunch` and the process starter, so it gets only its own variables; closing ends its input, and stops its whole tree when it hasn't ended two seconds later.
+  An HTTP server gets its headers and bearer value with each request, and a redirect is followed only within the server's own origin; closing ends its session, waiting two seconds at most.
+  A message over 16 MB ends its connection, from a stdio server as from an HTTP one (`LocalMcpMessageLimit`).
+  Its tools are offered as `mcp__<server>__<tool>`, with a number after a name that would read the same as another's, and Ask asks before each call.
+  A call may run 30 minutes; one that takes longer, or that the turn's stop cancels, closes the server's connection, so the server doesn't work on unseen.
+  The values a server's connection uses stay in memory: TeamRun writes none from there to the session file, the log or a note.
+  A server can send one back, so the free text a shared server sends passes `LocalSavedValues` before the model, the chat or the session gets it: the descriptions of the tools it lists, each kind of part in a result, and its errors.
+  It puts `[saved value of <variable>]` in the value's place, also where it is escaped for JSON or an address or is in base64, and a picture whose type or data holds one is left out.
+  Inside a picture's data only a form of 8 characters or more is searched for; a shorter one turns up there by chance, so it counts only when it is the whole picture.
+  A saved value stays hidden also when it's a plain setting, such as an address.
+  A tool's name is only made safe and distinct (`LocalMcpNames`).
+  In a tool's parameters `LocalMcpParameters` hides values in titles, descriptions and comments, and drops an example or a default that holds one, at every depth.
+  A Python server that takes its key as an argument's default lists the key there; without it the call still works, since the server fills in its own.
+  Names and allowed choices (`enum`, `const`) go to the model unchanged, also when one equals a saved value: they are the server's own interface, and a call doesn't work without them.
+  A call the model makes is saved in the session with its tool's name and arguments as the model wrote them, so a value among them is in the history.
+  A value from TeamRun's own environment isn't a saved one and stays, since the model's commands can read it anyway.
+  A result with only structured content gives the model that content, without the result's `_meta`.
+  A server that doesn't connect is left out with the note the other providers' turns give, as a sign-in it needs when it answers 401.
   Each step of a turn reports the turn's input and output tokens so far and, when a window is known, the step's prompt and answer tokens as the context used in that window, so the context gauge and compaction read a local turn as any other.
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.
   `ToolThinking` keeps, of the levels the server names, those the tool sends: `output_config.effort` from low to max for Claude Code, and `reasoning.effort` from `none` to max for Codex.
@@ -3449,8 +3472,8 @@ This table shows a platform's own answer after the shared one, as `macOS: Can't`
 | TeamRun's explorer sub-agent | Can't | Works, outside ACP | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not built yet |
 | Generated images in the reply | Works, outside ACP | Can't | Works, ACP addition | Can't | Not checked yet | Works, ACP addition | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
 | TeamRun's tools in a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
-| Shared MCP servers, stdio | Works, outside ACP | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Can't | Not built yet |
-| Shared MCP servers, HTTP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Can't | Not built yet |
+| Shared MCP servers, stdio | Works, outside ACP | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Works, outside ACP | Not built yet |
+| Shared MCP servers, HTTP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Works, outside ACP | Not built yet |
 | Switch the person's own servers on | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Not built yet | Can't | Not built yet |
 | List the person's own servers | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Can't |
 | Sign in from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
