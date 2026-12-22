@@ -63,7 +63,7 @@ export class ProjectlessConversationsMigrationTests {
       before = await ProjectlessConversationsMigrationTests.countsAsync(connection, true);
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     const names = async (statement: string): Promise<string> => (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("name")).join(",");
 

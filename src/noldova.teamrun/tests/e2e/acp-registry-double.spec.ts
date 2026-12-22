@@ -31,6 +31,13 @@ const UNSERVED_FEED: string = `${new URL(FEED).origin}/unlisted.json`;
 const MANIFEST_SCRIPT: string = `fetch(${JSON.stringify(MANIFEST)}).then(t => t.json()).then(t => console.log([t.version, t.url, t.sha512.length].join(" ")))`;
 const UNSERVED_FEED_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED_FEED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
 
+const FILTER_DOWNLOADS: readonly string[] = ["https://easylist.to/easylist/easylist.txt", "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+  "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi",
+  "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi"];
+const FILTERS_SCRIPT: string = `Promise.all(${JSON.stringify(FILTER_DOWNLOADS)}.map(t => fetch(t).then(u => u.status))).then(t => console.log(t.join(" ")))`;
+
+const FILTERS_GET_SCRIPT: string = `Promise.all(${JSON.stringify(FILTER_DOWNLOADS)}.map(t => new Promise((resolve, reject) => require("node:https").get(new URL(t), { headers: { "Accept-Encoding": "gzip" } }, u => resolve(u.statusCode)).on("error", reject)))).then(t => console.log(t.join(" ")))`;
+
 const linesOf = (log: string): readonly string[] => readFileSync(log, "utf8").split(/\r?\n/).filter(t => t !== "");
 
 const requestUnserved = (script: string, log: string): string => spawnSync(process.execPath, ["-r", DOUBLE, "-e", script],
@@ -73,6 +80,18 @@ test("answers the Antigravity feed's manifest at the address the app reads and r
   expect(unserved).toBe(`The ACP registry double refused GET ${UNSERVED_FEED}: an end-to-end spec reaches no live registry.`);
   expect(linesOf(log)).toContain(`answered GET ${MANIFEST}`);
   expect(TeamRunApp.liveRequestsOf(log)).toEqual([`GET ${UNSERVED_FEED}`]);
+  expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
+});
+
+test("answers the browser's filter lists and scriptlets as unavailable, so no app under test downloads them", async ({ app }, testInfo) => {
+  for (const [name, script] of [["fetch", FILTERS_SCRIPT], ["https-get", FILTERS_GET_SCRIPT]] as const) {
+    const log = testInfo.outputPath(`filter-lists-${name}.log`);
+
+    expect(requestUnserved(script, log)).toBe("503 503 503 503");
+
+    expect(linesOf(log)).toEqual(expect.arrayContaining(FILTER_DOWNLOADS.map(t => `answered GET ${t}`)));
+    expect(TeamRunApp.liveRequestsOf(log)).toEqual([]);
+  }
   expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
 });
 

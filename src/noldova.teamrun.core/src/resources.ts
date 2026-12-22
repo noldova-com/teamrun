@@ -1629,6 +1629,7 @@ export class Resources {
   public static readonly startedAtColumn: string = "startedAt";
   public static readonly teammateIdColumn: string = "teammateId";
   public static readonly updatedAtColumn: string = "updatedAt";
+  public static readonly usedAtColumn: string = "usedAt";
   public static readonly usageColumn: string = "usage";
 
   public static readonly deleteProject: string = "DELETE FROM projects WHERE id = ?";
@@ -1694,6 +1695,10 @@ export class Resources {
     + `sum(${Resources.storedStepSize}) OVER (ORDER BY d.key DESC) - ${Resources.storedStepSize} AS later `
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) WHERE later < ?)`)} AS json, `
     + `(SELECT count(*) FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) AS count FROM messages m WHERE m.id = ?`;
+  public static readonly selectLastUseByChat: string = "SELECT max(used) AS usedAt FROM (SELECT * FROM (SELECT updatedAt AS used FROM messages WHERE chatId = ? "
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') IS NOT '${MessageAuthor.TeamRun}' ORDER BY updatedAt DESC LIMIT 1) `
+    + `UNION ALL SELECT coalesce(json_extract(${Resources.formatStoredJson(null)}, '$.endedAt'), json_extract(${Resources.formatStoredJson(null)}, '$.startedAt')) `
+    + "FROM backgroundTasks WHERE chatId = ?)";
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = `SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL`;
@@ -1849,6 +1854,7 @@ export class Resources {
   public static readonly wakeSource: string = ProtocolResources.wakeSource;
   public static readonly wentAheadSource: string = ProtocolResources.wentAheadSource;
   public static readonly commandMovedSource: string = "commandMoved";
+  public static readonly taskEndedSource: string = "taskEnded";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
@@ -1969,6 +1975,19 @@ export class Resources {
   public static readonly chatMoveChange: string = "move to a project";
   public static readonly chatAttachChange: string = "attach a folder";
   public static readonly chatDetachChange: string = "detach its folder";
+  public static readonly chatScratchCleanChange: string = "move its scratch files to the Trash";
+  public static readonly scratchInUse: string = "A reply is using this chat's scratch folder. Wait for it to end or stop it, then try again.";
+  public static readonly scratchTrashUnavailable: string = "This app can't move files to the Trash.";
+  public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
+  public static readonly scratchReadsAtOnce: number = 8;
+  public static readonly scratchSizeKeptTime: number = 60_000;
+  public static readonly scratchRulesPreference: string = "scratchRules";
+  public static readonly scratchFollowedPreference: string = "scratchRulesFollowed";
+  public static readonly scratchFollowedField: string = "followedAt";
+  public static readonly scratchRulesStartWait: number = 600_000;
+  public static readonly scratchRulesCheckWait: number = 3_600_000;
+  public static readonly millisecondsPerDay: number = 86_400_000;
+  public static readonly bytesPerGigabyte: number = 1024 ** 3;
   public static readonly existsErrorCode: string = "EEXIST";
   public static readonly maximumDiffLines: number = ProtocolResources.maximumDiffLines;
   public static readonly checkpointPathSeparator: string = "/";
@@ -2177,6 +2196,10 @@ export class Resources {
 
   public static formatAcpAgentInUse(name: string): string {
     return `${name} still has providers. Remove them first.`;
+  }
+
+  public static formatAcpAgentRemoving(id: string): string {
+    return `${id} is still being removed. Try again once that has ended.`;
   }
 
   public static formatAcpAgentInstalling(name: string): string {
@@ -2542,6 +2565,10 @@ export class Resources {
 
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
     return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
+  }
+
+  public static formatTaskEndNotRecorded(chatId: string, failureKind: string): string {
+    return `A background task in the chat ${chatId} ended, but the note saying why wasn't saved: ${failureKind}.`;
   }
 
   public static formatNoMovableCommand(messageId: string): string {
@@ -3037,6 +3064,18 @@ export class Resources {
     return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
   }
 
+  public static formatScratchItemNotMoved(chatId: string, reason: string): string {
+    return `An item of the scratch folder of chat "${chatId}" wasn't moved to the Trash: ${reason}.`;
+  }
+
+  public static formatScratchRulesFollowed(cleaned: number, kept: number): string {
+    return `The cleanup rules moved the scratch files of ${cleaned} chats to the Trash and left ${kept} chats.`;
+  }
+
+  public static formatScratchRulesFailed(reason: string): string {
+    return `The cleanup rules for scratch folders weren't followed: ${reason}.`;
+  }
+
   public static formatScratchFolderKept(chatId: string, reason: string): string {
     return `The scratch folder of the chat ${chatId} was kept: ${reason}.`;
   }
@@ -3333,8 +3372,16 @@ export class Resources {
       return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
     if (Object.isNull(command) || String.isNullOrWhitespace(command))
       return "Started when a background task ended.";
+    return `Started when the background task ${Resources.quotedCommandOf(command)} ended.`;
+  }
+
+  public static formatTaskEndedNote(description: string | null, command: string, reason: string): string {
+    return `The background task ${Object.isNull(description) ? Resources.quotedCommandOf(command) : Resources.firstLineOf(description)} ended. ${reason}`;
+  }
+
+  private static quotedCommandOf(command: string): string {
     const shown = Resources.firstLineOf(command);
-    return `Started when the background task \`${shown === command.trim() ? shown : `${shown}${Resources.ellipsis}`}\` ended.`;
+    return `\`${shown === command.trim() ? shown : `${shown}${Resources.ellipsis}`}\``;
   }
 
   private static firstLineOf(text: string): string {

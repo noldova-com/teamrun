@@ -54,6 +54,7 @@ import { StepCategory } from "../../../src/app/enums/step-category";
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { AskedMessage } from "../../../src/app/models/asked-message";
 import { ChatThread } from "../../../src/app/models/chat-thread";
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
 import { WakeEnding } from "../../../src/app/models/wake-ending";
@@ -891,6 +892,19 @@ describe("FormatterService", () => {
     expect([0, 2, 3, 4].map(t => formatter().screenshotOf(message, t))).toEqual([null, null, null, null]);
     expect([0, 1, 2, 3, 4].map(t => formatter().pageOf(message, t))).toEqual([null, "shop.test/cart", "shop.test/cart", null, null]);
     expect(message.details.map(t => formatter().callOf(new ActivityEntry(t, null), false, null).hasOutputControl)).toEqual([false, true, true, false]);
+  });
+
+  it("gives a generated image and a screenshot the size stored beside their copies", () => {
+    const size = { shownWidth: 320, shownHeight: 240 };
+    const message = reply([
+      detail(0, DetailKind.Note, "Generated image (completed)", { itemType: "imageGeneration", savedPath: null, storedPath: "/data/images/m4-0.png", imageData: null,
+        mediaType: "image/png", ...size }),
+      detail(1, DetailKind.Note, "mcp__teamrun__browser_screenshot", { servedTool: "browser_screenshot", servedInput: {}, storedPath: "/data/images/m4-1.png", ...size })
+    ]);
+    const [drawn] = message.details;
+
+    expect(Object.isUndefined(drawn) ? null : formatter().generatedImageOf(message, drawn, null)?.size).toEqual(new ImageDimensions(320, 240));
+    expect(formatter().screenshotOf(message, 1)?.size).toEqual(new ImageDimensions(320, 240));
   });
 
   const browserCall = (index: number, tool: string, fields: JsonObject = {}): readonly [MessageDetail, MessageDetail] => [

@@ -26,6 +26,7 @@ import {
 } from "@noldova/teamrun.providers";
 
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
@@ -71,6 +72,22 @@ export class AntigravityInstallerTests {
     Assert.areEqual(process.platform === "win32" ? 0o666 : 0o755, statSync(path).mode & 0o777);
     Assert.areEqual(path, await installer.install(() => undefined, new AbortController().signal));
     Assert.areEqual(1, server.requests.length);
+  }
+
+  @TestMethod
+  public async installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return;
+    using directory = new TemporaryDirectory();
+    using tools = new TemporaryDirectory();
+    await using server = (await LocalHttpServer.start()).serve("/agy.tar.gz", archive);
+    const installer = AntigravityInstallerTests.installer(AntigravityInstallerTests.release(server.url("/agy.tar.gz")), directory.path, FakeTar.create(tools.path));
+    await using left = await LeftStagingFolders.leaveAsync(directory.path);
+
+    const path = await installer.install(() => undefined, new AbortController().signal);
+
+    Assert.areEqual(join(directory.path, "1.5.28", "agy"), path);
+    Assert.areEqual(LeftStagingFolders.held, left.names);
   }
 
   @TestMethod

@@ -105,7 +105,7 @@ export class ProviderNamesMigrationTests {
       await legacy.database.changeFeed.appendAsync("Preference", Resources.defaultTeammatePreference, ChangeOperation.Update, JSON.stringify(old.defaultTeammate));
       await legacy.database.changeFeed.appendAsync("Approval", "a1", ChangeOperation.Insert, JSON.stringify({ input: { provider: "theirs" }, provider: "theirs" }));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const json = async (statement: string): Promise<string> => (await current.database.connection.queryAsync(new SqlQuery(statement)))[0]?.readString("json") ?? "";
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);

@@ -36,7 +36,7 @@ export class ForgottenSessionsMigrationTests {
       await using legacy = await LegacyDatabaseContext.openAsync(directory.path);
       await legacy.database.connection.executeAsync(new SqlQuery("INSERT INTO providerAccounts (id, provider, json, createdAt, updatedAt) VALUES ('a1', 'fake', '{}', 't', 't')"));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     const [record] = await current.database.connection.queryAsync(new SqlQuery("SELECT json, forgottenSessions FROM providers WHERE id = 'a1'"));
 

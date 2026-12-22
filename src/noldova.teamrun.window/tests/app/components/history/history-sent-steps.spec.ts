@@ -96,11 +96,11 @@ describe("HistoryComponent's steps that sent a message", () => {
       await Wait.until(() => expect(feed.all(".activity-step-title")).toHaveLength(1));
       await feed.scrollToEndAsync();
       const working = ".activity-text, .activity-label";
-      const before = [feed.all(working).length, feed.all(".activity-dot").length];
+      const before = [feed.all(working).length, feed.all(".running-dot").length];
       const parts = [new WatchedPart("message", () => feed.all("[data-message-id=m16]")[0]),
         ...isLastTextOnly ? [] : [new WatchedPart("line", () => feed.all(working).at(-1))]];
       const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(17, "m16", [listed, ...sent], running, 0));
-      const after = [feed.all(working).length, feed.all(".activity-dot").length];
+      const after = [feed.all(working).length, feed.all(".running-dot").length];
       const summary = feed.shownTexts(summaries).at(-1);
       await feed.putAsync(17, "m16", [listed, ...sent, new MessageDetail(4, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b4" },
         SampleData.timestamp)], running, 0);

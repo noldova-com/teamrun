@@ -211,10 +211,14 @@ export class HistoryView {
     return image;
   }
 
-  public partRevealedAsync(): Promise<void> {
+  public history(): HistoryComponent {
     const { componentInstance, debugElement } = this.host();
-    const history = componentInstance instanceof HistoryComponent ? componentInstance
+    return componentInstance instanceof HistoryComponent ? componentInstance
       : debugElement.query(By.directive(HistoryComponent)).injector.get(HistoryComponent);
+  }
+
+  public partRevealedAsync(): Promise<void> {
+    const history = this.history();
     const reveal = history.revealPart.bind(history);
 
     return new Promise<void>(resolve => vi.spyOn(history, "revealPart").mockImplementation((index: number, part: Element) => {
