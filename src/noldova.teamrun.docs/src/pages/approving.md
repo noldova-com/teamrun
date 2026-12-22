@@ -152,7 +152,7 @@ Once a reply ends, a step it left in progress shows as not done.
 With **Plan first** on for a chat (see [Permissions and plans](permissions.md#plan-first)), each teammate first plans in its provider's plan mode, which changes nothing, and waits for your approval:
 
 - **Claude** and **Grok** hand over their plan and ask you to approve it on a card.
-- **Cursor**'s plan card asks you to **Approve plan** or **Keep planning**.
+- On **Cursor** and **Local models**, the plan card asks you to **Approve plan** or **Keep planning**.
 - **Codex** ends its planning turn with its plan, and **OpenCode** and **GitHub Copilot** with an answer, which becomes the plan.
   The plan card then shows **Approve plan**.
   Approving sends "Go ahead with the plan." for you, and the teammate goes on in its usual mode.
@@ -274,6 +274,12 @@ When a message of yours finds Claude Code in a mode it won't switch out of, Team
 Background tasks it still ran, such as a dev server, end with it, and the reply's steps say so; ask the teammate to start them again if you still need them.
 
 ![A reply whose step says Claude Code couldn't switch to its Accept edits mode, so TeamRun ended it, and its background tasks with it, then restarted it](/screenshots/approving-mode-restart-tasks-ended.png)
+
+Some changes need a new Claude Code, such as another model, a changed shared MCP server or a new saved value for one.
+Your next message then starts Claude Code again and goes on with the same conversation, and the background tasks it still ran end with it.
+The reply that started such a task says that it ended and why, its row in **Background tasks** says why too, and so does the new reply.
+Signing the provider out ends the background tasks of its idle chats too, and they say so in the same places.
+A task you stopped yourself shows no such reason.
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 

@@ -721,6 +721,7 @@ export class Resources {
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly commandCutField: string = "commandCut";
+  public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 

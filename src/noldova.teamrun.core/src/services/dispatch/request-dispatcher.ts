@@ -476,6 +476,8 @@ export class RequestDispatcher {
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
         this.engine.modeChanged(null, params.chatId);
+        if (params.planFirst)
+          this.engine.planFirstRequested(params.chatId);
         const chat = await this.chats.setPlanFirstAsync(params);
         this.engine.modeChanged(null, params.chatId);
         if (params.planFirst) {

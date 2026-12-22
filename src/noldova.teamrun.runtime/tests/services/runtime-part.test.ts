@@ -202,7 +202,7 @@ import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 @TestClass
 export class RuntimePartTests {
   private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5,
-    fx: 3, pi: 3, local: 3 };
+    fx: 3, pi: 3, local: 4 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
@@ -2820,6 +2820,7 @@ export class RuntimePartTests {
   @TestData("local", 0)
   @TestData("local", 1)
   @TestData("local", 2)
+  @TestData("local", 3)
   public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();

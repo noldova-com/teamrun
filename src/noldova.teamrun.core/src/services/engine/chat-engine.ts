@@ -71,7 +71,6 @@ import {
   SenderEnvironment,
   Resources as ProtocolResources,
   type Provider,
-  type SharedMcpServerDefinition,
   type WrittenImageReadParams,
   WrittenImageReader,
   SubAgent,
@@ -991,6 +990,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.modeGate.changed(teammateId, chatId);
   }
 
+  public planFirstRequested(chatId: string): void {
+    this.modeGate.planFirst(chatId);
+  }
+
   public async regateAsync(teammateId: string, chatId: string | null): Promise<void> {
     this.modeGate.changed(teammateId, chatId);
     for (const [item, run] of [...this.state.replyRuns])
@@ -1086,7 +1089,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public decideAsync(params: ApprovalDecideParams): Promise<Approval> {
-    return this.permissions.decideAsync(params);
+    return this.permissions.decideAsync(params, this.modeGate.planVersion);
   }
 
   public async stopAgentsAsync(): Promise<void> {
@@ -1329,7 +1332,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const provider = await this.wakeProviderAsync(source, provenance);
     if (this.registry.has(requested.kind) && ReadOnlyLaunch.isReadOnly(requested.withPlanFirst(planFirst), this.registry.get(requested.kind)))
       return new WakeReach(true, ReadOnlyLaunch.providerOf(provider), []);
-    return new WakeReach(false, provider, await this.reachingServersAsync(provider, source.teammateId));
+    const reached = await this.reachingServersAsync(provider, source.teammateId);
+    return new WakeReach(false, provider, reached.servers, reached.values);
   }
 
   private async wakeProviderAsync(source: Message, provenance: Provenance): Promise<Provider | null> {
@@ -1344,10 +1348,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.findProviderAsync(chosen);
   }
 
-  private async reachingServersAsync(provider: Provider | null, teammateId: string | null): Promise<readonly SharedMcpServerDefinition[]> {
+  private async reachingServersAsync(provider: Provider | null, teammateId: string | null): Promise<SharedMcpSelection> {
     if (Object.isNull(provider) || Object.isNull(this.sharedServers))
-      return [];
-    return (await this.sharedServers.selectAsync(provider, teammateId, null, null)).servers;
+      return SharedMcpSelection.none;
+    return await this.sharedServers.selectAsync(provider, teammateId, null, null);
   }
 
   private async responderModeAsync(chatId: string, requested: RequestedSettings, transaction?: SqlTransaction): Promise<string | null> {

@@ -11,12 +11,12 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
-  TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
+  TurnDetail, TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, ErrorCode, EventName,
+  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
   Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
   PermissionPayload, PermissionRisk, type Provider,
-  QuestionAnswer, QuestionOption, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams,
+  QuestionAnswer, QuestionOption, ReplyPlan, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams,
   TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -297,6 +297,49 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("helper 1 yes|helper 2 no|parent no", chosen.join("|"));
+  }
+
+  @TestMethod
+  @TestData("leaving", "false,false")
+  @TestData("storing", "true,false")
+  public async keepsAMemberPlanningWhenPlanFirstIsTurnedOnAgainAfterItsPlanWasApprovedAndCountsALaterApproval(during: string, first: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const plan = host.adapter.approvalAsk;
+    Assert.isNotNull(plan);
+    host.adapter.approvalAsk = null;
+    const planAgainAsync = async (): Promise<void> => {
+      const answer = await host.dispatcher.dispatch(new Request("again", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, true).toJson()));
+      Assert.isFalse(answer.hasErrors);
+    };
+    const leaves: string[] = [];
+    const planned: (boolean | undefined)[] = [];
+    host.adapter.holdTurn = async () => {
+      const listener = host.adapter.lastListener;
+      Assert.isNotNull(listener);
+      for (const round of ["again", "kept"]) {
+        await listener.onApprovalRequested(plan);
+        if (round === "again" && during === "leaving")
+          await planAgainAsync();
+        const leaving = await listener.onPlanLeavingAsync?.();
+        if (round === "again" && during === "storing")
+          await planAgainAsync();
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy", false, true).toJson(), "plan-text"));
+        leaves.push(`${String(leaving)},${String(await listener.onPlanLeavingAsync?.())}`);
+        planned.push((await host.chats.findAsync(chat.id))?.plansFirst(bob.id));
+      }
+    };
+
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes"));
+    const next = await ModeGatePathsTests.nextPendingAsync(host, chat, pending);
+    await host.engine.decideAsync(new ApprovalDecideParams(next.id, "yes"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([first, "true,true"].join("|"), leaves.join("|"));
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(planned));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.planApprovalWithdrawn));
+    Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
   }
 
   @TestMethod

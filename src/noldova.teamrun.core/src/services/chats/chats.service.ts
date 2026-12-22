@@ -647,8 +647,8 @@ export class ChatsService implements IChatsService {
     return this.changePlanFirstAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
   }
 
-  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
-    return this.changePlanFirstAsync(chatId, t => t.withPlanApproved(teammateId), transaction);
+  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent: () => boolean = () => true): Promise<Chat> {
+    return this.changePlanFirstAsync(chatId, t => isCurrent() ? t.withPlanApproved(teammateId) : t, transaction);
   }
 
   public async reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
@@ -800,7 +800,7 @@ export class ChatsService implements IChatsService {
   public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const query = params.query.trim();
+      const query = params.query;
       const short = [...query].length < Resources.trigramLength;
       const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);
       const window = short ? [Resources.shortSearchRows] : [];

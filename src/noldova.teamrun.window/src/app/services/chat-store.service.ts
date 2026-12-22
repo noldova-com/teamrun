@@ -278,6 +278,7 @@ export class ChatStoreService {
   private readonly planReads: Set<string> = new Set();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
@@ -337,6 +338,8 @@ export class ChatStoreService {
   private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly retryingSignal: WritableSignal<ReadonlyMap<string, ReplyRetryingPayload>> = signal(new Map());
   private readonly busySignal: WritableSignal<number> = signal(0);
+  private readonly stopsSignal: WritableSignal<number> = signal(0);
+  private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<number> = signal(0);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
   private readonly resyncsSignal: WritableSignal<number> = signal(0);
@@ -444,8 +447,9 @@ export class ChatStoreService {
   public readonly focus: Signal<MessageFocus | null> = this.focusSignal.asReadonly();
   public readonly planFocus: Signal<MessageFocus | null> = this.planFocusSignal.asReadonly();
   public readonly subAgentFocus: Signal<MessageFocus | null> = this.subAgentFocusSignal.asReadonly();
-  public readonly isBusy: Signal<boolean> = computed(() => this.busySignal() > 0 || this.reloadsSignal() > 0);
-  public readonly isActing: Signal<boolean> = computed(() => this.busySignal() > 0);
+  public readonly isBusy: Signal<boolean> = computed(() => this.isActing() || this.reloadsSignal() > 0 || this.chatLoadsSignal().length > 0);
+  public readonly isActing: Signal<boolean> = computed(() => this.busySignal() > 0 || this.stopsSignal() > 0);
+  public readonly isOnlyStopping: Signal<boolean> = computed(() => this.busySignal() === 0 && this.stopsSignal() > 0);
   public readonly selectedProject: Signal<Project | null> = computed(() => this.projects().find(t => t.id === this.selectedProjectId()) ?? null);
   public readonly selectedConversation: Signal<Chat | null> = computed(() => this.findConversation(this.selectedConversationId()));
   public readonly screenConversation: Signal<Chat | null> = computed(() => this.findConversation(this.screenConversationId()));
@@ -1222,6 +1226,14 @@ export class ChatStoreService {
     return !Object.isNull(conversationId) && this.membersLoadedSignal().has(conversationId);
   }
 
+  public areMembersKnown(conversationId: string): boolean {
+    return this.membersKnownSignal().has(conversationId);
+  }
+
+  public holdsMembers(conversationId: string): boolean {
+    return conversationId === this.requestedConversationId || conversationId === this.setAsideConversationIdSignal();
+  }
+
   public approvalsOf(messageId: string): readonly Approval[] {
     return this.approvalsByMessage().get(messageId) ?? [];
   }
@@ -1461,6 +1473,10 @@ export class ChatStoreService {
 
   public activateConversation(conversationId: string): Promise<void> {
     return conversationId === this.setAsideConversationIdSignal() ? Promise.resolve() : this.selectConversation(conversationId);
+  }
+
+  public isLoadingChat(conversationId: string): boolean {
+    return this.chatLoadsSignal().includes(conversationId);
   }
 
   public async selectConversation(conversationId: string): Promise<void> {
@@ -1781,7 +1797,7 @@ export class ChatStoreService {
       return false;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId));
+      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), this.stopsSignal);
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -1807,7 +1823,7 @@ export class ChatStoreService {
       return false;
     this.stoppingSignal.update(t => new Map([...t, [conversationId, running]]));
     try {
-      return await this.perform(() => this.stopIfRunning(running), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
+      return await this.perform(() => this.stopIfRunning(running), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), this.stopsSignal);
     }
     finally {
       this.stoppingSignal.update(t => new Map([...t].filter(([id]) => id !== conversationId)));
@@ -1827,7 +1843,7 @@ export class ChatStoreService {
           this.takeReply(reply);
       }, async () => {
         await Promise.all(open.map(t => this.stopReply(t)));
-      })), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
+      })), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), this.stopsSignal);
     }
     finally {
       this.stoppingSignal.update(t => new Map([...t].filter(([id]) => id !== conversationId)));
@@ -2842,6 +2858,7 @@ export class ChatStoreService {
   private async loadMembers(conversationId: string): Promise<void> {
     if (!this.holdsMembers(conversationId))
       return;
+    this.forgetMembersKnown(conversationId);
     const generation = this.selectionGeneration;
     const ticket = ++this.membersGeneration;
     this.membersTickets.set(conversationId, ticket);
@@ -2853,10 +2870,11 @@ export class ChatStoreService {
     const loaded = ChatStoreService.readArray(result, ChatMember.fromJson);
     this.membersSignal.update(t => [...t.filter(u => u.chatId !== conversationId && this.holdsMembers(u.chatId)), ...loaded]);
     this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
+    this.membersKnownSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
   }
 
-  private holdsMembers(conversationId: string): boolean {
-    return conversationId === this.requestedConversationId || conversationId === this.setAsideConversationIdSignal();
+  private forgetMembersKnown(conversationId: string): void {
+    this.membersKnownSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
   }
 
   private async loadConversations(projectId: string): Promise<void> {
@@ -3320,13 +3338,14 @@ export class ChatStoreService {
   private async readMessages(conversationId: string): Promise<void> {
     const generation = ++this.selectionGeneration;
     this.requestedConversationId = conversationId;
+    this.forgetMembersKnown(conversationId);
     this.selectedConversationIdSignal.set(conversationId);
     this.announceShown();
     const window = this.holdWindow(conversationId);
     this.holdRequested(window);
     if (!await this.waitLoaded(window) || generation !== this.selectionGeneration)
       return;
-    await Promise.all([this.loadMembers(conversationId), this.loadWaiting(conversationId)]);
+    await ChatStoreService.settleAll([this.loadMembers(conversationId), this.loadWaiting(conversationId)]);
     if (generation !== this.selectionGeneration)
       return;
     const conversation = this.findConversation(conversationId);
@@ -4111,15 +4130,21 @@ export class ChatStoreService {
   private async loadChat(conversationId: string, action: () => Promise<void>, retry: () => Promise<void> = action): Promise<boolean> {
     const key = Resources.formatNoticeKey(Resources.chatLoad, conversationId);
     const failed = this.loadFailed(key, Resources.chatNotLoaded, conversationId, () => this.loadChat(conversationId, retry, retry));
-    const isLoaded = await this.perform(action, message => {
-      if (this.hasConversation(conversationId) && !Object.isNull(this.windowOf(conversationId)))
-        failed(message);
-      else
+    this.chatLoadsSignal.update(t => [...t, conversationId]);
+    try {
+      const isLoaded = await this.attempt(action, message => {
+        if (this.hasConversation(conversationId) && !Object.isNull(this.windowOf(conversationId)))
+          failed(message);
+        else
+          this.markLoaded(key);
+      });
+      if (isLoaded)
         this.markLoaded(key);
-    });
-    if (isLoaded)
-      this.markLoaded(key);
-    return isLoaded;
+      return isLoaded;
+    }
+    finally {
+      this.chatLoadsSignal.update(t => t.toSpliced(t.indexOf(conversationId), 1));
+    }
   }
 
   private async reloadWindow(conversationId: string): Promise<void> {
@@ -4302,6 +4327,12 @@ export class ChatStoreService {
 
   private static replaceInstruction(instructions: readonly Instruction[] | null, instruction: Instruction): readonly Instruction[] | null {
     return Object.isNull(instructions) ? null : instructions.map(t => t.key === instruction.key ? instruction : t);
+  }
+
+  private static async settleAll(reads: readonly Promise<void>[]): Promise<void> {
+    for (const settled of await Promise.allSettled(reads))
+      if (settled.status === "rejected")
+        throw settled.reason;
   }
 
   private static upsert<T extends IIdentified>(items: readonly T[], item: T): readonly T[] {

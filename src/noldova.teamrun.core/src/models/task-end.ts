@@ -16,8 +16,9 @@ export class TaskEnd {
   public readonly taskId: string;
   public readonly status: BackgroundTaskStatus;
   public readonly exitCode: number | null;
+  public readonly reason: string | null;
 
-  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode: number | null = null) {
+  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode: number | null = null, reason: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(taskId, Resources.taskIdParameterName);
     if (status === BackgroundTaskStatus.Running)
       throw new ArgumentException(Resources.taskEndRunning, Resources.statusParameterName);
@@ -25,5 +26,6 @@ export class TaskEnd {
     this.taskId = taskId;
     this.status = status;
     this.exitCode = exitCode;
+    this.reason = reason;
   }
 }
