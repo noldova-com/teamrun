@@ -104,20 +104,21 @@ What an update check sends is on [Privacy and network](privacy.md).
 
 Uninstalling removes the app and keeps your chats and settings, so they're there if you install TeamRun again.
 
-### Windows
+### Uninstall on Windows
 
-1. Open **Settings › Apps › Installed apps** and find TeamRun.
-2. Choose **⋯** beside it, then **Uninstall**, and confirm.
+1. On Windows 11, open **Settings › Apps › Installed apps**, choose **⋯** beside TeamRun, then **Uninstall**.
+   On Windows 10, open **Settings › Apps › Apps & features**, choose TeamRun, then **Uninstall**.
+2. Confirm.
 3. If TeamRun is still running, the uninstaller asks to close it: choose **OK**.
 
-### macOS
+### Uninstall on macOS
 
 1. Choose **TeamRun › Quit TeamRun**.
 2. Move TeamRun from Applications to the Trash.
 
 If you chose **Install command in PATH**, its link stays; remove it with `sudo rm /usr/local/bin/teamrun`.
 
-### Linux
+### Uninstall on Linux
 
 First choose **Quit TeamRun** in the menu of TeamRun's tray icon.
 
@@ -127,7 +128,7 @@ First choose **Quit TeamRun** in the menu of TeamRun's tray icon.
 ### What stays
 
 - **TeamRun's data folder**, `.noldova/teamrun` in your home folder: your chats, teammates, settings and attachments, and the folders of chats without a project, with the files made there.
-- **A small folder for this computer's own settings:** `%LOCALAPPDATA%\Noldova\TeamRun` on Windows, `~/Library/Application Support/Noldova/TeamRun` on macOS, `~/.local/state/noldova/teamrun` on Linux.
+- **A small folder for this computer's own settings:** `%LOCALAPPDATA%\Noldova\TeamRun` on Windows, `~/Library/Application Support/Noldova/TeamRun` on macOS, `~/.local/state/noldova/teamrun` on Linux, or `$XDG_STATE_HOME/noldova/teamrun` if you set that variable.
 - **On macOS, one settings file:** `~/Library/Preferences/com.noldova.teamrun.plist`.
 
 To remove these too, delete them after uninstalling.
