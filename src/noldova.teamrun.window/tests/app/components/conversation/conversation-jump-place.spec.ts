@@ -44,14 +44,14 @@ describe("ConversationComponent's Jump to latest", () => {
     fixture.componentRef.setInput("instance", "c1");
     Object.assign((fixture.nativeElement as HTMLElement).style, { width: "700px", height: "700px" });
     fixture.autoDetectChanges();
-    await Wait.until(() => expect(partOf(".nol-virtual-list-viewport").scrollHeight).toBeGreaterThan(1200), MarkdownWait.coldImport);
+    await Wait.until(() => expect(partOf(".nol-virtual-list-viewport").scrollTop).toBeGreaterThan(200), MarkdownWait.coldImport);
     const viewport = partOf(".nol-virtual-list-viewport");
     viewport.dispatchEvent(new WheelEvent("wheel"));
     viewport.scrollTop = 0;
     await Wait.until(() => expect(jump().classList.contains("nol-virtual-list-jump-shown")).toBe(true));
   };
 
-  const expectAt = (place: number): Promise<void> => Wait.until(() => AppearanceFixture.expectPixels(aboveBox(), place));
+  const expectAt = (place: number): Promise<void> => Wait.until(() => expect(Math.abs(aboveBox() - place)).toBeLessThan(1));
 
   beforeEach(async () => {
     await page.viewport(900, 800);
