@@ -600,6 +600,27 @@ export class StoredValuesTests {
     Assert.areEqual(20, trap.count(Resources.selectMessageContentData));
   }
 
+  @TestMethod
+  public async readsATeammatesOtherDocumentsWhenAReplyIsDeletedMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const running = await OpenReply.createAsync(host);
+    await host.messages.updateAsync(running.withStatus(MessageStatus.Completed, "a"));
+    for (const sequence of [2, 3]) {
+      const reply = StoredValuesTests.withPayload(running.chatId, sequence, { changes: [{ path: `/work/${sequence}.md`, kind: "add", diff: "+x" }] },
+        "changed", DetailKind.FileChange);
+      await host.messages.insertAsync(new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
+        `t${sequence}`, [], running.teammateId, "Ada"));
+    }
+    let reads = 0;
+    using _ = new StatementTrap(host.context.database.connection, t =>
+      t.text === Resources.selectMessageById && ++reads === 1 ? new SqlQuery(t.text, ["deleted"]) : t);
+
+    const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
+
+    Assert.areEqual(2, reads);
+    Assert.areEqual("/work/2.md", work.documents.map(t => t.path).join());
+  }
+
   public static withPayload(chatId: string, sequence: number, payload: JsonValue, text: string = "ran", kind: DetailKind = DetailKind.Command): Message {
     return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(0, kind, text, payload, StoredValuesTests.TIME)],
