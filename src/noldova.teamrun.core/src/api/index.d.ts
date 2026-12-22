@@ -45,6 +45,9 @@ import type {
   ChatScratchCleanResult,
   ChatScratchMeasureParams,
   ChatScratchSize,
+  ScratchRules,
+  ScratchRulesResult,
+  ScratchRulesRunParams,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -6481,6 +6484,34 @@ export declare class Resources {
    */
   public static readonly scratchSizeKeptTime: number;
   /**
+   * The preference that keeps the cleanup rules: `scratchRules`.
+   */
+  public static readonly scratchRulesPreference: string;
+  /**
+   * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
+   */
+  public static readonly scratchFollowedPreference: string;
+  /**
+   * Name of that preference's field, in milliseconds since 1970: `followedAt`.
+   */
+  public static readonly scratchFollowedField: string;
+  /**
+   * How long after the start the rules are first looked at, in milliseconds: 600,000.
+   */
+  public static readonly scratchRulesStartWait: number;
+  /**
+   * How long until they are looked at again, in milliseconds: 3,600,000.
+   */
+  public static readonly scratchRulesCheckWait: number;
+  /**
+   * The milliseconds of a day.
+   */
+  public static readonly millisecondsPerDay: number;
+  /**
+   * The bytes of a gigabyte, as sizes are shown: 1,073,741,824.
+   */
+  public static readonly bytesPerGigabyte: number;
+  /**
    * Lines kept of an added file's diff.
    */
   public static readonly maximumDiffLines: number;
@@ -8790,6 +8821,21 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatScratchItemNotMoved(chatId: string, reason: string): string;
+
+  /**
+   * The log line of the cleanup rules followed by themselves.
+   * @param cleaned The number of chats cleaned.
+   * @param kept The number of chats left, or cleaned only in part.
+   * @returns The line.
+   */
+  public static formatScratchRulesFollowed(cleaned: number, kept: number): string;
+
+  /**
+   * The log line of the cleanup rules that couldn't be followed by themselves.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchRulesFailed(reason: string): string;
 
   /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
@@ -15213,6 +15259,7 @@ export declare class RequestDispatcher {
    * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
    * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
    * @param scratch The chats' scratch folders for the person; without them the `ChatScratch` methods are unknown.
+   * @param scratchRules The cleanup rules for those folders; without them the `ScratchRules` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -15239,7 +15286,8 @@ export declare class RequestDispatcher {
     instructions?: IInstructionsService | null,
     personFlags?: IPersonFlagsService | null,
     branchPushes?: IBranchPushesService | null,
-    scratch?: IChatScratchService | null);
+    scratch?: IChatScratchService | null,
+    scratchRules?: IScratchRulesService | null);
 
   /**
    * Answers one request; never throws.
@@ -17674,6 +17722,30 @@ export declare class ChatScratchService implements IChatScratchService {
   public readAsync(params: ChatIdParams): Promise<ChatScratch>;
   public measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number>;
   public cleanAsync(params: ChatScratchCleanParams): Promise<ChatScratchCleanResult>;
+}
+
+/** The person's rules for cleaning the chats' scratch folders. */
+export interface IScratchRulesService {
+  /** Reads the rules; until the person chooses, none cleans anything. */
+  readAsync(): Promise<ScratchRules>;
+  /** Keeps the rules. */
+  saveAsync(rules: ScratchRules): Promise<ScratchRules>;
+  /** Lists the chats the rules would clean now, the one used longest ago first, without moving anything. */
+  planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  /** Cleans the given chats, of those the rules still choose. */
+  runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+}
+
+/** Keeps the rules among the preferences and cleans through the scratch folders' service, so the same guards hold. */
+export declare class ScratchRulesService implements IScratchRulesService {
+  /** @param log Where each time the rules are followed by themselves is noted, with counts only. */
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, scratch: IChatScratchService, log?: ILog | null, timer?: ITimer);
+  public readAsync(): Promise<ScratchRules>;
+  public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
+  public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
+  public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
+  public followAsync(signal: AbortSignal): Promise<void>;
 }
 
 /** Keeps a cleaning of a chat's scratch folder and the runs that use the folder apart. */

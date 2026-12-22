@@ -1,0 +1,243 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { mock } from "node:test";
+
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { JsonReader } from "@noldova/context.json";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { RequestDispatcher, Resources, ScratchRulesService } from "@noldova/teamrun.core";
+import { ChatCreateParams, ChatIdParams, ChatScratchSize, MessageSendParams, MethodName, Request, RequestedSettings, ScratchRules, ScratchRulesResult,
+  ScratchRulesRunParams } from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+
+@TestClass
+export class ScratchRulesServiceTests {
+  private static readonly gigabyte: number = Resources.bytesPerGigabyte;
+
+  @TestMethod
+  public async cleansNothingUntilARuleIsChosenAndKeepsTheChoice(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await ScratchRulesServiceTests.chatAsync(host, 400, 5);
+    const usual = ScratchRules.fromJson(await ScratchRulesServiceTests.answerAsync(host, MethodName.ScratchRulesRead));
+    const before = await ScratchRulesServiceTests.planAsync(host);
+
+    const saved = await ScratchRulesServiceTests.answerAsync(host, MethodName.ScratchRulesSave, new ScratchRules(true, 7, false, 3, true).toJson());
+    await ScratchRulesServiceTests.answerAsync(host, MethodName.ScratchRulesSave, new ScratchRules(true, 8, false, 3, true).toJson());
+    const reread = new ScratchRulesService(host.context, host.chats, host.messages, host.scratch);
+
+    Assert.areEqual(JSON.stringify(ScratchRules.usual.toJson()), JSON.stringify(usual.toJson()));
+    Assert.areEqual("", before);
+    Assert.areEqual(7, ScratchRules.fromJson(saved).unusedDays);
+    Assert.areEqual(8, (await reread.readAsync()).unusedDays);
+  }
+
+  @TestMethod
+  public async choosesTheChatsUnusedForTheGivenDaysAndNoEmptyOrDeletedOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const old = await ScratchRulesServiceTests.chatAsync(host, 31, 5);
+    const exact = await ScratchRulesServiceTests.chatAsync(host, 30, 6);
+    await ScratchRulesServiceTests.chatAsync(host, 29, 7);
+    await ScratchRulesServiceTests.chatAsync(host, 90, 0);
+    mkdirSync(join(host.context.chatScratch.prepare("gone")), { recursive: true });
+    writeFileSync(join(host.context.chatScratch.pathOf("gone"), "a.txt"), "1");
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+
+    Assert.areEqual(`${old}:5,${exact}:6`, await ScratchRulesServiceTests.planAsync(host));
+  }
+
+  @TestMethod
+  public async choosesTheChatsUsedLongestAgoUntilTheRestFitsTheTotal(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const size = ScratchRulesServiceTests.gigabyte;
+    const newest = await ScratchRulesServiceTests.chatAsync(host, 1, size);
+    const oldest = await ScratchRulesServiceTests.chatAsync(host, 9, size);
+    const middle = await ScratchRulesServiceTests.chatAsync(host, 5, 1);
+    await host.scratchRules.saveAsync(new ScratchRules(false, 1, true, 2, false));
+    const over = await ScratchRulesServiceTests.planAsync(host);
+
+    await host.scratchRules.saveAsync(new ScratchRules(false, 1, true, 3, false));
+    const under = await ScratchRulesServiceTests.planAsync(host);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 5, true, 1, false));
+    const both = await ScratchRulesServiceTests.planAsync(host);
+
+    Assert.areEqual(`${oldest}:${size}`, over);
+    Assert.areEqual("", under);
+    Assert.areEqual(`${oldest}:${size},${middle}:1`, both);
+    Assert.isTrue(existsSync(host.context.chatScratch.pathOf(newest)));
+  }
+
+  @TestMethod
+  public async leavesOutAChatWhoseReplyRunsAndCountsItsSizeInTheTotal(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const busy = await ScratchRulesServiceTests.chatAsync(host, 0, ScratchRulesServiceTests.gigabyte);
+    const other = await ScratchRulesServiceTests.chatAsync(host, 0, 4);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 1, true, 1, false));
+    const during: string[] = [];
+    host.adapter.holdTurn = async () => {
+      await ScratchRulesServiceTests.useAsync(host, busy, 60);
+      during.push(await ScratchRulesServiceTests.planAsync(host));
+      during.push(JSON.stringify((await host.scratchRules.runAsync(new ScratchRulesRunParams([busy]))).toJson()));
+    };
+    await host.engine.sendAsync(new MessageSendParams(busy, "Go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([`${other}:4`, JSON.stringify(new ScratchRulesResult(0, 0, 0).toJson())].join(), during.join());
+    Assert.areEqual(0, host.trash.asked.length);
+  }
+
+  @TestMethod
+  public async movesOnlyWhatTheRulesStillChooseAmongTheAskedChats(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    const unasked = await ScratchRulesServiceTests.chatAsync(host, 40, 6);
+    const recent = await ScratchRulesServiceTests.chatAsync(host, 2, 7);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+
+    const result = ScratchRulesResult.fromJson(await ScratchRulesServiceTests.answerAsync(host, MethodName.ScratchRulesRun,
+      new ScratchRulesRunParams([asked, recent, "gone"]).toJson()));
+
+    Assert.areEqual("1,0,5", [result.cleaned, result.kept, result.size].join());
+    Assert.areEqual(`${asked}.bin`, host.trash.asked.join());
+    Assert.isTrue([unasked, recent].every(t => existsSync(join(host.context.chatScratch.pathOf(t), `${t}.bin`))));
+    Assert.isFalse(Object.isNull(await host.chats.findAsync(asked)));
+  }
+
+  @TestMethod
+  public async keepsAChatUsedOrDeletedMeanwhileOneInUseAndWhatTheTrashRefuses(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await ScratchRulesServiceTests.chatAsync(host, 50, 1);
+    const used = await ScratchRulesServiceTests.chatAsync(host, 49, 2);
+    const inUse = await ScratchRulesServiceTests.chatAsync(host, 48, 3);
+    const refused = await ScratchRulesServiceTests.chatAsync(host, 47, 4);
+    const deleted = await ScratchRulesServiceTests.chatAsync(host, 46, 5);
+    writeFileSync(join(host.context.chatScratch.pathOf(refused), "more.txt"), "123456");
+    host.trash.refused.add(`${refused}.bin`);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    host.trash.onMove = async name => {
+      if (name !== `${first}.bin`)
+        return;
+      await host.chats.touchAsync(new ChatIdParams(used));
+      await host.context.scratchActivity.enterAsync(inUse, new AbortController().signal);
+      await host.chats.deleteAsync(new ChatIdParams(deleted));
+    };
+
+    const result = await host.scratchRules.runAsync(new ScratchRulesRunParams([first, used, inUse, refused, deleted]));
+
+    Assert.areEqual("1,4,7", [result.cleaned, result.kept, result.size].join());
+    Assert.areEqual([`${first}.bin`, "more.txt", `${refused}.bin`].sort().join(), [...host.trash.asked].sort().join());
+    Assert.isTrue(existsSync(join(host.context.chatScratch.pathOf(used), `${used}.bin`)));
+  }
+
+  @TestMethod
+  public async passesOnAFailureThatIsNoRefusal(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chatId = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    mock.method(host.scratch, "readAsync", () => Promise.reject(new RangeError("other")));
+
+    await Assert.throwsAsync(() => host.scratchRules.runAsync(new ScratchRulesRunParams([chatId])), RangeError);
+  }
+
+  @TestMethod
+  public async followsTheRulesOnceADayAndOnlyWhileAutomatic(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    const stop = new AbortController();
+    const done = host.scratchRules.followAsync(stop.signal);
+    const asked: number[] = [];
+
+    await ScratchRulesServiceTests.passAsync(host, Resources.scratchRulesStartWait);
+    asked.push(host.trash.asked.length);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
+    await ScratchRulesServiceTests.passAsync(host, Resources.scratchRulesCheckWait);
+    asked.push(host.trash.asked.length);
+    const second = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await ScratchRulesServiceTests.passAsync(host, Resources.scratchRulesCheckWait);
+    asked.push(host.trash.asked.length);
+    host.timer.jump(Resources.millisecondsPerDay);
+    await ScratchRulesServiceTests.passAsync(host, Resources.scratchRulesCheckWait);
+    asked.push(host.trash.asked.length);
+    stop.abort();
+    await done;
+
+    Assert.areEqual("0,1,1,2", asked.join());
+    Assert.areEqual([first, second].map(t => `${t}.bin`).join(), host.trash.asked.join());
+    Assert.areEqual(2, host.log.lines.filter(t => t.includes(Resources.formatScratchRulesFollowed(1, 0))).length);
+  }
+
+  @TestMethod
+  public async logsAFailedRoundAndGoesOnWithTheNext(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
+    const failing = mock.method(host.scratch, "listAsync", () => Promise.reject(new RangeError("other")));
+    const stop = new AbortController();
+    const done = host.scratchRules.followAsync(stop.signal);
+
+    await ScratchRulesServiceTests.passAsync(host, Resources.scratchRulesStartWait);
+    failing.mock.restore();
+    await ScratchRulesServiceTests.passAsync(host, Resources.scratchRulesCheckWait);
+    stop.abort();
+    await done;
+
+    Assert.areEqual(1, host.log.lines.filter(t => t.includes(Resources.formatScratchRulesFailed("RangeError"))).length);
+    Assert.areEqual(1, host.trash.asked.length);
+  }
+
+  @TestMethod
+  public async knowsNoneOfItsMethodsWithoutTheService(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, host.engine, host.teammates);
+
+    for (const method of [MethodName.ScratchRulesRead, MethodName.ScratchRulesSave, MethodName.ScratchRulesPlan, MethodName.ScratchRulesRun])
+      Assert.areEqual("UnknownMethod", (await without.dispatch(new Request("r", method, null))).info?.name);
+  }
+
+  private static async chatAsync(host: CoreHost, days: number, size: number): Promise<string> {
+    if (host.timer.now() === 0)
+      host.timer.jump(Date.now());
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const file = join(host.context.chatScratch.prepare(id), `${id}.bin`);
+    writeFileSync(file, "");
+    truncateSync(file, size);
+    await ScratchRulesServiceTests.useAsync(host, id, days);
+    return id;
+  }
+
+  private static async useAsync(host: CoreHost, chatId: string, days: number): Promise<void> {
+    const usedAt = new Date(host.timer.now() - days * Resources.millisecondsPerDay).toISOString();
+    await host.context.database.connection.executeAsync(
+      new SqlQuery("UPDATE chats SET json = json_set(json, '$.updatedAt', ?), updatedAt = ? WHERE id = ?", [usedAt, usedAt, chatId]));
+  }
+
+  private static async planAsync(host: CoreHost): Promise<string> {
+    const plan = await ScratchRulesServiceTests.answerAsync(host, MethodName.ScratchRulesPlan);
+    return Array.isArray(plan) ? plan.map(t => ChatScratchSize.fromJson(t)).map(t => `${t.chatId}:${t.size}`).join() : "none";
+  }
+
+  private static async answerAsync(host: CoreHost, method: MethodName, payload: unknown = null): Promise<unknown> {
+    const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+    Assert.isFalse(response.hasErrors);
+    return response.payload;
+  }
+
+  private static async passAsync(host: CoreHost, milliseconds: number): Promise<void> {
+    while (host.timer.pendingWithin(milliseconds) === 0)
+      await new Promise<void>(resolve => setImmediate(resolve));
+    const { begun } = host.timer;
+    host.timer.advance(milliseconds);
+    while (host.timer.begun === begun)
+      await new Promise<void>(resolve => setImmediate(resolve));
+  }
+}

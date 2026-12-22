@@ -1515,6 +1515,26 @@ export class Resources {
   public static readonly scratchMoveAllTitle: string = "Move everything to the Trash?";
   public static readonly scratchMoveConfirmLabel: string = "Move to Trash";
   public static readonly scratchNamedLimit: number = 3;
+  public static readonly scratchRulesTitle: string = "Cleanup rules";
+  public static readonly scratchUnusedTitle: string = "Unused chats";
+  public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
+  public static readonly scratchUnusedLabel: string = "Clean after";
+  public static readonly scratchUnusedField: string = "Days";
+  public static readonly scratchUnusedUnit: string = "days";
+  public static readonly scratchUnusedLimit: number = 3_650;
+  public static readonly scratchLimitTitle: string = "Total size";
+  public static readonly scratchLimitText: string = "Keep all scratch folders together under this size, cleaning the chats used longest ago first.";
+  public static readonly scratchLimitLabel: string = "Keep under";
+  public static readonly scratchLimitField: string = "Gigabytes";
+  public static readonly scratchLimitUnit: string = "GB";
+  public static readonly scratchLimitLimit: number = 100_000;
+  public static readonly scratchAutomaticTitle: string = "Clean automatically";
+  public static readonly scratchAutomaticText: string = "Follow these rules once a day. When this is off, they are followed only when you choose Clean now.";
+  public static readonly scratchNowTitle: string = "Clean now";
+  public static readonly scratchNowLabel: string = "Clean now…";
+  public static readonly scratchNoRuleText: string = "Choose a rule first.";
+  public static readonly scratchPlanningText: string = "Counting what these rules would move…";
+  public static readonly scratchNothingPlannedText: string = "These rules would move nothing now.";
   public static readonly instructionsTitle: string = "Instructions";
   public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
     + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
@@ -3442,7 +3462,7 @@ export class Resources {
   }
 
   public static formatScratchTotal(size: string, chats: number): string {
-    return `${size} in ${chats === 1 ? "1 chat" : `${chats} chats`}`;
+    return `${size} in ${Resources.formatScratchChats(chats)}`;
   }
 
   public static formatScratchToday(time: string): string {
@@ -3477,6 +3497,31 @@ export class Resources {
 
   public static formatScratchRefused(refused: number, count: number): string {
     return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the Trash and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
+  }
+
+  public static formatScratchChats(count: number): string {
+    return count === 1 ? "1 chat" : `${count} chats`;
+  }
+
+  public static formatScratchPlan(count: number, size: string): string {
+    return `These rules would move ${size} from ${Resources.formatScratchChats(count)} to the Trash. A chat whose reply is running is never cleaned.`;
+  }
+
+  public static formatScratchPlanTitle(count: number): string {
+    return `Clean ${count === 1 ? "1 scratch folder" : `${count} scratch folders`}?`;
+  }
+
+  public static formatScratchPlanQuestion(count: number, size: string): string {
+    return `Everything in the scratch ${count === 1 ? "folder" : "folders"} of ${Resources.formatScratchChats(count)}, ${size}, goes to the Trash, where you can put it back. `
+      + "Its space comes free once you empty the Trash. The chats and their messages stay, but pictures their replies show from there no longer appear.";
+  }
+
+  public static formatScratchPlanDone(count: number, size: string): string {
+    return `Moved ${size} from ${Resources.formatScratchChats(count)} to the Trash.`;
+  }
+
+  public static formatScratchPlanKept(cleaned: number, count: number): string {
+    return `Cleaned ${cleaned} of ${Resources.formatScratchChats(count)}. The rest were in use, or the Trash didn't take their files. Nothing was deleted.`;
   }
 
   public static formatScratchMoved(count: number): string {

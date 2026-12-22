@@ -1846,6 +1846,13 @@ export class Resources {
   public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
   public static readonly scratchReadsAtOnce: number = 8;
   public static readonly scratchSizeKeptTime: number = 60_000;
+  public static readonly scratchRulesPreference: string = "scratchRules";
+  public static readonly scratchFollowedPreference: string = "scratchRulesFollowed";
+  public static readonly scratchFollowedField: string = "followedAt";
+  public static readonly scratchRulesStartWait: number = 600_000;
+  public static readonly scratchRulesCheckWait: number = 3_600_000;
+  public static readonly millisecondsPerDay: number = 86_400_000;
+  public static readonly bytesPerGigabyte: number = 1024 ** 3;
   public static readonly existsErrorCode: string = "EEXIST";
   public static readonly maximumDiffLines: number = ProtocolResources.maximumDiffLines;
   public static readonly checkpointPathSeparator: string = "/";
@@ -2880,6 +2887,14 @@ export class Resources {
 
   public static formatScratchItemNotMoved(chatId: string, reason: string): string {
     return `An item of the scratch folder of chat "${chatId}" wasn't moved to the Trash: ${reason}.`;
+  }
+
+  public static formatScratchRulesFollowed(cleaned: number, kept: number): string {
+    return `The cleanup rules moved the scratch files of ${cleaned} chats to the Trash and left ${kept} chats.`;
+  }
+
+  public static formatScratchRulesFailed(reason: string): string {
+    return `The cleanup rules for scratch folders weren't followed: ${reason}.`;
   }
 
   public static formatScratchFolderKept(chatId: string, reason: string): string {

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchItem,
-  ScratchItemKind } from "@noldova/teamrun.protocol";
+  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 
@@ -22,6 +22,10 @@ export class ScratchChat {
   public items: readonly ScratchItem[] = [];
   public folderSizes: ReadonlyMap<string, number> = new Map();
   public chats: ReadonlyMap<string, number> = new Map();
+  public rules: ScratchRules = ScratchRules.usual;
+  public planned: ReadonlyMap<string, number> = new Map();
+  public kept: number = 0;
+  public readonly ran: (readonly string[])[] = [];
   public holdAsync: (name: string) => Promise<void> = () => Promise.resolve();
 
   public static file(name: string, size: number, changedAt: string = "2026-03-02T09:12:00"): ScratchItem {
@@ -40,7 +44,19 @@ export class ScratchChat {
     context.answer(MethodName.ChatScratchRead, t => new ChatScratch(ScratchChat.pathOf(ChatIdParams.fromJson(t).chatId), true, this.items, null).toJson())
       .answer(MethodName.ChatScratchList, () => [...this.chats.keys()].map(t => new ChatScratchSize(t, null).toJson()))
       .answer(MethodName.ChatScratchMeasure, t => this.measureAsync(ChatScratchMeasureParams.fromJson(t)))
-      .answer(MethodName.ChatScratchClean, t => this.clean(ChatScratchCleanParams.fromJson(t)));
+      .answer(MethodName.ChatScratchClean, t => this.clean(ChatScratchCleanParams.fromJson(t)))
+      .answer(MethodName.ScratchRulesRead, () => this.rules.toJson())
+      .answer(MethodName.ScratchRulesSave, t => {
+        this.rules = ScratchRules.fromJson(t);
+        return this.rules.toJson();
+      })
+      .answer(MethodName.ScratchRulesPlan, () => [...this.planned].map(t => new ChatScratchSize(t[0], t[1]).toJson()))
+      .answer(MethodName.ScratchRulesRun, async t => {
+        const { chatIds } = ScratchRulesRunParams.fromJson(t);
+        await this.holdAsync(MethodName.ScratchRulesRun);
+        this.ran.push(chatIds);
+        return new ScratchRulesResult(chatIds.length - this.kept, this.kept, chatIds.reduce((sum, u) => sum + (this.planned.get(u) ?? 0), 0)).toJson();
+      });
     return this;
   }
 

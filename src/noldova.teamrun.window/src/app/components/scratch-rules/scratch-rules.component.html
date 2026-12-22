@@ -1,0 +1,51 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<section class="nol-settings-group" [attr.aria-label]="resources.scratchRulesTitle">
+  <h2 class="nol-settings-group-title">{{ resources.scratchRulesTitle }}</h2>
+  @if (error(); as message) {
+    <nol-field-message class="nol-teamrun-scratch-rules-error">{{ message }}</nol-field-message>
+  }
+  @if (rules(); as chosen) {
+    <div class="nol-teamrun-scratch-rule nol-teamrun-scratch-unused">
+      <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchUnusedTitle }}</span>
+      <span class="nol-teamrun-scratch-rule-text">{{ resources.scratchUnusedText }}</span>
+      <span class="nol-teamrun-scratch-rule-control">
+        <nol-checkbox [checked]="chosen.cleansUnused" [disabled]="isCleaning()" (checkedChange)="chooseUnused($event)">{{ resources.scratchUnusedLabel }}</nol-checkbox>
+        <input nol-text-field type="number" class="nol-teamrun-scratch-rule-number" min="1" step="1" [attr.max]="resources.scratchUnusedLimit"
+          [attr.aria-label]="resources.scratchUnusedField" [value]="chosen.unusedDays" [disabled]="isCleaning()" (change)="setDays($event)" />
+        {{ resources.scratchUnusedUnit }}
+      </span>
+    </div>
+    <div class="nol-teamrun-scratch-rule nol-teamrun-scratch-limit">
+      <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchLimitTitle }}</span>
+      <span class="nol-teamrun-scratch-rule-text">{{ resources.scratchLimitText }}</span>
+      <span class="nol-teamrun-scratch-rule-control">
+        <nol-checkbox [checked]="chosen.limitsTotal" [disabled]="isCleaning()" (checkedChange)="chooseLimit($event)">{{ resources.scratchLimitLabel }}</nol-checkbox>
+        <input nol-text-field type="number" class="nol-teamrun-scratch-rule-number" min="1" step="1" [attr.max]="resources.scratchLimitLimit"
+          [attr.aria-label]="resources.scratchLimitField" [value]="chosen.totalGigabytes" [disabled]="isCleaning()" (change)="setGigabytes($event)" />
+        {{ resources.scratchLimitUnit }}
+      </span>
+    </div>
+    <div class="nol-teamrun-scratch-rule nol-teamrun-scratch-automatic">
+      <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchAutomaticTitle }}</span>
+      <span class="nol-teamrun-scratch-rule-text">{{ resources.scratchAutomaticText }}</span>
+      <span class="nol-teamrun-scratch-rule-control">
+        <nol-switch [checked]="chosen.isAutomatic" [disabled]="isCleaning()" [label]="resources.scratchAutomaticTitle" (checkedChange)="chooseAutomatic($event)" />
+      </span>
+    </div>
+    <div class="nol-teamrun-scratch-rule nol-teamrun-scratch-now">
+      <span class="nol-teamrun-scratch-rule-title">{{ resources.scratchNowTitle }}</span>
+      <span class="nol-teamrun-scratch-rule-text">{{ planText() }}</span>
+      <span class="nol-teamrun-scratch-rule-control">
+        <button type="button" nol-button class="nol-teamrun-scratch-clean-now" [variant]="secondary" [disabled]="isCleaning() || !hasPlan()"
+          (click)="ask()">{{ resources.scratchNowLabel }}</button>
+      </span>
+    </div>
+  }
+</section>

@@ -217,6 +217,14 @@ Settings has a page **Scratch folders**: every chat whose [scratch folder](proje
 **Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
 The page counts one folder at a time, and shows a total under the table.
 
+**Cleanup rules** under it move whole scratch folders' contents to the system's trash, and are off until you choose them:
+
+- **Unused chats** cleans the folder of a chat nobody has used for the days you set.
+- **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.
+- **Clean automatically** follows the chosen rules once a day while TeamRun is open. Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
+
+A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.

@@ -165,6 +165,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatScratchSize);
     Assert.isDefined(api.ScratchItem);
     Assert.isDefined(api.ScratchItemKind);
+    Assert.isDefined(api.ScratchRules);
+    Assert.isDefined(api.ScratchRulesResult);
+    Assert.isDefined(api.ScratchRulesRunParams);
     Assert.isDefined(api.ChatSearchHit);
     Assert.isDefined(api.ChatSearchParams);
     Assert.isDefined(api.ChatSearchResult);
