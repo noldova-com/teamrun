@@ -87,7 +87,7 @@ LICENSE file in the root directory of this source tree.
             [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
         }
         @if (opened) {
-          <div class="work-body" role="region" [attr.aria-label]="entry.lead">
+          <div class="work-body" role="region" [attr.aria-label]="entry.lead" [attr.data-lone-step]="entry.steps.length === 1 ? entry.key : null">
             @if (entry.text; as text) {
               <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
                 [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"

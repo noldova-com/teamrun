@@ -256,6 +256,10 @@ export class WorkLineComponent {
       for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
         untracked(() => this.clipped.loadShown(this, entry.message, false));
     });
+    effect(() => {
+      const joined = new Set(this.shown().filter(t => t.steps.length > 1).map(t => t.key));
+      untracked(() => this.keepJoinedSteps(joined));
+    });
     afterRenderEffect(() => {
       this.shown();
       const list = this.list()?.nativeElement;
@@ -310,6 +314,34 @@ export class WorkLineComponent {
           closed.observe(this.host);
         }
       }, { injector: this.injector });
+  }
+
+  private keepJoinedSteps(joined: ReadonlySet<string>): void {
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    if (Object.isNull(viewport) || this.rowReveal?.isReaderAtEnd() !== false)
+      return;
+    const view = viewport.getBoundingClientRect();
+    for (const body of this.host.querySelectorAll<HTMLElement>(Resources.loneStepSelector)) {
+      const content = body.querySelector(Resources.stepContentSelector)?.getBoundingClientRect();
+      if (Object.isUndefined(content) || !joined.has(String(body.getAttribute(Resources.loneStepAttribute))) || content.top >= view.bottom)
+        continue;
+      const isRead = content.bottom > view.top;
+      const place = isRead ? content.top : body.getBoundingClientRect().bottom;
+      afterNextRender({
+        write: () => {
+          const drawn = new ResizeObserver(() => {
+            drawn.disconnect();
+            const edges = isRead ? [...body.querySelectorAll(Resources.stepContentSelector)].slice(0, 1).map(t => t.getBoundingClientRect().top) : [body.getBoundingClientRect().bottom];
+            edges.forEach(t => this.keepEdgeAt(viewport, t, place));
+          });
+          drawn.observe(body);
+        }
+      }, { injector: this.injector });
+    }
+  }
+
+  private keepEdgeAt(viewport: HTMLElement, edge: number, place: number): void {
+    this.rowReveal?.placeAt(this.lines().hostOf(this.run()).sequence, place - edge + this.host.getBoundingClientRect().top - viewport.getBoundingClientRect().top);
   }
 
   private keepPlace(viewport: HTMLElement, end: number, pinnedAt: number): void {

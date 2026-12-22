@@ -86,6 +86,7 @@ export class HistoryComponent implements IRowReveal {
   private isOpening: boolean = false;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
+  public readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly feed: VirtualListKind = VirtualListKind.Feed;
@@ -97,7 +98,6 @@ export class HistoryComponent implements IRowReveal {
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);
   protected readonly flashStep: WritableSignal<number | null> = signal(null);
   protected readonly flashText: WritableSignal<string | null> = signal(null);
-  protected readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
   protected readonly flashRowId: Signal<string | null> = computed(() => {
     const id = this.flashId();
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;

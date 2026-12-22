@@ -56,6 +56,9 @@ export class Resources {
   public static readonly workBackgroundCommand: string = "Background command";
   public static readonly workFailedWord: string = "Failed";
   public static readonly workRowSelector: string = ".work-row";
+  public static readonly loneStepAttribute: string = "data-lone-step";
+  public static readonly loneStepSelector: string = "[data-lone-step]";
+  public static readonly stepContentSelector: string = ":is(.work-message, .call-body)";
   public static readonly workSpacePattern: RegExp = /\s+/gu;
   public static readonly workSubAgent: string = "Sub-agent";
   public static readonly workWordsRead: number = 600;

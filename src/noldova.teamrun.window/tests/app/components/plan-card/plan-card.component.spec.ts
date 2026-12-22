@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -39,7 +40,7 @@ describe("PlanCardComponent", () => {
 
   beforeEach(async () => {
     revealed = [];
-    const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => revealed.push([index, part]), holdPart: () => undefined };
+    const rows: IRowReveal = { isReaderAtEnd: signal(true), revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => revealed.push([index, part]), holdPart: () => undefined };
     TestBed.configureTestingModule({ imports: [PlanCardComponent], providers: [{ provide: ScrollReveal.rows, useValue: rows },
       { provide: WindowPartTokens.context, useValue: SampleData.createContext() }, provideMarkdown()] });
     fixture = TestBed.createComponent(PlanCardComponent);
