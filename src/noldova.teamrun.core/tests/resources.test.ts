@@ -41,6 +41,15 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesAnEndedTaskByItsDescriptionElseByItsCommandsFirstLineAndSaysWhyItEnded(): void {
+    const reason = "TeamRun started Claude Code again because the model changed.";
+
+    Assert.areEqual(`The background task Run the probes ended. ${reason}`, Resources.formatTaskEndedNote("Run the probes\nand log them", "node probe.ts", reason));
+    Assert.areEqual(`The background task \`npm start\` ended. ${reason}`, Resources.formatTaskEndedNote(null, "npm start", reason));
+    Assert.areEqual(`The background task \`cd app &&…\` ended. ${reason}`, Resources.formatTaskEndedNote(null, "cd app &&\n  npm start", reason));
+  }
+
+  @TestMethod
   public namesTheDefaultTeammateInTeamRunsOwnCompactionNotesWhenTheReplyNamesNone(): void {
     Assert.isTrue(Resources.formatOwnCompaction(null).startsWith("TeamRun compacted the default teammate's session:"));
     Assert.isTrue(Resources.formatOwnCompactionReplaced(null).startsWith("TeamRun compacted the default teammate's session: its tool can't rewrite"));

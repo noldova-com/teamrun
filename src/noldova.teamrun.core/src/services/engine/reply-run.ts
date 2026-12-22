@@ -747,10 +747,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const starting = this.taskStarts.get(end.taskId);
     if (!Object.isUndefined(starting))
       await Promise.allSettled([starting]);
-    if (this.runningTasks.get(end.taskId)?.hasOwnStop !== false && !Object.isNull(this.tasks))
+    const start = this.runningTasks.get(end.taskId);
+    if (start?.hasOwnStop !== false && !Object.isNull(this.tasks))
       await this.tasks.endAsync(this.message.id, end);
     this.runningTasks.delete(end.taskId);
     this.windows.end(`${Resources.taskWindowPrefix}${end.taskId}`, Date.now());
+    if (!Object.isUndefined(start) && !Object.isNull(end.reason))
+      await this.recordTaskEndAsync(start, end.reason);
     await this.releaseIfDoneAsync();
   }
 
@@ -1759,19 +1762,32 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const text = Resources.formatCommandMoved(by);
     const payload = { source: Resources.commandMovedSource, [ProtocolResources.movedToolUseIdField]: command.toolUseId, [ProtocolResources.byNameField]: by };
     try {
-      if (!this.finished)
-        await this.appendNoteAsync(text, payload);
-      else {
-        const appended = Promise.allSettled([this.followed]).then(() => this.appendLateAsync(text, payload));
-        this.followed = appended;
-        await appended;
-      }
+      await this.appendAnyTimeAsync(text, payload);
       return true;
     }
     catch (error) {
       this.log?.write(Resources.formatCommandMoveNotRecorded(this.message.chatId, Resources.formatFailureKind(error)));
       return false;
     }
+  }
+
+  private async recordTaskEndAsync(start: TaskStart, reason: string): Promise<void> {
+    try {
+      await this.appendAnyTimeAsync(Resources.formatTaskEndedNote(start.description, start.command, reason), { source: Resources.taskEndedSource });
+    }
+    catch (error) {
+      this.log?.write(Resources.formatTaskEndNotRecorded(this.message.chatId, Resources.formatFailureKind(error)));
+    }
+  }
+
+  private async appendAnyTimeAsync(text: string, payload: JsonObject): Promise<void> {
+    if (!this.finished) {
+      await this.appendNoteAsync(text, payload);
+      return;
+    }
+    const appended = Promise.allSettled([this.followed]).then(() => this.appendLateAsync(text, payload));
+    this.followed = appended;
+    await appended;
   }
 
   private async appendLateAsync(text: string, payload: JsonObject): Promise<void> {

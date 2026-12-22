@@ -22,7 +22,7 @@ import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
-import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
+import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
   Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
@@ -1519,7 +1519,7 @@ export class ClaudeAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 2]), JSON.stringify([changed.outcome, kept, host.factory.queries.length]));
-    Assert.areEqual(JSON.stringify(["", Resources.claudeChatEndedForToolsChange]),
+    Assert.areEqual(JSON.stringify(["", Resources.formatClaudeChatEndedForChange([Resources.claudeToolsCause])]),
       JSON.stringify([next, listener].map(t => t.details.filter(u => u.kind === DetailKind.Note).map(u => u.text).join("|"))));
   }
 
@@ -1558,7 +1558,7 @@ export class ClaudeAdapterTests {
       await runAsync("s-kept");
 
       Assert.areEqual(JSON.stringify([new StepLimitRun(1, 500, null, ""), new StepLimitRun(1, 500, null, ""),
-        new StepLimitRun(2, null, "s-kept", Resources.claudeChatEndedForStepLimit), new StepLimitRun(3, 3, "s-kept", "")]), JSON.stringify(runs));
+        new StepLimitRun(2, null, "s-kept", Resources.formatClaudeChatEndedForChange([Resources.claudeStepLimitCause])), new StepLimitRun(3, 3, "s-kept", "")]), JSON.stringify(runs));
       Assert.isFalse("maxTurns" in (host.factory.optionsList[1] ?? { maxTurns: 0 }));
     }
     finally { await adapter.shutdown(); }
@@ -2245,6 +2245,8 @@ export class ClaudeAdapterTests {
       : Resources.formatClaudeChatEndedForMode(Resources.claudeAcceptEditsModeName, "Mode refused");
     Assert.areEqual(JSON.stringify([hung ? [] : [ended], watching ? ["watch"] : []]),
       JSON.stringify([next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text), wide.stoppedTasks]));
+    Assert.areEqual(watching ? Resources.formatClaudeStartedAgain([Resources.formatClaudeModeCause(Resources.claudeAcceptEditsModeName)]) : String.empty,
+      listener.taskEnds.filter(t => t.taskId === "watch").map(t => t.reason).join("|"));
     Assert.areEqual(JSON.stringify([hung ? String.empty : Resources.bypassPermissionMode, Resources.acceptEditsPermissionMode, "s-wide"]),
       JSON.stringify([wide.permissionModes.join(","), String(host.factory.lastOptions?.permissionMode), String(host.factory.lastOptions?.resume)]));
   }
@@ -2608,7 +2610,8 @@ export class ClaudeAdapterTests {
       new WaitForCloseStep()
     ]));
 
-    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, first), new RecordingTurnListener(), new AbortController().signal);
+    const started = new RecordingTurnListener();
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, first), started, new AbortController().signal);
     tokens.close("turn-1");
     now = CoreResources.sessionTokenLifetime;
     open.serversErrors = { teamrun: "refused" };
@@ -2624,6 +2627,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(isAddedAgain ? "1,1" : "1,2", [first.issued.length, second.issued.length].join(","));
     Assert.areEqual("turn-2", live);
     Assert.areEqual("server", open.stoppedTasks.join(","));
+    Assert.areEqual(Resources.formatClaudeStartedAgain([Resources.claudeToolTokenCause]), started.taskEnds.map(t => t.reason).join("|"));
     Assert.areEqual(Resources.claudeChatEndedForTools, again.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
   }
 
@@ -3063,6 +3067,93 @@ export class ClaudeAdapterTests {
       env: { SEARCH_KEY: value, SEARCH_REGION: "eu", ELECTRON_RUN_AS_NODE: "1" } } }]), JSON.stringify(started.servers));
     Assert.isFalse([JSON.stringify(host.factory.optionsList), JSON.stringify(listener), String(failure), failure.stack ?? "", JSON.stringify(log.lines),
       JSON.stringify(turn()), JSON.stringify(host.environment)].some(t => t.includes(value)));
+  }
+
+  @TestMethod
+  @TestData(2, "dummy-one", Resources.claudeSharedServersCause)
+  @TestData(1, "dummy-two", Resources.claudeSharedValuesCause)
+  public async saysWhyAChangedSharedServerOrSavedValueEndedARunningTaskToTheReplyThatStartedItAndToTheNextOne(servers: number, value: string, cause: string)
+    : Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-changed");
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-changed", "none", null, []), SdkMessages.success("s-changed", "Next")]));
+    const started = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+
+    await adapter.runTurn(ClaudeAdapterTests.savedRequest(host, "Start", null, "dummy-one"), started, new AbortController().signal);
+    await adapter.runTurn(ClaudeAdapterTests.savedRequest(host, "Next", "s-changed", value, servers), next, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended, null, Resources.formatClaudeStartedAgain([cause])]]),
+      JSON.stringify(started.taskEnds.map(t => [t.taskId, t.status, t.exitCode, t.reason])));
+    Assert.areEqual(Resources.formatClaudeChatEndedForChange([cause]), next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async saysThatPlanningAgainEndedARunningTaskOfAChatThatLeftPlan(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-again", "none", null, []),
+      SdkMessages.taskStarted("s-again", "server", undefined, true, "npm start"),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Tidy" })], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", { plan: "# Tidy" }, "tu-1"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]),
+      new StampedStep(SdkMessages.success("s-again", "Planned")), new WaitForCloseStep()]);
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-again", "none", null, []), SdkMessages.success("s-again", "Next")]));
+    const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, Resources.acceptEditsPermissionMode, true), resume, [], null, null);
+    const started = new RecordingTurnListener();
+    started.decisions.push("allow");
+
+    await adapter.runTurn(request(null), started, new AbortController().signal);
+    await adapter.runTurn(request("s-again"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(Resources.formatClaudeStartedAgain([Resources.claudePlanAgainCause]), started.taskEnds.map(t => t.reason).join("|"));
+  }
+
+  @TestMethod
+  public async saysThatASignOutEndedARunningTaskOfAnIdleChatWithoutSayingThatClaudeCodeStartedAgain(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-out");
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-out", "none", null, []), SdkMessages.success("s-out", "Next")]));
+    const started = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+
+    await adapter.runTurn(host.createRequest("Start", provider), started, new AbortController().signal);
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    await adapter.runTurn(host.createRequest("Next", provider, "s-out"), next, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual("TeamRun ended Claude Code because its provider signed out.", Resources.claudeEndedForSignOut);
+    Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended, null, Resources.claudeEndedForSignOut]]),
+      JSON.stringify(started.taskEnds.map(t => [t.taskId, t.status, t.exitCode, t.reason])));
+    Assert.areEqual(0, next.details.filter(t => t.kind === DetailKind.Note).length);
+  }
+
+  @TestMethod
+  public async saysThatAMissingMemoryFolderEndedARunningTask(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider("acc-1", "work");
+    const blocked = host.directory.resolve("data", "file");
+    mkdirSync(host.directory.resolve("data"), { recursive: true });
+    writeFileSync(blocked, "not a folder");
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-memory");
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-memory", "none", null, []), SdkMessages.success("s-memory", "Next")]));
+    const request = (resume: string | null): TurnRequest => new TurnRequest(provider, host.directory.path, "Go on", new RequestedSettings("claude", null, null), resume,
+      [], null, null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [], new TurnMemory(join(blocked, "t1"), true, []));
+    const started = new RecordingTurnListener();
+
+    await adapter.runTurn(request(null), started, new AbortController().signal);
+    await adapter.runTurn(request("s-memory"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(Resources.formatClaudeStartedAgain([Resources.claudeMemoryFolderCause]), started.taskEnds.map(t => t.reason).join("|"));
   }
 
   @TestMethod
@@ -6981,10 +7072,15 @@ export class ClaudeAdapterTests {
     return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
   }
 
-  private static savedRequest(host: ClaudeTestHost, prompt: string, resume: string | null, value: string | null): TurnRequest {
+  private static savedRequest(host: ClaudeTestHost, prompt: string, resume: string | null, value: string | null, servers: number = 1): TurnRequest {
     return new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, [], null, null, {}, false, null,
-      ClaudeAdapterTests.sharedServers().slice(0, 1), null, undefined,
+      ClaudeAdapterTests.sharedServers().slice(0, servers), null, undefined,
       new SharedMcpValues(new Map([["search", new Map<string, string>(Object.isNull(value) ? [] : [["SEARCH_KEY", value]])]])));
+  }
+
+  private static servingQuery(sessionId: string): FakeClaudeQuery {
+    return new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init(sessionId, "none", null, []),
+      SdkMessages.taskStarted(sessionId, "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success(sessionId, "Started")), new WaitForCloseStep()]);
   }
 
   private static sharedServers(): SharedMcpServerDefinition[] {
