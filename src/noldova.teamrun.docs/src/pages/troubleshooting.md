@@ -70,9 +70,11 @@ The file then shrinks in the background, once the window has opened, and the spa
 From 0.0.35 it also keeps long file changes, command output and tool results compressed, and the same text only once.
 Older chats are stored that way in the background, a little at a time, while you work, and every message reads as before.
 With less than 100 MB free on the disk, this waits, and the next start with more room carries on.
+Deleting chats gives their space back meanwhile.
 
 **TeamRun didn't start: there wasn't enough disk space.**
-Before an update changes the database, Noldova Desktop makes a copy of it, which needs a little more free space than the database's size.
+Before an update changes the database, Noldova Desktop makes a copy of it, which needs about 1.1 times the database's size in free space.
+On a Mac the copy usually takes almost no space at first, and grows to about the database's size while TeamRun stores older chats compactly.
 Without that space nothing is changed, and the message in TeamRun's place says how much space the disk needs and how much it has.
 Free that much, then quit Noldova Desktop and open it again.
 
