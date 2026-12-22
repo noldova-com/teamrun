@@ -16,4 +16,10 @@ export class ReadProgress {
   public advance(): void {
     this.count += 1;
   }
+
+  public async afterAsync<T>(step: Promise<T>): Promise<T> {
+    const result = await step;
+    this.advance();
+    return result;
+  }
 }

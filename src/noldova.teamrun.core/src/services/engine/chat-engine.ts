@@ -2418,10 +2418,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static async readWithinAsync<T extends object>(folder: WrittenImageFolder, progress: ReadProgress,
     readAsync: (folder: WrittenImageFolder, progress: ReadProgress) => Promise<T>): Promise<T | null> {
-    if (Object.isNull(await FileWithin.findAsync(folder.path, folder.target)))
-      return null;
-    progress.advance();
-    return await readAsync(folder, progress);
+    return Object.isNull(await FileWithin.findAsync(folder.path, folder.target, progress)) ? null : await readAsync(folder, progress);
   }
 
   private static triedPathsOf(main: string, extras: readonly string[], path: string): readonly string[] {

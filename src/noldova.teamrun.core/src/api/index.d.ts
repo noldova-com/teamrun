@@ -1561,6 +1561,7 @@ export interface IProjectsService {
    * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
    * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
    * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
    * @param within The folder the file lies in.
    * @param readAsync Reads the file, and tells of each step that ended.
    * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
@@ -11924,6 +11925,7 @@ export declare class FolderProbe {
    * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
    * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
    * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
    * @param within The folder the file lies in.
    * @param readAsync Reads the file, and tells of each step that ended.
    * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
@@ -11946,6 +11948,13 @@ export declare class ReadProgress {
    * Counts one more ended step.
    */
   public advance(): void;
+  /**
+   * Waits for a step and counts it once it ends well.
+   * @param step The step.
+   * @returns What the step gave.
+   * @throws Error what the step throws, as it is and uncounted.
+   */
+  public afterAsync<T>(step: Promise<T>): Promise<T>;
 }
 
 /**
@@ -11985,10 +11994,11 @@ export declare class FileWithin {
    * folder, and at most `Resources.maximumLinkHops` of them.
    * @param root The folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended; nobody is told by default.
    * @returns The file's real path, or `null` when the path leads outside, to anything but a regular file, or can't be read.
    * @throws Error what a file call throws that is no file system error.
    */
-  public static findAsync(root: string, path: string): Promise<string | null>;
+  public static findAsync(root: string, path: string, progress?: ReadProgress): Promise<string | null>;
   /**
    * Tells whether a path lies in a folder by the two paths alone.
    * @param folder The folder.
@@ -12233,6 +12243,7 @@ export declare class ProjectsService implements IProjectsService {
    * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
    * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
    * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
    * @param within The folder the file lies in.
    * @param readAsync Reads the file, and tells of each step that ended.
    * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.

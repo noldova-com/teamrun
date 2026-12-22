@@ -50,7 +50,7 @@ export class ProjectImageReader {
   }
 
   private static async readOpenedAsync(file: FileHandle, path: string, target: string, progress: ReadProgress): Promise<ProjectImage> {
-    const opened = await file.stat({ bigint: true });
+    const opened = await progress.afterAsync(file.stat({ bigint: true }));
     if (!await ProjectImageReader.stillLeadsToAsync(path, target, opened, progress))
       throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageGone, [path]);
     const size = Number(opened.size);
@@ -83,9 +83,7 @@ export class ProjectImageReader {
 
   private static async orGoneAsync<T>(path: string, progress: ReadProgress, action: () => Promise<T>): Promise<T> {
     try {
-      const result = await action();
-      progress.advance();
-      return result;
+      return await progress.afterAsync(action());
     }
     catch (error) {
       if (!FileSystemErrors.isFileSystemError(error))

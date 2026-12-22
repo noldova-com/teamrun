@@ -170,11 +170,14 @@ export class FolderProbe {
 
   private async readWhileItAdvancesAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
     stopping: AbortSignal): Promise<T | undefined> {
-    const isStuck = this.stuckFolders.has(within) || this.pictures.get(within)?.isLate === true;
-    if (stopping.aborted || isStuck || this.linkedStuck >= Resources.maximumLinkedFolderChecks)
+    if (this.isFolderStuck(within) || this.linkedStuck >= Resources.maximumLinkedFolderChecks || !await this.takeFileTurnAsync(stopping))
       return undefined;
+    if (stopping.aborted || this.isFolderStuck(within)) {
+      this.passLinkedTurn();
+      return undefined;
+    }
     const progress = new ReadProgress();
-    const read = readAsync(progress);
+    const read = readAsync(progress).finally(() => this.passLinkedTurn());
     let steps = -1;
     while (!stopping.aborted && progress.steps > steps) {
       steps = progress.steps;
@@ -186,6 +189,20 @@ export class FolderProbe {
     this.stuckFolders.add(within);
     void read.then(() => this.endStuckFolder(within), () => this.endStuckFolder(within));
     return undefined;
+  }
+
+  private async takeFileTurnAsync(stopping: AbortSignal): Promise<boolean> {
+    if (this.takeLinkedTurn())
+      return true;
+    const turn = this.waitLinkedTurnAsync();
+    if (await this.withinAsync(turn.then(() => true), this.timings.deadline, false, stopping))
+      return true;
+    void turn.then(() => this.passLinkedTurn());
+    return false;
+  }
+
+  private isFolderStuck(within: string): boolean {
+    return this.stuckFolders.has(within) || this.pictures.get(within)?.isLate === true;
   }
 
   private endStuckFolder(within: string): void {
