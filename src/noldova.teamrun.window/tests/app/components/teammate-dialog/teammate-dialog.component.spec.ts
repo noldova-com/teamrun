@@ -50,6 +50,7 @@ import { DialogTokens, SelectComponent, SelectOption, ThemeMode } from "@noldova
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { TeammateDialogComponent } from "../../../../src/app/components/teammate-dialog/teammate-dialog.component";
+import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
@@ -199,6 +200,7 @@ describe("TeammateDialogComponent", () => {
   const confirmTitle = (): string | undefined => document.querySelector("nol-teamrun-confirm-dialog .nol-dialog-title")?.textContent?.trim();
 
   afterEach(() => {
+    vi.restoreAllMocks();
     ChatStoreService.release(context);
   });
 
@@ -1406,6 +1408,26 @@ describe("TeammateDialogComponent", () => {
 
     expect(select("model").value()).toBe("gpt-5");
     expect(select("effort").value()).toBe("high");
+  });
+
+  it("releases the dialog and its fallback settings while keeping the pending model list for the next reader", async () => {
+    const followed = vi.spyOn(CatalogReads.prototype, "follow");
+    const released = vi.spyOn(CatalogReads.prototype, "release");
+    const late = new DeferredResponse();
+    await create(new TeammateFixture(SampleData.createContext()).alice, t => t.answer(MethodName.ProviderModelCatalog, () => late.promise));
+    expect(new Set(followed.mock.contexts).size).toBe(2);
+    released.mockClear();
+
+    fixture.destroy();
+
+    expect(followed.mock.contexts.filter(t => !released.mock.contexts.includes(t))).toEqual([]);
+    const provider = SampleData.provider;
+    const pending = store.modelCatalogs.load(provider.kind, provider.id);
+    late.resolve(SampleData.catalog([new ProviderModel("other", "Other model", "", [], true, null, true)]));
+    const catalog = await pending;
+    expect(catalog.modelOf("other")?.id).toBe("other");
+    expect(await store.modelCatalogs.load(provider.kind, provider.id)).toBe(catalog);
+    expect(context.count(MethodName.ProviderModelCatalog)).toBe(1);
   });
 
   it("shows the catalog of the provider chosen last when an earlier provider's models arrive late", async () => {
