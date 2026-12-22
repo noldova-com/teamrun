@@ -8,10 +8,11 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InvalidOperationException, PiAuthFile, Resources } from "@noldova/teamrun.providers";
 
+import { ActingDelayTimer } from "../../fixtures/acting-delay-timer.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -155,12 +156,52 @@ export class PiAuthFileTests {
   }
 
   @TestMethod
-  public async readsAnEmptyFileAsNoEntriesAsPiDoes(): Promise<void> {
+  public async readsAnEmptyFileAgainAfterAMomentSoOneBeingWrittenKeepsItsSignIns(): Promise<void> {
     using directory = new TemporaryDirectory();
-    const file = new PiAuthFile(directory.path);
+    const path = directory.resolve("auth.json");
+    writeFileSync(path, "");
+    const timer = new ActingDelayTimer(() => writeFileSync(path, JSON.stringify({ openai: { type: "api_key", key: "made-up" } })));
+    const file = new PiAuthFile(directory.path, 2, process.platform, renameSync, timer);
+
+    await file.changeAsync(t => t.set("anthropic", { type: "api_key", key: "!helper" }).size > 0);
+
+    Assert.areEqual(JSON.stringify(["openai", "anthropic"]), JSON.stringify([...(await file.readAsync()).keys()]));
+    Assert.areEqual(JSON.stringify([200]), JSON.stringify(timer.delays));
+  }
+
+  @TestMethod
+  public async takesAFileThatStaysEmptyAsOneWithNoEntriesOnlyUnderTheLock(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const timer = new ActingDelayTimer(() => undefined);
+    const file = new PiAuthFile(directory.path, 1, process.platform, renameSync, timer);
     writeFileSync(file.path, "");
 
-    Assert.areEqual(0, (await file.readAsync()).size);
+    await Assert.throwsAsync(() => file.readAsync(), JsonException);
+    await file.changeAsync(t => t.size === 0 && t.set("anthropic", { type: "api_key", key: "!helper" }).size > 0);
+
+    Assert.areEqual(1, timer.delays.length);
+    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify([...(await file.readAsync()).keys()]));
+  }
+
+  @TestMethod
+  public async comparesTheFileBeforeEachTryOfARenameThatWindowsRefuses(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("auth.json");
+    writeFileSync(path, "{}");
+    const timer = new ActingDelayTimer(() => writeFileSync(path, JSON.stringify({ openai: { type: "api_key", key: "made-up" } })));
+    let tries = 0;
+    const file = new PiAuthFile(directory.path, 2, "win32", (from, to) => {
+      if (++tries === 1)
+        throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+      renameSync(from, to);
+    }, timer);
+
+    await file.changeAsync(t => t.set("anthropic", { type: "api_key", key: "!helper" }).size > 0);
+
+    Assert.areEqual(JSON.stringify(["openai", "anthropic"]), JSON.stringify([...(await file.readAsync()).keys()]));
+    Assert.areEqual(2, tries);
+    Assert.areEqual(JSON.stringify([Resources.renameRetryFirstDelay]), JSON.stringify(timer.delays));
+    Assert.areEqual(JSON.stringify(["auth.json"]), JSON.stringify(readdirSync(directory.path)));
   }
 
   @TestMethod

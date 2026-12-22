@@ -15204,18 +15204,23 @@ export declare class PiAuthFile {
   /**
    * @param folder The profile folder.
    * @param attempts How many times it tries to take the lock, 50 ms apart; `Resources.piAuthLockAttempts` by default.
+   * @param platform The platform; only Windows tries a refused rename again. This one's by default.
+   * @param rename Renames the new file over the old one; `renameSync` by default.
+   * @param timer Waits for the lock, before an empty file is read again and between the renames; a `NodeTimer` by default.
    */
-  public constructor(folder: string, attempts?: number);
+  public constructor(folder: string, attempts?: number, platform?: string, rename?: (from: string, to: string) => void, timer?: ITimer);
 
   /**
    * The entries, by Pi's provider name, without the lock.
-   * @returns The entries; none when there's no file or an empty one.
+   * @returns The entries; none when there's no file.
+   * @throws JsonException when the file is empty or cut short, as while someone writes it.
    */
   public readAsync(): Promise<Map<string, JsonValue>>;
 
   /**
    * Creates the folder and file when missing, takes the lock, reads the entries, and replaces the file when `change` says it changed them, keeping
-   * its permission bits and following a link. A file that someone changed without the lock meanwhile is read and changed again.
+   * its permission bits and following a link. A file that someone changed without the lock meanwhile is read and changed again; each try of the
+   * rename compares it first. An empty file is read a second time after 200 ms, and has no entries only when it's still empty.
    * @param change Changes the entries in place; returns whether it changed them. It runs again on the new entries when the file changed meanwhile.
    * @throws InvalidOperationException when the lock stayed taken, or the file kept changing, for every attempt; the file system's error when the
    * file can't be written, which leaves it as it was.

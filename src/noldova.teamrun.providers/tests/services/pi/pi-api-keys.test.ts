@@ -301,8 +301,9 @@ export class PiApiKeysTests {
   @TestMethod
   public async endsEveryHoldAsItClosesWaitsForAReleaseAndADropUnderWayAndChangesNoFileAfterwards(): Promise<void> {
     using directory = new TemporaryDirectory();
-    const providers = ["pi-1", "pi-2", "pi-3"].map(t => PiApiKeysTests.provider(directory, t).withApiKey("k1"));
-    const [released, dropped, held] = providers as [Provider, Provider, Provider];
+    const released = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const dropped = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k1");
+    const held = PiApiKeysTests.provider(directory, "pi-3").withApiKey("k1");
     const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
     const hold = await keys.holdAsync(released);
     await keys.holdAsync(dropped);
@@ -323,7 +324,7 @@ export class PiApiKeysTests {
       rmdirSync(lock);
     }
     await closing;
-    const left = providers.map(t => PiApiKeysTests.textOf(t));
+    const left = [released, dropped, held].map(t => PiApiKeysTests.textOf(t));
     await Promise.all(ending);
     PiApiKeysTests.writeAuth(held, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
     await keys.releaseAsync(last);
@@ -370,6 +371,20 @@ export class PiApiKeysTests {
     Assert.isFalse(unread instanceof JsonException);
     Assert.areEqual("{\"anthropic\": {", PiApiKeysTests.textOf(partial));
     Assert.areEqual("false true", `${existsSync(parsedLock)} ${existsSync(unreadLock)}`);
+  }
+
+  @TestMethod
+  public async looksAgainUnderTheLockAtAnAuthFileThatIsEmptyWithoutIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1");
+    writeFileSync(join(provider.profileDir, "auth.json"), "");
+    const lock = PiApiKeysTests.leaveStaleLock(provider);
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+
+    await keys.dropAsync(provider);
+
+    Assert.isFalse(existsSync(lock));
+    Assert.areEqual("", PiApiKeysTests.textOf(provider));
   }
 
   private static provider(directory: TemporaryDirectory, id: string): Provider {

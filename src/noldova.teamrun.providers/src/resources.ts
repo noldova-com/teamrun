@@ -204,6 +204,7 @@ export class Resources {
   public static readonly piAuthNewSuffix: string = ".teamrun";
   public static readonly piAuthLockAttempts: number = 600;
   public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthEmptyWait: number = 200;
   public static readonly piAuthStaleTime: number = 30000;
   public static readonly piCommandPrefix: string = "!";
   public static readonly piApiKeyType: string = "api_key";
