@@ -17,11 +17,16 @@ export class ConcealedTab {
     const tab = Required.of((fixture.nativeElement as HTMLElement).parentElement);
     const count = (): number => element().getAnimations().length;
     const before = count();
+    let hidden: number;
     fixture.componentRef.changeDetectorRef.detach();
     tab.classList.add(ConcealedTab.concealed);
-    const hidden = count();
-    tab.classList.remove(ConcealedTab.concealed);
-    fixture.componentRef.changeDetectorRef.reattach();
+    try {
+      hidden = count();
+    }
+    finally {
+      tab.classList.remove(ConcealedTab.concealed);
+      fixture.componentRef.changeDetectorRef.reattach();
+    }
     return [before, hidden, count()];
   }
 }

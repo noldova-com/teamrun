@@ -14,8 +14,7 @@ export class PaintedPixels {
   public static async countAsync(element: HTMLElement, color: string): Promise<number> {
     const patch = document.body.appendChild(document.createElement("div"));
     patch.style.cssText = `width: 20px; height: 20px; forced-color-adjust: none; background: ${color}`;
-    const painted = await PaintedPixels.readAsync(patch);
-    patch.remove();
+    const painted = await PaintedPixels.readAsync(patch).finally(() => patch.remove());
     const wanted = painted.subarray(painted.length / 2, painted.length / 2 + 3);
     const data = await PaintedPixels.readAsync(element);
     let count = 0;
