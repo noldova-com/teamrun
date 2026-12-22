@@ -460,6 +460,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async putsTheReplyThatStandsInIntoAWatchThatFollowedAContinuedReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const [first, chat] = [await host.createChatAsync(), await host.createChatAsync()];
     const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", await host.createProviderAsync("fake", "Spare"), []);
     const carol = await UsageHandOffsTests.teammateAsync(host, "Carol", await host.createProviderAsync("fake", "Other"), []);
