@@ -509,6 +509,8 @@ export class Resources {
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";
+  public static readonly providerField: string = "provider";
+  public static readonly ranField: string = "ran";
   public static readonly effortField: string = "effort";
   public static readonly nativeSessionIdField: string = "nativeSessionId";
   public static readonly resumedNativeSessionField: string = "resumedNativeSession";

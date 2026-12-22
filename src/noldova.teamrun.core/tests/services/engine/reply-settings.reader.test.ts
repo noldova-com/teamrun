@@ -1,0 +1,461 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { UsageLimit } from "@noldova/teamrun.core";
+import {
+  type Chat, ChatListParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams,
+  ChatReplySettings, ChatResponder, ChatResponderParams, ErrorCode, Harness, MessageSendParams, MethodName, ObservedSettings, type Provider, ProviderIdParams,
+  ProviderListModelsParams, Request, RequestedSettings, type Response, RunningSettingsParams, SenderEnvironment, type Teammate,
+  TeammateCreateParams, TeammateFallback, TeammateUpdateParams
+} from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+
+@TestClass
+export class ReplySettingsReaderTests {
+  @TestMethod
+  public async givesWhatEachTeammatesNextReplyInAChatAsksForAndWhichOfItIsSetThere(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const [alice, bob] = [await ReplySettingsReaderTests.teammateAsync(host, "Alice"), await ReplySettingsReaderTests.teammateAsync(host, "Bob")];
+    for (const teammate of [alice, bob])
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "plan"));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", "high", "fast")));
+
+    const listed = await ReplySettingsReaderTests.listAsync(host, chat);
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice @Bob go", alice, bob);
+    const asked = host.adapter.requests.map(t => JSON.stringify(t.requested.toJson())).sort();
+
+    Assert.areEqual(JSON.stringify(asked), JSON.stringify(listed.map(t => JSON.stringify(t.requested.toJson())).sort()));
+    Assert.areEqual("Alice fake-small medium null ask []|Bob fake-large high fast plan [model,effort,speed,mode]",
+      ReplySettingsReaderTests.textOf(listed, [alice, bob]));
+  }
+
+  @TestMethod
+  public async givesTheTeammatesOwnAgainOnceTheChatsAreCleared(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, "high")));
+
+    const set = await ReplySettingsReaderTests.listAsync(host, chat);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, null));
+    const cleared = await ReplySettingsReaderTests.listAsync(host, chat);
+
+    Assert.areEqual("Alice fake-small high null ask [effort]", ReplySettingsReaderTests.textOf(set, [alice]));
+    Assert.areEqual("Alice fake-small medium null ask []", ReplySettingsReaderTests.textOf(cleared, [alice]));
+  }
+
+  @TestMethod
+  public async givesTheDefaultTeammatesFromTheChatOnceTheyAreChosenThere(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+
+    const before = await ReplySettingsReaderTests.listAsync(host, chat);
+    const requested = new RequestedSettings("fake", "fake-large", "high", null, "plan");
+    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", requested, provider.id));
+    await host.engine.waitForIdle();
+    const [settings] = await ReplySettingsReaderTests.listAsync(host, chat);
+
+    Assert.areEqual(0, before.length);
+    Assert.areEqual(JSON.stringify([null, provider.id, "fake-large", "high", "plan", true, true]), JSON.stringify([settings?.teammateId, settings?.providerId,
+      settings?.requested.model, settings?.requested.effort, settings?.requested.mode, settings?.isChosen("provider"), settings?.isChosen("mode")]));
+  }
+
+  @TestMethod
+  public async saysThatTheProviderNoLongerOffersTheModelOnceItsListWasRead(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+
+    const unread = await ReplySettingsReaderTests.listAsync(host, chat);
+    host.adapter.models = ["fake-large"];
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", alice.providerId));
+    const read = await ReplySettingsReaderTests.listAsync(host, chat);
+
+    Assert.areEqual("false,true", [...unread, ...read].map(t => t.unavailableModel).join(","));
+    Assert.areEqual("fake-small", read[0]?.requested.model);
+  }
+
+  @TestMethod
+  public async givesTheModelAndEffortOfTheRunningOrLastReplyOnlyWhenTheNextOnesDiffer(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const ran: (string | null)[] = [];
+    host.adapter.holdTurn = async () => {
+      ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+      await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "high")));
+      ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", alice.providerId));
+    ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+    host.adapter.holdTurn = null;
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice again", alice);
+    ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "medium")));
+    ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+
+    Assert.areEqual("null|fake-small medium|fake-small medium|fake-small medium|null|fake-large high", ran.map(t => String(t)).join("|"));
+  }
+
+  @TestMethod
+  public async givesTheFallbackALimitMovesTheNextReplyTo(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, "high")));
+
+    const [own] = await ReplySettingsReaderTests.listAsync(host, chat);
+    host.adapter.limits.set(main.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    const [moved] = await ReplySettingsReaderTests.listAsync(host, chat);
+
+    Assert.areEqual(JSON.stringify([main.id, "fake-small", "high", ["effort"]]),
+      JSON.stringify([own?.providerId, own?.requested.model, own?.requested.effort, own?.chosen]));
+    Assert.areEqual(JSON.stringify([spare.id, "fake-large", null, []]),
+      JSON.stringify([moved?.providerId, moved?.requested.model, moved?.requested.effort, moved?.chosen]));
+  }
+
+  @TestMethod
+  public async leavesOutATeammateWhoseProviderIsGoneAndNamesPlanFirst(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const gone = await host.createProviderAsync("fake", "Gone");
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const orphan = await host.teammates.createAsync(new TeammateCreateParams("Orphan", null, gone.id, Harness.Provider, null, null));
+    for (const teammate of [alice, orphan])
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.providers.deleteAsync(new ProviderIdParams(gone.id));
+
+    const listed = await ReplySettingsReaderTests.listAsync(host, chat);
+
+    Assert.areEqual(JSON.stringify([[alice.id, true]]), JSON.stringify(listed.map(t => [t.teammateId, t.requested.planFirst])));
+  }
+
+  @TestMethod
+  public async readsTheRunningRepliesOwnValuesAndTheNewOnesOnlyInTheNextReply(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const read: string[] = [];
+    const tokens: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        throw new Error("The turn carried no sender token.");
+      tokens.push(token);
+      await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "high", "fast")));
+      read.push(JSON.stringify((await ReplySettingsReaderTests.readAsync(host, token)).payload));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice again", alice);
+    const ended = await ReplySettingsReaderTests.readAsync(host, tokens[0] ?? String.empty);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify({ provider: "fake", model: "fake-small", effort: "Medium", mode: "Ask first" }),
+      JSON.stringify({ provider: "fake", model: "fake-large", effort: "High", speed: "Fast", mode: "Ask first" })]),
+      JSON.stringify(read));
+    Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
+  }
+
+  @TestMethod
+  public async readsTheIdsWhenTheProviderCantListItsModels(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    host.adapter.listModelsFailure = new Error("offline");
+    const read: string[] = [];
+    host.adapter.holdTurn = async request => {
+      read.push(JSON.stringify((await ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty)).payload));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify({ provider: "fake", model: "fake-small", effort: "Medium", mode: "Ask first" })]),
+      JSON.stringify(read));
+  }
+
+  @TestMethod
+  public async readsTheKindsNameAndItsDefaultModelForADefaultTeammateATeammatesSendStartedWithoutAnAccount(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const other = new FakeProviderAdapter("other", true);
+    host.registry.register(other);
+    for (const adapter of [host.adapter, other]) {
+      adapter.modeIds = ["bypass"];
+      adapter.unrestrictedModes = ["bypass"];
+    }
+    other.observesRequested = true;
+    const [chat, target] = [await host.createChatAsync(), await host.createChatAsync()];
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    const read: Response[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment) ?? String.empty;
+      await host.engine.sendAsync(new MessageSendParams(target.id, "Hello", new RequestedSettings("other", null, null), null, [], [], null, token));
+    };
+    other.holdTurn = async request => {
+      read.push(await ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, read.length);
+    const settings = JsonReader.fromValue(read[0]?.payload);
+    Assert.areEqual(`${other.descriptor.displayName} ${String(other.models[0])}`, `${settings.readString("provider")} ${settings.readString("model")}`);
+  }
+
+  @TestMethod
+  public async givesTheModelTheProviderReallyRanWhenItIsNotTheOneAskedFor(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.observesRequested = false;
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", alice.providerId));
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("fake-large high", await ReplySettingsReaderTests.ranAsync(host, chat));
+  }
+
+  @TestMethod
+  public async readsTheProvidersDefaultModelWhenTheAskedOneIsUnavailableAndNoModeWhenTheProviderHasNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, "fake-large", null));
+    const read: string[] = [];
+    host.adapter.holdTurn = async request => {
+      await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", null, null, null, true));
+      read.push(JSON.stringify((await ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty)).payload));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify({ provider: "fake", model: "fake-small" })]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  public async givesTheModelTheRunningReplyAskedForUntilTheProviderReportsOneAndNothingWhenItAskedForNone(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const [alice, bob] = [await ReplySettingsReaderTests.teammateAsync(host, "Alice"),
+      await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null, null, "ask"))];
+    const listed: string[] = [];
+    host.adapter.holdTurn = async () => {
+      await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", null, null, null));
+      for (const teammate of [alice, bob].slice(listed.length, listed.length + 1)) {
+        await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, new ChatMemberSettings("fake-large", "high")));
+        const settings = (await ReplySettingsReaderTests.listAsync(host, chat)).find(t => t.teammateId === teammate.id);
+        listed.push(`${String(settings?.requested.model)} ${JSON.stringify(settings?.ran)}`);
+      }
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Bob go", bob);
+
+    Assert.areEqual(JSON.stringify([`fake-large ${JSON.stringify(new ChatMemberSettings("fake-small", "medium"))}`, "fake-large null"]),
+      JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async namesTheModelAReplyWasReroutedToBeforeTheModelsAreReadAndWhenTheyDontListIt(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.observesRequested = false;
+    const chat = await host.createChatAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, "fake-small",
+      "high"));
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    const unread = await ReplySettingsReaderTests.ranAsync(host, chat);
+    host.adapter.models = ["fake-small"];
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", alice.providerId));
+
+    Assert.areEqual("fake-large high|fake-large high", `${String(unread)}|${String(await ReplySettingsReaderTests.ranAsync(host, chat))}`);
+  }
+
+  @TestMethod
+  public async namesNoModelAReplyRanWhenTheProviderRefusedTheAskedOne(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const ran: (string | null)[] = [];
+    host.adapter.holdTurn = async () => {
+      await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", null, null, null, true));
+      ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+      await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "high")));
+      ran.push(await ReplySettingsReaderTests.ranAsync(host, chat));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("null|null medium", ran.map(t => String(t)).join("|"));
+  }
+
+  @TestMethod
+  public async readsTheModeAReplyWorksInOnceItsPlanIsApprovedAndPlanAgainOnceItReturnsToIt(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const modes: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment) ?? String.empty;
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      await host.adapter.lastListener?.onPlanLeftAsync("ask");
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      await host.engine.planFirstAsync(chat.id);
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("Plan|Ask first|Plan", modes.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async readsTheModeAReplyThatChosePlanDirectlyWorksInOnceItLeftItAndPlanAgainOnceItReturnsToIt(confirmed: boolean): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, "fake-small",
+      "medium", null, "plan"));
+    const modes: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment) ?? String.empty;
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      if (confirmed)
+        await host.adapter.lastListener?.onPlanLeftAsync("ask");
+      else
+        host.adapter.lastListener?.onWorkingMode?.("ask");
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      modes.push(await ReplySettingsReaderTests.modeAsync(host, token));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("Plan|Ask first|Plan", modes.join("|"));
+  }
+
+  @TestMethod
+  public async readsTheModelEffortAndSpeedOfOneMomentWhenTheProviderReportsNewOnesWhileItsModelsAreRead(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    const read: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const models = Promise.withResolvers<void>();
+      const asked = host.adapter.refreshes.length;
+      host.adapter.listModelsHold = models.promise;
+      const reading = ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty);
+      await host.until("the models are read", () => host.adapter.refreshes.length > asked);
+      await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", "fake-large", "high", null, false, "fast"));
+      models.resolve();
+      read.push(JSON.stringify((await reading).payload));
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual(JSON.stringify([JSON.stringify({ provider: "fake", model: "fake-large", effort: "High", speed: "Fast", mode: "Ask first" })]),
+      JSON.stringify(read));
+  }
+
+  @TestMethod
+  public async readsNoSpeedTheProviderSaysIsUnavailableAndTheAskedOneUntilItReportsAny(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReplySettingsReaderTests.teammateAsync(host, "Alice");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-large", "high", "fast")));
+    const speeds: string[] = [];
+    host.adapter.holdTurn = async request => {
+      for (const reason of [null, "cooldown", "extra_usage_disabled"]) {
+        await host.adapter.lastListener?.onObservedAsync(new ObservedSettings("fake", null, null, null, false, null, reason));
+        const read = await ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty);
+        const settings = JsonReader.fromValue(read.payload);
+        speeds.push(settings.hasField("speed") ? settings.readString("speed") : "none");
+      }
+    };
+
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+
+    Assert.areEqual("Fast|none|none", speeds.join("|"));
+  }
+
+  private static async modeAsync(host: CoreHost, token: string): Promise<string> {
+    return JsonReader.fromValue((await ReplySettingsReaderTests.readAsync(host, token)).payload).readString("mode");
+  }
+
+  private static async hostAsync(): Promise<CoreHost> {
+    const host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.modeNames = new Map([["ask", "Ask first"], ["plan", "Plan"]]);
+    host.adapter.observesRequested = true;
+    host.adapter.speeds = { "fake-large": ["fast"] };
+    return host;
+  }
+
+  private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
+    return await host.teammates.createAsync(new TeammateCreateParams(name, `${name}'s role`, (await host.providerOfAsync()).id, Harness.Provider,
+      "fake-small", "medium",
+      null, "ask"));
+  }
+
+  private static async sustainedAsync(host: CoreHost, main: Provider, spare: Provider): Promise<Teammate> {
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, main.id, Harness.Provider, "fake-small", "medium"));
+    return await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-large")] }));
+  }
+
+  private static async askAsync(host: CoreHost, chat: Chat, text: string, ...teammates: Teammate[]): Promise<void> {
+    await host.engine.sendAsync(new MessageSendParams(chat.id, text, null, null, [], teammates.map(t => t.id)));
+    await host.engine.waitForIdle();
+  }
+
+  private static async listAsync(host: CoreHost, chat: Chat): Promise<readonly ChatReplySettings[]> {
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.ChatReplySettingsList, new ChatListParams(chat.projectId).toJson()));
+    return JsonReader.fromValue({ rows: response.payload }).readObjectArray("rows").map(t => ChatReplySettings.fromJson(t.toJson()))
+      .filter(t => t.chatId === chat.id);
+  }
+
+  private static async ranAsync(host: CoreHost, chat: Chat): Promise<string | null> {
+    const [settings] = await ReplySettingsReaderTests.listAsync(host, chat);
+    return Object.isNullOrUndefined(settings?.ran) ? null : `${String(settings.ran.model)} ${String(settings.ran.effort)}`;
+  }
+
+  private static readAsync(host: CoreHost, token: string): Promise<Response> {
+    return host.dispatcher.dispatch(new Request("r", MethodName.RunningSettingsRead, new RunningSettingsParams(token).toJson()));
+  }
+
+  private static textOf(listed: readonly ChatReplySettings[], teammates: readonly Teammate[]): string {
+    return listed.map(t => [teammates.find(u => u.id === t.teammateId)?.name, t.requested.model, t.requested.effort, String(t.requested.speed),
+      t.requested.mode,
+      `[${t.chosen.join(",")}]`].join(" ")).join("|");
+  }
+}

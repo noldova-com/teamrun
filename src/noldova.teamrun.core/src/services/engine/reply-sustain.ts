@@ -22,6 +22,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { CarriedSession } from "../../models/carried-session.js";
 import { MovedSettings } from "../../models/moved-settings.js";
+import { NextSettings } from "../../models/next-settings.js";
 import { PlacedReply } from "../../models/placed-reply.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { SustainChoice } from "../../models/sustain-choice.js";
@@ -97,13 +98,31 @@ export class ReplySustain {
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !teammate.sustain)
       return null;
-    const prepared = item.provenance.requested;
+    return this.choiceOfAsync(teammate, item.provenance.requested, reply.chatId, await this.answersOutsideAsync(reply),
+      await this.attempts.triedAsync(item.chain, teammate.id));
+  }
+
+  private async choiceOfAsync(teammate: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
+    tried: Iterable<string>): Promise<SustainChoice> {
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    const member = await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id));
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
-    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
-    const tried = new Set([...await this.attempts.triedAsync(item.chain, teammate.id), ...unkept]);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, tried, current));
+    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside)]);
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current));
+  }
+
+  private async fallbackSettingsAsync(teammate: Teammate, entry: TeammateFallback, kind: string, chatId: string, outside: boolean): Promise<RequestedSettings> {
+    const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside);
+    return new RequestedSettings(kind, entry.model, entry.effort, null, mode, false, null).withPlanFirst(await this.plansFirstAsync(chatId, kind, teammate.id));
+  }
+
+  public async nextFallbackAsync(teammate: Teammate, prepared: RequestedSettings, chatId: string): Promise<NextSettings | null> {
+    if (!teammate.sustain)
+      return null;
+    const { own, entry } = await this.choiceOfAsync(teammate, prepared, chatId, false, []);
+    const provider = entry === own ? null : await this.providers.findAsync(entry.providerId);
+    return Object.isNull(provider) ? null
+      : new NextSettings(provider.id, await this.fallbackSettingsAsync(teammate, entry, provider.kind, chatId, false));
   }
 
   private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
@@ -124,9 +143,7 @@ export class ReplySustain {
         await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply))) ? null
         : Resources.formatSustainReturned(this.kindNameOf(provider), provider.label, started.model));
     }
-    const mode = await this.chatModeOfAsync(teammate, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
-    const requested = new RequestedSettings(provider.kind, entry.model, entry.effort, null, mode, false, null)
-      .withPlanFirst(await this.plansFirstAsync(reply.chatId, provider.kind, teammate.id));
+    const requested = await this.fallbackSettingsAsync(teammate, entry, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
     const left = await this.providers.findAsync(from ?? own.providerId);
     const note = from === entry.providerId || Object.isNull(left) ? null
       : ReplySustain.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));

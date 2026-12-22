@@ -62,6 +62,10 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+ ChatReplySettings,
+ ProviderModel,
+ RunningSettings,
+ RunningSettingsParams,
   ChatMember,
   ChatMemberModeParams,
   ChatMemberSettings,
@@ -1382,6 +1386,13 @@ export interface ITurnListener {
    * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanReturned?(): void;
+
+  /**
+   * Notes the mode the turn's session says it works in once it left its plan mode by itself. It only names the mode: what the turn and its
+   * sub-agents may do doesn't change, which `onPlanLeftAsync` alone does. Absent on a listener that doesn't track it.
+   * @param mode The id of the mode, as the adapter lists it.
+   */
+  onWorkingMode?(mode: string): void;
 }
 
 /**
@@ -2312,6 +2323,13 @@ export interface IMessagesService {
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * Finds what a teammate's last reply in a chat ran with, without loading the reply.
+   * @param teammateId The teammate, or null for the chat's default one.
+   * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
+   */
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat.
    */
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
@@ -2850,9 +2868,26 @@ export interface IProvidersService {
 }
 
 /**
+ * The models of the providers: those last read, or read now.
+ */
+export interface IKnownModels {
+  /**
+   * The models of a provider's last whole list, without asking the provider.
+   * @param providerId The provider, or null for the usual account of a kind, whose list isn't kept.
+   * @returns The models; none before the first read.
+   */
+  knownModelsOf(providerId: string | null): readonly ProviderModel[];
+
+  /**
+   * Reads a provider's models, efforts and modes now.
+   */
+  modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+}
+
+/**
  * The provider methods of the catalog over the registered adapters.
  */
-export interface IProviderKindsService {
+export interface IProviderKindsService extends IKnownModels {
   /**
    * Lists the registered kinds, each saying whether it can name a chat.
    * @returns Their descriptors.
@@ -3565,6 +3600,22 @@ export interface IChatEngine {
    * @throws ServiceException `Unauthorized` for a token of no running turn.
    */
   runningReplyOf(senderToken: string): Message;
+
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
+   * @param params The project, or null for the chats without one.
+   * @param models The providers' models.
+   * @returns One entry for a chat's default teammate once it was chosen there, and one for each teammate in a chat whose provider can run.
+   */
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees.
+   * @param params The turn's sender token.
+   * @param models The providers' models, read now for a provider whose list isn't kept.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }
 
 /**
@@ -11404,6 +11455,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeft(): void;
   /** @inheritdoc */
   public onPlanReturned(): void;
+  /** @inheritdoc */
+  public onWorkingMode(mode: string): void;
 
   /**
    * @inheritdoc
@@ -12801,6 +12854,11 @@ export declare class MessagesService implements IMessagesService {
   public listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * See {@link IMessagesService.findLastProvenanceAsync}.
+   */
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
    * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
@@ -13185,6 +13243,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * See {@link IKnownModels.knownModelsOf}.
+   */
+  public knownModelsOf(providerId: string | null): readonly ProviderModel[];
 
   /**
    * @inheritdoc
@@ -14935,6 +14998,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get requested(): RequestedSettings;
 
   /**
+   * What the reply runs with as of now: the settings it launched with, and what its provider has said it uses.
+   */
+  public get running(): Provenance;
+
+  /**
    * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
    * plan. While that mode isn't known yet, the highest level.
    */
@@ -15116,6 +15184,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * exit as one from planning, and that exit leaves plan mode again.
    */
   public onPlanReturned(): void;
+
+  /**
+   * Notes the mode the reply's session says it left its plan mode for, as `ModeCeiling.noteMode`, without lifting its mode ceiling.
+   * @param mode The id of the mode.
+   */
+  public onWorkingMode(mode: string): void;
 
   /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
@@ -15879,6 +15953,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.runningReplyOf}.
    */
   public runningReplyOf(senderToken: string): Message;
+
+  /**
+   * See {@link IChatEngine.listReplySettingsAsync}.
+   */
+  public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * See {@link IChatEngine.readRunningSettingsAsync}.
+   */
+  public readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 
   /**
    * @inheritdoc
@@ -16823,6 +16907,12 @@ export declare class ModeCeiling {
   public get name(): string;
 
   /**
+   * The name of the mode the turn works in now: the plan mode while it plans, whether Plan was chosen directly or it plans first, then the mode it
+   * left it for. It differs from `name` for a turn that left a plan mode chosen directly, whose ceiling stays read-only.
+   */
+  public get runningName(): string;
+
+  /**
    * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
    * none of the adapters is, is read-only.
    * @param adapters The registered provider kinds.
@@ -16859,11 +16949,20 @@ export declare class ModeCeiling {
    * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
    * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
-   * doesn't list, so the ceiling stays read-only.
+   * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public leavePlan(mode: string, grant: number): void;
+
+  /**
+   * Notes the mode the turn's session says it left its plan mode for, which changes `runningName` alone and never the level. Nothing when the
+   * turn already runs in another mode than the plan mode, Plan first was turned on again since the grant, or the mode is the plan mode or one the
+   * provider doesn't list.
+   * @param mode The id of the mode.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
+   */
+  public noteMode(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.
