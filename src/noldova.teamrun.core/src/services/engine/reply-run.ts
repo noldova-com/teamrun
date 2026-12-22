@@ -1800,7 +1800,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (step.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || !this.isStepOf(step, toolUseId))
         continue;
       const unmarked = Object.fromEntries(Object.entries(payload).filter(t => t[0] !== ProtocolResources.movableField));
-      await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, null)));
+      const itemId = this.detailsByItem.get(toolUseId)?.sequence === step.sequence ? toolUseId : null;
+      await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, itemId)));
     }
   }
 

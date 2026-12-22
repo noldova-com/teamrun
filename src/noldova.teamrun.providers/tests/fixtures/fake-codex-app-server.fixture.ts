@@ -879,7 +879,7 @@ export class FakeCodexAppServer {
       this.handleMovedTurn(id, threadId, turnId, prompt);
       return;
     }
-    if (prompt.startsWith("A sub-agent or a command you started")) {
+    if (prompt.startsWith("A sub-agent ")) {
       this.respond(id, { turn: { id: turnId } });
       if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "hold") {
         this.holding.set(threadId, turnId);
@@ -936,10 +936,10 @@ export class FakeCodexAppServer {
 
   private emitMovableScenario(threadId: string, turnId: string, isBeside: boolean): void {
     const turn = { threadId, turnId };
-    this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
-      source: "agent", status: "inProgress" } });
     if (isBeside)
       this.notify("item/started", { ...turn, item: { id: "tool", type: "mcpToolCall", server: "srv", tool: "tool", status: "inProgress" } });
+    this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
+      source: "agent", status: "inProgress" } });
     this.holding.set(threadId, turnId);
     this.beforeInterrupted = (): void => this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
   }

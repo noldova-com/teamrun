@@ -214,7 +214,7 @@ export class CodexMovesTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("movableBeside"), listener, new AbortController().signal);
-      await Wait.until(() => listener.details.length === 2, "The turn did not show both of its tools.");
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
       const moved = await listener.movables[0]?.move();
       const result = await running;
 
