@@ -31,7 +31,7 @@ import type { LaunchServers } from "../../models/launch-servers.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import type { WorkFolder } from "../../models/work-folder.js";
@@ -306,15 +306,10 @@ export class ReplyTurns {
     return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
-  private async plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
-    if (!await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
+  private plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
     const reply = item.message;
-    const selection = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal]));
-    if (signal.aborted || !await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
-    await run.noteServersAsync(selection.notes);
-    return selection;
+    return ReadOnlyLaunch.plannedServersAsync(run, null, signal, () =>
+      this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal])));
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {

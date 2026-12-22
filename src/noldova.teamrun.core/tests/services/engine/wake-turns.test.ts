@@ -47,6 +47,7 @@ import {
   type MessageSendResult,
   MessageStatus,
   ObservedSettings,
+  type Provider,
   ProviderEnabledParams,
   QuestionOption,
   ReplyPlan,
@@ -587,6 +588,39 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("Work:search,Work:,Home:", [before, revoked, moved].join(","));
+  }
+
+  @TestMethod
+  public async givesAWakeThatPlannedFirstTheServersOfItsAccountOnceItsPlanIsApprovedAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const work = await host.createProviderAsync("fake", "Work");
+    const home = await host.createProviderAsync("fake", "Home");
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, true));
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null, "ask"), work.id));
+    await host.engine.waitForIdle();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    Assert.isNotNull(turn);
+    const followed = Promise.withResolvers<void>();
+    turn.onFollowed(followed.resolve);
+    await followed.promise;
+    const shown = async (account: Provider): Promise<string> =>
+      (await turn.selectServersAsync(account, new AbortController().signal)).servers.map(t => t.name).join("+");
+
+    const planning = await shown(work);
+    turn.onPlanLeft();
+    await turn.onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy", false, true).toJson(), "plan-text"));
+    const approved = [await shown(work), await shown(home)];
+    turn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(",search,", [planning, ...approved].join(","));
   }
 
   @TestMethod

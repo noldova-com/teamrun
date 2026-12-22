@@ -12,6 +12,7 @@ import { type Provider, ProviderMode, type RequestedSettings } from "@noldova/te
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import { LaunchServers } from "../../models/launch-servers.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { ReplyRun } from "./reply-run.js";
 
 export class ReadOnlyLaunch {
   public static readsOnly(mode: ProviderMode | null, planning: boolean): boolean {
@@ -31,6 +32,17 @@ export class ReadOnlyLaunch {
   public static async serversAsync(readOnly: boolean, provider: Provider | null,
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers> {
     return readOnly ? new LaunchServers(ReadOnlyLaunch.providerOf(provider), SharedMcpSelection.none) : new LaunchServers(provider, await selectAsync(provider));
+  }
+
+  public static async plannedServersAsync(run: ReplyRun, helper: string | null, signal: AbortSignal, selectAsync: () => Promise<SharedMcpSelection>)
+    : Promise<SharedMcpSelection> {
+    if (!await run.hasLeftPlanAsync(helper))
+      return SharedMcpSelection.none;
+    const selection = await selectAsync();
+    if (signal.aborted || !await run.hasLeftPlanAsync(helper))
+      return SharedMcpSelection.none;
+    await run.noteServersAsync(selection.notes);
+    return selection;
   }
 
   public static providerOf(provider: Provider | null): Provider | null {

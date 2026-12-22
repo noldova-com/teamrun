@@ -10,8 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
+import { SharedMcpSelection, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { BackgroundTaskStatus, type Provider } from "@noldova/teamrun.protocol";
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -362,6 +362,55 @@ export class LocalCommandsTests {
 
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([2, 3].map(t => chat.server.toolNames(t).includes("run_command"))));
     Assert.areEqual(JSON.stringify(["allow-all"]), JSON.stringify(listener.leftPlans));
+  }
+
+  @TestMethod
+  public async servesAReplyThatPlannedFirstTheServersPickedForItsAccountOnceItsPlanIsApprovedAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+      SharedChat.call("submit_plan", { plan: "# Tidy up" }), { text: "Done." });
+    const accounts: (Provider | null)[] = [];
+    const wake = new WakeTurn({}, true, undefined, "allow-all");
+    wake.selectServersWith(account => {
+      accounts.push(account);
+      return Promise.resolve(new SharedMcpSelection([web.definitionOf("web")], []));
+    });
+    chat.listener.wakeTurns.push(wake);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("approve-plan");
+
+    await chat.runAsync([web.definitionOf("web")], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await wake.follow(listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([2, 3].map(t => chat.server.toolNames(t).includes("mcp__web__count"))));
+    Assert.areEqual(JSON.stringify(["p1"]), JSON.stringify(accounts.map(t => t?.id)));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async servesAReplyWhatTheOneBeforeItGotOnceItsPlanWasApprovedOrHadBeforeItPlannedAsync(approved: boolean): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    const start = LocalCommandsTests.run("begun", "finished", { background: true });
+    const plan = SharedChat.call("submit_plan", { plan: "# Tidy up" });
+    await using chat = await SharedChat.startAsync(...approved ? [plan, start, { text: "Waiting." }] : [start, { text: "Waiting." }, { text: "Planning." }],
+      { text: "Done." });
+    chat.listener.decisions.push("approve-plan");
+    const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [web.definitionOf("web")])));
+    chat.listener.wakeTurns.push(wake);
+    const shared = [web.definitionOf("web")];
+
+    if (approved)
+      await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: shared });
+    else {
+      const first = await chat.runAsync(shared, { mode: "allow-all" });
+      await chat.runAsync([], { mode: "allow-all", planFirst: true, resume: first.nativeSessionId });
+    }
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.followAsync(wake);
+
+    Assert.isTrue(chat.server.toolNames(3).includes("mcp__web__count"), chat.server.toolNames(3).join());
   }
 
   @TestMethod

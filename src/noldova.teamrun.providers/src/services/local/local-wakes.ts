@@ -65,11 +65,13 @@ export class LocalWakes {
       const planFirst = await target.plansFirstNowAsync();
       const mode = reach?.readOnly === true && !planFirst ? LocalResources.readOnlyMode : target.mode ?? asked.mode;
       const requested = new RequestedSettings(asked.kind, asked.model, asked.effort, asked.speed, mode, planFirst, asked.contextWindow);
-      const servers = Object.isNull(reach) ? last.sharedServers : reach.sharedServers.filter(t => last.sharedServers.some(server => server.name === t.name));
-      target.end(await this.run(new TurnRequest(reach?.provider ?? last.provider, last.workingDirectory, prompt, requested, this.sessionId, [], last.instructions, null,
+      const account = Object.isNull(reach) ? last.provider : reach.provider;
+      const reached = Object.isNull(reach) ? last.sharedServers : reach.sharedServers.filter(t => last.sharedServers.some(server => server.name === t.name));
+      const servers = planFirst ? [] : reached;
+      target.end(await this.run(new TurnRequest(account ?? last.provider, last.workingDirectory, prompt, requested, this.sessionId, [], last.instructions, null,
         { ...last.environment, ...target.environment }, last.compacts, tools, servers, null, target.adoptSender.bind(target), last.sharedValues,
-        last.instructionsWithoutTools, false, null, last.compactsWhenIdle, last.scratchDirectory, last.extraDirectories, last.memory, last.delegates, edits),
-      target, signal));
+        last.instructionsWithoutTools, false, null, last.compactsWhenIdle, last.scratchDirectory, last.extraDirectories, last.memory, last.delegates, edits,
+        stop => target.selectServersAsync(account, stop)), target, signal));
     }
     catch (error) {
       target.end(this.endOf(last, TurnOutcome.Failed, FailureDescriber.describe(error)));

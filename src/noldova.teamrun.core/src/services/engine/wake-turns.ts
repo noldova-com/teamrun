@@ -41,6 +41,7 @@ import type { OwedWakes } from "./owed-wakes.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
 import { PlanFirstGate } from "./plan-first-gate.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
@@ -84,6 +85,7 @@ export class WakeTurns {
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
+  private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
@@ -126,6 +128,7 @@ export class WakeTurns {
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
+    this.sharedOfAsync = callbacks.sharedOfAsync;
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
@@ -269,6 +272,8 @@ export class WakeTurns {
       requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
     run.guardLaunch(new PlanFirstGate(item.message.chatId, item.message.teammateId, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst, requested.contextWindow), null, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
+    wake.selectServersWith((provider, signal) => ReadOnlyLaunch.plannedServersAsync(run, null, signal, () => this.sharedOfAsync(provider,
+      item.message.teammateId, folder.path, item.message.chatId, run, AbortSignal.any([item.run.signal, signal]))));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
     this.state.replyRuns.set(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])

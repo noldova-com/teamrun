@@ -2570,6 +2570,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A background command shows as the reply's task with its output, and `read_command` and `stop_command` read, await and stop it; it runs until it ends, is stopped, or its session or TeamRun closes, so stopping the reply leaves it running.
   Its end reaches the model with the next tool result of a running reply, else in a new reply of its own, else with the next message; a command the model or the person stopped starts no reply.
   That reply runs as the chat is set by then: read-only when the chat became read-only, and with only the shared servers the teammate still reaches.
+  One that plans first gets its shared servers once the person approved its plan, picked then for its account.
   An earlier TeamRun started its server itself and named it in `llama-server.pid` with its key file; a server it left is ended only when its command line still names that key file, so a reused process number never ends another program, and that check goes once no earlier TeamRun can have left one.
   A start waits at most three minutes, and a turn cancelled while it waits for a server to start or for other turns to finish with it stops waiting at once.
   The local tools read and list inside the chat's folder, its scratch folder and its extra folders without asking; a read or list elsewhere, or through a link that leads out of them, asks as a tool does, in Read-only and Ask alike, and only Allow all reads anywhere.

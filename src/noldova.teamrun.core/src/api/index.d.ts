@@ -11058,6 +11058,20 @@ export declare class WakeTurn implements ITurnListener {
   public instructionEditsNowAsync(): Promise<ReadonlyMap<string, string>>;
 
   /**
+   * Sets how `selectServersAsync` picks the shared servers, once the turn's reply runs.
+   * @param select Picks the servers for an account, until the signal aborts.
+   */
+  public selectServersWith(select: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection>): void;
+
+  /**
+   * Picks the shared MCP servers for a turn that began in plan mode, right after the person approved its plan.
+   * @param provider The account the turn runs on.
+   * @param signal Ends the pick: it then answers with none.
+   * @returns The servers assigned to the account and member, or none while the reply may not work yet.
+   */
+  public selectServersAsync(provider: Provider | null, signal: AbortSignal): Promise<SharedMcpSelection>;
+
+  /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
    * ends, so a `teamrun` command from the process acts as the reply. Refuses a token still routed to a running turn, this turn's own included, and any
    * token once the reply has ended.
@@ -19408,6 +19422,17 @@ export declare class ReadOnlyLaunch {
    */
   public static serversAsync(readOnly: boolean, provider: Provider | null,
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
+
+  /**
+   * The shared MCP servers a run that began in plan mode works with, once the person approved its plan; notes on the reply which were left out.
+   * @param run The reply the run belongs to.
+   * @param helper The Helper that planned, or `null` for the reply itself.
+   * @param signal Ends the selection: it then gives none.
+   * @param selectAsync Selects the servers, called only once the run has left its plan.
+   * @returns The servers, or none while the run may not work, checked before and after the selection.
+   */
+  public static plannedServersAsync(run: ReplyRun, helper: string | null, signal: AbortSignal,
+    selectAsync: () => Promise<SharedMcpSelection>): Promise<SharedMcpSelection>;
 
   /**
    * The provider a read-only run launches on, which `serversAsync` gives it and a background wake is checked against.

@@ -10,7 +10,7 @@ import { once } from "node:events";
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { type ITurnListener, MovableCommand, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
+import { type ITurnListener, MovableCommand, SharedMcpSelection, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
 
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { Deadline } from "../deadline.js";
@@ -44,9 +44,14 @@ export class LocalChatCommands {
   }
 
   public beginTurn(request: TurnRequest, listener: ITurnListener): void {
-    this.request = request;
+    this.serve(request);
     this.listener = listener;
     this.isBusy = true;
+  }
+
+  public serve(request: TurnRequest): void {
+    this.request = request.sharedServers.length > 0 ? request
+      : request.withServers(new SharedMcpSelection(this.request.sharedServers, [], this.request.sharedValues));
   }
 
   public endTurn(): void {
