@@ -153,7 +153,7 @@ export class ScratchRulesService implements IScratchRulesService {
       return refused.length === 0 ? 0 : await this.scratch.measureAsync(new ChatScratchMeasureParams(use.chatId));
     }
     catch (error) {
-      if (error instanceof ServiceException && (error.code === ErrorCode.Conflict || error.code === ErrorCode.NotFound))
+      if (error instanceof ServiceException && (error.info.name === ErrorCode.Conflict || error.info.name === ErrorCode.NotFound))
         return use.size;
       throw error;
     }
