@@ -252,11 +252,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       const models = await Promise.race([query.supportedModels(), timeout]);
       const clean = models.filter(t => this.diagnostics.isClean(t.value)
         && (Object.isUndefined(t.resolvedModel) || this.diagnostics.isClean(t.resolvedModel)));
-      const list = new ProviderModelList(ClaudeModelRows.of(clean).map(({ id, name, info: t, movingIds }) => {
+      const list = new ProviderModelList(ClaudeModelRows.of(clean).map(({ id, name, info: t, resolvedModel, movingIds }) => {
         const levels = t.supportedEffortLevels ?? (t.supportsEffort === false ? [] : null);
         const reported = this.reportedEfforts.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null;
         return new ProviderModel(id, this.diagnostics.hide(name), this.diagnostics.hide(t.description), levels,
-          id === Resources.claudeDefaultModel, t.resolvedModel ?? null, null,
+          id === Resources.claudeDefaultModel, resolvedModel, null,
           !Object.isNull(reported) && (levels ?? []).includes(reported as EffortLevel) ? reported : null, {},
           t.supportsFastMode === true ? ClaudeAdapter.speeds : [], t.supportsFastMode === true ? Resources.claudeStandardSpeed : null,
           ClaudeAdapter.windowsOf(this.reportedWindows.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null), null, null, {}, movingIds);

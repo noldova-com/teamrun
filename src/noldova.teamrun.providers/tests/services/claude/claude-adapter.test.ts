@@ -3112,42 +3112,58 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async listsEachModelOnceAndNeverMovesASavedExactIdWhateverMixAndOrderClaudeCodeLists(): Promise<void> {
+  public async listsEachModelOnceAndFindsAndKeepsEverySavedExactIdWhateverMixOrderAndLongContextMarkClaudeCodeLists(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const provider = host.createProvider();
-    const [undated, dated] = ["claude-haiku-4-5", "claude-haiku-4-5-20251001"];
-    const listed = async (models: readonly ModelInfo[]): Promise<readonly ProviderModel[]> => {
-      host.factory.next.models = [...models];
-      return (await adapter.listModels(provider)).models;
-    };
+    const [undated, dated, mark] = ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "[1m]"];
+    const rowOf = (value: string, displayName: string, resolvedModel: string | undefined): ModelInfo =>
+      ({ value, displayName, description: "", ...Object.isUndefined(resolvedModel) ? {} : { resolvedModel } });
     const variants = (value: string, displayName: string, ...resolved: (string | undefined)[]): readonly (readonly ModelInfo[])[] =>
-      [[], ...resolved.map(t => [{ value, displayName, description: "", ...Object.isUndefined(t) ? {} : { resolvedModel: t } }])];
+      [[], ...resolved.map(t => [rowOf(value, displayName, t)])];
     const ordersOf = (models: readonly ModelInfo[]): readonly (readonly ModelInfo[])[] =>
       models.length < 2 ? [models] : models.flatMap((t, index) => ordersOf(models.toSpliced(index, 1)).map(u => [t, ...u]));
     const mixes = variants("haiku", "Haiku", undefined, undated, dated).flatMap(name => variants(undated, "Haiku 4.5", undefined, undated, dated)
-      .flatMap(byId => variants(dated, "Haiku 4.5", undefined, undated, dated).flatMap(byDate => variants("default", "Default", undated, dated)
+      .flatMap(byId => variants(dated, "Haiku 4.5", undefined, undated, dated).flatMap(byDate => variants("default", "Default", undated, dated, `${dated}${mark}`)
         .map(chosen => [...name, ...byId, ...byDate, ...chosen]))));
-    const isPinned = (model: ProviderModel): boolean => model.id.startsWith("claude-");
+    const markOf = (id: string): string => id.endsWith(mark) ? mark : "";
+    const exactOf = ({ value, resolvedModel }: ModelInfo): string | null => {
+      if (value.startsWith(undated))
+        return value;
+      return Object.isUndefined(resolvedModel) ? null : `${resolvedModel.replace(mark, "")}${markOf(resolvedModel) || markOf(value)}`;
+    };
     const wrong: string[] = [];
+    const check = async (models: readonly ModelInfo[]): Promise<void> => {
+      host.factory.next.models = [...models];
+      const listed = (await adapter.listModels(provider)).models;
+      const known = [undated, dated].filter(t => models.some(u => [u.value, u.resolvedModel ?? ""].some(v => v.replace(mark, "") === t)));
+      const marks = ["", mark].filter(t => models.map(exactOf).some(u => !Object.isNull(u) && markOf(u) === t));
+      const namesOf = (context: string): string => [...new Set(models.filter(t => t.value.startsWith("haiku")).filter(t => {
+        const exact = exactOf(t);
+        return !Object.isNull(exact) && markOf(exact) === context;
+      }).map(t => t.value))].toSorted().join();
+      const expected = marks.map(t => `${known[0]}${t}:${known.at(-1)}${t}:${namesOf(t)}`).toSorted().join(" ");
+      const actual = listed.filter(t => t.id.startsWith("claude-")).map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.toSorted().join()}`).toSorted().join(" ");
+      const lost = marks.flatMap(t => known.map(u => `${u}${t}`)).filter(t => ProviderModel.exactIdIn(listed, t) !== t
+        || ProviderModel.findIn(listed, t)?.id !== `${known[0]}${markOf(t)}`);
+      if (actual !== expected || lost.length > 0)
+        wrong.push(`${models.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${actual}, not ${expected}, and loses ${lost.join()}`);
+    };
+
     for (const mix of mixes) {
-      const known = [undated, dated].filter(t => mix.some(u => u.value === t || u.resolvedModel === t));
-      const names = mix.filter(t => t.value === "haiku" && !Object.isUndefined(t.resolvedModel)).map(t => t.value);
-      const expected = known.slice(0, 1).map(t => `${t}:Haiku 4.5:${known.at(-1)}:${names.join()}`).join();
-      const long = mix.filter(t => t.value !== "default").map(t => ({ ...t, value: `${t.value}[1m]` }));
-      for (const order of ordersOf(mix)) {
-        const models = await listed(order);
-        const rows = models.filter(isPinned).map(t => `${t.id}:${t.displayName}:${t.resolvedModel}:${t.movingIds.join()}`).join();
-        const saved = known.map(t => `${ProviderModel.exactIdIn(models, t)} ${ProviderModel.findIn(models, t)?.id}`).join();
-        const both = (await listed([...order, ...long])).filter(isPinned).map(t => t.id).toSorted().join();
-        const all = [...known.slice(0, 1), ...long.some(t => `${t.value}${t.resolvedModel ?? ""}`.includes("claude-")) ? [`${known[0]}[1m]`] : []].join();
-        if (rows !== expected || saved !== known.map(t => `${t} ${known[0]}`).join() || both !== all)
-          wrong.push(`${order.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${rows}, saved ${saved}, with 1M ${both}`);
+      for (const order of ordersOf(mix))
+        await check(order);
+      const own = mix.filter(t => t.value !== "default");
+      const marked = [own.map(t => ({ ...t, value: `${t.value}${mark}` })), own.map(t => rowOf(t.value, t.displayName, `${t.resolvedModel ?? undated}${mark}`)),
+        own.map(t => rowOf(`${t.value}${mark}`, t.displayName, `${t.resolvedModel ?? undated}${mark}`))];
+      for (const long of marked) {
+        await check([...mix, ...long]);
+        await check([...long.toReversed(), ...mix.toReversed()]);
       }
     }
 
-    Assert.areEqual(192, mixes.length);
-    Assert.areEqual("", wrong.join("\n"));
+    Assert.areEqual(256, mixes.length);
+    Assert.areEqual("", wrong.slice(0, 5).join("\n"));
   }
 
   @TestMethod
