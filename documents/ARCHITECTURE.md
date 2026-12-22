@@ -2492,6 +2492,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The module follows them with GitHub's events and says which are live, and a pull request it names in `git-github.pullRequestsChanged` is read at once.
   The next read after that one keeps the usual pace, since a check that starts brings no event; then a live pull request is read every 5 minutes while its checks run and every 30 minutes otherwise.
   One whose last read failed is tried again as soon as one that isn't live.
+  What happened while the connection was away brings no event, so the module names each pull request after a new connection, and the watch reads every live one at once when the computer wakes, which a gap of two minutes in its clock shows, or is online again.
   One that is live already when it is added is read once, since its events went only to those who followed it.
   The list is sent again when the runtime comes back or the GitHub module starts, and until the module answers none counts as live.
   A pull request that isn't live, such as for an account without GitHub's preview, and a branch with none keep the pace above.

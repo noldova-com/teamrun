@@ -51,4 +51,30 @@ describe("PullRequestTimer", () => {
       hidden.mockRestore();
     }
   });
+
+  it("tells when the computer wakes, by the gap in its clock, and when the network is back, and nothing once it is released", () => {
+    vi.useFakeTimers();
+    try {
+      const timer = new PullRequestTimer();
+      let backs = 0;
+      const release = timer.onBack(() => backs++);
+      vi.advanceTimersByTime(300_000);
+      expect(backs).toBe(0);
+
+      vi.setSystemTime(Date.now() + 3_600_000);
+      vi.advanceTimersByTime(30_000);
+      expect(backs).toBe(1);
+      vi.advanceTimersByTime(30_000);
+      expect(backs).toBe(1);
+      window.dispatchEvent(new Event("online"));
+      expect(backs).toBe(2);
+
+      release();
+      window.dispatchEvent(new Event("online"));
+      expect([backs, vi.getTimerCount()]).toEqual([2, 0]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
 });

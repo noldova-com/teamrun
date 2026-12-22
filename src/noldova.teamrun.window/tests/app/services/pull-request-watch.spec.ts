@@ -771,6 +771,24 @@ describe("PullRequestWatch", () => {
     await Wait.until(() => expect(timer.waits.slice(3)).toEqual([1_800_000]));
   });
 
+  it("reads each live pull request once at once when the computer wakes or is online again, and no other", async () => {
+    context.activeDependencies.add("git-github");
+    context.answerModule("git-github.followPullRequests",
+      () => new HostReferenceList([new HostReference("git-github", "noldova-com", "app", 7)]).toJson());
+    PullRequestBatches.serve(context);
+    context.answerModule(method, t => new BranchPullRequest(PullRequestSamples.item("app", BranchQuery.fromJson(t).branch === "feature" ? 7 : 8, state),
+      checks).toJson());
+    watch.follow(new PullRequestBranch("github.com", "noldova-com/app", "feature"));
+    watch.follow(new PullRequestBranch("github.com", "noldova-com/app", "next"));
+    await Wait.until(() => expect(PullRequestBatches.sizes(context)).toEqual([[2, 0], [1, 0]]));
+    await Wait.until(() => expect(timer.pending).toBe(2));
+
+    timer.comeBack();
+    await Wait.until(() => expect([PullRequestBatches.sizes(context), timer.pending]).toEqual([[[2, 0], [1, 0], [1, 0]], 2]));
+    expect(context.requests.filter(t => t.method === method).map(t => BranchQuery.fromJson(t.parameters).branch))
+      .toEqual(["feature", "next", "feature", "feature"]);
+  });
+
   it("follows the open pull requests on github.com it shows, those with running checks first, then the newest, and none while hidden", async () => {
     const items = new Map([["a", PullRequestSamples.item("app", 1, ReferenceState.Open)], ["b", PullRequestSamples.item("app", 2, ReferenceState.Draft)],
       ["c", PullRequestSamples.item("app", 3, ReferenceState.Merged)], ["d", PullRequestSamples.item("app", 4, ReferenceState.Open)]]);

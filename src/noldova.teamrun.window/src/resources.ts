@@ -526,6 +526,9 @@ export class Resources {
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestWakeCheckInterval: number = 30_000;
+  public static readonly pullRequestWakeGap: number = 120_000;
+  public static readonly onlineEvent: string = "online";
   public static readonly pullRequestFollower: string = "teamrun";
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;

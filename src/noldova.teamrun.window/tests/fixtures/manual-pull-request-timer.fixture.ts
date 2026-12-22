@@ -18,6 +18,7 @@ export class ManualPullRequestTimer implements IPullRequestTimer {
   private readonly ticks: Map<number, () => void> = new Map();
   private readonly listeners: Set<() => void> = new Set();
   private readonly hiddenListeners: Set<() => void> = new Set();
+  private readonly backListeners: Set<() => void> = new Set();
   private next: number = 0;
 
   public now(): number {
@@ -40,6 +41,16 @@ export class ManualPullRequestTimer implements IPullRequestTimer {
   public onHidden(listener: () => void): () => void {
     this.hiddenListeners.add(listener);
     return () => this.hiddenListeners.delete(listener);
+  }
+
+  public onBack(listener: () => void): () => void {
+    this.backListeners.add(listener);
+    return () => this.backListeners.delete(listener);
+  }
+
+  public comeBack(): void {
+    for (const listener of this.backListeners)
+      listener();
   }
 
   public hide(): void {

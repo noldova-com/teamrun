@@ -48,7 +48,8 @@ export class PullRequestWatch {
     this.releases = [
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
       timer.onShown(() => this.onShown()),
-      timer.onHidden(() => this.showLive())
+      timer.onHidden(() => this.showLive()),
+      timer.onBack(() => this.onChanged(t => this.live.isLive(t)))
     ];
   }
 
