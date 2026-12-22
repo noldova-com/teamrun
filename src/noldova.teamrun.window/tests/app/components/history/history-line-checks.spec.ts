@@ -31,7 +31,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
 
   afterEach(() => feed.release());
 
-  it.each([1, 2, 4, 20])("shows one check for %s messages whose replies were all empty, which opens and closes the group with each in place", async count => {
+  it.each([1, 2, 4, 20])("shows one check for %s messages whose replies were all empty, which opens and closes the group with no row for them", async count => {
     for (let index = 0; index < count; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(index % 2 === 0 ? "." : "", index);
     await feed.openAsync();
@@ -42,7 +42,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
     await feed.clickAsync(check);
 
     expect(closed).toEqual([1, count === 1 ? "1 empty reply" : `${String(count)} empty replies`, ["false", "false"], 0]);
-    expect(opened).toEqual([Array.from({ length: count }, (_, index) => [`From Bob · Ping ${String(index)}?`, "Lead · Empty reply"]).flat(),
+    expect(opened).toEqual([Array.from({ length: count }, (_, index) => `From Bob · Ping ${String(index)}?`),
       ["true", "true"], 0]);
     expect([listed(), state()]).toEqual([[], ["false", "false"]]);
     expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
@@ -89,16 +89,61 @@ describe("HistoryComponent with the empty replies of a line", () => {
     expect([shown.length, tooltip()]).toEqual([1, ["12:02", "12:03", "12:05"].map(t => `Lead · ${t} PM · 1s`).join(Resources.teammateDocumentSeparator)]);
   });
 
-  it("lists an empty reply after its thought or its steps in the opened group", async () => {
+  it("lists the thought and the steps of an empty reply in the opened group, and no row for its missing text", async () => {
     feed.from("Bob", "One?", 1).thought(".", 1).from("Alice", "Two?", 2).replyWith(stepped(2), 2).from("Carol", "Three?", 3).reply(".", 3);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const rows = listed();
 
-    expect(rows.map(t => [t.startsWith("From "), t === "Lead · Empty reply"])).toEqual([[true, false], [false, false], [false, true], [true, false],
-      [false, false], [false, true], [true, false], [false, true]]);
+    expect(rows.map(t => t.startsWith("From "))).toEqual([true, false, true, false, true]);
+    expect(rows).not.toContain("Lead · Empty reply");
     expect(rows.filter(t => t === "." || t.endsWith("· ."))).toEqual([]);
     expect([feed.all(check).length, feed.messageIds()]).toEqual([1, []]);
+  });
+
+  it.each([
+    ["messages", [], ["From Bob · One?", "From Alice · Two?"]],
+    ["messages and steps", LineSteps.ran.slice(1), ["From Bob · One?", "From Alice · Two?", "Ran a command"]]
+  ] as const)("has no empty row in a list with %s while the reply runs and after it ended empty, and moves nothing as it ends", async (_, steps, rows) => {
+    const timed = LineSteps.timed(steps, 2);
+    feed.from("Bob", "One?", 1).from("Alice", "Two?", 2).replyWith(timed, 2, MessageStatus.Running);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    const running = listed();
+    const shifts = await PartShifts.inWindowAsync([new WatchedPart("line", () => feed.all(".work-open")[0]),
+      ...rows.map((row, index) => new WatchedPart(row, () => feed.all(".work-entry")[index])),
+      new WatchedPart("the list's end", () => feed.all(".work-entries")[0], true)],
+    () => feed.putAsync(2, "m1", [...timed, SampleData.detail(9, DetailKind.Text, ".")], MessageStatus.Completed, 2));
+
+    expect([running, listed(), feed.all(check).length]).toEqual([rows, rows, 1]);
+    expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
+  });
+
+  it("has no empty row in the list of a background command's reply, which has only steps", async () => {
+    feed.own("Run the tests.", 0).reply("They run.", 0).taskEnded(ProtocolResources.wakeCommandTask, 3, "m1", stepped(3));
+    await feed.openAsync();
+    await feed.clickAsync(check);
+
+    expect([listed().length > 1, listed().some(t => t.startsWith("From ")), listed().includes("Lead · Empty reply")]).toEqual([true, false, false]);
+  });
+
+  it("keeps a stopped reply's row, which says that it was cancelled, in an opened list beside an empty reply", async () => {
+    feed.from("Bob", "One?", 1).reply(".", 1).from("Alice", "Two?", 2)
+      .replyWith(LineSteps.timed([SampleData.detail(0, DetailKind.Note, "The reply was cancelled.")], 2), 2, MessageStatus.Cancelled);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+
+    expect(listed()).toEqual(["From Bob · One?", "From Alice · Two?", "The reply was cancelled."]);
+  });
+
+  it("keeps a failed reply without a text in a row of its own beside an opened list", async () => {
+    feed.from("Bob", "One?", 1).reply(".", 1).from("Alice", "Two?", 2).replyWith([], 2, MessageStatus.Failed);
+    await feed.openAsync();
+    const closed = feed.messageIds();
+    await feed.clickAsync(".work-open");
+
+    expect([closed, feed.messageIds()]).toEqual([["m3"], ["m3"]]);
+    expect(listed()).toEqual(["From Bob · One?", "From Alice · Two?"]);
   });
 
   describe.each(["no text", "a text of the setting"])("for replies with %s", text => {
@@ -106,10 +151,10 @@ describe("HistoryComponent with the empty replies of a line", () => {
     const before: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["nothing", []], ["a thought", [LineSteps.thought]],
       ["steps", LineSteps.ran.slice(1)], ["a thought and steps", LineSteps.ran], ["a thought, steps and a sent message", LineSteps.all]]);
     const detailsOf = (kind: string, minute: number): readonly MessageDetail[] => [...LineSteps.timed(Required.of(before.get(kind)), minute), ...said(9)];
-    const opened = async (): Promise<readonly (string | number | undefined)[]> => {
+    const opened = async (): Promise<readonly (string | number | boolean)[]> => {
       const label = feed.all(check).map(t => t.getAttribute("aria-label")).join();
       await feed.clickAsync(check);
-      return [label, listed().filter(t => t === "Lead · Empty reply").length, listed().at(-1), feed.messageIds().length];
+      return [label, listed().filter(t => t === "Lead · Empty reply").length, listed().length > 0, feed.messageIds().length];
     };
 
     it.each([...before.keys()].flatMap(kind => [true, false].map(isLastTextOnly => [kind, isLastTextOnly] as const)))(
@@ -123,8 +168,8 @@ describe("HistoryComponent with the empty replies of a line", () => {
         await feed.from("Carol", "Three?", 3).receiveAsync();
         const mixed = [feed.all(check).map(t => t.getAttribute("aria-label")), listed().filter(t => t === "Lead · Empty reply").length];
 
-        expect([closed, alone]).toEqual([0, ["1 empty reply", 1, "Lead · Empty reply", 0]]);
-        expect(mixed).toEqual([["2 empty replies"], 2]);
+        expect([closed, alone]).toEqual([0, ["1 empty reply", 0, true, 0]]);
+        expect(mixed).toEqual([["2 empty replies"], 0]);
         expect(listed().filter(t => t === "." || t.endsWith("· ."))).toEqual([]);
       });
 
@@ -133,7 +178,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
         feed.own("Run the tests.", 0).reply("They run.", 0).taskEnded(task, 3, "m1", detailsOf(kind, 3));
         await feed.openAsync();
 
-        expect(await opened()).toEqual(["1 empty reply", 1, "Lead · Empty reply", 2]);
+        expect(await opened()).toEqual(["1 empty reply", 0, true, 2]);
       });
   });
 
@@ -166,7 +211,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
         const rows = feed.all(".work-entry").length;
         await pointAsync(`.work-open, ${check}, .work-entry`);
 
-        expect([found, rows >= (kind === "all of them" ? 6 : 2)]).toEqual([[], true]);
+        expect([found, rows >= (kind === "all of them" ? 6 : kind === "a text of the setting" ? 1 : 2)]).toEqual([[], true]);
         if (!isUnderReply)
           return;
         await userEvent.hover(Required.of(feed.all("[data-message-id=m1]")[0]));
@@ -205,6 +250,6 @@ describe("HistoryComponent with the empty replies of a line", () => {
     const closed = feed.all(check).length;
     await feed.clickAsync(check);
 
-    expect([closed, state(), listed().at(-1)]).toEqual([1, ["true", "true"], "Lead · Empty reply"]);
+    expect([closed, state(), listed()]).toEqual([1, ["true", "true"], ["Run the tests"]]);
   });
 });

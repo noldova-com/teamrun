@@ -294,6 +294,7 @@ export class ComposerComponent {
   protected readonly chosenModel: Signal<string | null>;
   protected readonly chosenEffort: Signal<string | null>;
   protected readonly selectedModel: Signal<ProviderModel | undefined>;
+  protected readonly providerDefaultChoice: Signal<string | null | undefined>;
   protected readonly effortLevels: Signal<readonly string[]>;
   protected readonly recommendedEffort: Signal<string | null>;
   protected readonly selectedEffort: Signal<string | null>;
@@ -423,6 +424,13 @@ export class ComposerComponent {
       this.chosenEffort()));
     this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true ? store.folderOf(this.conversationId()) : null);
     this.selectedModel = computed(() => ProviderModel.findIn(this.catalog().models, this.chosenModel()));
+    this.providerDefaultChoice = computed(() => {
+      const own = this.responder()?.model ?? null;
+      const catalog = this.catalog();
+      if (Object.isNull(own) || catalog.isAlias(ProviderModel.findIn(catalog.models, own)))
+        return own;
+      return catalog.isAlias(this.selectedModel()) ? this.chosenModel() : undefined;
+    });
     this.effortLevels = computed(() => this.catalog().effortLevelsOf(this.chosenModel()));
     this.recommendedEffort = computed(() => this.catalog().defaultEffortOf(this.chosenModel()));
     this.selectedEffort = computed(() => this.chosenEffort() ?? this.thread()?.effort ?? this.catalog().selectedEffortOf(this.chosenModel()));
@@ -1168,7 +1176,7 @@ export class ComposerComponent {
     const teammate = this.responder();
     if (!Object.isNull(teammate)) {
       const own = model === teammate.model;
-      if (model !== this.chosenModel())
+      if (model !== this.chosenModel() || (own && !Object.isNull(this.memberSettings())))
         void this.chooseForChat(teammate, model, own ? teammate.effort : null, own ? teammate.speed : null);
       return;
     }

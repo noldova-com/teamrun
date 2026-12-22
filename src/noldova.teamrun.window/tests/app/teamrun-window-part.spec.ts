@@ -28,7 +28,6 @@ import { ActivityViewComponent } from "../../src/app/components/activity-view/ac
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { PagesViewComponent } from "../../src/app/components/pages/pages-view/pages-view.component";
 import { ChangesViewComponent } from "../../src/app/components/changes-view/changes-view.component";
-import { ChatChangesViewComponent } from "../../src/app/components/chat-changes-view/chat-changes-view.component";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
@@ -47,6 +46,7 @@ import { ProjectsViewComponent } from "../../src/app/components/projects-view/pr
 import { SubAgentsViewComponent } from "../../src/app/components/sub-agents-view/sub-agents-view.component";
 import { OrganizationViewComponent } from "../../src/app/components/organization-view/organization-view.component";
 import { TeammatesViewComponent } from "../../src/app/components/teammates-view/teammates-view.component";
+import { WorkViewComponent } from "../../src/app/components/work-view/work-view.component";
 import { BackgroundTaskStoreService } from "../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -134,7 +134,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.projects", "Explorer", "folder_open", DockSide.Left, 0, 10, true],
       ["teamrun.backgroundTasks", "Background tasks", "pending_actions", DockSide.Right, 0, 10, true],
       ["teamrun.pages", "Pages", "web_asset", DockSide.Right, 0, 15, true],
-      ["teamrun.chatChanges", "Changes", "merge", DockSide.Right, 0, 20, true],
+      ["teamrun.chatChanges", "Work", "merge", DockSide.Right, 0, 20, true],
       ["teamrun.plan", "Plans", "checklist", DockSide.Right, 1, 10, true],
       ["teamrun.subAgents", "Sub-agents", "device_hub", DockSide.Right, 1, 20, true],
       ["teamrun.activity", "Activity", "list_alt", DockSide.Bottom, 0, 10, true],
@@ -142,7 +142,7 @@ describe("TeamRun's window part", () => {
     ]);
     expect(context.views.map(t => t.padding)).toEqual(Array.from({ length: 8 }, () => ContentPadding.None));
     expect(await Promise.all(context.views.map(t => t.loadComponent())))
-      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, ChatChangesViewComponent, PlanViewComponent,
+      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, WorkViewComponent, PlanViewComponent,
       SubAgentsViewComponent, ActivityViewComponent, ChangesViewComponent]);
   });
 

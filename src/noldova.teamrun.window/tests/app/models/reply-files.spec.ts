@@ -31,11 +31,27 @@ describe("ReplyFiles", () => {
     expect(outlineOf(ReplyFiles.of(shortened))).toEqual(["C:\\repo\\a.ts update +7 -4", "/repo/chart.png add +0 -0"]);
   });
 
+  it("has changes only while a file isn't back in place", () => {
+    const back = new FileChangeSummary("/repo/back.ts", "move", 0, 0, false, false, ["/repo/back.ts", "/repo/other.ts"]);
+    const changesOf = (...files: readonly FileChangeSummary[]): boolean => ReplyFiles.of(reply.withFiles(files)).hasChanges;
+
+    expect([ReplyFiles.of(reply).hasChanges, ReplyFiles.of(shortened).hasChanges, changesOf(back), changesOf()]).toEqual([true, true, false, false]);
+  });
+
+  it("reads the lines of several files in the order the reply changed them, a drawn picture's too", () => {
+    const drawn = new MessageDetail(2, DetailKind.FileChange, "Changed files", { source: "workingTree", status: "completed",
+      changes: [{ path: "/repo/chart.svg", kind: "add", diff: "@@ -0,0 +1 @@\n+<svg/>\n", commandOutput: true }] }, SampleData.timestamp);
+    const files = ReplyFiles.of(JoinedFiles.replyOf(1, "Done.", JoinedFiles.edit("a.ts", "+one\n", "update", 1), drawn, JoinedFiles.edit("b.ts", "+two\n", "update", 3),
+      JoinedFiles.edit("a.ts", "+three\n", "update", 4)));
+    const linesOf = (...paths: readonly string[]): readonly string[] => files.linesOf(paths).map(t => t.text).filter(t => !t.startsWith("@@"));
+
+    expect([linesOf("a.ts", "b.ts"), linesOf("b.ts", "chart.svg", "a.ts", "/repo/chart.svg"), linesOf("a.ts")])
+      .toEqual([["one", "two", "three"], ["one", "<svg/>", "two", "three"], ["one", "three"]]);
+  });
+
   it("finds a file whichever way its Windows path is written, and no other", () => {
     for (const files of [ReplyFiles.of(reply), ReplyFiles.of(shortened)]) {
-      expect(["C:\\repo\\a.ts", "c:/Repo/a.ts", "/repo/chart.png", "/repo/build.log", "C:\\repo\\b.ts"].map(t => files.changes(t)))
-        .toEqual([true, true, true, false, false]);
-      expect(["c:/Repo/a.ts", "/repo/build.log"].map(t => files.editsOf(t).map(u => u.path))).toEqual([["C:\\repo\\a.ts"], []]);
+      expect([["c:/Repo/a.ts"], ["/repo/other.ts"], []].map(t => files.linesOf(t).map(u => u.text))).toEqual([["@@ -1 +1,2 @@", "one", "two", "three"], [], []]);
     }
   });
 });

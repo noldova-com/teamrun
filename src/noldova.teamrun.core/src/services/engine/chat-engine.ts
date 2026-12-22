@@ -669,8 +669,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const settings = Object.isNull(given) ? null : await this.requireOfferedAsync(teammate, given);
     const change = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<MemberSettingsChange> => {
       const chat = await this.requireChatAsync(params.chatId, transaction);
-      if (Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id), transaction)))
+      const member = await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id), transaction);
+      if (Object.isNull(member))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
+      if (member.settings?.model === settings?.model && member.settings?.effort === settings?.effort && member.settings?.speed === settings?.speed)
+        return new MemberSettingsChange(member, null);
       const updated = await this.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, settings), transaction);
       const now = new Date().toISOString();
       const payload = {
@@ -688,7 +691,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.messages.insertAsync(message, transaction);
       return new MemberSettingsChange(updated, message);
     });
-    this.events.publish(new Event(EventName.MessageCreated, change.line.toJson()));
+    if (!Object.isNull(change.line))
+      this.events.publish(new Event(EventName.MessageCreated, change.line.toJson()));
     return change.member;
   }
 

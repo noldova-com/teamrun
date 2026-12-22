@@ -1545,6 +1545,31 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async movesAnAgentClientProtocolStepsCommandByItsToolCallIdAndMarksItOnlyWhileItIsOffered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.onCommandMovable(new MovableCommand("call-1", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolCallId: "call-1" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run build", { toolCallId: "call-2" }, "item-2"));
+    run.onCommandMovable(new MovableCommand("call-2", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { toolCallId: 3 }, "item-3"));
+
+    await run.moveCommandAsync(0, null);
+    const unknown = await Assert.throwsAsync(() => run.moveCommandAsync(2, null), ServiceException);
+    await run.endStoppedAsync();
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 2), unknown.message);
+    Assert.areEqual(JSON.stringify([{ toolCallId: "call-1" }, { toolCallId: "call-2", movable: true }, { toolCallId: 3 }]),
+      JSON.stringify(stored?.details.slice(0, 3).map(t => t.payload)));
+    Assert.areEqual(JSON.stringify({ source: "commandMoved", movedToolUseId: "call-1", byName: null }), JSON.stringify(stored?.details[3]?.payload));
+  }
+
+  @TestMethod
   public async takesACommandsOfferBeforeItMovesSoASecondMoveAtTheSameTimeIsRefused(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
