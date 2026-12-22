@@ -382,7 +382,7 @@ export class StoredKeyCleanupTests {
   @TestMethod
   public async givesAReaderThatHoldsALongTextTheHiddenOne(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
-    const output = `${StoredKeyCleanupTests.KEYS} ${StoredKeyCleanupTests.LONG}`;
+    const output = `${StoredKeyCleanupTests.KEYS} ${"x".repeat(ProtocolResources.contentRangeLength)}`;
     await StoredKeyCleanupTests.storeAsync(host, "m1", 1, StoredKeyCleanupTests.messageOf("m1", [StoredKeyCleanupTests.keyStepOf(output)]));
     await StoredKeyCleanupTests.oweAsync(host);
     const messages = new MessagesService(host.context);
@@ -391,6 +391,7 @@ export class StoredKeyCleanupTests {
 
     await StoredKeyCleanupTests.cleanupOf(host).runAsync(new AbortController().signal);
 
+    Assert.isFalse(before.isEnd);
     Assert.isTrue(before.text.startsWith(StoredKeyCleanupTests.KEYS));
     Assert.isTrue((await messages.readContentAsync(params)).text.startsWith(StoredKeyCleanupTests.MASK));
   }
