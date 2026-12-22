@@ -329,6 +329,12 @@ export class ClaudeHiddenListenerTests {
     const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
     wake!.onCommandMovable(new MovableCommand("tool-3", refuse));
     wake!.onCommandSettled("tool-3");
+    wake!.onSteerable(null, SteerHold.Tool);
+    const wakeHolds: (SteerHold | null | undefined)[] = [];
+    wakeTarget.onSteerable = (_, hold) => {
+      wakeHolds.push(hold);
+    };
+    wake!.onSteerable(null, SteerHold.Question);
     wake!.onWakeOwed("task-2");
     wake!.onWakeDropped("task-2");
     const moved = await inner.movables[0]!.move();
@@ -338,6 +344,7 @@ export class ClaudeHiddenListenerTests {
     wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
     await wakeResult;
 
+    Assert.areEqual(SteerHold.Question, wakeHolds.join());
     Assert.areEqual(JSON.stringify([["tool-1", "tool-2"], ["tool-1"], ["tool-3"], ["tool-3"], true]),
       JSON.stringify([inner.movables.map(t => t.toolUseId), inner.settledCommands, wakeTarget.movables.map(t => t.toolUseId), wakeTarget.settledCommands,
         moved]));

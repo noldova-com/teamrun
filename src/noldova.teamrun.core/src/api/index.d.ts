@@ -10680,6 +10680,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onCommandMovable(command: MovableCommand): void;
   /** @inheritdoc */
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  /** @inheritdoc */
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;

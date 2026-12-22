@@ -371,8 +371,10 @@ export class ClaudeSteeringTests {
     ]);
     if (kind === "refused")
       claude.query.takeBack = Promise.resolve(false);
-    else if (kind === "failed")
+    else if (kind === "failed") {
       claude.query.takeBack = Promise.reject(new Error("closed"));
+      claude.query.takeBack.catch(() => undefined);
+    }
     else if (kind === "silent")
       claude.query.takeBack = new Promise(() => undefined);
     else
