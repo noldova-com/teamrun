@@ -57,6 +57,7 @@ import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
 import { SteeredClaude } from "../../fixtures/steered-claude.fixture.js";
+import { SteeredTool } from "../../fixtures/steered-tool.fixture.js";
 import { StampedVersionReader } from "../../fixtures/stamped-version-reader.fixture.js";
 import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -6700,7 +6701,7 @@ export class ClaudeAdapterTests {
         { isAsync: true, status: "async_launched", agentId: "agent-task", description: "Run sleep 20", resolvedModel: "claude-opus-5" }),
       new StampedStep(SdkMessages.success("s-agent", "Launched")), new WaitForCloseStep()]);
     using steer = new ClaudeTestHost();
-    steer.factory.next = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.uses([["tu-steer", "WebFetch"]]), new WaitForInterruptStep(),
+    steer.factory.next = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.uses([new SteeredTool("tu-steer", "WebFetch")]), new WaitForInterruptStep(),
       SdkMessages.failure(SteeredClaude.session, "error_during_execution", ["Interrupted"]), new WaitForCloseStep()]);
     const approved = new ToolAskStep(`mcp__teamrun__${TurnAbilityProbes.approvedTool}`, {}, "tu-approved");
     tools.factory.next = new FakeClaudeQuery([SdkMessages.init("s-tools", "none", null, []), approved, SdkMessages.success("s-tools", "done")]);

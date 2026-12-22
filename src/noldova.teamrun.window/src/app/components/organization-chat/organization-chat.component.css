@@ -51,7 +51,7 @@
 }
 
 .composer {
-  flex: none;
+  flex: 0 1 auto;
 }
 
 .nol-teamrun-organization-chat-error {

@@ -10582,9 +10582,15 @@ export declare class TurnWake {
    * where `taskId` is `null`.
    */
   public readonly endedTaskIds: readonly string[];
+  /**
+   * Whether the provider began the turn itself right after a turn of its session was stopped, and the session keeps what the turn was started for
+   * when the turn is cut short, as Claude Code does. Such a turn gets no reply while a message waits for the same teammate, so the message is
+   * answered first.
+   */
+  public readonly followsStop: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[]);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
 }
 
 /**
