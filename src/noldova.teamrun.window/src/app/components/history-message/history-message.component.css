@@ -71,6 +71,12 @@
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
+.turn-remove {
+  flex: none;
+  margin-block: calc((var(--nol-line-panel) - var(--nol-icon-button-target)) / 2);
+  margin-inline-start: auto;
+}
+
 :host(.waits-for-turn) ::ng-deep .nol-message-header .nol-message-time {
   display: none;
 }
@@ -182,7 +188,8 @@
   flex: none;
 }
 
-.run-mark {
+.run-mark,
+.live-mark {
   --nol-teamrun-row-gap: 0px;
 
   position: absolute;
@@ -384,6 +391,7 @@
 }
 
 .activity-step {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--nol-space-2);
@@ -731,15 +739,6 @@ span.sender-place {
 .step-move-live {
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
-}
-
-.step-live-state {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--nol-icon-button-target);
-  gap: var(--nol-space-1);
-  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 :is(.step-live-toggle, .step-live-words) {

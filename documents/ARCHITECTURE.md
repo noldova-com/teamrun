@@ -443,6 +443,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   One with a link always opens, since the row shows only its words: `RowBody` decides that for the live line, a single row, a list and a line.
   A note TeamRun wrote wraps instead.
   While a step has a row of its own, the live line only names it, so a step's input and output are on screen at most once.
+  One green dot marks what runs: with the steps shown, a running step has it in the gap before its row, `GroupActivityService.markStepDot` tells the replies under the same name, and the name row or the line's heading leaves it out; a step with a row of its own has the dot there and not on the live line that names it again; with the steps folded, or while no step runs, the name row has it.
+  An amber dot, for a reply that waits for the person, always stays on the name row.
+  The dot hangs outside its row's flow, so no words move when it changes its place, and a screen reader hears Running after the live line's title.
+  A reply that waits for its turn under its own name says Waiting in its header, with the same Remove from queue button as a line's waiting message, which cancels that reply alone.
   A change of Show only a reply's last text folds or unfolds every shown reply at once, also while the reader is scrolled up, since the person made it on purpose, and the reply at the top of the view keeps its place (#1629).
   A fold a reply's new step or end brings waits while the reader is scrolled up and re-lays the reply once they are back at the feed's end, so the reader's place doesn't move.
   A text that comes while the reader is scrolled up still folds at once, since it never showed, so a text that has shown never hides.
