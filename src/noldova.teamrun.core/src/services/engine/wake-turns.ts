@@ -230,24 +230,29 @@ export class WakeTurns {
       activity.leave(lease);
       throw error;
     });
-    const reply = placed?.message ?? null;
-    if (!Object.isNull(placed))
-      this.places.tell(placed.moved, [placed.message]);
-    const refused = Object.isNull(reply) ? null : await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
+    if (Object.isNull(placed)) {
       activity.leave(lease);
-      await this.interruptUnstartedAsync(reply);
+      return null;
+    }
+    this.places.tell(placed.moved, [placed.message]);
+    const item = new ReplyWork(placed.message, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    this.state.opening.add(item);
+    const refused = await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
+      this.state.opening.delete(item);
+      activity.leave(lease);
+      await this.interruptUnstartedAsync(item.message);
       throw error;
     });
-    const heldByStop = !Object.isNull(reply) && Object.isNull(refused) && agentStops.isStopped;
-    if (Object.isNull(reply) || this.state.closing || heldByStop || !Object.isNull(refused)) {
+    this.state.opening.delete(item);
+    const heldByStop = Object.isNull(refused) && agentStops.isStopped;
+    if (this.state.closing || heldByStop || !Object.isNull(refused)) {
       activity.leave(lease);
-      if (!Object.isNull(reply))
-        await this.interruptUnstartedAsync(reply);
+      await this.interruptUnstartedAsync(item.message);
       if (heldByStop)
         await this.keepForResumeAsync(source, wake, stoppedTaskIds);
       return null;
     }
-    const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    const reply = item.message;
     this.state.runs.set(reply.id, item.run);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));

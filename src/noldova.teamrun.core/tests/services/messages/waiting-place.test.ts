@@ -131,6 +131,20 @@ export class WaitingPlaceTests {
   }
 
   @TestMethod
+  public async leavesAMessageAboveItsStartedReplyWhileItsOtherReplyStillWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await WaitingPlaceTests.askAsync(host, chat, "both", 0, MessageStatus.Pending, MessageStatus.Pending);
+    await WaitingPlaceTests.askAsync(host, chat, "waits", 3, MessageStatus.Pending);
+    const room = await WaitingPlaceTests.makeRoomAsync(host, chat, 1, null, ["both-1"]);
+    const starting = await WaitingPlaceTests.makeRoomAsync(host, chat, 0, "both-2", ["both-1", "both-2"]);
+
+    Assert.areEqual("2:false:both-2,waits,waits-1", room);
+    Assert.areEqual("4:true:", starting);
+    Assert.areEqual("0:both,1:both-1,3:both-2,4:waits,5:waits-1", await WaitingPlaceTests.rowsAsync(host, chat));
+  }
+
+  @TestMethod
   public async movesNothingWhenTheDiskIsFullAtAnyPointOfTheMove(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

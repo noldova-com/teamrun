@@ -74,9 +74,8 @@ export class ReplyPlaces {
   public tell(moved: MovedMessages, inserted: readonly Message[] = []): void {
     if (moved.isEmpty)
       return;
-    for (const work of this.state.groups.values())
-      for (const item of work)
-        item.renumber(moved);
+    for (const item of [...this.state.groups.values(), [...this.state.opening]].flat())
+      item.renumber(moved);
     const messages = [...inserted, ...moved.messages].toSorted((t, u) => t.sequence - u.sequence);
     this.events.publish(new Event(EventName.MessagesMoved, new MessagesMovedPayload(moved.chatId, messages).toJson()));
   }

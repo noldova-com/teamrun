@@ -155,6 +155,73 @@ export class ReplyPlacesTests {
     await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
   }
 
+  @TestMethod
+  public async givesAWakesReplyTheNumberItWasMovedToWhileItsModeIsChecked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const release = chat.hold("first");
+    const sent = await chat.startAsync("first");
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("one");
+    ReplyPlacesTests.onReadAfterAMove(host, sent.message.id, () => host.engine.resetSessionAsync(new ChatSessionResetParams(chat.home.id, chat.ada.id)));
+    const wake = await listener.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(wake);
+    const opened = await chat.rowsAsync();
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    release();
+    await chat.endsAsync(2);
+
+    Assert.areEqual("first,first>,Context reset for Ada.,first>,one,one>", opened);
+    Assert.areEqual(opened, await chat.rowsAsync());
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  public async leavesAWakeThatRunsAtOnceWhereItIsWhenItsTurnComesWhileItsToolsOpen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const release = chat.hold("first");
+    const reply = Listed.at((await chat.startAsync("first")).replies, 0);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("one");
+    const opening = Promise.withResolvers<void>();
+    const reached = ReplyPlacesTests.onReadAfterAMove(host, reply.id, () => opening.promise);
+    const wake = await listener.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(wake);
+    await reached;
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.home.id, chat.ada.id));
+    release();
+    await host.until("the end of the first reply", async () => (await chat.replyToAsync("first")).status === MessageStatus.Completed);
+    await chat.goOnAsync();
+    const during = await chat.rowsAsync();
+    opening.resolve();
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await chat.endsAsync(2);
+
+    Assert.areEqual("first,first>,first>,Context reset for Ada.,one,one>", during);
+    Assert.areEqual(during, await chat.rowsAsync());
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  private static onReadAfterAMove(host: CoreHost, messageId: string, actAsync: () => Promise<unknown>): Promise<void> {
+    const findAsync = host.messages.findAsync.bind(host.messages);
+    const moves = host.listener.count(EventName.MessagesMoved);
+    const reached = Promise.withResolvers<void>();
+    host.messages.findAsync = async (id, transaction) => {
+      if (id === messageId && Object.isUndefined(transaction) && host.listener.count(EventName.MessagesMoved) > moves) {
+        host.messages.findAsync = findAsync;
+        reached.resolve();
+        await actAsync();
+      }
+      return findAsync(id, transaction);
+    };
+    return reached.promise;
+  }
+
   private static async showsTheStoredRowsAsync(host: CoreHost, chat: BusyChat): Promise<void> {
     const stored = (await chat.messagesAsync()).map(t => `${t.sequence}:${t.id}`).join();
     Assert.areEqual(stored, ShownRows.after(chat.home.id, host.listener.events));

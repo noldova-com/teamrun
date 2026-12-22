@@ -1628,7 +1628,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       }
       this.noteStep(item);
       item.start();
-      await this.places.startAsync(item);
+      if (!this.followed.has(item))
+        await this.places.startAsync(item);
       if (!Object.isNull(item.wake)) {
         await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
         this.followed.delete(item);

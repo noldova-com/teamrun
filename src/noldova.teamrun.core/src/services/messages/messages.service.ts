@@ -433,15 +433,18 @@ export class MessagesService implements IMessagesService {
   public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace> {
     const waiting = new Map<string, number>();
     const starting = new Set<string>();
-    for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId], MessageReach.none), transaction)) {
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId], MessageReach.none), transaction);
+    const hasStarted = (id: string): boolean => startedIds.includes(id) && id !== startingId;
+    const answered = new Set(records.filter(t => hasStarted(t.readString(Resources.idColumn))).map(t => t.readNullableString(Resources.triggerIdColumn)));
+    for (const record of records) {
       const id = record.readString(Resources.idColumn);
       const triggerId = record.readNullableString(Resources.triggerIdColumn);
-      if (startedIds.includes(id) && id !== startingId)
+      if (hasStarted(id))
         continue;
       waiting.set(id, record.readInteger(Resources.sequenceColumn));
       if (id === startingId)
         starting.add(id);
-      if (Object.isNull(triggerId))
+      if (Object.isNull(triggerId) || answered.has(triggerId))
         continue;
       waiting.set(triggerId, record.readInteger(Resources.triggerSequenceColumn));
       if (id === startingId)
