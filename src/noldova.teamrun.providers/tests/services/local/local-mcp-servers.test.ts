@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SharedMcpFailureKind, TurnOutcome } from "@noldova/teamrun.core";
+import { SharedMcpFailureKind, TurnOutcome, type TurnResult } from "@noldova/teamrun.core";
 import { SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
@@ -18,10 +18,12 @@ import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
 import { SharedMcpAnswers } from "../../fixtures/shared-mcp-answers.fixture.js";
 import { StdioMcpServer } from "../../fixtures/stdio-mcp-server.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
+import type { ISharedTurnOptions } from "../../interfaces/i-shared-turn-options.js";
 
 @TestClass
 export class LocalMcpServersTests {
   private static readonly TOOLS: readonly string[] = ["count", "tell_name", "picture", "shape", "hang", "die", "say_hi_2", "say_hi", "grow"];
+  private static readonly CONNECT_LIMIT: number = 30_000;
 
   @TestMethod
   public async offersAStdioServersToolsAsksBeforeACallAndGivesItOnlyItsOwnValuesAsync(): Promise<void> {
@@ -331,12 +333,15 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
-  @TestData(StdioMcpServer.SILENT, 3000)
-  @TestData(StdioMcpServer.FLOODS, 30_000)
-  public async givesUpOnAServerThatNeverAnswersOrFloodsItsOutputAsync(habit: string, limit: number): Promise<void> {
-    await using chat = await SharedChat.startWithConnectLimitAsync(limit, { text: "Done." });
+  @TestData(StdioMcpServer.SILENT, true)
+  @TestData(StdioMcpServer.FLOODS, false)
+  public async givesUpOnAServerThatNeverAnswersOrFloodsItsOutputAsync(habit: string, passesLimit: boolean): Promise<void> {
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, { text: "Done." });
 
-    const result = await chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record, habit)]);
+    const servers = [StdioMcpServer.definitionOf("notes", chat.record, habit)];
+    const result = passesLimit
+      ? await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => StdioMcpServer.startsOf(chat.record).length === 1)
+      : await chat.runAsync(servers);
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(JSON.stringify([["p1", "Fake", "notes", SharedMcpFailureKind.Connection]]),
@@ -435,7 +440,7 @@ export class LocalMcpServersTests {
   public async endsAConnectionWhoseReadyNoticeTheServerHoldsAsync(end: string, outcome: TurnOutcome | null): Promise<void> {
     const notice = "notifications/initialized";
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startWithConnectLimitAsync(end === "limit" ? 1000 : 600_000, { text: "Done." });
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, { text: "Done." });
     const stop = new AbortController();
     web.heldMethod = notice;
 
@@ -443,6 +448,8 @@ export class LocalMcpServersTests {
     await Wait.until(() => web.countOf(notice) === 1, "The server got no notice.", 20_000);
     if (end === "stop")
       stop.abort();
+    if (end === "limit")
+      chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
     if (end === "quit")
       await chat.adapter.shutdown();
     const result = await running;
@@ -498,11 +505,11 @@ export class LocalMcpServersTests {
   @TestMethod
   public async waitsOnlyOnceForASilentServerAndOffersItsToolsOnceItAnswersAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startWithConnectLimitAsync(5000, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
     const servers = [web.definitionOf("web")];
     web.heldMethod = "initialize";
 
-    const first = await chat.runAsync(servers);
+    const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => web.countOf("initialize") === 1);
     await chat.runAsync(servers, { resume: first.nativeSessionId });
     const failures = chat.listener.sharedFailures.length;
     web.release();
@@ -522,12 +529,12 @@ export class LocalMcpServersTests {
   public async keepsAServerThatAnswersWhileAnotherOneConnectsAsync(): Promise<void> {
     await using late = await HttpMcpServer.startAsync();
     await using other = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startWithConnectLimitAsync(5000, { text: "One." }, { text: "Two." }, { text: "Three." });
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, { text: "One." }, { text: "Two." }, { text: "Three." });
     const servers = [late.definitionOf("late"), other.definitionOf("other")];
     late.heldMethod = "initialize";
     other.heldMethod = "initialize";
 
-    const first = await chat.runAsync(servers.slice(0, 1));
+    const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers.slice(0, 1), () => late.countOf("initialize") === 1);
     const second = chat.runAsync(servers, { resume: first.nativeSessionId });
     await Wait.until(() => other.countOf("initialize") === 1, "The other server wasn't asked.", 20_000);
     late.release();
@@ -543,17 +550,20 @@ export class LocalMcpServersTests {
 
   @TestMethod
   public async triesASilentServerAgainBesideLaterTurnsUntilItsValueChangesAsync(): Promise<void> {
-    await using chat = await SharedChat.startWithConnectLimitAsync(2000, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
     const servers = [StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)];
     const starts = (): readonly number[] => StdioMcpServer.startsOf(chat.record);
 
-    const first = await chat.runAsync(servers);
-    await Wait.until(() => starts().length === 2 && !StdioMcpServer.isRunning(Number(starts()[1])), "The second try didn't end.", 20_000);
+    const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => starts().length === 1);
+    await Wait.until(() => starts().length === 2, "The second try didn't start.", 20_000);
+    chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
+    await Wait.until(() => !StdioMcpServer.isRunning(Number(starts()[1])), "The second try didn't end.", 20_000);
     const end = Date.now() + 20_000;
     while (starts().length < 3 && Date.now() < end)
       await chat.runAsync(servers, { resume: first.nativeSessionId });
     const failures = chat.listener.sharedFailures.length;
-    await chat.runAsync(servers, { resume: first.nativeSessionId, key: "another-value" });
+    const tried = starts().length;
+    await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => starts().length > tried, { resume: first.nativeSessionId, key: "another-value" });
 
     Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify([failures, chat.listener.sharedFailures.length]));
     Assert.isTrue(starts().length >= 3, "No third try started.");
@@ -563,11 +573,11 @@ export class LocalMcpServersTests {
   @TestMethod
   public async closesAServerThatAnsweredBesideTheTurnsWhenTheChatClosesFirstAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
-    await using chat = await SharedChat.startWithConnectLimitAsync(2000, { text: "Done." }, { text: "Done." });
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, { text: "Done." }, { text: "Done." });
     const servers = [web.definitionOf("web")];
     web.heldMethod = "initialize";
 
-    await chat.runAsync(servers);
+    await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => web.countOf("initialize") === 1);
     await Wait.until(() => web.countOf("initialize") === 2, "No second try started.", 20_000);
     web.release();
     await Wait.until(() => web.countOf("tools/list") === 2, "The second try didn't list the tools.", 20_000);
@@ -621,5 +631,13 @@ export class LocalMcpServersTests {
     Assert.isNull(chat.adapter.sharedServerUnavailable(StdioMcpServer.definitionOf("notes", chat.record)));
     Assert.isTrue(chat.adapter.sharedServerUnavailable(withheld)?.reason.includes("Local models") === true);
     Assert.isNull(chat.adapter.savedSecretsUnavailable());
+  }
+
+  private static async runPastLimitAsync(chat: SharedChat, servers: readonly SharedMcpServerDefinition[], isAsked: () => boolean,
+    options: ISharedTurnOptions = {}): Promise<TurnResult> {
+    const running = chat.runAsync(servers, options);
+    await Wait.untilOrSettled(isAsked, running);
+    chat.timer.advance(LocalMcpServersTests.CONNECT_LIMIT);
+    return await running;
   }
 }
