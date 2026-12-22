@@ -2066,6 +2066,8 @@ export declare class Resources {
   public static readonly refusedGitHubAccountsField: string;
   /** Name of a chat's field for the default teammate's settings kept while a named teammate answers: `defaultResponder`. */
   public static readonly defaultResponderField: string;
+  /** Name of a chat's field for the folder TeamRun keeps for it: `ownFolder`. */
+  public static readonly ownFolderField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -5809,6 +5811,11 @@ export declare class Chat {
    * `responder` is the default teammate, or when none was chosen. Written only when set.
    */
   public readonly defaultResponder: ChatResponder | null;
+  /**
+   * The folder TeamRun keeps for a chat without a project, whichever folder the chat works in now; `null` for a chat in a project.
+   * It is never an attached folder or an organization's. Written only when set.
+   */
+  public readonly ownFolder: string | null;
 
   /**
    * Initializes the chat.
@@ -5834,8 +5841,9 @@ export declare class Chat {
    * @param allowedGitHubAccounts The GitHub accounts a person let the chat sign in with; none by default.
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
-   * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
-   * folder, an approved teammate or a GitHub account is blank.
+   * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
+   * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
+   * own folder, an extra folder, an approved teammate or a GitHub account is blank.
    */
   public constructor(
     id: string,
@@ -5858,7 +5866,8 @@ export declare class Chat {
     extraFolders?: readonly string[],
     allowedGitHubAccounts?: readonly string[],
     refusedGitHubAccounts?: readonly string[],
-    defaultResponder?: ChatResponder | null);
+    defaultResponder?: ChatResponder | null,
+    ownFolder?: string | null);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -5975,6 +5984,14 @@ export declare class Chat {
    * @throws ArgumentException when the folder is blank.
    */
   public withFolder(folder: string | null): Chat;
+
+  /**
+   * A copy with the folder TeamRun keeps for the chat, keeping everything else.
+   * @param ownFolder The folder TeamRun keeps for the chat.
+   * @returns The copy.
+   * @throws ArgumentException when the folder is blank.
+   */
+  public withOwnFolder(ownFolder: string): Chat;
 
   /**
    * A copy with an attached folder set or cleared, keeping everything else.

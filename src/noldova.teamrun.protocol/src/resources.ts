@@ -158,6 +158,7 @@ export class Resources {
   public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
   public static readonly defaultResponderField: string = "defaultResponder";
+  public static readonly ownFolderField: string = "ownFolder";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";

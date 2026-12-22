@@ -12,7 +12,9 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, ChatMemberSettings, type ChatScratch, NameOrder, ProviderAbility, type ProviderModel, type Teammate } from "@noldova/teamrun.protocol";
+import {
+  type Chat, ChatMemberSettings, type ChatScratch, NameOrder, type Organization, ProviderAbility, type ProviderModel, type Teammate
+} from "@noldova/teamrun.protocol";
 import {
   DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
   MenuTriggerDirective, TooltipDirective
@@ -24,6 +26,7 @@ import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
 import { ComposerSettings } from "../../models/composer-settings";
 import { FolderShowLabel } from "../../models/folder-show-label";
+import { MainFolder } from "../../models/main-folder";
 import { ModelCatalog } from "../../models/model-catalog";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -32,6 +35,7 @@ import { ComposerChoicesService } from "../../services/composer-choices.service"
 import { ComposerDefaultService } from "../../services/composer-default.service";
 import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ScratchFolders } from "../../services/scratch-folders";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
@@ -63,6 +67,7 @@ export class ConversationMembersComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
+  protected readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly folderIdPrefix: string = `nol-teamrun-folder-${ConversationMembersComponent.nextId++}`;
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
@@ -70,17 +75,16 @@ export class ConversationMembersComponent {
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly mainFolder: Signal<MainFolder | null> = computed(() => {
+    const chat = this.conversation();
+    return Object.isNull(chat) ? null : this.mainFolderOf(chat);
+  });
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
   private readonly extrasLabel: Signal<string | null> = computed(() => this.extraFolders().length === 0 ? null
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
-  protected readonly isMainMissing: Signal<boolean> = computed(() => {
-    const conversation = this.store.conversation(this.conversationId());
-
-    return !Object.isNull(conversation) && this.store.isAttachedFolderMissing(conversation);
-  });
   protected readonly mainNameId: string = `${this.folderIdPrefix}-main-name`;
   protected readonly mainPathId: string = `${this.folderIdPrefix}-main-path`;
   protected readonly mainDescription: string = `${this.mainNameId} ${this.mainPathId}`;
@@ -182,6 +186,38 @@ export class ConversationMembersComponent {
         }
       });
     });
+  }
+
+  private mainFolderOf(chat: Chat): MainFolder | null {
+    if (!Object.isNull(chat.attachedFolder))
+      return this.namedFolderOf(chat.attachedFolder, this.store.isAttachedFolderMissing(chat));
+    if (!Object.isNull(chat.projectId)) {
+      const project = this.store.projects().find(t => t.id === chat.projectId);
+      return Object.isUndefined(project) ? null : this.namedFolderOf(project.rootPath, this.store.isFolderMissing(project.id));
+    }
+    if (this.isFolderUnread(chat))
+      return null;
+    const shared = this.organizationOf(chat)?.folder ?? null;
+    if (!Object.isNull(shared))
+      return this.namedFolderOf(shared, false);
+    return Object.isNull(chat.ownFolder) ? null : new MainFolder(chat.ownFolder, Resources.ownFolderLabel, false);
+  }
+
+  private namedFolderOf(path: string, isMissing: boolean): MainFolder {
+    return new MainFolder(path, this.folderNameOf(path), isMissing);
+  }
+
+  protected isFolderUnread(chat: Chat): boolean {
+    return !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed() && Object.isNull(this.organizationOf(chat));
+  }
+
+  private organizationOf(chat: Chat): Organization | null {
+    const organizationId = ConversationMembersComponent.organizationIdOf(chat);
+    return this.organizations.organizations().find(t => t.id === organizationId) ?? null;
+  }
+
+  private static organizationIdOf(chat: Chat): string | null {
+    return !Object.isNull(chat.projectId) ? null : chat.organizationChat?.organizationId ?? chat.place?.organizationId ?? null;
   }
 
   protected isMissing(folder: string): boolean {

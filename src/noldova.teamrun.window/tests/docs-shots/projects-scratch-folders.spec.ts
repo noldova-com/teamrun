@@ -11,7 +11,7 @@ import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MethodName, ScratchRules } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, MethodName, Project, ScratchRules } from "@noldova/teamrun.protocol";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -64,7 +64,8 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
   });
 
   it("shows the folder menu with the scratch folder's size and place, in light and dark", async () => {
-    await prepareAsync(() => undefined);
+    const project = new Project(SampleData.project.id, "trail-site", "/home/ada/work/trail-site", SampleData.timestamp);
+    await prepareAsync(() => context.answer(MethodName.ProjectList, () => [SampleData.listed(project)]));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     const fixture = TestBed.createComponent(ConversationMembersComponent);
     fixture.componentRef.setInput("conversationId", SampleData.conversation.id);
