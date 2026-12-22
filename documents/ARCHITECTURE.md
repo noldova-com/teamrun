@@ -1828,7 +1828,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Under another teammate's name a line says whose work it is, right before that work: `HeaderGroups.othersOn` lists the teammates of the line's replies in their order, and `CutNamesDirective` leaves out the senders first, then the count, before the name is cut.
   While Show only a reply's last text is off and the time worked of a running line under a name doesn't fit whole beside what the reply does now, that step and its Stop go to a row of their own under it (`data-work-below`, set by `CutNamesDirective` from the room the words need), and stay there until the line's width changes or the reply ends, so the rows don't move with each step (#1837).
   The directive writes every line of one drawing before it measures any of them, so the browser lays the page out once for all of them, and it fits a line again only when its texts, its row's size or the room its stats button takes change.
-  `LineFitService` watches the rows and the stats buttons of all lines, so lines whose room changes in one frame are also all written before any is measured.
+  `LineFitService` watches the rows and the stats buttons of all lines with one observer, so lines whose room changes in one frame are also all written before any is measured, and a line whose row and stats change together is cut once.
   A line keeps a chip only for replies no name counts (`HeaderGroups.isCounted`), such as those of a line with no name over it, while its Stop always stays with its own replies.
   When the chip doesn't fit beside the time worked, `RowStartDirective` starts it on the next line at the name's edge.
   It then shows no avatar or name line, and its time only in its tooltip and accessible name.
