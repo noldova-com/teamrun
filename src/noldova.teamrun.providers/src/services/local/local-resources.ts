@@ -54,6 +54,9 @@ export class LocalResources {
   public static readonly stopWait: number = 5000;
   public static readonly maxCommandOutput: number = 20000;
   public static readonly endOutput: number = 4000;
+  public static readonly endShare: number = 2;
+  public static readonly commandLabelLength: number = 200;
+  public static readonly keptCommands: number = 20;
   public static readonly commandStopped: string = "[stopped]";
   public static readonly commandsEnded: string = "[TeamRun] A command you started in the background has ended.";
   public static readonly wakeTaken: string = "The reply before this one already took the command's result, so there was nothing left to do here.";
@@ -321,7 +324,7 @@ export class LocalResources {
   }
 
   public static formatCommandLabel(id: string, command: string): string {
-    return `Command ${id}: ${command}`;
+    return `Command ${id}: ${command.slice(0, LocalResources.commandLabelLength)}`;
   }
 
   public static formatNoCommand(id: string): string {

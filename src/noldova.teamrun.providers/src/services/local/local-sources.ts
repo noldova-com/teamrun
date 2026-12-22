@@ -14,6 +14,7 @@ import { JsonReader } from "@noldova/context.json";
 import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
 import { ProviderModel } from "@noldova/teamrun.protocol";
 
+import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import { ProcessCommand } from "../../models/process-command.js";
@@ -35,15 +36,15 @@ export class LocalSources {
   public readonly timer: ITimer;
   public readonly starter: IProcessStarter;
   public readonly runner: CommandRunner;
-  public readonly tree: IProcessTree;
+  public readonly tree: IProcessTree & ILeftoverSweep;
   private readonly command: ProcessCommand | null;
 
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string, command: ProcessCommand | null, startTimeout: number,
-    commandTimeout: number, timer: ITimer) {
+    commandTimeout: number, timer: ITimer, tree: (IProcessTree & ILeftoverSweep) | null) {
     this.environment = environment;
     this.starter = starter;
     this.runner = new CommandRunner(starter);
-    this.tree = new ProcessTree(platform, this.runner, environment, Resources.processListTimeout, new NodeTimer(), Resources.stopGrace, undefined,
+    this.tree = tree ?? new ProcessTree(platform, this.runner, environment, Resources.processListTimeout, new NodeTimer(), Resources.stopGrace, undefined,
       PowershellSession.shared);
     this.platform = platform;
     this.command = command;

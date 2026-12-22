@@ -13,6 +13,7 @@ import { type ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.pr
 import type { ILog, ITimer } from "@noldova/teamrun.core";
 
 import type { IContextProcessTree } from "../../interfaces/i-context-process-tree.js";
+import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
 import type { IOrphanSweep } from "../../interfaces/i-orphan-sweep.js";
 import type { IPowershellSession } from "../../interfaces/i-powershell-session.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
@@ -20,13 +21,14 @@ import { CommandResult } from "../../models/command-result.js";
 import { ListedProcess } from "../../models/listed-process.js";
 import { OrphanSearch } from "../../models/orphan-search.js";
 import { ProcessCommand } from "../../models/process-command.js";
+import { LeftProcess } from "../../models/left-process.js";
 import { ProcessListRow } from "../../models/process-list-row.js";
 import { Resources } from "../../resources.js";
 import type { CommandRunner } from "./command-runner.js";
 import { ContextProcessTree } from "./context-process-tree.js";
 import { StopSession } from "./stop-session.js";
 
-export class ProcessTree implements IProcessTree, IOrphanSweep {
+export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   private readonly platform: string;
   private readonly runner: CommandRunner;
   private readonly environment: NodeJS.ProcessEnv;
@@ -89,21 +91,28 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
       await this.contextTree.endDescendantsAsync(root, this.endOptions()).catch((error: Error) => this.endFailed(processId, error));
   }
 
-  public async endLeftovers(processId: number, launched: number, exited: number): Promise<void> {
+  public endLeftovers(processId: number, launched: number, exited: number): Promise<void> {
+    return this.endAllLeftoversAsync([new LeftProcess(processId, launched, exited)]);
+  }
+
+  public async endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void> {
     if (this.platform === Resources.windowsPlatform) {
       const stop = new StopSession(this.session);
       const started = this.timer.now();
       const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
-      const left = new Map([...listing ?? []].filter(([, t]) => t.parent === processId && t.start >= launched && t.start <= exited)
+      const left = new Map([...listing ?? []].filter(([, t]) => exits.some(e => t.parent === e.processId && t.start >= e.launched && t.start <= e.exited))
         .map(([id, t]) => [id, t.start]));
       this.writeTimes(stop, started, !Object.isNull(listing) && left.size > 0 && !await this.endOnWindows(listing, left, stop));
       return;
     }
     const groups = await this.run(null, Resources.psProcessGroupArguments).catch(() => null);
-    if (Object.isNull(groups) || groups.has(processId))
+    if (Object.isNull(groups))
       return;
-    await this.waitForEnd([...groups].filter(([, t]) => t.parent === processId && t.start + Resources.psStartTolerance > launched)
-      .map(([id]) => id).filter(id => this.signal(id, Resources.killSignal)));
+    const left = exits.filter(e => !groups.has(e.processId)).flatMap(e => {
+      const members = [...groups].filter(([, t]) => t.parent === e.processId && t.start + Resources.psStartTolerance > e.launched);
+      return members.some(([, t]) => t.start <= e.exited) ? members.map(([id]) => id) : [];
+    });
+    await this.waitForEnd(left.filter(id => this.signal(id, Resources.killSignal)));
   }
 
   public async endOrphaned(processId: number, isRunning: () => boolean, threadIds: readonly string[], stop: () => Promise<void>): Promise<readonly number[]> {

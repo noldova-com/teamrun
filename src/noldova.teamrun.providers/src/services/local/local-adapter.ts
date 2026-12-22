@@ -17,7 +17,9 @@ import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, ty
 import { AuthStatus, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
   type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
+import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
+import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
 import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
@@ -63,8 +65,8 @@ export class LocalAdapter implements IProviderAdapter {
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform: string = process.platform,
     serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout,
     commandTimeout: number = LocalResources.commandTimeout, connectTimeout: number = LocalResources.mcpConnectTimeout,
-    timer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit) {
-    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout, timer);
+    timer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit, tree: (IProcessTree & ILeftoverSweep) | null = null) {
+    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout, timer, tree);
     this.shared = new LocalMcpServers(this.sources, clientInfo, connectTimeout, timer, idleLimit);
     this.commands = new LocalCommands(this.sources, this.runTurn.bind(this));
     process.once("exit", () => {
@@ -148,9 +150,7 @@ export class LocalAdapter implements IProviderAdapter {
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
         thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
         async stop => {
-          const served = request.withServers(await request.selectServersAsync(stop));
-          commands.serve(served);
-          return await this.shared.openAsync(sessionId, served, listener, stop);
+          return await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop);
         }, commands);
       this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);

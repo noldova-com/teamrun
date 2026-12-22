@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ITurnListener, TurnDetail, TurnOutcome, TurnRequest, TurnResult, type TurnTools, type TurnWake, type WakeTurn } from "@noldova/teamrun.core";
+import { type ITurnListener, SharedMcpSelection, TurnDetail, TurnOutcome, TurnRequest, TurnResult, type TurnTools, type TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, ObservedSettings, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { FailureDescriber } from "../failure-describer.js";
@@ -22,7 +22,7 @@ export class LocalWakes {
     this.run = run;
   }
 
-  public async startAsync(wake: TurnWake, listener: ITurnListener, last: TurnRequest, take: () => string | null): Promise<boolean> {
+  public async startAsync(wake: TurnWake, listener: ITurnListener, last: TurnRequest, hasEnds: () => boolean): Promise<boolean> {
     const target = await listener.onWakeAsync(wake);
     if (Object.isNull(target))
       return false;
@@ -46,17 +46,16 @@ export class LocalWakes {
       if (hasRun)
         return;
       hasRun = true;
-      settled.resolve(this.runAsync(target, last, tools, take, stop.signal));
+      settled.resolve(this.runAsync(target, last, tools, hasEnds, stop.signal));
     });
     return await settled.promise;
   }
 
-  private async runAsync(target: WakeTurn, last: TurnRequest, tools: TurnTools | null, take: () => string | null, signal: AbortSignal): Promise<boolean> {
+  private async runAsync(target: WakeTurn, last: TurnRequest, tools: TurnTools | null, hasEnds: () => boolean, signal: AbortSignal): Promise<boolean> {
     try {
       const reach = await target.reachAsync();
       const edits = await target.instructionEditsNowAsync();
-      const prompt = take();
-      if (Object.isNull(prompt)) {
+      if (!hasEnds()) {
         await target.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.wakeTaken, null, null));
         target.end(this.endOf(last, TurnOutcome.Completed, null));
         return true;
@@ -66,10 +65,9 @@ export class LocalWakes {
       const mode = reach?.readOnly === true && !planFirst ? LocalResources.readOnlyMode : target.mode ?? asked.mode;
       const requested = new RequestedSettings(asked.kind, asked.model, asked.effort, asked.speed, mode, planFirst, asked.contextWindow);
       const account = Object.isNull(reach) ? last.provider : reach.provider;
-      const reached = Object.isNull(reach) ? last.sharedServers : reach.sharedServers.filter(t => last.sharedServers.some(server => server.name === t.name));
-      const servers = planFirst ? [] : reached;
-      target.end(await this.run(new TurnRequest(account ?? last.provider, last.workingDirectory, prompt, requested, this.sessionId, [], last.instructions, null,
-        { ...last.environment, ...target.environment }, last.compacts, tools, servers, null, target.adoptSender.bind(target), last.sharedValues,
+      const shared = planFirst ? SharedMcpSelection.none : await target.selectServersAsync(account, signal);
+      target.end(await this.run(new TurnRequest(account ?? last.provider, last.workingDirectory, String.empty, requested, this.sessionId, [], last.instructions, null,
+        { ...last.environment, ...target.environment }, last.compacts, tools, shared.servers, null, target.adoptSender.bind(target), shared.values,
         last.instructionsWithoutTools, false, null, last.compactsWhenIdle, last.scratchDirectory, last.extraDirectories, last.memory, last.delegates, edits,
         stop => target.selectServersAsync(account, stop)), target, signal));
     }

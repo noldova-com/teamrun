@@ -12,6 +12,7 @@ import { type Provider, ProviderMode, type RequestedSettings } from "@noldova/te
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import { LaunchServers } from "../../models/launch-servers.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { WakeTurn } from "../../models/wake-turn.js";
 import type { ReplyRun } from "./reply-run.js";
 
 export class ReadOnlyLaunch {
@@ -34,12 +35,22 @@ export class ReadOnlyLaunch {
     return readOnly ? new LaunchServers(ReadOnlyLaunch.providerOf(provider), SharedMcpSelection.none) : new LaunchServers(provider, await selectAsync(provider));
   }
 
-  public static async plannedServersAsync(run: ReplyRun, helper: string | null, signal: AbortSignal, selectAsync: () => Promise<SharedMcpSelection>)
+  public static plannedServersAsync(run: ReplyRun, helper: string | null, signal: AbortSignal, selectAsync: () => Promise<SharedMcpSelection>)
     : Promise<SharedMcpSelection> {
-    if (!await run.hasLeftPlanAsync(helper))
+    return ReadOnlyLaunch.servedAsync(run, signal, () => run.hasLeftPlanAsync(helper), selectAsync);
+  }
+
+  public static wokenServersAsync(run: ReplyRun, wake: WakeTurn, signal: AbortSignal, selectAsync: () => Promise<SharedMcpSelection>)
+    : Promise<SharedMcpSelection> {
+    return ReadOnlyLaunch.servedAsync(run, signal, async () => await run.hasLeftPlanAsync() || (await wake.reachAsync())?.readOnly === false, selectAsync);
+  }
+
+  private static async servedAsync(run: ReplyRun, signal: AbortSignal, worksAsync: () => Promise<boolean>, selectAsync: () => Promise<SharedMcpSelection>)
+    : Promise<SharedMcpSelection> {
+    if (!await worksAsync())
       return SharedMcpSelection.none;
     const selection = await selectAsync();
-    if (signal.aborted || !await run.hasLeftPlanAsync(helper))
+    if (signal.aborted || !await worksAsync())
       return SharedMcpSelection.none;
     await run.noteServersAsync(selection.notes);
     return selection;

@@ -272,7 +272,7 @@ export class WakeTurns {
       requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
     run.guardLaunch(new PlanFirstGate(item.message.chatId, item.message.teammateId, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst, requested.contextWindow), null, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
-    wake.selectServersWith((provider, signal) => ReadOnlyLaunch.plannedServersAsync(run, null, signal, () => this.sharedOfAsync(provider,
+    wake.selectServersWith((provider, signal) => ReadOnlyLaunch.wokenServersAsync(run, wake, signal, () => this.sharedOfAsync(provider,
       item.message.teammateId, folder.path, item.message.chatId, run, AbortSignal.any([item.run.signal, signal]))));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
     this.state.replyRuns.set(item, run);

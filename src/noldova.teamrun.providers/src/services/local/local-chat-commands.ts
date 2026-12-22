@@ -10,9 +10,10 @@ import { once } from "node:events";
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { type ITurnListener, MovableCommand, SharedMcpSelection, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
+import { type ITurnListener, MovableCommand, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
 
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import type { LeftProcess } from "../../models/left-process.js";
 import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalCommand } from "./local-command.js";
@@ -27,6 +28,8 @@ export class LocalChatCommands {
   private readonly commands: Map<string, LocalCommand> = new Map<string, LocalCommand>();
   private ends: readonly LocalCommand[] = [];
   private refused: readonly LocalCommand[] = [];
+  private exits: readonly LeftProcess[] = [];
+  private started: number = 0;
   private request: TurnRequest;
   private listener: ITurnListener;
   private isBusy: boolean = false;
@@ -40,18 +43,13 @@ export class LocalChatCommands {
   }
 
   public get isEmpty(): boolean {
-    return this.commands.size === 0;
+    return this.commands.size === 0 && this.exits.length === 0;
   }
 
   public beginTurn(request: TurnRequest, listener: ITurnListener): void {
-    this.serve(request);
+    this.request = request;
     this.listener = listener;
     this.isBusy = true;
-  }
-
-  public serve(request: TurnRequest): void {
-    this.request = request.sharedServers.length > 0 ? request
-      : request.withServers(new SharedMcpSelection(this.request.sharedServers, [], this.request.sharedValues));
   }
 
   public endTurn(): void {
@@ -79,40 +77,84 @@ export class LocalChatCommands {
     }
   }
 
-  public takeEnds(): string | null {
+  public takeEnds(length: number): string | null {
     const ended = [...this.commands].filter(([, t]) => this.ends.includes(t));
-    this.ends = [];
-    this.refused = [];
-    for (const [, command] of ended)
-      command.listener.onWakeDropped?.(command.taskId);
-    return ended.length === 0 ? null
-      : [LocalResources.commandsEnded, ...ended.map(([id, t]) => `${LocalResources.formatCommandLabel(id, t.text)}\n${t.endNote}`)].join("\n\n");
+    let room = length - LocalResources.commandsEnded.length;
+    const told = ended.filter(([id, t], index) => {
+      room -= LocalChatCommands.noteOf(id, t, 0).length + 2;
+      return index === 0 || room >= 0;
+    });
+    if (told.length === 0)
+      return null;
+    const taken = told.map(([, t]) => t);
+    const share = Math.floor((length - LocalResources.commandsEnded.length
+      - told.reduce((total, [id, t]) => total + LocalChatCommands.noteOf(id, t, 0).length + 3, 0)) / told.length);
+    const text = [LocalResources.commandsEnded, ...told.map(([id, t]) => LocalChatCommands.noteOf(id, t, share))].join("\n\n");
+    this.settle(taken);
+    return text;
   }
 
   public async closeAsync(): Promise<void> {
-    this.takeEnds();
+    this.settle(this.ends);
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
+    const exits = this.exits;
+    this.exits = [];
+    if (exits.length > 0)
+      await this.sources.tree.endAllLeftoversAsync(exits);
+  }
+
+  private settle(taken: readonly LocalCommand[]): void {
+    this.ends = this.ends.filter(t => !taken.includes(t));
+    this.refused = this.refused.filter(t => !taken.includes(t));
+    for (const command of taken)
+      command.listener.onWakeDropped?.(command.taskId);
+    const told = [...this.commands].filter(([, t]) => t.hasEnded && !this.ends.includes(t));
+    for (const [id] of told.slice(0, Math.max(0, told.length - LocalResources.keptCommands)))
+      this.commands.delete(id);
   }
 
   private async runAsync(input: JsonReader, toolUseId: string, signal: AbortSignal): Promise<LocalToolResult> {
-    const listener = this.listener;
-    const command = new LocalCommand(input.readString(LocalTools.commandField), this.sources, { ...this.sources.environment, ...this.request.environment },
-      this.request.workingDirectory, listener);
-    if (input.hasField(LocalTools.backgroundField) && input.readValue(LocalTools.backgroundField) === true)
-      return LocalToolResult.ok(LocalResources.formatInBackground(await this.keepAsync(command)));
-    const moved = Promise.withResolvers<void>();
-    listener.onCommandMovable?.(new MovableCommand(toolUseId, () => {
-      moved.resolve();
-      return Promise.resolve(!command.hasEnded);
-    }));
-    await this.waitAsync(command, LocalChatCommands.waitOf(input, this.sources.commandTimeout), [moved.promise], signal);
-    listener.onCommandSettled?.(toolUseId);
-    if (signal.aborted)
+    const text = input.readString(LocalTools.commandField);
+    const isBackground = input.hasField(LocalTools.backgroundField) && input.readValue(LocalTools.backgroundField) === true;
+    const limit = LocalChatCommands.waitOf(input, this.sources.commandTimeout);
+    const command = new LocalCommand(text, this.sources, { ...this.sources.environment, ...this.request.environment }, this.request.workingDirectory,
+      this.listener);
+    void command.ended.then(() => this.noteExit(command));
+    try {
+      if (isBackground)
+        return LocalToolResult.ok(LocalResources.formatInBackground(await this.keepAsync(command)));
+      await this.waitUnlessMovedAsync(command, limit, toolUseId, signal);
+      if (signal.aborted)
+        await command.stopAsync();
+      if (command.hasEnded)
+        return command.result;
+      const id = await this.keepAsync(command);
+      return LocalToolResult.ok(LocalResources.formatMovedToBackground(id, command.takeUnread()));
+    }
+    catch (error) {
       await command.stopAsync();
-    if (command.hasEnded)
-      return command.result;
-    const id = await this.keepAsync(command);
-    return LocalToolResult.ok(LocalResources.formatMovedToBackground(id, command.takeUnread()));
+      throw error;
+    }
+  }
+
+  private noteExit(command: LocalCommand): void {
+    const exit = command.exit;
+    if (!Object.isNull(exit))
+      this.exits = [...this.exits, exit];
+  }
+
+  private async waitUnlessMovedAsync(command: LocalCommand, limit: number, toolUseId: string, signal: AbortSignal): Promise<void> {
+    const moved = Promise.withResolvers<void>();
+    try {
+      command.listener.onCommandMovable?.(new MovableCommand(toolUseId, () => {
+        moved.resolve();
+        return Promise.resolve(!command.hasEnded);
+      }));
+      await this.waitAsync(command, limit, [moved.promise], signal);
+    }
+    finally {
+      command.listener.onCommandSettled?.(toolUseId);
+    }
   }
 
   private async waitAsync(command: LocalCommand, limit: number, others: readonly Promise<void>[], signal: AbortSignal): Promise<void> {
@@ -130,15 +172,14 @@ export class LocalChatCommands {
   }
 
   private read(command: LocalCommand): LocalToolResult {
-    if (this.ends.includes(command)) {
-      this.ends = this.ends.filter(t => t !== command);
-      command.listener.onWakeDropped?.(command.taskId);
-    }
+    if (this.ends.includes(command))
+      this.settle([command]);
     return LocalToolResult.ok(command.takeUnread());
   }
 
   private async keepAsync(command: LocalCommand): Promise<string> {
-    const id = String(this.commands.size + 1);
+    this.started += 1;
+    const id = String(this.started);
     this.commands.set(id, command);
     await command.followAsync();
     void this.watchAsync(command).catch(LocalChatCommands.failed);
@@ -151,6 +192,7 @@ export class LocalChatCommands {
       command.listener.onWakeOwed?.(command.taskId);
       this.ends = [...this.ends, command];
     }
+    this.settle([]);
     await command.reportEndAsync();
     this.wake();
   }
@@ -159,15 +201,23 @@ export class LocalChatCommands {
     const first = this.ends.find(t => !this.refused.includes(t));
     if (this.isBusy || this.isWaking || Object.isUndefined(first))
       return;
+    const waiting = this.ends;
     this.isWaking = true;
-    void this.wakes.startAsync(new TurnWake(first.taskId, first.text, false, null, false, true), first.listener, this.request, this.takeEnds.bind(this))
+    void this.wakes.startAsync(new TurnWake(first.taskId, first.text, false, null, false, true), first.listener, this.request, () => this.ends.length > 0)
       .catch(LocalChatCommands.failed).then(hasRun => {
         this.isWaking = false;
-        if (hasRun)
-          this.wake();
-        else
+        if (!hasRun) {
           this.refused = [...this.refused, first];
+          return;
+        }
+        if (waiting.every(t => this.ends.includes(t)))
+          this.refused = [...this.refused, ...waiting];
+        this.wake();
       });
+  }
+
+  private static noteOf(id: string, command: LocalCommand, length: number): string {
+    return `${LocalResources.formatCommandLabel(id, command.text)}\n${command.endNote(length)}`;
   }
 
   private static waitOf(input: JsonReader, otherwise: number): number {

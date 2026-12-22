@@ -11066,10 +11066,11 @@ export declare class WakeTurn implements ITurnListener {
   public selectServersWith(select: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection>): void;
 
   /**
-   * Picks the shared MCP servers for a turn that began in plan mode, right after the person approved its plan.
+   * Picks the shared MCP servers for the turn, each with its values, as they are set now: when the turn starts to work, or right after the
+   * person approved its plan when it began in plan mode.
    * @param provider The account the turn runs on.
    * @param signal Ends the pick: it then answers with none.
-   * @returns The servers assigned to the account and member, or none while the reply may not work yet.
+   * @returns The servers assigned to the account and member, or none while the reply only reads, plans or may not work yet.
    */
   public selectServersAsync(provider: Provider | null, signal: AbortSignal): Promise<SharedMcpSelection>;
 

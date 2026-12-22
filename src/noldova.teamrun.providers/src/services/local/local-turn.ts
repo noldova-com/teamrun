@@ -159,8 +159,8 @@ export class LocalTurn {
     if (!Object.isNull(split) && split.fixed.length > 0)
       this.history.push(LocalChatMessage.system(split.fixed));
     const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
-    const ended = this.commands.takeEnds();
-    const prompt = [...Object.isNull(ended) ? [] : [ended], asked, ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
+    const ended = this.takeEnds(this.room.charactersFor(this.history, this.id));
+    const prompt = [...Object.isNull(ended) ? [] : [ended], ...asked.length === 0 ? [] : [asked], ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
     const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
     const files = request.attachments.filter(t => !t.isImage);
     const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));
@@ -367,10 +367,15 @@ export class LocalTurn {
   }
 
   private tell(call: LocalToolCall, output: string): void {
-    const ended = this.commands.takeEnds();
-    const told = [output, ...[ended, this.modeNote].filter(t => !Object.isNull(t))].join("\n\n");
+    const length = this.room.charactersFor(this.history, this.id);
+    const notes = [this.takeEnds(length), this.modeNote].filter(t => !Object.isNull(t));
     this.modeNote = null;
-    this.history.push(LocalChatMessage.tool(call.id, this.room.fit(told, this.history, this.id)));
+    const left = notes.reduce((total, note) => total - note.length - 2, length);
+    this.history.push(LocalChatMessage.tool(call.id, [this.room.fit(output, Math.max(0, left)), ...notes].join("\n\n")));
+  }
+
+  private takeEnds(length: number): string | null {
+    return this.commands.takeEnds(Math.floor(length / LocalResources.endShare));
   }
 
   private async callAsync(call: LocalToolCall): Promise<LocalToolResult> {

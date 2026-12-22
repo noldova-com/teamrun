@@ -15,6 +15,7 @@ import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { ProcessCommand } from "../../models/process-command.js";
+import { LeftProcess } from "../../models/left-process.js";
 import { Resources } from "../../resources.js";
 import type { StartedProcess } from "../process/started-process.js";
 import { LocalResources } from "./local-resources.js";
@@ -32,6 +33,8 @@ export class LocalCommand {
   private readonly startedAt: number = performance.now();
   private output: string = String.empty;
   private unread: string = String.empty;
+  private spawnedBy: number | null = null;
+  private exitedAt: number | null = null;
   private code: number | null = null;
   private failure: string | null = null;
   private isFollowed: boolean = false;
@@ -52,6 +55,12 @@ export class LocalCommand {
       stream.on(Resources.dataEvent, (chunk: string) => this.add(chunk));
     }
     this.ended = this.settled.promise;
+    this.child.once(Resources.spawnEvent, () => {
+      this.spawnedBy = Date.now();
+    });
+    this.child.once(Resources.exitEvent, () => {
+      this.exitedAt = Date.now();
+    });
     this.child.once(Resources.errorEvent, (error: Error) => this.end(null, error.message));
     this.child.once(Resources.closeEvent, (code: number | null) => this.end(code, null));
   }
@@ -62,6 +71,12 @@ export class LocalCommand {
 
   public get isStopped(): boolean {
     return !Object.isNull(this.stopping);
+  }
+
+  public get exit(): LeftProcess | null {
+    const processId = this.child.pid;
+    return this.isStopped || Object.isUndefined(processId) || Object.isNull(this.exitedAt) ? null
+      : new LeftProcess(processId, this.launched, this.exitedAt);
   }
 
   public get result(): LocalToolResult {
@@ -89,8 +104,9 @@ export class LocalCommand {
     await this.listener.onTaskEndedAsync(new TaskEnd(this.taskId, status, this.code));
   }
 
-  public get endNote(): string {
-    return `${this.unread.slice(-LocalResources.endOutput).trimEnd()}\n${this.state}`.trimStart();
+  public endNote(length: number): string {
+    const output = length > 0 ? this.unread.slice(-Math.min(length, LocalResources.endOutput)).trimEnd() : String.empty;
+    return `${output}\n${this.state}`.trimStart();
   }
 
   public takeUnread(): string {
@@ -109,8 +125,9 @@ export class LocalCommand {
   private async endTreeAsync(): Promise<void> {
     const processId = this.child.pid;
     if (!Object.isUndefined(processId)) {
-      await this.sources.tree.endOwnTree(processId, Date.now());
-      await this.sources.tree.endLeftovers(processId, this.launched, Date.now());
+      if (Object.isNull(this.exitedAt) && !Object.isNull(this.spawnedBy))
+        await this.sources.tree.endOwnTree(processId, this.spawnedBy);
+      await this.sources.tree.endLeftovers(processId, this.launched, this.exitedAt ?? Date.now());
     }
     this.child.kill();
     const waited = new AbortController();
