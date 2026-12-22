@@ -55,8 +55,7 @@ export class ParticipantContext {
     const lines = new Map<number, string>();
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
-    const steered = new Map<string, number[]>();
-    const read = new Set<string>();
+    const took = new Map<string, boolean>();
     const waits = new Set<string>();
     let remaining = Resources.joinPreambleMaximumCharacters;
     let before = reply.sequence;
@@ -104,9 +103,6 @@ export class ParticipantContext {
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)
           && !Object.isNull(message.startedAt)) {
-          for (const sequence of steered.get(message.id) ?? [])
-            lines.delete(sequence);
-          read.add(message.id);
           lateRead = true;
           const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked);
           const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
@@ -115,10 +111,12 @@ export class ParticipantContext {
           break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
-        if (!Object.isNull(into) && read.has(into))
-          continue;
-        if (!Object.isNull(into))
-          steered.set(into, [...steered.get(into) ?? [], message.sequence]);
+        if (!Object.isNull(into) && !Object.isNull(nativeSessionId)) {
+          const isTaken = took.get(into) ?? await this.hasTakenAsync(into, reply, nativeSessionId, forked);
+          took.set(into, isTaken);
+          if (isTaken)
+            continue;
+        }
         if (message.author === MessageAuthor.Provider && !Object.isNull(message.inReplyTo)) {
           if (ParticipantContext.waitsFor(message, reply.teammateId))
             waits.add(message.inReplyTo);
@@ -404,6 +402,11 @@ export class ParticipantContext {
       added.push(asked);
     }
     return [...ended, ...added].toSorted((t, u) => t.sequence - u.sequence);
+  }
+
+  private async hasTakenAsync(replyId: string, reply: Message, sessionId: string, forked: boolean): Promise<boolean> {
+    const into = await this.messages.findAsync(replyId);
+    return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, forked);
   }
 
   private static waitsFor(message: Message, teammateId: string | null): boolean {
