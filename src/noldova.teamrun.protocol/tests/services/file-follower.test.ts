@@ -121,12 +121,12 @@ export class FileFollowerTests {
       return;
     const known = FileFollowerTests.paths.slice(0, present.size + 1);
     for (const path of known) {
-      const files = new Map([...present, [path, true] as const]);
+      const files = new Map(present).set(path, true);
       yield* FileFollowerTests.ordersOf([...steps, `${steps.length} write ${path}`], files);
       if (present.get(path) === false)
         continue;
       yield* FileFollowerTests.ordersOf([...steps, `${steps.length} edit ${path}`], files);
-      yield* FileFollowerTests.ordersOf([...steps, `${steps.length} delete ${path}`], new Map([...files, [path, false]]));
+      yield* FileFollowerTests.ordersOf([...steps, `${steps.length} delete ${path}`], new Map(files).set(path, false));
       for (const to of FileFollowerTests.paths.slice(0, files.size + 1).filter(t => t !== path))
         yield* FileFollowerTests.ordersOf([...steps, `${steps.length} move ${path}>${to}`], new Map([...files, [path, false], [to, true]]));
     }

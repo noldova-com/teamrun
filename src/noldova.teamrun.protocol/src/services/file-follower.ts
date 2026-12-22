@@ -16,6 +16,7 @@ import { FilePathKey } from "../models/file-path-key.js";
 import type { FileTrail } from "../models/file-trail.js";
 import { Resources } from "../resources.js";
 import { FollowedFile } from "./followed-file.js";
+import { TakenPlaces } from "./taken-places.js";
 
 export class FileFollower<T extends FileEdit | FileChangeSummary> {
   private readonly files: Set<FollowedFile<T>> = new Set();
@@ -61,34 +62,39 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
   private joinRows(rows: readonly T[], name: string): void {
     const first = this.count;
     this.count += rows.length;
-    const held = rows.map(row => {
-      const taken = new Map(row.past.origins.flatMap(key => {
-        const file = this.byPath.get(key);
-        return Object.isUndefined(file) ? [] : [[key, file] as const];
-      }));
-      return { row, taken };
-    });
-    for (const key of held.flatMap(t => [...t.taken.keys()]))
+    const held = rows.map(t => new TakenPlaces<T, T>(t, this.placesOf(t)));
+    for (const key of held.flatMap(t => t.keys))
       this.byPath.delete(key);
 
-    const joined = held.map(({ row, taken }, index) => {
-      const file = this.joinedFileOf(row, taken, name);
+    const joined = held.map((places, index) => {
+      const row = places.owner;
+      const file = this.joinedFileOf(row, places, name);
       file.join(first + index, row);
       if (row.earlierPaths.length > 0)
         file.moveThrough(row.earlierPaths, row.path);
       for (const key of row.past.replaced)
-        if (!taken.has(key))
+        if (Object.isUndefined(places.fileAt(key)))
           file.replace(key);
-      return { file, taken };
+      return places.ownedBy(file);
     });
-    for (const { file } of joined)
-      this.keepLeftPaths(file);
-    for (const { file, taken } of joined)
-      for (const other of taken.values())
-        this.merge(file, other);
-    for (const { file } of joined)
-      if (this.files.has(file))
-        this.arrive(file);
+    for (const places of joined)
+      this.keepLeftPaths(places.owner);
+    for (const places of joined)
+      for (const other of places.files)
+        this.merge(places.owner, other);
+    for (const places of joined)
+      if (this.files.has(places.owner))
+        this.arrive(places.owner);
+  }
+
+  private placesOf(row: T): ReadonlyMap<string, FollowedFile<T>> {
+    const places = new Map<string, FollowedFile<T>>();
+    for (const key of row.past.origins) {
+      const file = this.byPath.get(key);
+      if (!Object.isUndefined(file))
+        places.set(key, file);
+    }
+    return places;
   }
 
   private fileOf(change: T): FollowedFile<T> {
@@ -106,10 +112,10 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
     return file;
   }
 
-  private joinedFileOf(row: T, taken: ReadonlyMap<string, FollowedFile<T>>, name: string): FollowedFile<T> {
+  private joinedFileOf(row: T, places: TakenPlaces<T, T>, name: string): FollowedFile<T> {
     const key = FilePathKey.of(row.startPath);
     const isInItsPlace = row.past.isNew && row.past.replaced.includes(key);
-    const known = isInItsPlace ? undefined : taken.get(key) ?? (row.past.isNew ? undefined : this.byLeftPath.get(key));
+    const known = isInItsPlace ? undefined : places.fileAt(key) ?? (row.past.isNew ? undefined : this.byLeftPath.get(key));
     if (!Object.isUndefined(known))
       return known;
     const file = new FollowedFile<T>(row.startPath, row.kind, row.past.birth, row.past.identityIn(name));
