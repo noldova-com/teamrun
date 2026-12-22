@@ -27,7 +27,12 @@ export class LocalShellTests {
   @TestData("# A note\necho made")
   @TestData("$text = @'\nusing it\n'@\n$text")
   @TestData("processes")
-  @TestData("[IO.File]::Exists('param (')")
+  @TestData("[IO.File]::Exists('a')")
+  @TestData("param = 1")
+  @TestData("end")
+  @TestData("# Only a note")
+  @TestData("<# An open note")
+  @TestData(`${"<# a # note ##> ".repeat(100)}echo made`)
   @TestData("")
   public loadsPowerShellsOwnModulesOnTheFirstLineOfACommand(command: string): void {
     const started = LocalShell.commandOf(command, "win32");
@@ -41,7 +46,12 @@ export class LocalShellTests {
   @TestData("using namespace System.IO\n[File]::Exists('a')")
   @TestData("param($name) $name")
   @TestData("[CmdletBinding()] param ([string]$name)\n$name")
+  @TestData("[OutputType([string])] param($name) $name")
+  @TestData("[CmdletBinding()] <# A note #> param ([string]$name)\n$name")
+  @TestData("param <# A note #> # Another\n ($name) $name")
   @TestData("begin { 1 } end { 2 }")
+  @TestData("begin # A note\n{ 1 }")
+  @TestData("`\nparam($name) $name")
   @TestData("\n# A note\r\n<# More\n#> Using module Az")
   public leavesACommandWhoseStartMustComeFirstAsItIs(command: string): void {
     Assert.areEqual(command, LocalShell.commandOf(command, "win32").arguments.at(-1));
@@ -59,14 +69,21 @@ export class LocalShellTests {
     using directory = new TemporaryDirectory();
     LocalShellTests.addModule(directory, "Replacing", "Write-Output", "replaced");
     LocalShellTests.addModule(directory, "Person", "Get-Person", "found");
-    const homes = "(Get-Module Microsoft.PowerShell.*).Path | ForEach-Object { $_.StartsWith($PSHOME, 'OrdinalIgnoreCase') }";
+    const homes = "Get-Module Microsoft.PowerShell.* | Sort-Object Name | ForEach-Object { $_.Name.Substring(21); $_.Path.StartsWith($PSHOME, 'OrdinalIgnoreCase') }";
 
     await LocalShellTests.eachProgramAsync(async program => {
-      const [before, after] = await Promise.all(["Write-Output own", `${LocalShell.modules}Write-Output own; ${homes}; Get-Person`]
-        .map(t => LocalShellTests.runAsync(program, t, directory.path, "Bypass")));
+      const [before, after, restricted] = await Promise.all([
+        LocalShellTests.runAsync(program, "Write-Output own", directory.path, "Bypass"),
+        LocalShellTests.runAsync(program, `${LocalShell.modules}Write-Output own; Get-Person`, directory.path, "Bypass"),
+        LocalShellTests.runAsync(program, `${LocalShell.modules}Zz-Missing; ${homes}`, directory.path, LocalShellTests.RESTRICTED)
+      ]);
 
-      Assert.areEqual(program === LocalShellTests.WINDOWS_POWERSHELL ? "replaced" : "own", String(before?.[0]).trim(), program);
-      Assert.areEqual("own True True found", String(after?.[0]).trim().replaceAll(/\s+/gu, " "), program);
+      Assert.areEqual(program === LocalShellTests.WINDOWS_POWERSHELL ? "replaced" : "own", String(before[0]).trim(), program);
+      Assert.areEqual("own found", String(after[0]).trim().replaceAll(/\s+/gu, " "), program);
+      Assert.areEqual("Management True Utility True", String(restricted[0]).trim().replaceAll(/\s+/gu, " "), program);
+      Assert.isTrue(String(restricted[1]).includes("Zz-Missing"), String(restricted[1]));
+      if (program === LocalShellTests.WINDOWS_POWERSHELL)
+        Assert.isFalse(String(restricted[1]).includes("Error.Clear"), String(restricted[1]));
     });
   }
 
