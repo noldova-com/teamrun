@@ -130,7 +130,8 @@ export class MessageShorteningTests {
     for (const [index, id] of kept.entries())
       await MessageShorteningTests.saveAsync(host, id, index + 1, MessageShorteningTests.noiseOf(id));
     await MessageShorteningTests.runAsync(host, new ControlledPreparer());
-    const [value] = await host.connection.queryAsync(new SqlQuery("SELECT hex(substr(data, 1, 64)) AS data FROM messageContents ORDER BY id"));
+    const [value] = await host.connection.queryAsync(new SqlQuery("SELECT hex(substr(c.data, 1, 64)) AS data "
+      + "FROM messageContents c JOIN messageContentUses u ON u.contentId = c.id WHERE u.messageId = 'first'"));
     await DamagedPages.breakAsync(host, "messageContents", Buffer.from(value?.readString(Resources.dataColumn) ?? String.empty, "hex"));
     await MessageShorteningTests.saveAsync(host, "again", 6, MessageShorteningTests.noiseOf("first"));
     await MessageShorteningTests.saveAsync(host, "later", 7, MessageShorteningTests.noiseOf("later"));
@@ -138,11 +139,10 @@ export class MessageShorteningTests {
     await MessageShorteningTests.runAsync(host, new ControlledPreparer(), log);
 
     const messages = await host.readMessagesAsync();
+    Assert.areEqual(Resources.formatMessageNotShortened("ERR_SQLITE_ERROR, database disk image is malformed"), log.lines.join("|"));
     Assert.areEqual("true,true,true,true,true,false,true", messages.map(t => StoredValues.isStored(t)).join());
     Assert.areEqual(LongReply.jsonOf("again", MessageShorteningTests.noiseOf("first")), messages[5]);
     Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
-    Assert.areEqual(1, log.lines.length);
-    Assert.isTrue(log.lines[0]?.startsWith("A message couldn't be stored compactly, so it stays whole: ") === true, log.lines.join("|"));
   }
 
   @TestMethod
