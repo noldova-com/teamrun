@@ -46,6 +46,7 @@ class PartedRoot {
   public constructor() {
     mkdirSync(path.join(this.root, "src", "noldova.teamrun.sample", "src"), { recursive: true });
     this.writeManifest({});
+    this.writeTest("tracked.test.ts", "assert.equal(choose(2), \"large\");\n");
     mkdirSync(this.production, { recursive: true });
     writeFileSync(path.join(this.production, "package.json"), JSON.stringify({ type: "module" }));
     this.writeSample(PartedRoot.SAMPLE);
@@ -61,6 +62,10 @@ class PartedRoot {
 
   public writeManifest(noldova: Readonly<Record<string, unknown>>): void {
     writeFileSync(path.join(this.root, "src", "noldova.teamrun.sample", "package.json"), JSON.stringify({ name: "@noldova/teamrun.sample", version: "__VERSION__", private: true, noldova }));
+  }
+
+  public writeTest(name: string, text: string): void {
+    writeFileSync(path.join(this.root, "src", "noldova.teamrun.sample", "src", name), text);
   }
 
   public writeSample(text: string): void {
@@ -80,7 +85,7 @@ class PartedRoot {
     writeFileSync(resultFile, JSON.stringify({ discovered: 3, selected: part.part, passed: part.part, failed: 0, skipped: 0, unreached: 0, skips: [], files: [`sample/${part.part}.test.js`],
       tests: PartedRoot.TESTS, ran: part.isFirst ? PartedRoot.TESTS.slice(0, 1) : PartedRoot.TESTS.slice(1), ...result }));
     const scope = new PackageCoverageScope(new BuildLayout(this.root), await new PackageCatalog(this.root).listPackagesAsync());
-    await new PackageTestPart(path.join(this.parts, `part-macos-x64-${part.part}`)).writeAsync(part, await CheckedOutCode.readAsync(new Git(this.root, this.runner)), resultFile, coverage, scope.projects);
+    await new PackageTestPart(path.join(this.parts, `part-macos-x64-${part.part}`)).writeAsync(part, await CheckedOutCode.readAsync(this.root, new Git(this.root, this.runner)), resultFile, coverage, scope.projects);
   }
 
   public async mergeAsync(parts: number = 2): Promise<{ readonly isPassing: boolean; readonly text: string }> {
@@ -173,7 +178,36 @@ describe("PackageTestMerge", () => {
 
     assert.equal(older.isPassing, false);
     assert.match(older.text, /^Part 1\/2 ran the package tests of commit [0-9a-f]{40}, but commit [0-9a-f]{40} is checked out\.\n$/u);
-    assert.deepEqual(dirty, { isPassing: false, text: "The parts ran with different uncommitted changes, so their tests can't be added up.\n" });
+    assert.deepEqual(dirty, { isPassing: false, text: "Part 1/2 ran the package tests with other uncommitted changes than the checkout has now.\n" });
+  });
+
+  it("refuses the parts once a tracked test changed after both ran, and a part that ran before an untracked test changed, though the tests' names stay the same", async () => {
+    const tracked = await createAsync();
+    await tracked.keepAsync("1/2", [2]);
+    await tracked.keepAsync("2/2", [1]);
+    tracked.writeTest("tracked.test.ts", "assert.equal(choose(2), \"small\");\n");
+    const untracked = await createAsync();
+    untracked.writeTest("untracked.test.ts", "assert.equal(choose(1), \"small\");\n");
+    await untracked.keepAsync("1/2", [2]);
+    untracked.writeTest("untracked.test.ts", "assert.equal(choose(1), \"large\");\n");
+    await untracked.keepAsync("2/2", [1]);
+
+    assert.deepEqual([await tracked.mergeAsync(), await untracked.mergeAsync()], [
+      { isPassing: false, text: "Part 1/2 ran the package tests with other uncommitted changes than the checkout has now.\n" },
+      { isPassing: false, text: "Part 1/2 ran the package tests with other uncommitted changes than the checkout has now.\n" }
+    ]);
+  });
+
+  it("passes when the parts and the checkout have the same uncommitted changes, an untracked test among them", async () => {
+    const root = await createAsync();
+    root.writeTest("tracked.test.ts", "assert.equal(choose(3), \"large\");\n");
+    root.writeTest("untracked.test.ts", "assert.equal(choose(1), \"small\");\n");
+    await root.keepAsync("1/2", [2]);
+    await root.keepAsync("2/2", [1]);
+
+    const { isPassing, text } = await root.mergeAsync();
+
+    assert.equal(isPassing, true, text);
   });
 
   it("fails when a fully covered package excludes files from coverage, as a whole run does", async () => {

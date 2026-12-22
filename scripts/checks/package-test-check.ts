@@ -127,6 +127,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private async checkAsync(output: Writable, filters: readonly string[]): Promise<CheckSelection> {
     const isFiltered = filters.length > 0;
     try {
+      const code = Object.isNull(this.part) ? null : await CheckedOutCode.readAsync(this.root, new Git(this.root, this.runner));
       if (!await this.build.compileTestsReportedAsync(output))
         return new CheckSelection(false, PackageTestCheck.UNIT, 0, 0);
       const layout = new BuildLayout(this.root);
@@ -137,7 +138,6 @@ export class PackageTestCheck implements ISelectableCheck {
         return new CheckSelection(true, PackageTestCheck.UNIT, 0, 0);
       }
 
-      const code = Object.isNull(this.part) ? null : await CheckedOutCode.readAsync(new Git(this.root, this.runner));
       const coverage = path.join(this.root, ...PackageTestCheck.COVERAGE_SEGMENTS);
       const resultFile = path.join(this.root, ...PackageTestCheck.RESULT_SEGMENTS);
       const tests = tested.flatMap(t => [t.name, layout.locateCompiledTests(t)]);

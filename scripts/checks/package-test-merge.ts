@@ -62,7 +62,7 @@ export class PackageTestMerge {
     const expected = Array.from({ length: parts }, (_, t) => `${t + 1}/${parts}`);
     if (labels.join() !== expected.join())
       throw new TotalsException(`The package tests ran in the parts ${expected.join(", ")}, but the folder holds ${labels.length === 0 ? "none" : labels.join(", ")}.`);
-    PackageTestMerge.requireSameCode(results, await CheckedOutCode.readAsync(new Git(this.root, this.runner)));
+    PackageTestMerge.requireSameCode(results, await CheckedOutCode.readAsync(this.root, new Git(this.root, this.runner)));
     const result = PackageTestMerge.add(results);
 
     const scope = new PackageCoverageScope(new BuildLayout(this.root), await new PackageCatalog(this.root).listPackagesAsync());
@@ -85,8 +85,9 @@ export class PackageTestMerge {
     const other = results.find(t => t.text("commit") !== code.commit);
     if (!Object.isUndefined(other))
       throw new TotalsException(`Part ${other.text("part")} ran the package tests of commit ${other.text("commit")}, but commit ${code.commit} is checked out.`);
-    if (new Set(results.map(t => t.text("changes"))).size > 1)
-      throw new TotalsException("The parts ran with different uncommitted changes, so their tests can't be added up.");
+    const changed = results.find(t => t.text("changes") !== code.changes);
+    if (!Object.isUndefined(changed))
+      throw new TotalsException(`Part ${changed.text("part")} ran the package tests with other uncommitted changes than the checkout has now.`);
   }
 
   private static requireEveryTestOnce(results: readonly JsonFields[]): ReadonlySet<string> {
