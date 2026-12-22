@@ -407,6 +407,30 @@ describe("ComposerComponent", () => {
     await close();
   });
 
+  const providerKinds = ["codex", "claude", "grok", "copilot", "opencode", "cursor", "fx", "antigravity", "pi", "muse", "local"];
+  const modelCases = providerKinds.flatMap(kind => [null, "gpt-5-mini"].map(own => ({ kind, own })));
+
+  it.each(modelCases)("selects each model row for a $kind teammate with own model $own", async ({ kind, own }) => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, own, null, "t", "t")];
+    context.answer(MethodName.ProviderKindList, () => [new ProviderKind(kind, kind, true).toJson()])
+      .answer(MethodName.ProviderList, () => [providerOf(kind, "a1").toJson()]);
+    await prepare();
+    remember(new ComposerSettings(kind, null, null, null, "alice"));
+    await render();
+    await choose();
+
+    const rows = (): HTMLButtonElement[] => rowsOf("models");
+    const first = Resources.formatProviderDefault(kind, "gpt-5");
+    expect(rows().map(labelOf)).toEqual([first, "gpt-5", "gpt-5-mini"]);
+    for (const label of ["gpt-5", "gpt-5-mini", first]) {
+      await click(item(label));
+      await choose();
+      expect(rows().filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual([label]);
+    }
+    expect(context.count(MethodName.TeammateUpdate)).toBe(0);
+  });
+
   it("names a teammate's model and effort for this chat, offers to make them its default, and edits it or answers without it from the footer", async () => {
     new TeammateFixture(context);
     await prepare();
