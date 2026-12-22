@@ -3680,7 +3680,10 @@ export declare class Resources {
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
    */
   public static readonly claudeMaxContextTokensVariable: string;
-  /** The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults, the sub-agent model and the web search's. */
+  /**
+   * The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults, and every one of
+   * `claudeSettingVariables` that names a model: the sub-agents', the web search's and the one that checks calls in auto mode.
+   */
   public static readonly claudeServerModelVariables: readonly string[];
   /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
