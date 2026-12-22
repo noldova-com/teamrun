@@ -37,6 +37,6 @@ export class OutsidePackage {
   }
 
   public toRow(): string {
-    return `| ${this.name} | ${this.pinned} | ${this.newest} |${Object.isNull(this.hold) ? "" : ` ${this.hold} |`}`;
+    return `| \`${this.name}\` | ${this.pinned} | ${this.newest} |${Object.isNull(this.hold) ? "" : ` ${this.hold} |`}`;
   }
 }

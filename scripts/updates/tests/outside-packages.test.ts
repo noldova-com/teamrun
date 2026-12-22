@@ -76,10 +76,10 @@ describe("OutsidePackagesCommand", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("lists what is behind, and apart from it what another package holds back", async () => {
+  it("lists what is behind as code, so no name notifies anyone, and apart from it what another package holds back", async () => {
     const file = path.join(root, "list.md");
-    const expected = "| Package | Ours | Newest |\n|---|---|---|\n| @types/node | 26.6.6 | 26.6.12 |\n| Grok | 1.0.70 | 1.0.116 |\n"
-      + "\nHeld back:\n\n| Package | Ours | Newest | Why it waits |\n|---|---|---|---|\n| typescript | 6.0.3 | 7.1.2 | Angular's compiler allows no newer one |\n";
+    const expected = "| Package | Ours | Newest |\n|---|---|---|\n| `@types/node` | 26.6.6 | 26.6.12 |\n| `Grok` | 1.0.70 | 1.0.116 |\n"
+      + "\nHeld back:\n\n| Package | Ours | Newest | Why it waits |\n|---|---|---|---|\n| `typescript` | 6.0.3 | 7.1.2 | Angular's compiler allows no newer one |\n";
 
     assert.equal(await command.runAsync([file]), 0);
 
