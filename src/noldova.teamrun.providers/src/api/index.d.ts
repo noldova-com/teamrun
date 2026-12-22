@@ -68,6 +68,7 @@ import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanSte
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
+  ApprovalOption,
   ApprovalQuestion,
   ProviderSignInCommand,
   QuestionAnswer,
