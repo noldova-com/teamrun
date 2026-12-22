@@ -1726,7 +1726,7 @@ export class Resources {
   public static readonly selectOpenReplyByChat: string =
     `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? AND json_extract(${Resources.formatStoredJson(null)}, '$.details[0].payload.${ProtocolResources.readByField}') IS NULL ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly readableMember: string = "iif(json_valid(json), iif(json_type(json) = 'object', iif(coalesce(json_type(json, '$.teammateId'), 'null') = 'null', "
@@ -2079,6 +2079,8 @@ export class Resources {
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
+  public static readonly urgentReadNote: string = "The running reply read this message.";
+  public static readonly urgentUncertain: string = "TeamRun couldn't tell whether the running reply got this message, so it isn't sent again. Check that reply before sending it once more.";
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly storedPathField: string = "storedPath";
   public static readonly filesField: string = "files";

@@ -50,7 +50,7 @@ export class MessageSendParams {
       ArgumentException.throwIfNullOrWhitespace(id, Resources.answeredFlagIdsField);
     if (answeredFlagIds.length > 0 && !Object.isNull(senderToken))
       throw new ArgumentException(Resources.answersFromPersonOnly, Resources.answeredFlagIdsField);
-    if (urgent && Object.isNull(senderToken))
+    if (urgent && (Object.isNull(senderToken) || String.isNullOrWhitespace(text)))
       throw new ArgumentException(Resources.urgentFromTokenOnly, Resources.urgentField);
 
     this.chatId = chatId;

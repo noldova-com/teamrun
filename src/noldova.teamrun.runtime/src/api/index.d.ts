@@ -111,6 +111,7 @@ import type {
   ProviderModelList,
   ServedCall,
   SharedMcpAccount,
+  UrgentDelivery,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
 import type { ExecutableLocator, IProcessStarter, ProcessCommand, ProcessOrigin, StartedProcess } from "@noldova/teamrun.providers";
@@ -1269,6 +1270,10 @@ export declare class Resources {
   public static readonly messageTextDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly wakeWhenDoneDescription: string;
+  /** The field of a send tool's answer that tells the sending teammate in words where its urgent message went. */
+  public static readonly urgentNoteField: string;
+  /** What a send tool's answer says for each place an urgent message can go. */
+  public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>>;
   /** A tool argument's description, which the teammate reads. */
   public static readonly urgentDescription: string;
   /** A tool argument's description, which the teammate reads. */

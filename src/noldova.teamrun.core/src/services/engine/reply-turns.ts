@@ -306,13 +306,12 @@ export class ReplyTurns {
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
-    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
-    const commandLine = !Object.isUndefined(sender) && sender.commandLine;
+    const sender = this.raisedSenderOf(item, requested);
+    if (Object.isNull(sender))
+      return null;
+    const commandLine = sender.commandLine;
     const name = ReplyTurns.handOffNameOf(item.message.teammateName, requested.kind);
     const to = this.modeOf(requested);
-    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(to, Resources.handOffUnrestrictedLevel);
-    if (Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
-      return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
       new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text,
@@ -325,6 +324,16 @@ export class ReplyTurns {
       return null;
     return commandLine ? Resources.formatCommandLineModeNotAllowed(name, toName)
       : Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
+  }
+
+  public raisesMode(item: ReplyWork, requested: RequestedSettings): boolean {
+    return !Object.isNull(this.raisedSenderOf(item, requested));
+  }
+
+  private raisedSenderOf(item: ReplyWork, requested: RequestedSettings): HandOffSender | null {
+    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
+    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(this.modeOf(requested), Resources.handOffUnrestrictedLevel);
+    return Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)) ? null : sender;
   }
 
   private sendersOf(item: ReplyWork): HandOffSender[] {

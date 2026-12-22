@@ -598,6 +598,35 @@ export class ClaudeSteeringTests {
   }
 
   @TestMethod
+  @TestData("Bash", "Task", "tu-1,tu-2")
+  @TestData("Bash", "WebFetch", "")
+  public async movesTheRunningCommandsOnceClaudeQueuedATeammatesMessageUnlessAnotherToolRuns(first: string, second: string, moved: string): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", first), new SteeredTool("tu-2", second)]),
+      SteeredClaude.reports("tu-1"),
+      new WaitForInputStep(),
+      new MessageStateStep("queued"),
+      SteeredClaude.reports("tu-2", "local_agent"),
+      SteeredClaude.returns("tu-1"),
+      SteeredClaude.returns("tu-2"),
+      new MessageStateStep("started"),
+      ...SteeredClaude.says("42", [0, 1]),
+      SteeredClaude.ends("42", [0, 1]),
+      new WaitForCloseStep()
+    ]);
+    claude.start(new RecordingTurnListener());
+    await claude.offeredAsync(SteeredClaude.open);
+
+    const taken = await claude.steerAsync("Stop the build", false);
+    await claude.endAsync();
+
+    Assert.areEqual(true, taken);
+    Assert.areEqual("none,next", claude.priorities());
+    Assert.areEqual(moved, claude.query.backgroundedTools.join());
+  }
+
+  @TestMethod
   public async handsAMessageToAReplyClaudeStartedItself(): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),

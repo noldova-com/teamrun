@@ -7051,6 +7051,10 @@ export declare class Resources {
    * leaves the message out, since the provider already has it.
    */
   public static readonly steeredIntoField: string;
+  /** The note on a waiting reply that never ran, because a running reply read its urgent message. */
+  public static readonly urgentReadNote: string;
+  /** The error of an urgent message whose reading is unknown, which is never sent again. */
+  public static readonly urgentUncertain: string;
   public static readonly mediaTypeField: string;
   public static readonly storedPathField: string;
   public static readonly filesField: string;
@@ -18951,6 +18955,18 @@ export declare class ReplyWork {
    * @param origin The sending reply.
    */
   public sendFrom(origin: ReplyWork): void;
+
+  /**
+   * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
+   */
+  public get takenIn(): readonly Message[];
+
+  /**
+   * Records that this running reply read another teammate's urgent message, so that it keeps the longer chain, and the sending teammate's mode
+   * bounds what this reply may start in without asking.
+   * @param urgent The waiting reply the message would have started, which never runs.
+   */
+  public takeIn(urgent: ReplyWork): void;
 
   /**
    * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.

@@ -428,7 +428,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private static isTurnHidden(item: Message): boolean {
-    return !Object.isNull(FormatterService.steeredIntoOf(item)) || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
+    return !Object.isNull(FormatterService.steeredIntoOf(item)) || item.isReadElsewhere || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
   }
 
   private static startedElsewhereOf(item: Message): WakeReceived | null {

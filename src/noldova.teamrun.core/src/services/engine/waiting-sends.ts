@@ -172,6 +172,11 @@ export class WaitingSends {
     return now;
   }
 
+  public async steeringEndsAsync(chatId: string): Promise<void> {
+    for (let steering = this.steering.get(chatId); !Object.isUndefined(steering); steering = this.steering.get(chatId))
+      await steering;
+  }
+
   public chatIdsAsync(): Promise<readonly string[]> {
     return this.waiting.chatIdsAsync();
   }

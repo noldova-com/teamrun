@@ -23,7 +23,7 @@ import {
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import "@noldova/context.core";
 import { type ISenderSends, type ISenderTokens, type ITeammatesService, Resources as CoreResources, type SendAsk } from "@noldova/teamrun.core";
-import { MentionResolver, MessageSendParams, TeammateMention } from "@noldova/teamrun.protocol";
+import { MentionResolver, MessageSendParams, type MessageSendResult, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { PermissionTitle } from "../models/permission-title.js";
 import { ToolArguments } from "../models/tool-arguments.js";
@@ -76,7 +76,7 @@ export class SendTool implements IToolHandler {
       if (Object.isNull(ask) || await this.askAsync(call, ask, params, tool)) {
         call.markSending();
         try {
-          return (await this.sends.sendAllowedAsync(params, ask?.binding ?? null)).toJson();
+          return SendTool.answerOf(await this.sends.sendAllowedAsync(params, ask?.binding ?? null));
         }
         catch (error) {
           const failure = DispatchedMethod.failureOf(error);
@@ -88,6 +88,11 @@ export class SendTool implements IToolHandler {
       if (round >= CoreResources.sendAskRounds)
         throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
     }
+  }
+
+  private static answerOf(result: MessageSendResult): JsonObject {
+    return Object.isNull(result.urgentDelivery) ? result.toJson()
+      : { [Resources.urgentNoteField]: Resources.urgentNotes[result.urgentDelivery], ...result.toJson() };
   }
 
   private static isChanged(failure: MethodFailureException): boolean {

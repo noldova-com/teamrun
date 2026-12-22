@@ -11,8 +11,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { type ISenderSends, type ISenderTokens, Resources as CoreResources, SendAsk } from "@noldova/teamrun.core";
-import { ErrorCode, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus } from "@noldova/teamrun.protocol";
-import { SendTool, TeamRunChanges } from "@noldova/teamrun.runtime";
+import { ErrorCode, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus, UrgentDelivery } from "@noldova/teamrun.protocol";
+import { Resources, SendTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -214,6 +214,18 @@ export class SendToolTests {
   }
 
   @TestMethod
+  public async tellsTheSenderInWordsWhereAnUrgentMessageWent(): Promise<void> {
+    for (const delivery of Object.values(UrgentDelivery)) {
+      const sends = new ScriptedSends(SendToolTests.askOf("Bo"));
+      sends.result = new MessageSendResult(sends.result.sent, [], null, null, delivery);
+
+      const result = await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Stop", urgent: true }, SendToolTests.allowing()));
+
+      Assert.areEqual(JSON.stringify({ urgentNote: Resources.urgentNotes[delivery], ...sends.result.toJson() }), result.content.at(0)?.value);
+    }
+  }
+
+  @TestMethod
   public async refusesASessionWhoseTurnHasEndedAndPassesOnCoresFailureAskingNothingForASendCoreWouldRefuse(): Promise<void> {
     const sends = new ScriptedSends(null);
     sends.failure = new ServiceException(ErrorCode.NotFound, "No such chat.", ["c99"]);
@@ -283,7 +295,7 @@ class SentParams {
 class ScriptedSends implements ISenderSends {
   public readonly described: MessageSendParams[] = [];
   public readonly sent: SentParams[] = [];
-  public readonly result: MessageSendResult = new MessageSendResult(new Message("m1", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null,
+  public result: MessageSendResult = new MessageSendResult(new Message("m1", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null,
     "2026-11-02T10:00:00.000Z", null, "2026-11-02T10:00:00.000Z"), []);
   public readonly announced: MessageSendParams[] = [];
   public readonly abandoned: string[] = [];

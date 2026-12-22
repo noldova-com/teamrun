@@ -44,7 +44,7 @@ import {
   SubAgentStatus,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
-import { ThemeMode, VirtualListAlign, VirtualListComponent, VirtualListPosition } from "@noldova/ui.components.angular";
+import { ClipboardWriter, ThemeMode, VirtualListAlign, VirtualListComponent, VirtualListPosition } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -392,6 +392,29 @@ describe("HistoryComponent", () => {
         SteeredMessage.isAbove(steering.replyHost(), thanksRow)])
         .toEqual([true, true, true]);
       expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
+    });
+
+    it("shows an urgent message from another chat where the reply read it, not where it was sent, with its sender and Urgent, and hides the reply that waited for it", async () => {
+      const late = new Message("s4", "c3", 4, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Thanks.", 50)], null, WakeChat.at(50), null,
+        WakeChat.at(50));
+      arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.urgent("s1", 12), SteeredMessage.readElsewhere(), late);
+      await steering.openAsync();
+
+      await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
+      expect([SteeredMessage.isAbove(steering.partOf("First part."), steering.steered()), SteeredMessage.isAbove(steering.steered(), steering.partOf("Second part."))])
+        .toEqual([true, true]);
+      expect([steering.part(".urgent-chip")?.textContent?.trim(), steering.steered()?.textContent?.includes("Bob")]).toEqual([Resources.urgentChip, true]);
+      const box = Required.of(steering.steered()?.querySelector<HTMLElement>(":scope > .nol-message-main"));
+      const colors = [box, Required.of(steering.partOf("Second part."))].map(t => getComputedStyle(t).backgroundColor);
+      expect(colors[0]).not.toBe(colors[1]);
+      expect(feed.element().querySelector('nol-teamrun-history-message[data-message-id="s3"]')).toBeNull();
+      expect(feed.element().textContent).not.toContain("The running reply read this message.");
+
+      const written = vi.spyOn(TestBed.inject(ClipboardWriter), "writeTextAsync").mockResolvedValue(true);
+      steering.replyHost()?.querySelector<HTMLElement>(".nol-message-copy:not(.steered-message *)")?.click();
+      await Wait.until(() => expect(written).toHaveBeenCalledTimes(1));
+      expect(written.mock.calls[0]?.[0]).toContain("Second part.");
+      expect(written.mock.calls[0]?.[0]).not.toContain("The running reply read this message.");
     });
 
     it("takes no space with its own row, so the gap after its reply is the one between any two rows", async () => {

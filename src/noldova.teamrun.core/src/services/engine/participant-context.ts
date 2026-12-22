@@ -167,6 +167,10 @@ export class ParticipantContext {
     return [...opening, ...closes].join(Resources.transcriptSeparator);
   }
 
+  public async createUrgentAsync(message: Message): Promise<string> {
+    return this.prefixOf(message, await this.titlesAsync([message]), [], false, true) + this.textOf(message, await this.teammatesAsync());
+  }
+
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
     instructions: string | null, summary: ChatSummary | null = null): Promise<HandoverPrompt | null> {
     const chat = await this.chatBeforeAsync(reply, continued);

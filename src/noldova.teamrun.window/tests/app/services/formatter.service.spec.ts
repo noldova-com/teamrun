@@ -1878,6 +1878,18 @@ describe("FormatterService", () => {
       .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
   });
 
+  it("knows an urgent message, when the running reply read it, and the reply that waited for it", () => {
+    const sent = "2026-07-15T12:00:00.000Z";
+    const read = "2026-07-15T12:00:30.000Z";
+    const message = (author: MessageAuthor, payload: JsonObject | null): Message => new Message("n1", "c1", 0, author, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Stop the run.", payload, read)], author === MessageAuthor.Provider ? SampleData.provenance : null, sent, null, sent);
+
+    expect([null, { urgent: false }, { urgent: true }].map(t => FormatterService.isUrgent(message(MessageAuthor.User, t)))).toEqual([false, false, true]);
+    expect([null, { steeredInto: "r1" }].map(t => FormatterService.steeredAtOf(message(MessageAuthor.User, t)))).toEqual([Date.parse(sent), Date.parse(read)]);
+    expect([message(MessageAuthor.Provider, null), message(MessageAuthor.Provider, { readBy: "r1" }), message(MessageAuthor.User, { readBy: "r1" })]
+      .map(t => t.isReadElsewhere)).toEqual([false, true, false]);
+  });
+
   it("names the ended task that woke a reply by its description, else its command, else as a background command, and none without a task", () => {
     const at = SampleData.timestamp;
     const woken = (payload: JsonObject): Message => new Message("r1", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed,
