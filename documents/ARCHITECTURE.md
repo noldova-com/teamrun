@@ -2004,6 +2004,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Showing them on hover or focus leaves the rest of the line in place.
   A step or status label takes at most half of the chat's width, as the accepted look has them, while the text the reply writes fills the rest of the row up to Stop; while a reply works in a chat narrower than 38rem, or 46.75em at a larger Message text size, the group's time is left out and its label is cut with an ellipsis, so the label beside it never runs under it.
   A reply in the line whose steps or lines the person opened keeps the group open.
+  In a narrow joined line the token count shortens before the status. A clipped status shows its full text on hover.
+  A message the person steers into a reply ends one part and starts another at the time it went in (`ReplySection`). An urgent message from another teammate stays inside its part.
+  Each part has its own time, steps and Copy. The first part keeps the reply's id for its arrow, and each later part uses the id of the message above it (`NameFolds`).
+  Later replies join the last part. Only that part carries Stop, running tasks and usage for the whole reply.
   With Show only a reply's last text on, an ended reply's result is its last text that isn't listed, also before its last step, and never folds into the steps.
   Beside it, the first text that isn't listed and started after a message the person steered into the reply stays shown under that message, while the reply runs and after it ends (`FormatterService.foldOf`); another teammate's urgent message keeps none.
   A text the teammate gave through `teamrun_answer_person` stays shown too, so a short line first and the answer after some work are both there.
