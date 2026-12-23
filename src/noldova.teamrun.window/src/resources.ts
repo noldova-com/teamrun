@@ -693,6 +693,8 @@ export class Resources {
   public static readonly treeMoveShortcuts: string = "Control+Shift+ArrowUp Control+Shift+ArrowDown";
   public static readonly macTreeMoveShortcuts: string = "Meta+Shift+ArrowUp Meta+Shift+ArrowDown";
   public static readonly treeMoveGroup: string = "teamrun-tree-move";
+  public static readonly treeKeepShortcut: string = "Control+Enter";
+  public static readonly macTreeKeepShortcut: string = "Meta+Enter";
   public static readonly renameKey: string = "F2";
   public static readonly showMoreKeyPrefix: string = "more:";
   public static readonly noConversationsKeyPrefix: string = "none:";
@@ -1813,6 +1815,10 @@ export class Resources {
   public static readonly showOutsideSessionsTitle: string = "Connect outside agents";
   public static readonly showDataFolderCommand: string = "teamrun.showDataFolder";
   public static readonly showDataFolderTitle: string = "Show data folder";
+  public static readonly openDocumentationCommand: string = "teamrun.openDocumentation";
+  public static readonly openDocumentationTitle: string = "TeamRun documentation";
+  public static readonly openDocumentationIcon: IconName = "open_in_new";
+  public static readonly documentationLink: string = "https://teamrun.noldova.dev/";
   public static readonly dataFolderIcon: IconName = "folder_open";
   public static readonly newChatTerminalCommand: string = "teamrun.newChatTerminal";
   public static readonly newChatTerminalTitle: string = "New chat terminal";

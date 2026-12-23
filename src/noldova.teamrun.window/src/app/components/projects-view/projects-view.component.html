@@ -207,11 +207,14 @@ LICENSE file in the root directory of this source tree.
   <div cdkDragHandle class="nol-teamrun-row nol-teamrun-teammate-row" [class.nol-teamrun-nested]="!deep" [class.nol-teamrun-nested-twice]="deep"
     [class.nol-teamrun-selected]="isChatMarked(organizationId, teammate)" [attr.aria-selected]="isChatMarked(organizationId, teammate)" [nolTeamrunTreeItem]="organizationsTree"
     [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2" [treeMovable]="true"
-    [attr.aria-keyshortcuts]="moveShortcuts" [nolTooltip]="placeOf(organizationId, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
-    (activated)="openTeammate(organizationId, teammate)" (moved)="moveTeammate(organizationId, parentKey, group, teammate, $event)">
+    [attr.aria-keyshortcuts]="teammateShortcuts" [nolTooltip]="placeOf(organizationId, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
+    (activated)="openTeammate(organizationId, teammate)" (kept)="keepTeammate(organizationId, teammate)"
+    (moved)="moveTeammate(organizationId, parentKey, group, teammate, $event)">
     <span class="nol-teamrun-twistie" [class.nol-teamrun-flag]="isForYou(teammate.id)"
-      (click)="isForYou(teammate.id) ? showFlagOf(teammate.id) : null"><nol-teamrun-teammate-status [teammateId]="teammate.id" [labelled]="false" /></span>
-    <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="openTeammate(organizationId, teammate)">{{ teammate.name }}</span>
+      (click)="isForYou(teammate.id) ? showFlagOf(teammate.id) : null" (dblclick)="isForYou(teammate.id) ? showFlagOf(teammate.id, false) : null"><nol-teamrun-teammate-status
+      [teammateId]="teammate.id" [labelled]="false" /></span>
+    <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="openTeammate(organizationId, teammate)"
+      (dblclick)="keepTeammate(organizationId, teammate)">{{ teammate.name }}</span>
     <nol-teamrun-chat-pull-request-icons [chatIds]="chatIdsUnderTeammate(organizationId, teammate.id)" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
       [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="teammateMenu"></button>
@@ -257,7 +260,7 @@ LICENSE file in the root directory of this source tree.
   } @else if (store.isAwaitingApproval(conversationId)) {
     <span class="nol-teamrun-waiting material-symbols-rounded" role="img" [attr.aria-label]="resources.awaitingApprovalLabel">{{ resources.awaitingApprovalGlyph }}</span>
   } @else if (isFlagged(conversationId)) {
-    <span class="nol-teamrun-working nol-teamrun-flag" (click)="showFlagIn(conversationId)"><nol-teamrun-teammate-status
+    <span class="nol-teamrun-working nol-teamrun-flag" (click)="showFlagIn(conversationId)" (dblclick)="showFlagIn(conversationId, false)"><nol-teamrun-teammate-status
       [status]="forYouStatus" [chatId]="conversationId" [labelled]="false" /></span>
   } @else if (store.isWorking(conversationId)) {
     <span class="nol-teamrun-working" role="img" [attr.aria-label]="resources.workingLabel"><nol-teamrun-teammate-status aria-hidden="true" [status]="workingStatus" [labelled]="false" /></span>
@@ -270,7 +273,8 @@ LICENSE file in the root directory of this source tree.
     [class.nol-teamrun-selected]="conversation.id === store.markedConversationId()" [nolTooltip]="tooltipOf(conversation)" [nolTooltipSide]="beside"
     [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeLevel]="depth + 1" [treeMovable]="movable"
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
-    [nolContextMenuTriggerFor]="conversationMenu" (activated)="open(conversation)" (renamed)="rename(conversation, tree)" (moved)="moveConversation(conversation, tree, parentKey, $event)">
+    [nolContextMenuTriggerFor]="conversationMenu" (activated)="open(conversation)" (kept)="keepOpen(conversation)" (renamed)="rename(conversation, tree)"
+    (moved)="moveConversation(conversation, tree, parentKey, $event)">
     <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="open(conversation)"
       (dblclick)="keepOpen(conversation)">{{ conversation.title }}</span>
     @if (store.isAttachedFolderMissing(conversation)) {
