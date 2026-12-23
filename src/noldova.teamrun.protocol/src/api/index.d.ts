@@ -16053,6 +16053,12 @@ export declare class ProviderModelList {
     modes?: readonly ProviderMode[], defaultMode?: string | null, defaultTakesListedEfforts?: boolean, planMode?: string | null, partial?: boolean);
 
   /**
+   * Whether the answer says no model can reply before a sign-in: the provider says it is signed out, or it doesn't tell and offers none of the models
+   * it lists by their sign-ins, as Pi does. False when the answer leaves it open.
+   */
+  public get saysSignedOut(): boolean;
+
+  /**
    * Decodes the list.
    * @param value Object with `models`, the nullable `signedIn`, and the optional `empty`, `planName`, `awaitsTurn`, `modes`, `defaultMode`,
    * `defaultTakesListedEfforts` and `planMode`, which default to false, null, false, none, null, false and null.
@@ -18386,7 +18392,11 @@ export declare enum ReplyAction {
    * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
    * error detail's text says so itself.
    */
-  RaiseStepLimit = "RaiseStepLimit"
+  RaiseStepLimit = "RaiseStepLimit",
+  /**
+   * The provider isn't signed in, or its service refused the sign-in: sign in on the Providers page. The error detail's text says so itself.
+   */
+  SignIn = "SignIn"
 }
 
 /**

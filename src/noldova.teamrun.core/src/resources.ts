@@ -3946,6 +3946,10 @@ export class Resources {
     return `The provider "${label}" is disabled. Enable it on the Providers page first.`;
   }
 
+  public static formatProviderNotSignedIn(kind: string): string {
+    return `${kind} isn't signed in. Choose Providers to connect one.`;
+  }
+
   public static formatAttachedFolderId(hash: string): string {
     return `folder-${hash}`;
   }

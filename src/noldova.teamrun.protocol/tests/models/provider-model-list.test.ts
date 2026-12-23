@@ -32,6 +32,15 @@ export class ProviderModelListTests {
   }
 
   @TestMethod
+  public saysSignedOutOnlyWhenTheAnswerLeavesNoModelThatCouldReply(): void {
+    const models = [new ProviderModel("a", "A", "", null, true, null, null)];
+    const lists = [new ProviderModelList(models, false), new ProviderModelList([], null, true), new ProviderModelList(models, null), new ProviderModelList([], null),
+      new ProviderModelList(models, true), new ProviderModelList([], true, true)];
+
+    Assert.areEqual("true,true,false,false,false,false", lists.map(t => t.saysSignedOut).join(","));
+  }
+
+  @TestMethod
   public roundTripsAListThatCameBackEmptyAndReadsAnOlderAnswerAsNotEmpty(): void {
     const restored = ProviderModelList.fromJson(new ProviderModelList([], true, true).toJson());
 

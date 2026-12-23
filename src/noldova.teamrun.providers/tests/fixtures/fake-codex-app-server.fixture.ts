@@ -481,7 +481,7 @@ export class FakeCodexAppServer {
       return;
     }
     if (this.signedOut) {
-      this.respond(id, { account: null, requiresOpenaiAuth: true });
+      this.respond(id, { account: null, requiresOpenaiAuth: process.env["TEAMRUN_FAKE_CODEX_ACCOUNT"] !== "noauth" });
       return;
     }
     if (this.signedIn) {

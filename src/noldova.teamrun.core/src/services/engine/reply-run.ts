@@ -247,6 +247,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.failedTurn?.limit ?? null;
   }
 
+  public get isSignInRefused(): boolean {
+    return this.failedTurn?.action === ReplyAction.SignIn;
+  }
+
   public async noteAllOutAsync(entries: string): Promise<void> {
     this.allOut = entries;
     await this.restateFailureAsync();
@@ -1371,7 +1375,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const account = this.account;
     if (this.offersNewSession())
       return Resources.formatTurnFailedAgain(String(result.error));
-    if (result.action === ReplyAction.RaiseStepLimit)
+    if (result.action === ReplyAction.RaiseStepLimit || result.action === ReplyAction.SignIn)
       return String(result.error);
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));

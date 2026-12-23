@@ -27,10 +27,12 @@ export class SendPlan {
   public readonly limit: number;
   public readonly turns: number;
   public readonly turnLimit: number;
+  public readonly signedOut: ReadonlySet<string>;
 
   public constructor(chat: Chat, folder: WorkFolder, origin: ReplyWork | null, sender: MessageSender | null, group: ReplyWork[] | null,
     mentions: readonly Teammate[], called: readonly Teammate[], participants: readonly Teammate[], defaultReply: RequestedSettings | null,
-    providerId: string | null, hop: number, limit: number, turns: number = hop + 1, turnLimit: number = Number.POSITIVE_INFINITY) {
+    providerId: string | null, hop: number, limit: number, turns: number = hop + 1, turnLimit: number = Number.POSITIVE_INFINITY,
+    signedOut: ReadonlySet<string> = new Set()) {
     this.chat = chat;
     this.folder = folder;
     this.origin = origin;
@@ -45,6 +47,7 @@ export class SendPlan {
     this.limit = limit;
     this.turns = turns;
     this.turnLimit = turnLimit;
+    this.signedOut = signedOut;
   }
 
   public get stopped(): boolean {
