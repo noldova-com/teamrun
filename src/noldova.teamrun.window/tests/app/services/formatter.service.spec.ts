@@ -972,7 +972,7 @@ describe("FormatterService", () => {
       .toEqual(["Started in the background: Take the guide's pictures"]);
     expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, failed]).titles()).toEqual(["Couldn't start in the background: Take the guide's pictures"]);
     expect([[blank], [plain], [unserved]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles()))
-      .toEqual(["Starting a background command", "Starting a background command", "Starting a background command"]);
+      .toEqual(["Starting a background task", "Starting a background task", "Starting a background task"]);
   });
 
   it("says in words that a step sends a message, sent it or couldn't, whichever tool or provider sends it", () => {
@@ -1918,5 +1918,7 @@ describe("FormatterService", () => {
     expect([{ source: "wake", taskId: "t1", command: "npm run docs", description: "Build the guide" }, { source: "wake", taskId: "t1", command: "npm run docs" },
       { source: "wake", taskId: "t1" }, { source: "wake" }].map(t => formatter().endedTaskOf(woken(t))))
       .toEqual(["Build the guide", "npm run docs", Resources.workBackgroundCommand, null]);
+    expect([{ source: "wake", command: "npm run docs\nnpm test" }, { source: "wake", taskId: "t1" }, { source: "wake", idleCompaction: true }]
+      .map(t => formatter().providerWakeOf(woken(t))?.task?.name)).toEqual(["npm run docs", undefined, undefined]);
   });
 });

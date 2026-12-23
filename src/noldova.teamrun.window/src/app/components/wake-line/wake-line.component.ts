@@ -104,7 +104,8 @@ export class WakeLineComponent {
     const rows = this.taskRows();
     const [first] = rows;
     if (!Object.isUndefined(first))
-      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length);
+      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length,
+        rows.filter(t => t.task.kind === ProtocolResources.wakeSubAgentTask).length, rows.filter(t => t.task.kind === ProtocolResources.wakeReminderTask).length);
     if (chats.length > 0)
       return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))

@@ -127,20 +127,13 @@ export class NameFolds {
     const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? []);
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
     const reminders = tasks.filter(t => t.kind === ProtocolResources.wakeReminderTask).length;
-    const commands = tasks.length - agents - reminders;
     const failed = tasks.filter(t => t.hasFailed).length;
-    const ended = messages.filter(t => !Object.isNull(this.formatter.endedTaskOf(t))).length;
+    const ended = tasks.length + messages.filter(t => !Object.isNull(this.formatter.endedTaskOf(t))).length;
     const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
     const names = [...new Set(received.flatMap(t => t.names))];
-    const work = [
-      ...commands === 0 ? [] : [Resources.formatBackgroundCommands(commands)],
-      ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
-      ...reminders === 0 ? [] : [Resources.formatWorkReminders(reminders)],
-      ...ended === 0 ? [] : [Resources.formatBackgroundTasks(ended)],
-      ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
-    ];
+    const work = ended === 0 ? [] : [Resources.formatTasksWakeLabel(ended, failed, agents, reminders)];
     if (received.length === 0)
-      return work.length === 0 ? [] : [work.join(Resources.workSeparator)];
+      return work;
     const count = `${Resources.formatGroupedCount(received.length)}${Resources.groupedFrom}`;
     return Resources.cutNamesOf(names).map(t => [`${count}${t}`, ...work].join(Resources.workSeparator));
   }

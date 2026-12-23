@@ -319,7 +319,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".work-entry:nth-child(2) .work-row");
       await feed.clickAsync(".work-entry:nth-child(3) .work-row");
 
-      expect(counts).toEqual(["1 sub-agent", "2 sub-agents", "3 tasks"]);
+      expect(counts).toEqual(["1 sub-agent", "2 sub-agents", "1 task finished · 2 sub-agents"]);
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual([Resources.wakeTaskLostText, Resources.wakeCommandLostText]), MarkdownWait.coldImport);
     });
 
@@ -344,10 +344,10 @@ describe("HistoryComponent's line of a group of replies", () => {
     });
 
     it.each([
-      ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 background tasks ended"],
-      ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 background tasks ended"],
-      ["a failure first", ["command 1", "subAgent", "command 0"], ["Step 0 · Failed (exit code 1)", "Step 1", "Step 2"], "3 background tasks ended · 1 failed"],
-      ["a failure later", ["subAgent", "command 0", "command 2"], ["Step 0", "Step 1", "Step 2 · Failed (exit code 2)"], "3 background tasks ended · 1 failed"]
+      ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 tasks finished"],
+      ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 sub-agents"],
+      ["a failure first", ["command 1", "subAgent", "command 0"], ["Step 0 · Failed (exit code 1)", "Step 1", "Step 2"], "2 tasks finished · 1 sub-agent · 1 failed"],
+      ["a failure later", ["subAgent", "command 0", "command 2"], ["Step 0", "Step 1", "Step 2 · Failed (exit code 2)"], "2 tasks finished · 1 sub-agent · 1 failed"]
     ])("lists every task of a waiting turn of %s in order with one remove action for the whole turn, then its line once it starts", async (_, kinds, rows, group) => {
       const tasks = kinds.map((kind, index) => ({ kind: kind.split(" ")[0] ?? kind, name: `Step ${index}`,
         ending: kind.startsWith("command") ? `exited with code ${kind.slice(-1)}` : "ended as completed", text: "It ended." }));
@@ -369,7 +369,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       const rows = feed.shownTexts(".work-text");
       await feed.clickAsync(".work-entry:nth-child(2) .work-row");
 
-      expect(closed).toEqual(["3 tasks · 1 failed · 12:01 PM", 0]);
+      expect(closed).toEqual(["2 tasks finished · 1 sub-agent · 1 failed · 12:01 PM", 0]);
       expect(rows).toEqual(["Run the tests", "Search", "Build · Failed (exit code 1)"]);
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual(["Nothing is old."]), MarkdownWait.coldImport);
     });

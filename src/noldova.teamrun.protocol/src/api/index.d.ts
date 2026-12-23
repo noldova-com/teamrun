@@ -4211,7 +4211,7 @@ export declare class Resources {
   public static readonly abilityBackgroundSubAgentsName: string;
   /** An ability's name, as the table and the Settings page show it: `Stop one sub-agent`. */
   public static readonly abilityStopSubAgentName: string;
-  /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
+  /** An ability's name, as the table and the Settings page show it: `Follow and stop background tasks`. */
   public static readonly abilityBackgroundCommandsName: string;
   /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
   public static readonly abilityMoveCommandName: string;
@@ -8496,7 +8496,7 @@ export declare enum ProviderAbility {
   BackgroundSubAgents = "BackgroundSubAgents",
   /** Stop one sub-agent. */
   StopSubAgent = "StopSubAgent",
-  /** Follow and stop background commands. */
+  /** Follow and stop background tasks. */
   BackgroundCommands = "BackgroundCommands",
   /** Move a running foreground command to the background, from its step or by a manager's tool. */
   MoveCommand = "MoveCommand",

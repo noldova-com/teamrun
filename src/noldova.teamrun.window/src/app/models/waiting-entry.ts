@@ -29,7 +29,7 @@ export class WaitingEntry {
     if (entries.length === 1)
       return this.entry.lead;
     if (entries.every(t => t.kind === WorkEntryKind.Command))
-      return Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length);
+      return Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length, entries.filter(t => t.isSubAgent).length);
     return `${Resources.formatGroupedCount(entries.length)}${Resources.groupedFrom}${Resources.formatNames([...new Set(entries.flatMap(t => t.names))])}`;
   }
 

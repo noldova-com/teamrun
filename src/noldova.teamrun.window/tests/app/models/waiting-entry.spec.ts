@@ -24,8 +24,8 @@ describe("WaitingEntry", () => {
 
   it.each([
     ["one task", [task("Build")], "Build"],
-    ["tasks", [task("Build"), task("Test")], "2 background tasks ended"],
-    ["tasks with a failure", [task("Build"), task("Test", true), task("Lint")], "3 background tasks ended · 1 failed"],
+    ["tasks", [task("Build"), task("Test")], "2 tasks finished"],
+    ["tasks with a failure", [task("Build"), task("Test", true), task("Lint")], "3 tasks finished · 1 failed"],
     ["one reply", [from("Bob", "Done.")], "Reply from Bob"],
     ["quoted replies", [from("Bob", "Done."), from("Carol", "Fixed.")], "2 messages from Bob and Carol"],
     ["replies without text", [from("Bob", null), from("Carol", null), from("Dan", null)], "3 messages from Bob, Carol and Dan"],

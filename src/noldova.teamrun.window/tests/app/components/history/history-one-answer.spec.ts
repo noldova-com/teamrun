@@ -79,7 +79,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     const every = ["Check the release.", "The checks run.", "The links work.", "The tests pass.", "The review is clean.", "Ada added the licence.",
       "The release is ready."];
     expect(shown()).toEqual(every);
-    expect(named()).toEqual(["Worked for 6s · 2 messages from Ada, Bob · 2 background commands · 1 sub-agent"]);
+    expect(named()).toEqual(["Worked for 6s · 2 messages from Ada, Bob · 2 tasks finished · 1 sub-agent"]);
     const header = Required.of(feed.all(".name-work")[0]);
     const time = Required.of(header.closest(".nol-message-header")?.querySelector(".nol-message-time"));
     const first = Required.of(header.querySelector(".name-text")).getBoundingClientRect().left - time.getBoundingClientRect().right;
@@ -96,6 +96,21 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(feed.all("nol-teamrun-work-line .work-open").filter(t => t.getBoundingClientRect().height > 0)).toHaveLength(2);
   });
 
+  it("counts both kinds of task together and shows each above its answer when opened", async () => {
+    asked();
+    checked(2, "The links work.");
+    const wake = new MessageDetail(0, DetailKind.Note, "Started when the build ended.", { source: "wake", taskId: "t1", command: "npm run build", description: "Build" }, at);
+    await feed.put(3, "m1", [wake, text(1, "The build passed.")], MessageStatus.Completed, 2).openAsync();
+
+    expect(named()).toEqual(["Worked for 3s · 2 tasks finished"]);
+    expect(feed.shownTexts(".wake-line")).toEqual([]);
+    await openAsync();
+    expect(feed.shownTexts(".wake-toggle, .wake-label")).toEqual(["Background task \"Check 2\"", "Background task \"Build\" · Finished"]);
+    const label = Required.of(feed.all("[data-message-id=m3] .wake-label")[0]);
+    const answer = Required.of(feed.all("[data-message-id=m3] .nol-markdown-paragraph")[0]);
+    expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(answer.getBoundingClientRect().top);
+  });
+
   it("counts each task that came in one turn on the name row, and the failed ones after them", async () => {
     asked();
     const tasks = [{ kind: "command", name: "Run the tests" }, { kind: "command", name: "Build", ending: "exited with code 1" }, { kind: "subAgent", name: "Search" }]
@@ -103,7 +118,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     await feed.put(2, "m1", [new MessageDetail(0, DetailKind.Note, "Woken when 3 ended.", { source: "wakeReceived", wakeTasks: tasks }, at),
       text(1, "The build needs a fix.")], MessageStatus.Completed, 2).openAsync();
 
-    expect(named().join()).toContain("2 background commands · 1 sub-agent · 1 failed");
+    expect(named().join()).toContain("2 tasks finished · 1 sub-agent · 1 failed");
   });
 
   it("counts the reminders that started replies apart from the commands", async () => {
@@ -111,7 +126,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     checked(2, "The runs passed.", MessageStatus.Completed, "reminder");
     await checked(3, "The tests pass.").openAsync();
 
-    expect(named().join()).toContain("1 background command · 1 reminder");
+    expect(named().join()).toContain("1 task finished · 1 reminder");
   });
 
   it("starts a new name row at the person's next message, and keeps every reply's last text under both", async () => {
@@ -123,7 +138,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
 
     expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "The tests pass.", "And the docs?", "The docs build.",
       "Their links work too."]);
-    expect(named()).toEqual(["Worked for 3s · 2 background commands", "Worked for 2s · 1 background command"]);
+    expect(named()).toEqual(["Worked for 3s · 2 tasks finished", "Worked for 2s · 1 task finished"]);
   });
 
   const page = SamplePages.page("p1", "Trail map");
@@ -388,6 +403,6 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       seen.add(Required.of(named()[0]));
     }
 
-    expect([...seen]).toEqual(["Worked for 3s · 2 background commands", "3s · 2 background commands", "Worked for 3s", "3s"]);
+    expect([...seen]).toEqual(["Worked for 3s · 2 tasks finished", "3s · 2 tasks finished", "Worked for 3s", "3s"]);
   });
 });

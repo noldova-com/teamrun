@@ -797,7 +797,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityLabel: Signal<string> = computed(() =>
     this.labelOf(this.lineHead(), this.lineFollowers(), this.formatter.liveOf(this.lineHead(), this.lineFollowers())));
-  protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
+  protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() =>
+    FormatterService.wakeReceivedOf(this.message()) ?? this.formatter.providerWakeOf(this.message()));
   private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
     const message = this.message();

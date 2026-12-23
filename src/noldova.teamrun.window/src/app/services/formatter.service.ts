@@ -1270,8 +1270,19 @@ export class FormatterService {
   }
 
   public endedTaskOf(message: Message): string | null {
-    const named = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
-    return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+    return this.endedTaskNameOf(message) ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  }
+
+  public providerWakeOf(message: Message): WakeReceived | null {
+    const name = this.endedTaskNameOf(message);
+    if (Object.isNull(name))
+      return null;
+    const task = new WakeTask(ProtocolResources.wakeCommandTask, FormatterService.firstLineOf(name.trim()), Resources.finishedTasksTitle, null);
+    return new WakeReceived(null, [], null, task);
+  }
+
+  private endedTaskNameOf(message: Message): string | null {
+    return this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
   }
 
   private wakeTextOf(message: Message, field: string): string | null {
