@@ -9,11 +9,9 @@
 export class CardGaps {
   public readonly text: number;
   public readonly footer: number;
-  public readonly expected: number;
 
-  public constructor(text: number, footer: number, expected: number) {
+  public constructor(text: number, footer: number) {
     this.text = text;
     this.footer = footer;
-    this.expected = expected;
   }
 }
