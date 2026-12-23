@@ -234,6 +234,14 @@ nol-section-header + p.nol-teamrun-row {
   box-shadow: var(--nol-shadow-large);
 }
 
+.nol-teamrun-drag-item.cdk-drag-preview {
+  height: auto !important;
+}
+
+.cdk-drag-preview > .nol-teamrun-row ~ * {
+  display: none;
+}
+
 .cdk-drag-placeholder {
   opacity: 0.3;
 }

@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nav class="nol-teamrun-projects" [attr.aria-label]="resources.projectsViewTitle">
+<nav cdkScrollable class="nol-teamrun-projects" [attr.aria-label]="resources.projectsViewTitle">
   <button type="button" class="nol-teamrun-row nol-teamrun-action" (click)="startConversation(store.selectedProjectId())">
     <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.newConversationIcon }}</span>
     <span class="nol-teamrun-label">{{ resources.newConversationLabel }}</span>
@@ -29,7 +29,7 @@ LICENSE file in the root directory of this source tree.
       (cdkDropListDropped)="dropPin($event)">
       @if (isGroupOpen(groups.Pinned)) {
         @for (conversation of pinnedConversations(); track conversation.id) {
-          <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
+          <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
             <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: pinsTree, parentKey: null, depth: 0, movable: true }" />
           </div>
         }
@@ -46,7 +46,7 @@ LICENSE file in the root directory of this source tree.
     [attr.aria-label]="organizations().length === 0 ? null : resources.organizationsTitle" (cdkDropListDropped)="dropOrganization($event)">
     @if (isGroupOpen(groups.Organizations)) {
       @for (organization of organizations(); track organization.id) {
-        <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="organization.id">
+        <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="organization.id">
           <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row" [class.nol-teamrun-selected]="isOrganizationMarked(organization.id)"
             [attr.aria-selected]="isOrganizationMarked(organization.id)" [nolTeamrunTreeItem]="organizationsTree" [treeKey]="organization.key"
             [treeLabel]="organization.name" [treeExpanded]="!isCollapsed(organization.key)" [treeMovable]="true" [attr.aria-keyshortcuts]="moveShortcuts"
@@ -78,7 +78,7 @@ LICENSE file in the root directory of this source tree.
               <div cdkDropList class="nol-teamrun-drop-list" role="none"
                 (cdkDropListDropped)="dropTeammate(organization, organization.key, organization.teammates, $event)">
                 @for (teammate of organization.teammates; track teammate.id) {
-                  <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="teammate.id">
+                  <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="teammate.id">
                     <ng-container [ngTemplateOutlet]="teammateRow"
                       [ngTemplateOutletContext]="{ $implicit: teammate, organization, parentKey: organization.key, group: organization.teammates, deep: false }" />
                   </div>
@@ -87,7 +87,7 @@ LICENSE file in the root directory of this source tree.
               <div cdkDropList class="nol-teamrun-drop-list" role="none"
                 (cdkDropListDropped)="dropDepartment(organization, $event)">
                 @for (department of organization.departments; track department.id) {
-                  <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="department.id">
+                  <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="department.id">
                     <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row nol-teamrun-department-row nol-teamrun-nested" [nolTeamrunTreeItem]="organizationsTree"
                       [treeKey]="department.id" [treeLabel]="department.path" [treeParent]="organization.key" [treeExpanded]="!isCollapsed(department.id)" [treeMovable]="true"
                       [attr.aria-keyshortcuts]="moveShortcuts" [attr.aria-owns]="isCollapsed(department.id) ? null : listIdOf(department.id)"
@@ -103,7 +103,7 @@ LICENSE file in the root directory of this source tree.
                         <div cdkDropList class="nol-teamrun-drop-list" role="none"
                           (cdkDropListDropped)="dropTeammate(organization, department.id, department.teammates, $event)">
                           @for (teammate of department.teammates; track teammate.id) {
-                            <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="teammate.id">
+                            <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="teammate.id">
                               <ng-container [ngTemplateOutlet]="teammateRow"
                                 [ngTemplateOutletContext]="{ $implicit: teammate, organization, parentKey: department.id, group: department.teammates, deep: true }" />
                             </div>
@@ -134,7 +134,7 @@ LICENSE file in the root directory of this source tree.
     [attr.aria-label]="store.projects().length === 0 ? null : resources.projectsViewTitle" (cdkDropListDropped)="dropProject($event)">
     @if (isGroupOpen(groups.Projects)) {
       @for (project of orderedProjects(); track project.id) {
-        <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="project.id">
+        <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="project.id">
           <div cdkDragHandle class="nol-teamrun-row nol-teamrun-project-row" [class.nol-teamrun-selected]="isMarked(project.id)" [attr.aria-selected]="isMarked(project.id)"
             [nolTooltip]="store.isFolderMissing(project.id) ? resources.formatProjectFolderMissing(project.rootPath) : project.rootPath"
             [nolTooltipSide]="beside" [nolTeamrunTreeItem]="projectsTree" [treeKey]="project.id"
@@ -165,7 +165,7 @@ LICENSE file in the root directory of this source tree.
                   [treeLabel]="resources.noConversations" [treeParent]="project.id" aria-disabled="true">{{ resources.noConversations }}</p>
               }
               @for (conversation of shownConversationsOf(project.id); track conversation.id) {
-                <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
+                <div cdkDrag cdkDragBoundary=".nol-teamrun-project-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
                   <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: projectsTree, parentKey: project.id, depth: 1, movable: true }" />
                 </div>
               }
@@ -190,7 +190,7 @@ LICENSE file in the root directory of this source tree.
       (cdkDropListDropped)="dropChat($event)">
       @if (isGroupOpen(groups.Chats)) {
         @for (conversation of shownChats(); track conversation.id) {
-          <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
+          <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
             <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: chatsTree, parentKey: null, depth: 0, movable: true }" />
           </div>
         }

@@ -8,6 +8,7 @@
 
 import type { DialogRef } from "@angular/cdk/dialog";
 import { CdkDrag, type CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
+import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
 import { Component, DestroyRef, ElementRef, Injector, type Signal, type WritableSignal, computed, inject, signal, viewChildren } from "@angular/core";
 
@@ -59,7 +60,7 @@ import { TreeItemDirective } from "./tree-item.directive";
 
 @Component({
   selector: "nol-teamrun-projects-view",
-  imports: [CdkDrag, CdkDragHandle, CdkDropList, ChatPullRequestIconsComponent, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent,
+  imports: [CdkDrag, CdkDragHandle, CdkDropList, CdkScrollable, ChatPullRequestIconsComponent, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent,
     MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent, SectionHeaderActionDirective,
     SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
   providers: [ChatStoreService.provider, ProjectsLayoutService.provider],

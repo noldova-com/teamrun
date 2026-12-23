@@ -3153,6 +3153,50 @@ describe("ProjectsViewComponent", () => {
       expect([names(), sent, context.count(MethodName.ProjectsLayoutSave)]).toEqual([before, [], 0]);
     });
 
+    it("holds a dragged row inside its own list, and puts it last when the pointer goes past the list's end at once", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent));
+      const list = Required.of(teammateRow("Sol").closest(".nol-teamrun-drop-list")).getBoundingClientRect();
+
+      const release = await holdDragAsync(teammateRow("Sol"), organizationRow(labs.name), 2);
+      const preview = Required.of(document.querySelector(".cdk-drag-preview")).getBoundingClientRect();
+      await release();
+      await dropFinished();
+      await settle();
+
+      expect([preview.top >= list.top - 1, preview.bottom <= list.bottom + 1]).toEqual([true, true]);
+      expect(names().slice(3, 9)).toEqual(["Marketing", "DevOps", "Agy", "Builder", "Sol", infra]);
+      expect(sent).toEqual(["sol@2"]);
+    });
+
+    it("moves only the own row of an organization, a unit and a teammate with the pointer, not the rows under it", async () => {
+      conversations = [SampleData.conversation, placedChatOf("g1", null, "Grok plan", at, OrganizationParent.teammate("grok"))];
+      await createOrganization();
+      const heights: number[] = [];
+      for (const row of [organizationRow(organization.name), organizationRow("DevOps"), teammateRow("Grok")]) {
+        const release = await holdDragAsync(row, row);
+        const [own, whole] = [".cdk-drag-preview .nol-teamrun-row", ".cdk-drag-preview"].map(t => part(document.body, t).getBoundingClientRect().height);
+        heights.push(Number(own) / Number(whole));
+        await release();
+        await dropFinished();
+      }
+
+      for (const share of heights)
+        expect(share).toBeGreaterThan(0.75);
+    });
+
+    it("scrolls the view while a row is held at its lower edge", async () => {
+      await createOrganization();
+      const view = part(element(), ".nol-teamrun-projects");
+      element().style.height = "160px";
+      await settle();
+
+      const release = await holdDragAsync(organizationRow(organization.name), view, 0.98);
+      await Wait.until(() => expect(view.scrollTop).toBeGreaterThan(40));
+      await release();
+      await dropFinished();
+    });
+
     it("saves nothing for a teammate or a department released where it started", async () => {
       const sent: string[] = [];
       await createOrganization(answerArrangements(sent));
