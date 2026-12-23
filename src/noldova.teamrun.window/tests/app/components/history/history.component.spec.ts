@@ -459,6 +459,74 @@ describe("HistoryComponent", () => {
       const shown = steering.steered()?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN);
       expect([shown.top >= view.top - 0.5, shown.bottom <= view.bottom + 0.5]).toEqual([true, true]);
     });
+
+    describe("with only a reply's last text shown", () => {
+      const command = (sequence: number, seconds: number): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, WakeChat.at(seconds));
+      const ran = [new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, WakeChat.at(5)),
+        new MessageDetail(2, DetailKind.Note, "file.txt", { toolUseId: "b1", isError: false }, WakeChat.at(6))];
+      const texts = ["First part.", "Yes, short.", "Second part.", "Yes, in blue.", "Last part."];
+      const [first, short, second, blue, last] = [SteeredMessage.text(0, "First part.", 2), SteeredMessage.text(3, "Yes, short.", 16), SteeredMessage.text(5, "Second part.", 24),
+        SteeredMessage.text(6, "Yes, in blue.", 32), SteeredMessage.text(8, "Last part.", 38)];
+      const other = SteeredMessage.said("s3", 3, "And in blue?", 28);
+      const openNameAsync = async (): Promise<void> => {
+        Required.of(feed.element().querySelector<HTMLElement>(".name-work .activity-toggle")).click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+
+      beforeEach(() => {
+        context.changeSetting(Resources.showLastTextOnlySetting, true);
+      });
+
+      it("keeps each answer to a person's message under it while the reply runs and after it ends, beside the reply's last text, and folds the rest", async () => {
+        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, [first, ...ran]));
+        await steering.openAsync();
+        await steering.updateAsync(SteeredMessage.steer(), EventName.MessageCreated);
+        await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
+        const before = steering.shownParts(texts);
+
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, ...ran, short]), EventName.MessageUpdated);
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short."]));
+        const liveSteps = (): readonly string[] => [...feed.element().querySelectorAll(".activity-step-title")].map(t => t.textContent.trim());
+        expect([SteeredMessage.isAbove(steering.steered(), steering.partOf("Yes, short.")), liveSteps()]).toEqual([true, []]);
+
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, ...ran, short, command(4, 20), second]), EventName.MessageUpdated);
+        await Wait.until(() => expect(liveSteps()).toEqual(["Second part."]));
+        await steering.updateAsync(other, EventName.MessageCreated);
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, ...ran, short, command(4, 20), second, blue, command(7, 34)]),
+          EventName.MessageUpdated);
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short.", "Yes, in blue."]));
+
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, [first, ...ran, short, command(4, 20), second, blue, command(7, 34), last]),
+          EventName.MessageUpdated);
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short.", "Yes, in blue.", "Last part."]));
+        expect(before).toEqual([]);
+
+        await openNameAsync();
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(texts));
+      });
+
+      it("shows an answer once when two messages went in before it or when it's also the reply's last text, after the chat opens again", async () => {
+        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [first, ...ran, SteeredMessage.text(3, "Yes, short.", 36)]),
+          SteeredMessage.steer(), other);
+        await steering.openAsync();
+
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short."]));
+        expect([...steering.replyHost()?.querySelectorAll(".nol-markdown-view") ?? []].filter(t => t.textContent?.trim() === "Yes, short." && t.checkVisibility())).toHaveLength(1);
+      });
+
+      it("skips a text that counts as empty for the answer, and keeps no text for another teammate's urgent message", async () => {
+        context.changeSetting(Resources.emptyRepliesSetting, ["."]);
+        const details = [first, ...ran, SteeredMessage.text(3, ".", 16), command(4, 20), second, blue, command(7, 34), last];
+        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, details), SteeredMessage.steer());
+        await steering.openAsync();
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Second part.", "Last part."]));
+
+        await steering.updateAsync(SteeredMessage.urgent("s1", 12), EventName.MessageUpdated);
+        await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Last part."]));
+      });
+    });
   });
 
   it("draws a note line in the reply before it across the message steered into that reply, and shows that reply when a search hit names the note", async () => {
@@ -2868,10 +2936,10 @@ describe("HistoryComponent", () => {
       expect(["Started the build.", "The build passed.", "One more task ended."].map(t => rows.replyOf(t)?.classList.contains("in-work-line")))
         .toEqual([false, false, false]);
       expect(["Started the build.", "The build passed."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim()))
-        .toEqual([`${Resources.formatWorkedFor(Resources.formatDuration(90_000))}${isLastTextOnly ? " \u00b7 1 background task" : ""}`, undefined]);
+        .toEqual([`${Resources.formatWorkedFor(Resources.formatDuration(90_000))}${isLastTextOnly ? " \u00b7 1 task finished" : ""}`, undefined]);
       expect([ReplyRows.textOf(line, ".sent-toggle .work-fixed").filter(t => t !== ""), line.querySelectorAll(".work-dot").length,
         line.querySelectorAll(".work-stop").length,
-        feed.element().querySelectorAll("nol-teamrun-history-message .activity-dot").length]).toEqual([["2 commands"], 1, 1, 0]);
+        feed.element().querySelectorAll("nol-teamrun-history-message .activity-dot").length]).toEqual([["1 task finished"], 1, 1, 0]);
     });
 
     it.each([["every step folded", false], ["only a reply's last text shown", true]])(
@@ -2904,7 +2972,7 @@ describe("HistoryComponent", () => {
       expect([[...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")),
         ReplyRows.textOf(line, ".sent-toggle .work-fixed").filter(t => t !== ""),
         line.querySelectorAll(".work-dot").length, line.querySelectorAll(".work-stop").length,
-        rows.replyOf("Started the build.")?.querySelector(".activity-dot") ?? null]).toEqual([["q0", "r1"], ["2 commands"], 1, 1, null]);
+        rows.replyOf("Started the build.")?.querySelector(".activity-dot") ?? null]).toEqual([["q0", "r1"], ["1 task finished"], 1, 1, null]);
       Required.of(line.querySelector<HTMLElement>(".work-open")).click();
       await Wait.until(() => expect(ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line") ?? undefined,
         ".work-text > span:first-child"))
@@ -2915,7 +2983,7 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
       expect([feed.element().querySelectorAll("nol-teamrun-line-work").length,
         ...["Started the build.", "The tests are running."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim())])
-        .toEqual([0, `${Resources.formatWorkedFor(Resources.formatDuration(100_000))}${isLastTextOnly ? " \u00b7 1 background task" : ""}`, undefined]);
+        .toEqual([0, `${Resources.formatWorkedFor(Resources.formatDuration(100_000))}${isLastTextOnly ? " \u00b7 1 task finished" : ""}`, undefined]);
     });
 
     it.each([
@@ -3182,7 +3250,7 @@ describe("HistoryComponent", () => {
       expect([heads, lines().map(t => ReplyRows.textOf(t, ".work-text").map(u => u.replaceAll(/\s+/gu, " "))),
         lines().map(t => ReplyRows.textOf(t, ".work-body").map(u => u.replaceAll(/\s+/gu, " ")))])
         .toEqual([[["6 messages from Bob"]],
-          [[lost, deleted, "From Bob", "A sub-agent or background command of this chat ended", lost, deleted, "From Bob · Done."]], [[]]]);
+          [[lost, deleted, "From Bob", "A sub-agent or background task of this chat ended", lost, deleted, "From Bob · Done."]], [[]]]);
       expect(feed.element().textContent)
         .not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);
     });
@@ -3241,9 +3309,9 @@ describe("HistoryComponent", () => {
         row.click();
       await feed.settleAsync();
 
-      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["7 tasks · 2 failed"]]);
+      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["3 tasks finished · 4 sub-agents · 2 failed"]]);
       expect([ReplyRows.textOf(line, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")), arrows]).toEqual([["Search", "Run the tests · Failed (exit code 1)",
-        "Build · Stopped", "Plan · Stopped", "Quiet · Failed", "Background command · Stopped", "Sub-agent · Stopped"],
+        "Build · Stopped", "Plan · Stopped", "Quiet · Failed", "Background task · Stopped", "Sub-agent · Stopped"],
         ["false", "false", "false", "false", null, "false", "false"]]);
       expect(ReplyRows.textOf(line, ".work-body:not(:has(.raw-output)), .work-body .nol-tool-call-output"))
         .toEqual(["Found 3 files.", "1 failed\n2 passed", "TeamRun restarted before it ended, so it was stopped.",

@@ -7,6 +7,7 @@
  */
 
 import { WorkKind } from "@noldova/desktop.protocol";
+import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
@@ -166,7 +167,7 @@ export class Resources {
   public static readonly replyAwake: string = "Teammates are replying.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
   public static readonly waitingAnswerEvents: ReadonlySet<string> = new Set<string>([EventName.ApprovalCreated, EventName.ApprovalUpdated, EventName.ChatDeleted, EventName.ChatRewound]);
-  public static readonly commandKind: WorkKind = new WorkKind("command", "commands");
+  public static readonly commandKind: WorkKind = WorkKind.task;
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
@@ -593,6 +594,14 @@ export class Resources {
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
   public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
+  public static readonly answerPersonTitle: string = "Answer the person";
+  public static readonly answerPersonDescription: string = "Shows the person your answer to a message they sent while your reply runs, word for word, right away, "
+    + "under their message; the person doesn't get what you write between two steps otherwise. Use it only for that, once for each such message or once for several, "
+    + "never for progress. Without such a message it shows nothing, and the answer belongs in your reply's last text.";
+  public static readonly answerPersonTextDescription: string = "The answer as the person reads it, in Markdown.";
+  public static readonly answerPersonShown: string = "Shown to the person. Go on with the work.";
+  public static readonly answerPersonNoRunningTurn: string = "This call's turn has ended, so its answer wasn't shown.";
+  public static readonly alwaysLoadedMeta: JsonObject = { "anthropic/alwaysLoad": true };
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "

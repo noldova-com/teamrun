@@ -602,6 +602,7 @@ export class Resources {
   public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly answersPersonField: string = "answersPerson";
   public static readonly readByField: string = "readBy";
   public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -848,7 +849,7 @@ export class Resources {
   public static readonly abilitySubAgentRowsName: string = "Rows for the provider's own sub-agents";
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
-  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background tasks";
   public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";

@@ -11,6 +11,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { type ITurnListener, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
+import { AppServerException } from "../../exceptions/app-server.exception.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IExitHandler } from "../../interfaces/i-exit-handler.js";
 import type { INotificationHandler } from "../../interfaces/i-notification-handler.js";
@@ -115,6 +116,24 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       this.silenced.add(id);
   }
 
+  public async readListedAsync(signal: AbortSignal): Promise<ReadonlySet<string> | null> {
+    const listed = new Set<string>();
+    try {
+      for await (const terminals of this.readPagesAsync()) {
+        for (const terminal of terminals)
+          listed.add(terminal.readNonBlankString(Resources.itemIdField));
+        if (signal.aborted)
+          break;
+      }
+    }
+    catch (error) {
+      if (error instanceof AppServerException && error.isUnknownMethod)
+        return null;
+      throw error;
+    }
+    return listed;
+  }
+
   public markMoved(ids: readonly string[]): void {
     this.isMoving = true;
     for (const id of ids)
@@ -204,22 +223,28 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     });
   }
 
-  private async readTerminals(): Promise<void> {
+  private async *readPagesAsync(): AsyncGenerator<readonly JsonReader[]> {
     let cursor: string | null = null;
     for (let page = 0; page < Resources.maximumTerminalPages; page++) {
       const params: JsonObject = Object.isNull(cursor) ? { threadId: this.threadId } : { threadId: this.threadId, [Resources.cursorField]: cursor };
       const response = JsonReader.fromValue(await this.client.request(Resources.backgroundTerminalsListMethod, params, this.requestTimeout), Resources.resultPath);
+      yield response.readObjectArray(Resources.dataField);
+      cursor = response.hasField(Resources.nextCursorField) ? response.readNullableString(Resources.nextCursorField) : null;
+      if (Object.isNull(cursor))
+        return;
+    }
+  }
+
+  private async readTerminals(): Promise<void> {
+    for await (const page of this.readPagesAsync()) {
       const terminals: JsonReader[] = [];
-      for (const terminal of response.readObjectArray(Resources.dataField))
+      for (const terminal of page)
         if (!await this.endsWithTurnAsync(terminal.readNonBlankString(Resources.itemIdField), terminal.readValue(Resources.processIdField)))
           terminals.push(terminal);
       await this.client.runInOrderAsync(async () => {
         for (const terminal of terminals)
           await this.promoteAsync(terminal.readNonBlankString(Resources.itemIdField), terminal.readValue(Resources.processIdField));
       });
-      cursor = response.hasField(Resources.nextCursorField) ? response.readNullableString(Resources.nextCursorField) : null;
-      if (Object.isNull(cursor))
-        return;
     }
   }
 

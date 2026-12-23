@@ -539,6 +539,34 @@ export class AgentStopsTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsEachKindWhenTwoProviderTasksEndWhileAgentsAreStopped(bothAgents: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await AgentStopsTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    await host.engine.stopAgentsAsync();
+    const ids = ["first", "second"];
+    const wake = new TurnWake(null, null, false, null, false, false, ids, false, bothAgents ? ids : ["second"],
+      new Map([["second", "Search docs"], ["first", "Check links"]]));
+
+    Assert.isNull(await listener.onWakeAsync(wake));
+    const query = new SqlQuery("SELECT json_extract(json, '$.watchedIds[0]') AS id, json_extract(json, '$.kind') AS kind, "
+      + "json_extract(json, '$.view.kind') AS shown, json_extract(json, '$.view.name') AS name FROM chatWakes ORDER BY id");
+    const rows = await host.context.database.connection.queryAsync(query);
+    const kept = rows.map(t => [t.readString("id"), t.readString("kind"), t.readString("shown")].join());
+    Assert.areEqual(bothAgents ? "first,SubAgent,subAgent" : "first,Command,command", kept[0]);
+    Assert.areEqual("second,SubAgent,subAgent", kept[1]);
+    Assert.areEqual("Check links,Search docs", rows.map(t => t.readString("name")).join());
+    await host.engine.resumeAgentsAsync();
+    await host.until("both delivered wakes", async () => await AgentStopsTests.wakesAsync(host) === "Delivered,Delivered");
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
   public async keepsTheEndsOfAProvidersOwnTasksUntilResumeExceptThoseOfASubAgentItStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -651,7 +679,9 @@ export class AgentStopsTests {
   }
 
   @TestMethod
-  public async answersAMessageThePersonSendsWhileAgentsAreStoppedWithItsHandOffAndItsOwnLaterTurn(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async answersAMessageThePersonSendsWhileAgentsAreStoppedWithItsHandOffAndItsOwnLaterTurn(isSubAgent: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -671,7 +701,8 @@ export class AgentStopsTests {
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
-    const woken = [await listener?.onWakeAsync(new TurnWake(null, null, true)), await listener?.onWakeAsync(new TurnWake("task-1", "npm test"))];
+    const reason = isSubAgent ? TurnWake.subAgent("task-1", "Check tests") : new TurnWake("task-1", "npm test");
+    const woken = [await listener?.onWakeAsync(new TurnWake(null, null, true)), await listener?.onWakeAsync(reason)];
     await host.engine.waitForIdle();
     const held = [host.adapter.requests.length, await AgentStopsTests.noticesAsync(host, chat)].join();
     const statuses = (await AgentStopsTests.chatAsync(host, chat)).slice(2).map(t => t.status).join();
@@ -683,8 +714,8 @@ export class AgentStopsTests {
 
     Assert.areEqual("[null,null]", JSON.stringify(woken));
     Assert.areEqual("Completed,Completed,Completed", statuses);
-    Assert.areEqual("3,Command npm test", held);
-    Assert.isTrue(prompts.includes('"npm test" (task-1) ended while agents were stopped.'), prompts);
+    Assert.areEqual(isSubAgent ? "3,SubAgent Check tests" : "3,Command npm test", held);
+    Assert.isTrue(prompts.includes(`"${reason.command}" (task-1) ended while agents were stopped.`), prompts);
     Assert.isTrue(prompts.includes("Waited"), prompts);
     Assert.areEqual("Delivered", await AgentStopsTests.wakesAsync(host));
   }

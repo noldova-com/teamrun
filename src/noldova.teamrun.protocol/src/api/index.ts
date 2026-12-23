@@ -374,6 +374,7 @@ export { ReplyPlan } from "../models/reply-plan.js";
 export { SubAgent } from "../models/sub-agent.js";
 export { CommandStartParams } from "../models/methods/command-start-params.js";
 export { PersonFlagList } from "../models/methods/person-flag-list.js";
+export { PersonAnswerParams } from "../models/methods/person-answer-params.js";
 export { PersonFlagAddParams } from "../models/methods/person-flag-add-params.js";
 export { PersonFlagRemoveParams } from "../models/methods/person-flag-remove-params.js";
 export { PersonFlagIdParams } from "../models/methods/person-flag-id-params.js";

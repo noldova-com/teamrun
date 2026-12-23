@@ -116,6 +116,7 @@ import {
   MessageSendParams,
   MethodName,
   PanelAnsweredParams,
+  PersonAnswerParams,
   PersonFlagAddParams,
   PersonFlagIdParams,
   PersonFlagList,
@@ -811,6 +812,9 @@ export class RequestDispatcher {
         return (await this.engine.waitSubAgents(SubAgentWaitParams.fromJson(payload))).toJson();
       case MethodName.SubAgentStop:
         return (await this.engine.stopSubAgent(SubAgentStopParams.fromJson(payload))).toJson();
+      case MethodName.PersonAnswer:
+        await this.engine.answerPersonAsync(PersonAnswerParams.fromJson(payload));
+        return null;
       case MethodName.PersonFlagList:
         return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
       case MethodName.PersonFlagAdd: {

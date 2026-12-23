@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TurnOutcome, TurnSteer } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
 import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
@@ -871,6 +871,28 @@ export class PiTurnTests {
       [null, null]]),
       JSON.stringify(listener.details.map(t => ["input", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
+  }
+
+  @TestMethod
+  public async saysTheModelGotAQueuedSteerAtTheNextPersonsMessagePiStartsAfterThePromptOneForEach(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const read: string[] = [];
+    listener.onSteerQueued = (steer, given): void => void given.then(() => read.push(steer.text));
+    const turn = PiTurnTests.turn(listener, []);
+    const startAsync = async (role: string): Promise<string> => {
+      await turn.handle(JsonReader.fromValue({ type: "message_start", message: { role } }));
+      return read.join();
+    };
+    const refused = new TurnSteer("Refused", []);
+    for (const steer of [refused, new TurnSteer("First", []), new TurnSteer("Second", [])])
+      turn.queueSteer(steer);
+    turn.dropSteer(refused);
+
+    const seen: string[] = [];
+    for (const role of ["user", "assistant", "toolResult", "user", "assistant", "user", "user"])
+      seen.push(await startAsync(role));
+
+    Assert.areEqual(JSON.stringify(["", "", "", "First", "First", "First,Second", "First,Second"]), JSON.stringify(seen));
   }
 
   private static turn(listener: RecordingTurnListener, replies: JsonObject[]): PiTurn {

@@ -310,6 +310,10 @@ export class FormatterService {
     return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
   }
 
+  public static isPersonsSteer(steer: Message): boolean {
+    return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -1271,9 +1275,18 @@ export class FormatterService {
     return Object.values<JsonValue | undefined>(MessageStatus).includes(value);
   }
 
-  public endedTaskOf(message: Message): string | null {
-    const named = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
-    return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  public endedTaskOf(message: Message): WakeTask | null {
+    const name = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    if (Object.isNull(name) && Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)))
+      return null;
+    const kind = this.wakeTextOf(message, ProtocolResources.kindField) === ProtocolResources.wakeSubAgentTask
+      ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask;
+    return new WakeTask(kind, Object.isNull(name) ? null : FormatterService.firstLineOf(name.trim()), Resources.finishedTasksTitle, null);
+  }
+
+  public providerWakeOf(message: Message): WakeReceived | null {
+    const task = this.endedTaskOf(message);
+    return Object.isNull(task) || Object.isNull(task.name) ? null : new WakeReceived(null, [], null, task);
   }
 
   private wakeTextOf(message: Message, field: string): string | null {
@@ -1303,12 +1316,15 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
+  public foldOf(message: Message, segments: readonly ReplySegment[], steers: readonly Message[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
-    const answer = this.isActive(message) ? null : result ?? null;
+    const said = texts.filter(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const steered = steers.filter(t => FormatterService.isPersonsSteer(t)).map(t => FormatterService.steeredAtOf(t))
+      .flatMap(at => said.filter(t => Date.parse(t.requiredDetail.createdAt) > at).slice(0, 1));
+    const given = said.filter(t => FormatterService.payloadOf(t.requiredDetail)?.[ProtocolResources.answersPersonField] === true);
+    const answers = new Set([...steered, ...given, ...this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
     const isLastTextOnly = ChatDetails.lastTextOnly();
 
-    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.map(t => t.key).filter(t => !answers.has(t)) : []), answers);
   }
 }
