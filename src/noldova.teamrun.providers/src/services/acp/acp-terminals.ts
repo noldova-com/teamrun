@@ -187,8 +187,8 @@ export class AcpTerminals {
     started.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
       const exit = { exitCode: Object.isNull(terminal.startedBy) ? null : code, signal };
       terminal.exit = exit;
-      if (started.isOutputHeld && !Object.isUndefined(started.pid))
-        this.left = [...this.left, new LeftProcess(started.pid, launched, this.timer.now())];
+      if (started.isOutputHeld && !Object.isUndefined(started.pid) && !Object.isNull(started.endedAt))
+        this.left = [...this.left, new LeftProcess(started.pid, launched, started.endedAt)];
       exited.resolve(exit);
       this.ended(terminalId, terminal, exit.exitCode);
     });
@@ -243,7 +243,7 @@ export class AcpTerminals {
     const startedBy = terminal.startedBy;
     if (Object.isUndefined(processId) || Object.isNull(startedBy) || !await this.tree.endOwnTree(processId, startedBy)) {
       if (!Object.isUndefined(processId))
-        await this.tree.endLeftovers(processId, terminal.launched, this.timer.now());
+        await this.tree.endLeftovers(processId, terminal.launched, terminal.process.endedAt ?? this.timer.now());
       await terminal.process.stopAsync();
     }
     await this.exitedAsync(terminal.process);

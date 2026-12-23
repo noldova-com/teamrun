@@ -20742,8 +20742,9 @@ export declare class AcpTasks {
  * Runs the commands an ACP agent asks for through ACP's client terminals, for one session: `terminal/create` starts the command in the chat's folder,
  * or in a `cwd` inside it, with the turn's environment and the agent's `env`, merging its output and error output and keeping their last
  * `outputByteLimit` bytes, at most 1 MiB, at a character's start; `terminal/output`, `terminal/wait_for_exit`, `terminal/kill` and `terminal/release`
- * answer as ACP says, a kill ending the command's process tree, or the processes it left once its first process has exited; `args`, `env`, `cwd`
- * and `outputByteLimit` set to null count as absent, and a command that can't start exits with a null exit code. A terminal still running when a
+ * answer as ACP says, a kill ending the command's process tree, or the processes it left once its first process has exited, bounded by
+ * {@link StartedProcess.endedAt}; `args`, `env`, `cwd` and `outputByteLimit` set to null count as absent, and a command that can't start exits
+ * with a null exit code. A terminal still running when a
  * tool call that shows it completes or fails, or when the turn is released, becomes a task: its output so far and from then on is the task's output,
  * and its end, once its output has closed, ends it, Stopped when TeamRun or the agent stopped it, Completed for exit code 0 and Failed otherwise.
  * A task's Stop ends the command as a kill does. A `terminal/create` starts nothing until `begin`'s authorize returns true for it; otherwise it is

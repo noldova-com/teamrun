@@ -31,8 +31,9 @@ class NoteLinePlace {
   public static async expectInLineAsync(page: Page, rows: number, when: string): Promise<void> {
     for (const window of [NoteLinePlace.WIDE, NoteLinePlace.NARROW]) {
       await page.setViewportSize(window);
-      await expect(page.locator("form.nol-teamrun-composer-tight")).toHaveCount(window === NoteLinePlace.NARROW ? 1 : 0);
-      await expect(() => NoteLinePlace.expectRowsInLineAsync(page, rows, `${when} in a window ${window.width}px wide`)).toPass({ timeout: 30_000 });
+      const shown = `${when} in a window ${window.width}px wide`;
+      await expect(() => NoteLinePlace.expectBoxStartAsync(page, window === NoteLinePlace.NARROW, shown)).toPass({ timeout: 30_000 });
+      await expect(() => NoteLinePlace.expectRowsInLineAsync(page, rows, shown)).toPass({ timeout: 30_000 });
     }
   }
 
@@ -106,6 +107,13 @@ class NoteLinePlace {
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nol-text-message")), TeamRunApp.pollOf())
       .toBe(`${size}px`);
     await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
+  }
+
+  private static async expectBoxStartAsync(page: Page, isNarrow: boolean, when: string): Promise<void> {
+    const reply = page.locator("nol-teamrun-history-message").filter({ has: page.locator(".activity-line .running-dot") });
+    const start = (await ElementBox.ofAsync(reply.locator(isNarrow ? ".nol-message-avatar" : ".nol-message-content"))).left;
+    ElementBox.expectAt((await ElementBox.ofAsync(page.locator(".nol-teamrun-composer-card"))).left, start,
+      `the message box's start at the ${isNarrow ? "avatars" : "text"}, ${when}`);
   }
 
   private static async expectRowsInLineAsync(page: Page, rows: number, when: string): Promise<void> {

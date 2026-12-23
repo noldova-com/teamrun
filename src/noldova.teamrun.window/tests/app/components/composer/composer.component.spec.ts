@@ -9857,7 +9857,9 @@ describe("ComposerComponent", () => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
     const avatarGap = (): number => space(3);
     const columnSide = (): number => avatarGap() * 2 + AppearanceFixture.measureLook("avatar");
-    const centred = (width: number): number => Math.max(columnSide(), (width - AppearanceFixture.toPixels(Resources.columnWidth)) / 2);
+    const wideFrom = 34;
+    const boxSide = (width: number): number => width < AppearanceFixture.toPixels(wideFrom) ? avatarGap() : columnSide();
+    const centred = (width: number): number => Math.max(boxSide(width), (width - AppearanceFixture.toPixels(Resources.columnWidth)) / 2);
     const usage = (id: string, teammateId: string | null, teammateName: string | null, used: number): Message => new Message(id, "c1", Number(id.slice(1)), MessageAuthor.Provider,
       "m1", MessageStatus.Completed, [], new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
         new ReplyUsage(1, 2, null, new ContextUsage(used, 100, null))), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
@@ -10099,13 +10101,12 @@ describe("ComposerComponent", () => {
       expect(getComputedStyle(field()).borderTopStyle).toBe("none");
     });
 
-    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and folded tight alike", async () => {
+    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and narrow alike", async () => {
       await prepare();
       await render();
       fixture.componentRef.setInput("inPanel", true);
       await fixture.whenStable();
       await ready();
-      const tight = (): boolean => part("form").classList.contains("nol-teamrun-composer-tight");
       const expectInsets = (): void => {
         const form = box(part("form"));
         const frame = box(card());
@@ -10116,10 +10117,8 @@ describe("ComposerComponent", () => {
       };
 
       root().style.width = "40rem";
-      await Wait.until(() => expect(tight()).toBe(false));
       expectInsets();
       root().style.width = "13.75rem";
-      await Wait.until(() => expect(tight()).toBe(true));
       expectInsets();
     });
 
@@ -10361,7 +10360,7 @@ describe("ComposerComponent", () => {
 
     describe("narrowed down to a chat's 13.75rem minimum", () => {
       const levelOf = (): number => [part(".nol-teamrun-composer-provider").classList.contains("nol-teamrun-composer-folded"),
-        part("form").classList.contains("nol-teamrun-composer-tight"), picker().classList.contains("nol-teamrun-composer-folded"),
+        picker().classList.contains("nol-teamrun-composer-folded"),
         part("[role='meter']").classList.contains("nol-teamrun-context-text-only"), access().classList.contains("nol-teamrun-composer-folded"),
         part(".nol-teamrun-composer-context").classList.contains("nol-teamrun-composer-folded"), access().classList.contains("nol-teamrun-composer-in-menu")]
         .filter(Boolean).length;
@@ -10409,14 +10408,15 @@ describe("ComposerComponent", () => {
         const pickerShort = box(picker()).width - box(part(".nol-teamrun-composer-label", picker())).width + box(part(".nol-teamrun-composer-short", picker())).width;
         const chrome = box(card()).width - box(bar).width;
         const held = ends + box(access()).width + box(picker()).width + box(gauge).width + space(1) * 5 + chrome;
-        const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome + avatarGap() * 2;
+        const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome;
         const figure = box(part(".nol-teamrun-context-text", gauge)).width + space(1);
         const glyphAlone = short - accessMinimum + AppearanceFixture.measureLook("icon") + edges(access());
         const shortLabel = box(part(".nol-teamrun-composer-short", picker())).width;
         const shortest = Math.min(pickerShort,
           pickerShort - shortLabel + ComposerBar.shortestName * Number.parseFloat(getComputedStyle(part(".nol-teamrun-composer-summary", picker())).fontSize));
-        const rem = (pixels: number): number => pixels / AppearanceFixture.toPixels(1);
-        return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1) + columnSide() * 2), rem(held + columnSide() * 2), rem(held + avatarGap() * 2),
+        const stepsAside = AppearanceFixture.toPixels(1 / 8);
+        const rem = (card: number): number => (card + boxSide(card + avatarGap() * 2 + stepsAside) * 2) / AppearanceFixture.toPixels(1);
+        return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1)), rem(held),
           rem(short + box(gauge).width), rem(short + figure), rem(glyphAlone + figure), rem(glyphAlone - pickerShort + shortest - space(1))];
       };
 
@@ -10459,6 +10459,25 @@ describe("ComposerComponent", () => {
           .toEqual([[ComposerBar.lineHidden, true, true], [true, true, true, true], [true, true, true, true], [true, true]]);
       });
 
+      it("shows the permissions' whole label where the bar only just fits", async ({ signal }) => {
+        await open();
+        await resize(64, signal);
+        const label = (): number => box(part(".nol-teamrun-composer-label", access())).width;
+        const whole = label();
+        const step = 1 / 512;
+        const need = Required.of(unfoldedNeeds()[ComposerBar.unfolded]);
+        let width = need - step * 32;
+        await resize(width, signal);
+        const below = levelOf();
+        while (levelOf() !== ComposerBar.unfolded && width < need + step * 32) {
+          width += step;
+          await resize(width, signal);
+        }
+
+        expect([below, levelOf()]).toEqual([ComposerBar.lineHidden, ComposerBar.unfolded]);
+        expect(label()).toBeGreaterThanOrEqual(whole - 0.02);
+      });
+
       it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow, and still unfolds once the full label fits", async ({ signal }) => {
         await open();
         await resize(64, signal);
@@ -10467,9 +10486,9 @@ describe("ComposerComponent", () => {
         const label = part(".nol-teamrun-composer-label", picker());
         const folded = [levelOf(), label.scrollWidth > label.clientWidth, box(label).right <= box(picker()).right + 0.5, root().scrollWidth <= root().clientWidth];
 
-        await resize(Required.of(points[ComposerBar.tight]) + 1 / 16, signal);
+        await resize(Required.of(points[ComposerBar.lineHidden]) + 1 / 16, signal);
 
-        expect([folded, levelOf()]).toEqual([[ComposerBar.buttonShort, true, true, true], ComposerBar.tight]);
+        expect([folded, levelOf()]).toEqual([[ComposerBar.buttonShort, true, true, true], ComposerBar.lineHidden]);
       });
 
       it("keeps a folded provider line's hidden text inside the card, so a long line gives the chat no sideways overflow, and still unfolds once it fits", async ({ signal }) => {
@@ -10504,14 +10523,15 @@ describe("ComposerComponent", () => {
             new WidthBand("the middle third of the widths", 1),
             new WidthBand("the narrowest third of the widths", 2)
           ])("over $widths", ({ band }) => {
-            it("folds the line, the inset, the picker, the gauge's track, the permissions' label, the gauge and the permissions, never overflowing",
+            it("folds the line, the picker, the gauge's track, the permissions' label, the gauge and the permissions, never overflowing",
               async ({ signal }) => {
               const bands = 3;
               await open(100, mode, planFirst);
               await resize(64, signal);
               const points = unfoldedNeeds();
               const folds = points.filter(t => t > 13.75).length;
-              const widest = Math.ceil(Required.of(points[0]) * 4) / 4 + 0.25;
+              const everFolded = wideFrom + (columnSide() - avatarGap()) * 2 / AppearanceFixture.toPixels(1);
+              const widest = Math.ceil(Math.max(Required.of(points[0]), everFolded) * 4) / 4 + 0.25;
               const count = (widest - 13.75) / 0.25 + 1;
               const first = Math.floor(count * band / bands);
               const end = Math.floor(count * (band + 1) / bands);
@@ -10520,10 +10540,12 @@ describe("ComposerComponent", () => {
                 await resize(point - 1 / 16, signal);
               await resize(before, signal);
               const levels: number[] = [levelOf()];
+              const widths: number[] = [before];
               for (let width = widest - first * 0.25; width > widest - end * 0.25; width -= 0.25) {
                 await resize(width, signal);
                 const level = levelOf();
                 levels.push(level);
+                widths.push(width);
                 const bar = part(".nol-teamrun-composer-bar");
                 const shown = [...bar.children].filter(t => !t.classList.contains("nol-teamrun-composer-space") && getComputedStyle(t).display !== "none"
                   && getComputedStyle(t).visibility === "visible");
@@ -10540,11 +10562,11 @@ describe("ComposerComponent", () => {
                   inside(part(".nol-teamrun-composer-glyph", picker()), picker()),
                   Object.isNull(risky()) !== warned]).toEqual([width, true, true, true, true, true, true, true, true, true]);
                 AppearanceFixture.expectPixels(box(Required.of(sendButton())).right, box(bar).right);
-                AppearanceFixture.expectPixels(box(card()).left - box(part("form")).left,
-                  level >= ComposerBar.tight ? avatarGap() : centred(box(part("form")).width));
+                AppearanceFixture.expectPixels(box(card()).left - box(part("form")).left, centred(box(part("form")).width));
               }
               const steps = levels.slice(1).map((t, index) => t - Required.of(levels[index]));
-              expect([levels, steps.every(t => t === 0 || t === 1)]).toEqual([levels, true]);
+              const isWidened = (index: number): boolean => Required.of(widths[index]) >= wideFrom && Required.of(widths[index + 1]) < wideFrom;
+              expect([levels, steps.every((t, index) => isWidened(index) ? t <= 0 : t === 0 || t === 1)]).toEqual([levels, true]);
               expect([band === 0 ? levels[1] : ComposerBar.unfolded, band === bands - 1 ? levels.at(-1) : folds]).toEqual([ComposerBar.unfolded, folds]);
             });
           });

@@ -160,7 +160,7 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
     await Wait.until(() => expect(list.querySelectorAll(".failed")).toHaveLength(1));
     await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
     const wide = ComposerScroll.failureLinesOf(list);
-    host.style.width = `${AppearanceFixture.toPixels(26)}px`;
+    host.style.width = `${AppearanceFixture.toPixels(23.5)}px`;
     await Wait.until(() => expect(ComposerScroll.failureLinesOf(list)).toBeGreaterThan(Math.max(wide, 2)));
     await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
     ComposerScroll.list(context, ComposerScroll.failed("w1", null));

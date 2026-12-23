@@ -85,6 +85,57 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
+  public async endsWhatACommandLeftHoldingItsOutputByTheTimeTheCommandItselfEnded(): Promise<void> {
+    const timer = new ManualTimer();
+    const started = new StartedProcess();
+    const bounds: number[] = [];
+    const asked: string[] = [];
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endOwnTree: () => { asked.push("endOwnTree"); return Promise.resolve(true); },
+      endLeftovers: (_processId, _launched, exited) => { bounds.push(exited); return Promise.resolve(); } };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
+      process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    started.end(0, null);
+    timer.advance(60_000);
+    await terminals.request("r", "terminal/wait_for_exit", JsonReader.fromValue({ sessionId: "s", terminalId }));
+    await terminals.stopAll();
+
+    Assert.isTrue(started.isOutputHeld);
+    Assert.areNotEqual(timer.now(), started.endedAt);
+    Assert.areEqual(JSON.stringify([started.endedAt]), JSON.stringify(bounds));
+    Assert.areEqual("[]", JSON.stringify(asked));
+  }
+
+  @TestMethod
+  public async endsWhatACommandLeftByTheTimeItEndedWhenItEndsWhileAStopLooksForIt(): Promise<void> {
+    const timer = new ManualTimer();
+    const started = new StartedProcess();
+    const bounds: number[] = [];
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endOwnTree: () => {
+        started.end(0, null);
+        timer.advance(60_000);
+        return Promise.resolve(false);
+      },
+      endLeftovers: (_processId, _launched, exited) => { bounds.push(exited); return Promise.resolve(); } };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
+      process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    await terminals.stopAll();
+
+    Assert.areNotEqual(timer.now(), started.endedAt);
+    Assert.areEqual(JSON.stringify([started.endedAt]), JSON.stringify(bounds));
+  }
+
+  @TestMethod
   public async showsOutputThatArrivesWhileItsStartIsShownAfterItAndFailsTheChannelWhenItsEndCannotBeShown(): Promise<void> {
     const listener = new HeldTaskListener();
     const held = Promise.withResolvers<void>();
