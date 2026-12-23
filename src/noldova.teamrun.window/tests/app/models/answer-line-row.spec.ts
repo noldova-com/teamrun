@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, PermissionRisk,
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, PermissionRisk,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -28,6 +28,13 @@ describe("AnswerLineRow", () => {
   const ask = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null, offered: readonly ApprovalOption[] = options,
     createdAt: string = at, isWhole: boolean = true): Approval => new Approval(id, "m2", kind, "commandExecution", summary, payload, offered,
       ApprovalStatus.Pending, null, createdAt, null, [], null, isWhole);
+
+  it("names TeamRun even when a mode change stops a request without a denial option", () => {
+    const pending = ask("a1", ApprovalKind.Command, "npm test", null, [allow]);
+    const row = new AnswerLineRow(pending.withRefusal(null, later, ApprovalRefusal.ModeChanged), "/w");
+
+    expect([row.answered?.answer, row.answered?.isByYou, row.isDenied]).toEqual(["Denied by TeamRun", false, true]);
+  });
 
   it("reads a pending command on one line, with its one way to allow once and its way to deny", () => {
     const row = new AnswerLineRow(ask("a1", ApprovalKind.Command, "npm run docs:build"), "/w");

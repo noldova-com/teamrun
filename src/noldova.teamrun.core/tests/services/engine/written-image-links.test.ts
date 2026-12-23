@@ -203,13 +203,14 @@ export class WrittenImageLinkTests {
     const native = fs.realpathSync.native;
     const names: readonly ("statSync" | "lstatSync" | "readlinkSync" | "realpathSync" | "openSync" | "existsSync")[] =
       ["statSync", "lstatSync", "readlinkSync", "realpathSync", "openSync", "existsSync"];
-    const spies = names.map(t => mock.method(fs, t));
+    const later: readonly ("stat" | "lstat" | "readlink" | "realpath" | "open")[] = ["stat", "lstat", "readlink", "realpath", "open"];
+    const spies = [...names.map(t => mock.method(fs, t)), ...later.map(t => mock.method(fs.promises, t))];
     Object.defineProperty(fs.realpathSync, "native", { value: native });
     syncBuiltinESMExports();
     try {
       const result = await read();
       const pathsOf = (index: number): string[] => (spies[index]?.mock.calls ?? []).map(t => String(t.arguments[0]));
-      return new FollowedRead(result, spies.flatMap((_, index) => pathsOf(index)), pathsOf(2));
+      return new FollowedRead(result, spies.flatMap((_, index) => pathsOf(index)), [...pathsOf(2), ...pathsOf(names.length + 2)]);
     }
     finally {
       for (const spy of spies)

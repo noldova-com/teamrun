@@ -7,6 +7,7 @@
  */
 
 import fs, { appendFileSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { mock } from "node:test";
@@ -22,7 +23,7 @@ import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.
 @TestClass
 export class ProjectImageReaderTests {
   @TestMethod
-  public readsAnImageInsideTheProjectByItsContent(): void {
+  public async readsAnImageInsideTheProjectByItsContent(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     const png = ProjectImageReaderTests.png();
@@ -31,9 +32,9 @@ export class ProjectImageReaderTests {
     writeFileSync(join(project, "out", "named.jpg"), png);
     writeFileSync(join(project, "out", "diagram.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"/>");
 
-    const read = ProjectImageReader.read(project, join(project, "out", "chart.png"));
-    const renamed = ProjectImageReader.read(`${project}/`, join(project, "out", "named.jpg"));
-    const drawn = ProjectImageReader.read(project, join(project, "out", "diagram.svg"));
+    const read = await ProjectImageReader.readAsync(project, join(project, "out", "chart.png"));
+    const renamed = await ProjectImageReader.readAsync(`${project}/`, join(project, "out", "named.jpg"));
+    const drawn = await ProjectImageReader.readAsync(project, join(project, "out", "diagram.svg"));
 
     Assert.areEqual(JSON.stringify(new AttachmentContent("chart.png", "image/png", png.length, png.toString("base64")).toJson()), JSON.stringify(read.toJson()));
     Assert.areEqual("named.jpg:image/png", `${renamed.name}:${renamed.mediaType}`);
@@ -41,7 +42,7 @@ export class ProjectImageReaderTests {
   }
 
   @TestMethod
-  public sharesARasterImageAsACopyOfItsCheckedBytesOrAsItIsAndRefusesAnSvgOrAFileOutsideTheFolder(): void {
+  public async sharesARasterImageAsACopyOfItsCheckedBytesOrAsItIsAndRefusesAnSvgOrAFileOutsideTheFolder(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     const png = ProjectImageReaderTests.png();
@@ -50,19 +51,21 @@ export class ProjectImageReaderTests {
     writeFileSync(join(directory.path, "outside.png"), png);
     const copies = new SharedImages(join(directory.path, "shared-images"));
 
-    const copied = ProjectImageReader.share(project, join(project, "chart.png"), copies);
-    const itself = ProjectImageReader.share(project, join(project, "chart.png"), null);
+    const copied = await ProjectImageReader.shareAsync(project, join(project, "chart.png"), copies);
+    const itself = await ProjectImageReader.shareAsync(project, join(project, "chart.png"), null);
 
     Assert.areEqual(`chart.png:image/png:${png.length}`, `${copied.name}:${copied.mediaType}:${copied.size}`);
     Assert.isTrue(copied.path.startsWith(join(directory.path, "shared-images")));
     Assert.isTrue(readFileSync(copied.path).equals(png));
-    Assert.areEqual(realpathSync(join(project, "chart.png")), itself.path);
-    Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.share(project, join(project, "diagram.svg"), copies)));
-    Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.share(project, join(directory.path, "outside.png"), copies)));
+    Assert.areEqual(realpathSync.native(join(project, "chart.png")), itself.path);
+    Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalAsync(
+      () => ProjectImageReader.shareAsync(project, join(project, "diagram.svg"), copies)));
+    Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalAsync(
+      () => ProjectImageReader.shareAsync(project, join(directory.path, "outside.png"), copies)));
   }
 
   @TestMethod
-  public refusesAPathOrLinkThatLeadsOutOfTheProject(): void {
+  public async refusesAPathOrLinkThatLeadsOutOfTheProject(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     const outside = join(directory.path, "outside");
@@ -74,11 +77,11 @@ export class ProjectImageReaderTests {
 
     for (const path of [join(outside, "secret.png"), join(project, "linked", "secret.png"), join(project, "..", "outside", "secret.png"),
       join(directory.path, "alpha-other", "near.png"), "secret.png", project])
-      Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.read(project, path)), path);
+      Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalAsync(() => ProjectImageReader.readAsync(project, path)), path);
   }
 
   @TestMethod
-  public refusesAFileThatIsNotAnImageMissingOrOverTheCap(): void {
+  public async refusesAFileThatIsNotAnImageMissingOrOverTheCap(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     writeFileSync(join(project, "fake.png"), "<html><svg xmlns=\"http://www.w3.org/2000/svg\"/></html>");
@@ -87,15 +90,16 @@ export class ProjectImageReaderTests {
     writeFileSync(join(project, "limit.png"), ProjectImageReaderTests.png());
     truncateSync(join(project, "limit.png"), ProtocolResources.maximumAttachmentReadBytes);
 
-    Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.read(project, join(project, "fake.png"))));
-    Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.read(project, join(project, "gone.png"))));
-    Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusal(() => ProjectImageReader.read(join(directory.path, "missing"), join(project, "fake.png"))));
-    Assert.areEqual(ErrorCode.TooLarge, ProjectImageReaderTests.refusal(() => ProjectImageReader.read(project, join(project, "large.png"))));
-    Assert.areEqual(ProtocolResources.maximumAttachmentReadBytes, ProjectImageReader.read(project, join(project, "limit.png")).size);
+    Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalAsync(() => ProjectImageReader.readAsync(project, join(project, "fake.png"))));
+    Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalAsync(() => ProjectImageReader.readAsync(project, join(project, "gone.png"))));
+    Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalAsync(
+      () => ProjectImageReader.readAsync(join(directory.path, "missing"), join(project, "fake.png"))));
+    Assert.areEqual(ErrorCode.TooLarge, await ProjectImageReaderTests.refusalAsync(() => ProjectImageReader.readAsync(project, join(project, "large.png"))));
+    Assert.areEqual(ProtocolResources.maximumAttachmentReadBytes, (await ProjectImageReader.readAsync(project, join(project, "limit.png"))).size);
   }
 
   @TestMethod
-  public refusesAFileThatChangesOrFailsWhileItIsRead(): void {
+  public async refusesAFileThatChangesOrFailsWhileItIsRead(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     const path = join(project, "chart.png");
@@ -108,15 +112,15 @@ export class ProjectImageReaderTests {
 
     for (const [index, change] of changes.entries()) {
       writeFileSync(path, ProjectImageReaderTests.png());
-      Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusalWhile([new FileSystemHook("readSync", 1, change, null)],
-        () => ProjectImageReader.read(project, path)), String(index));
+      Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalWhileAsync([new FileSystemHook("read", 1, change, null)],
+        () => ProjectImageReader.readAsync(project, path)), String(index));
     }
     writeFileSync(path, ProjectImageReaderTests.png());
-    Assert.areEqual("image/png", ProjectImageReader.read(project, path).mediaType);
+    Assert.areEqual("image/png", (await ProjectImageReader.readAsync(project, path)).mediaType);
   }
 
   @TestMethod
-  public letsAnErrorThatIsNotTheFileSystemsThroughAsItIs(): void {
+  public async letsAnErrorThatIsNotTheFileSystemsThroughAsItIs(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     const path = join(project, "chart.png");
@@ -124,28 +128,26 @@ export class ProjectImageReaderTests {
     const errors: unknown[] = [new TypeError("Not the file system's."), "Not an error.", new SystemCallError("No call named.", "EIO", 1)];
     const thrown: unknown[] = [];
     for (const error of errors) {
-      const read = mock.method(fs, "readSync", (): number => {
-        throw error;
-      });
+      const open = ProjectImageReaderTests.mockOpen(run => run(), () => Promise.reject(error));
       syncBuiltinESMExports();
       try {
-        ProjectImageReader.read(project, path);
+        await ProjectImageReader.readAsync(project, path);
       }
       catch (caught) {
         thrown.push(caught);
       }
       finally {
-        read.mock.restore();
+        open.mock.restore();
         syncBuiltinESMExports();
       }
     }
 
     Assert.areEqual(JSON.stringify([true, true, true]), JSON.stringify(errors.map((t, i) => thrown[i] === t)));
-    Assert.areEqual("image/png", ProjectImageReader.read(project, path).mediaType);
+    Assert.areEqual("image/png", (await ProjectImageReader.readAsync(project, path)).mediaType);
   }
 
   @TestMethod
-  public refusesAFolderSwappedForALinkOutOfTheProjectAfterTheCheck(): void {
+  public async refusesAFolderSwappedForALinkOutOfTheProjectAfterTheCheck(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const project = ProjectImageReaderTests.project(directory);
     const outside = join(directory.path, "outside");
@@ -165,17 +167,18 @@ export class ProjectImageReaderTests {
     };
 
     const cases: readonly LinkSwapCase[] = [
-      new LinkSwapCase("swapped around the open", [new FileSystemHook("openSync", 1, swap, back)], () => undefined),
+      new LinkSwapCase("swapped around the open", [new FileSystemHook("open", 1, swap, back)], () => undefined),
       new LinkSwapCase("swapped after the real path check and back after the open",
-        [new FileSystemHook("realpathSync", 2, null, swap), new FileSystemHook("openSync", 1, null, back)], () => undefined),
-      new LinkSwapCase("swapped before the open and left", [new FileSystemHook("openSync", 1, swap, null)], back)
+        [new FileSystemHook("realpath", 2, null, swap), new FileSystemHook("open", 1, null, back)], () => undefined),
+      new LinkSwapCase("swapped before the open and left", [new FileSystemHook("open", 1, swap, null)], back)
     ];
 
     for (const each of cases) {
-      Assert.areEqual(ErrorCode.NotFound, ProjectImageReaderTests.refusalWhile(each.hooks, () => ProjectImageReader.read(project, join(folder, "chart.png"))), each.name);
+      Assert.areEqual(ErrorCode.NotFound, await ProjectImageReaderTests.refusalWhileAsync(each.hooks,
+        () => ProjectImageReader.readAsync(project, join(folder, "chart.png"))), each.name);
       each.restore();
     }
-    Assert.areEqual("image/png", ProjectImageReader.read(project, join(folder, "chart.png")).mediaType);
+    Assert.areEqual("image/png", (await ProjectImageReader.readAsync(project, join(folder, "chart.png"))).mediaType);
   }
 
   private static project(directory: TemporaryDataDirectory): string {
@@ -191,35 +194,43 @@ export class ProjectImageReaderTests {
     return Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d", "hex"), Buffer.from("IHDR", "latin1"), size, Buffer.alloc(5)]);
   }
 
-  private static refusal(action: () => unknown): string {
-    return Assert.throws(action, ServiceException).info.name;
+  private static async refusalAsync(action: () => Promise<unknown>): Promise<string> {
+    return (await Assert.throwsAsync(action, ServiceException)).info.name;
   }
 
-  private static refusalWhile(hooks: readonly FileSystemHook[], action: () => unknown): string {
+  private static mockOpen(aroundOpen: (run: () => Promise<FileHandle>) => Promise<FileHandle>,
+    aroundRead: (run: () => Promise<unknown>) => Promise<unknown>): ReturnType<typeof mock.method> {
+    const original = fs.promises.open;
+    return mock.method(fs.promises, "open", async (...args: Parameters<typeof original>) => {
+      const file = await aroundOpen(() => original(...args));
+      const read = file.read.bind(file);
+      Object.defineProperty(file, "read", { value: (...parts: Parameters<typeof read>) => aroundRead(() => read(...parts)) });
+      return file;
+    });
+  }
+
+  private static async refusalWhileAsync(hooks: readonly FileSystemHook[], action: () => Promise<unknown>): Promise<string> {
     const calls = new Map<string, number>();
-    const around = <T>(name: string, run: () => T): T => {
+    const aroundAsync = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
       const call = (calls.get(name) ?? 0) + 1;
       calls.set(name, call);
       const hook = hooks.find(t => t.name === name && t.call === call);
       hook?.before?.();
       try {
-        return run();
+        return await run();
       }
       finally {
         hook?.after?.();
       }
     };
-    const read = fs.readSync;
-    const open = fs.openSync;
-    const resolve = fs.realpathSync;
+    const resolve = fs.promises.realpath;
     const mocks = [
-      mock.method(fs, "readSync", (...args: Parameters<typeof read>): number => around("readSync", () => read(...args))),
-      mock.method(fs, "openSync", (...args: Parameters<typeof open>): number => around("openSync", () => open(...args))),
-      mock.method(fs, "realpathSync", (...args: Parameters<typeof resolve>): ReturnType<typeof resolve> => around("realpathSync", () => resolve(...args)))
+      ProjectImageReaderTests.mockOpen(run => aroundAsync("open", run), run => aroundAsync("read", run)),
+      mock.method(fs.promises, "realpath", (path: string) => aroundAsync("realpath", () => resolve(path)))
     ];
     syncBuiltinESMExports();
     try {
-      return ProjectImageReaderTests.refusal(action);
+      return await ProjectImageReaderTests.refusalAsync(action);
     }
     finally {
       for (const restored of mocks)

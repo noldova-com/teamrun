@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import type { Message } from "@noldova/teamrun.protocol";
+import { type Message, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -102,6 +102,16 @@ export class MessageTable {
   public async updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
     this.saved.delete(message.id);
     return this.writeWholeAsync(message, json, transaction);
+  }
+
+  public async addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean> {
+    await this.joinAsync(MessageReach.ofMessage(messageId), transaction);
+    const json = JSON.stringify(sizes.map(t => t.toJson()));
+    const added = Buffer.byteLength(`,"${ProtocolResources.pictureSizesField}":${json}`, Resources.utf8Encoding);
+    const isAdded = await transaction.executeAsync(new SqlQuery(Resources.addMessagePictureSizes, [json, added, new Date().toISOString(), messageId])) > 0;
+    if (isAdded)
+      await this.recordAsync(messageId, ChangeOperation.Update, transaction);
+    return isAdded;
   }
 
   public async moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void> {

@@ -19,6 +19,7 @@ import { type ChatMember,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
+  ApprovalRefusal,
   ApprovalScope,
   ApprovalStatus,
   CommandMoveResult,
@@ -179,6 +180,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly planDecisions: Map<string | null, number> = new Map();
   private readonly notedServers: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly askedOutsidePlan: Set<string> = new Set();
   private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private readsAsync: () => Promise<readonly string[] | null> = () => Promise.resolve(null);
@@ -245,6 +247,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get limit(): UsageLimit | null {
     return this.failedTurn?.limit ?? null;
+  }
+
+  public get isSignInRefused(): boolean {
+    return this.failedTurn?.action === ReplyAction.SignIn;
   }
 
   public async noteAllOutAsync(entries: string): Promise<void> {
@@ -440,13 +446,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const gated = this.gated;
     const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.decisionPathOf(this.gate, gated, approval);
     for (;;) {
-      const verdict = await this.grantVerdictAsync(path, this.helperApprovals.get(approval.id) ?? null);
+      const helper = this.helperApprovals.get(approval.id) ?? null;
+      const verdict = await this.grantVerdictAsync(path, helper);
+      if (!Object.isNull(verdict.refusal) && verdict.refusalReason === ApprovalRefusal.Restricted && this.askedOutsidePlan.has(approval.id)
+        && !Object.isNull(gated) && this.itemOf(path, gated, helper).planning)
+        return new ModeGateVerdict(verdict.refusal, verdict.stops, verdict.generation, ApprovalRefusal.ModeChanged);
       if (!Object.isNull(verdict.refusal) || this.readOnlyAsks.has(approval.id))
         return verdict;
       const reads = await this.readsAsync();
       if (this.modeGeneration === verdict.generation)
         return Object.isNull(reads) || !ReplyRun.isRefusedReading(approval, reads) ? verdict
-          : new ModeGateVerdict(Resources.formatApprovalWithdrawn(approval.id), false, verdict.generation);
+          : new ModeGateVerdict(Resources.formatApprovalWithdrawn(approval.id), false, verdict.generation, ApprovalRefusal.ModeChanged);
     }
   }
 
@@ -466,7 +476,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         this.run.withdraw(approval.id);
       else
         this.run.decide(new ApprovalDecideParams(approval.id, denial.id));
-      const effective = Object.isUndefined(denial) ? approval.withCancellation(ReplyRun.now()) : approval.withDecision(denial.id, ReplyRun.now());
+      const effective = approval.withRefusal(denial?.id ?? null, ReplyRun.now(), verdict.refusalReason);
       await this.approvals.updateAsync(effective);
       this.events.publish(new Event(EventName.ApprovalUpdated, effective.toJson()));
       if (verdict.stops)
@@ -1371,7 +1381,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const account = this.account;
     if (this.offersNewSession())
       return Resources.formatTurnFailedAgain(String(result.error));
-    if (result.action === ReplyAction.RaiseStepLimit)
+    if (result.action === ReplyAction.RaiseStepLimit || result.action === ReplyAction.SignIn)
       return String(result.error);
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
@@ -1471,6 +1481,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
+    if (!Object.isNull(this.gated) && !this.itemOf(ModeGatePath.ApprovalDecision, this.gated, this.helperApprovals.get(approval.id) ?? null).planning)
+      this.askedOutsidePlan.add(approval.id);
+    try {
+      return await this.waitForAnswerAsync(approval, signal);
+    }
+    finally {
+      this.askedOutsidePlan.delete(approval.id);
+    }
+  }
+
+  private async waitForAnswerAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
     if (!this.run.isOpen || this.run.isCancelled)
       return this.run.awaitDecision(approval.id);
     const decision = this.run.awaitDecision(approval.id);
@@ -1484,7 +1505,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (!this.run.hasDecision(approval.id) || signal?.aborted === true) {
       this.run.withdraw(approval.id);
-      await this.approvals.updateAsync(approval.withCancellation(ReplyRun.now()));
+      await this.approvals.updateAsync(this.cancelledApproval(approval, ReplyRun.now(), signal));
       return await decision;
     }
     if (this.isTurnOpen)
@@ -1492,7 +1513,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.events.publish(new Event(EventName.ApprovalCreated, approval.toJson()));
     const withdrawals: Promise<void>[] = [];
     const withdraw = (): void => {
-      withdrawals.push(this.withdrawAsync(approval));
+      withdrawals.push(this.withdrawAsync(approval, signal));
     };
     if (signal?.aborted ?? false)
       withdraw();
@@ -1517,9 +1538,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return decided;
     const verdict = await this.decisionVerdictAsync(approval);
     if (!Object.isNull(verdict.refusal))
-      return await this.refuseDecisionAsync(approval, verdict.refusal, verdict.stops);
+      return await this.refuseDecisionAsync(approval, verdict.refusal, verdict.stops, verdict.refusalReason);
     if (this.run.isCancelled)
-      return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false);
+      return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false, ApprovalRefusal.Stopped);
     return decided;
   }
 
@@ -1540,9 +1561,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return approval.kind !== ApprovalKind.Question && approval.options.some(t => t.id === decided.optionId && t.outcome === ApprovalOutcome.Approved);
   }
 
-  private async refuseDecisionAsync(approval: Approval, refusal: string, stops: boolean): Promise<ApprovalDecideParams> {
+  private async refuseDecisionAsync(approval: Approval, refusal: string, stops: boolean, reason: ApprovalRefusal): Promise<ApprovalDecideParams> {
     const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
-    const effective = Object.isUndefined(denial) ? approval.withCancellation(ReplyRun.now()) : approval.withDecision(denial.id, ReplyRun.now());
+    const effective = approval.withRefusal(denial?.id ?? null, ReplyRun.now(), reason);
     await this.approvals.updateAsync(effective);
     this.events.publish(new Event(EventName.ApprovalUpdated, effective.toJson()));
     if (stops)
@@ -1572,10 +1593,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.run.close();
   }
 
-  private async withdrawAsync(approval: Approval): Promise<void> {
+  private cancelledApproval(approval: Approval, now: string, signal?: AbortSignal): Approval {
+    if (this.run.isCancelled)
+      return approval.withRefusal(null, now, ApprovalRefusal.Stopped);
+    if (signal?.aborted && !this.run.signal.aborted) {
+      if (approval.kind !== ApprovalKind.Permission || approval.nativeKind === Resources.sendMessageAction || signal.reason === ApprovalRefusal.Withdrawn)
+        return approval.withRefusal(null, now, ApprovalRefusal.Withdrawn);
+      if (signal.reason === ApprovalRefusal.Expired)
+        return approval.withRefusal(null, now, ApprovalRefusal.Expired);
+    }
+    return approval.withCancellation(now);
+  }
+
+  private async withdrawAsync(approval: Approval, signal: AbortSignal | undefined): Promise<void> {
     if (!this.run.withdraw(approval.id))
       return;
-    const cancelled = approval.withCancellation(ReplyRun.now());
+    const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
     await this.approvals.updateAsync(cancelled);
     this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
@@ -1630,7 +1663,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async cancelPendingApprovalsAsync(): Promise<void> {
     const now = ReplyRun.now();
     for (const approval of (await this.approvals.listPendingAsync(this.message.id)).filter(t => this.run.isCancelled || Object.isNull(ReplyRun.replyToOf(t)))) {
-      const cancelled = approval.withCancellation(now);
+      const cancelled = this.cancelledApproval(approval, now);
       await this.approvals.updateAsync(cancelled);
       this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
     }
@@ -1854,7 +1887,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     const detail = new MessageDetail(stored.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
     const message = stored.withDetail(detail);
-    if (!await this.messages.updateFoundAsync(message))
+    if (!await this.messages.updateEndedAsync(message))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = message;
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));

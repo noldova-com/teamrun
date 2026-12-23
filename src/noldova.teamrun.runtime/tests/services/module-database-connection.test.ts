@@ -137,8 +137,7 @@ export class ModuleDatabaseConnectionTests {
     const run = SqlTransaction.prototype.executeAsync;
     const execute = mock.method(SqlTransaction.prototype, "executeAsync", async function (this: SqlTransaction, statement: SqlQuery) {
       if (statement.text === CoreResources.vacuumStatement && queued.length === 0)
-        queued.push(context.database.connection.queryAsync(new SqlQuery(CoreResources.selectMessagesMatching, [CoreResources.formatMatchPhrase("TURN-00017"), 50]))
-          .then(t => t.map(u => u.readString("json"))));
+        queued.push(chats.searchMessagesAsync(new ChatSearchParams("TURN-00017", 50)).then(t => t.hits.map(u => u.messageId)));
       return run.call(this, statement);
     });
     const query = mock.method(context.database.connection, "queryAsync");
@@ -170,8 +169,7 @@ export class ModuleDatabaseConnectionTests {
     Assert.isTrue(statSync(file).size * 2 < before, `${statSync(file).size} of ${before} bytes`);
     Assert.isTrue(late.hits.length > 0 && early.hits.length > 0, `${late.hits.length} and ${early.hits.length} hits`);
     Assert.isTrue([...late.hits, ...early.hits].every(t => t.chatId === chat.id));
-    Assert.areEqual(late.hits.length, during?.length);
-    Assert.isTrue((during ?? []).every(t => t.includes("TURN-00017")));
+    Assert.areEqual(late.hits.map(t => t.messageId).join(","), during?.join(","));
     Assert.isTrue(late.hits.every(t => t.snippet.includes("TURN-00017")) && early.hits.every(t => t.snippet.includes("TURN-00005")));
     Assert.areEqual(0, removed.hits.length);
     Assert.areEqual(early.hits.map(t => t.messageId).join(","), kept.hits.map(t => t.messageId).join(","));

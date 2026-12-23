@@ -4597,7 +4597,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "SignedOut", "TeammateStopped", "Empty"]);
     });
   });
 
@@ -4684,7 +4684,7 @@ describe("ComposerComponent", () => {
     expect(choice("c2")).toBeNull();
   });
 
-  it("offers no disabled provider, and answers without a member whose provider is disabled", async () => {
+  it("offers no disabled provider, and keeps a chosen member whose provider is disabled", async () => {
     const off = new Provider("a2", "codex", "Off", "D:/off", AuthStatus.LoggedIn, null, null, null, null, "t", false);
     const data = new TeammateFixture(context);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"));
@@ -4694,7 +4694,7 @@ describe("ComposerComponent", () => {
     remember(new ComposerSettings("codex", "gpt-5", "high", null, "carol"));
     await render();
 
-    expect([summary()?.includes("Carol"), buttonLabel()?.startsWith("Codex")]).toEqual([false, true]);
+    expect([summary()?.includes("Carol"), buttonLabel()?.startsWith(Resources.formatMention("Carol"))]).toEqual([true, true]);
     await chooseProvider();
     expect(labels()).toContain("Work · This computer");
     expect(labels()).not.toContain("Off · This computer");
@@ -4714,26 +4714,111 @@ describe("ComposerComponent", () => {
     expect(providerRowLabel()).toBe(Resources.formatDisabledProviderOption("Off · Codex"));
   });
 
-  it("answers with the default responder while the chosen teammate is unavailable, and keeps the choice", async () => {
+  it.each([
+    { title: "deleted", providers: [SampleData.provider], why: "Its provider was deleted", line: undefined },
+    { title: "turned off", providers: [SampleData.provider, providerOf("claude").withEnabled(false)], why: "Work is turned off", line: Resources.formatDisabledProviderOption("Work · Claude Code") },
+    { title: "of a kind TeamRun doesn't know", providers: [SampleData.provider, providerOf("gone")], why: "TeamRun doesn't know Work's kind of provider", line: undefined }
+  ])("keeps a message in the box while the provider of the chosen teammate is $title, and sends it once another teammate is chosen", async ({ providers, why, line }) => {
     const data = new TeammateFixture(context);
-    data.members.push(new ChatMember("c1", "offline", "t", null, false));
-    context.answer(MethodName.MessageSend, answered);
+    const zoe = new Teammate("zoe", "Zoe", null, providers.at(1)?.id ?? "missing", Harness.Provider, null, null, "t", "t");
+    data.teammates.push(zoe);
+    data.members.push(new ChatMember("c1", "zoe", "t", null, false));
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => providers.map(t => t.toJson()));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", null, "offline"));
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
     await render();
-    expect([summary()?.includes("Offline"), buttonLabel()?.startsWith("Codex")]).toEqual([false, true]);
-    await choose();
-    expect(labels()).not.toContain(Resources.answerWithoutTeammateLabel);
-    await close();
-
     await type("Any news?");
-    await send();
+    await Wait.until(() => expect(holds()).toBe(SendHold.TeammateStopped));
+    await key("Enter");
+    const held = [reason(), providerLine(), summary()?.includes("Zoe"), sendButton()?.disabled,
+      box().value, sent().length, choice()?.responderTeammateId];
 
+    await choose();
+    await click(item(Resources.answerWithoutTeammateLabel));
+    await Wait.until(() => expect(holds()).toBe(""));
+    await key("Enter");
     await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.responderTeammateId).toBeNull();
-    expect(sent()[0]?.mentionedTeammateIds).toEqual([]);
-    expect(sent()[0]?.requested?.kind).toBe("codex");
-    expect(choice()?.responderTeammateId).toBe("offline");
+
+    expect(held).toEqual([Resources.formatTeammateCannotAnswer("Zoe", why), line, true, true, "Any news?", 0, "zoe"]);
+    expect([sent()[0]?.text, sent()[0]?.responderTeammateId, sent()[0]?.requested?.kind]).toEqual(["Any news?", null, "codex"]);
+  });
+
+  it.each([
+    { title: "sends a picture to", takes: true, held: "", said: undefined },
+    { title: "holds a picture for", takes: false, held: SendHold.ImagesUnsupported, said: Resources.modelImagesUnsupported }
+  ])("$title a chosen teammate marked signed out by what its own model takes, while its model list doesn't say the same", async ({ takes, held, said }) => {
+    const data = new TeammateFixture(context);
+    const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
+    data.teammates.push(new Teammate("zoe", "Zoe", null, loggedOut.id, Harness.Provider, null, null, "t", "t"));
+    data.members = [new ChatMember("c1", "zoe", "t", null, false)];
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), loggedOut.toJson()])
+      .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+      .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, takes)]));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await render();
+    await ready();
+
+    await pick([imageFile("image.png")]);
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await Wait.until(() => expect([holds(), alert(), reason()]).toEqual([held, said, undefined]));
+    await type("what is this?");
+    await key("Enter");
+    if (takes)
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect(sent().map(t => [t.responderTeammateId, t.attachments.length])).toEqual(takes ? [["zoe", 1]] : []);
+  });
+
+  it.each([
+    { title: "deleted", providers: [SampleData.provider] },
+    { title: "turned off", providers: [SampleData.provider, providerOf("claude").withEnabled(false)] }
+  ])("says nothing about a picture while the provider of the chat's only teammate is $title, and still resets that teammate's session", async ({ providers }) => {
+    const data = new TeammateFixture(context);
+    data.teammates.push(new Teammate("zoe", "Zoe", null, providers.at(1)?.id ?? "missing", Harness.Provider, null, null, "t", "t"));
+    data.members = [new ChatMember("c1", "zoe", "t", null, false)];
+    context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson()).answer(MethodName.ProviderList, () => providers.map(t => t.toJson()));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await render();
+    await pick([imageFile("image.png")]);
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await type("what is this?");
+    const held = [holds(), root().textContent?.includes(Resources.modelImagesUnsupported)];
+
+    await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove")));
+    await type("/reset");
+    const resets = holds();
+    await key("Enter");
+    await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["zoe"]));
+
+    expect([held, resets, sent()]).toEqual([[SendHold.TeammateStopped, false], "", []]);
+  });
+
+  it("sends a kept message to the chosen teammate once its provider is signed in again, never to the default teammate", async () => {
+    const data = new TeammateFixture(context);
+    const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
+    data.teammates.push(new Teammate("zoe", "Zoe", null, loggedOut.id, Harness.Provider, null, null, "t", "t"));
+    data.members.push(new ChatMember("c1", "zoe", "t", null, false));
+    const list = (signedIn: boolean): JsonValue => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, true)], signedIn);
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), loggedOut.toJson()])
+      .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+      .answer(MethodName.ProviderModelCatalog, t => list(ProviderListModelsParams.fromJson(t).providerId !== loggedOut.id));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await render();
+    await type("Any news?");
+    await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
+    await key("Enter");
+    const held = [box().value, sent().length, summary()?.includes("Zoe")];
+
+    context.answer(MethodName.ProviderModelCatalog, () => list(true));
+    context.emit(EventName.ProviderUpdated, providerOf("claude").toJson());
+    await Wait.until(() => expect(holds()).toBe(""));
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([held, sent()[0]?.text, sent()[0]?.responderTeammateId]).toEqual([["Any news?", 0, true], "Any news?", "zoe"]);
   });
 
   it("keeps its chat's choice in the runtime, a teammate or the default teammate's settings and provider, as the person picks it, mentions and sends, saying which picks are the person's", async () => {
@@ -6086,6 +6171,30 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([editingNote(), box().value, stored.textOf("c1"), edited()]).toEqual([undefined, "first, changed", "first, changed", []]);
+    });
+
+    it("registers a waiting message's edit as unsaved text while its words differ, and releases it when it is emptied, cancelled or saved", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      const started = context.unsavedTexts.size;
+      await type("first, changed");
+      const changed = context.unsavedTexts.size;
+      await type("first");
+      const typedBack = context.unsavedTexts.size;
+      await type("first, changed again");
+      const again = context.unsavedTexts.size;
+      await type("");
+      const emptied = context.unsavedTexts.size;
+      await type("first, changed at last");
+      await escape();
+      const cancelled = context.unsavedTexts.size;
+
+      await key("ArrowUp");
+      await write("first, saved");
+      await fixture.whenStable();
+
+      expect([started, changed, typedBack, again, emptied, cancelled, edited(), context.unsavedTexts.size]).toEqual([0, 1, 0, 1, 0, 0, ["w1:first, saved:0"], 0]);
     });
 
     it("waits at closing for an edit that is being saved, and keeps its words as the unsent message when that save fails", async () => {
@@ -8933,9 +9042,11 @@ describe("ComposerComponent", () => {
     const grok = new ProviderKind("grok", "Grok", false);
     const loggedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
       SampleData.timestamp);
+    const gpt = [new ProviderModel("gpt-5", "GPT5", "", ["high"], true, null, true)];
 
     it("says the chosen provider isn't signed in, opens the Providers tab from its Providers button, and clears once the provider signs in", async () => {
-      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]);
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
       await prepare();
       remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
@@ -8950,6 +9061,118 @@ describe("ComposerComponent", () => {
       context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
       await fixture.whenStable();
       expect(hinted()).toBeNull();
+    });
+
+    it("keeps a message to a signed-out provider in the box, looks again as the window comes back, and sends it once the provider is signed in", async () => {
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson()).answer(MethodName.MessageSend, () => null)
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+      await type("hello");
+      await key("Enter");
+      const held = [holds(), sendButton()?.disabled, box().value, sent().length];
+
+      context.answer(MethodName.ProviderCheck, () => SampleData.provider.toJson()).answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, true));
+      globalThis.dispatchEvent(new Event("focus"));
+      await Wait.until(() => expect([hinted(), holds()]).toEqual([null, ""]));
+      const back = [holds(), sendButton()?.disabled, box().value];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([held, back, sent()[0]?.text]).toEqual([[SendHold.SignedOut, true, "hello", 0], ["", false, "hello"], "hello"]);
+    });
+
+    it("gives a message sent during the models' read back when the read says the provider is signed out, and says why", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await type("hello");
+      await key("Enter");
+      const during = [box().readOnly, sent().length];
+
+      reading.resolve(SampleData.catalog(gpt, false));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([during, box().value, sent().length, holds(), context.shownNotices(Resources.messageNotSentNotice).map(t => t.text)])
+        .toEqual([[true, 0], "hello", 0, SendHold.SignedOut, [Resources.formatProviderNotSignedIn("Codex")]]);
+    });
+
+    it("holds a message that names a signed-out teammate alone, and sends one that also names a teammate who can reply", async () => {
+      const bob = new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t");
+      const zoe = new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t");
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson(), providerOf("claude").toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.TeammateList, () => [bob.toJson(), zoe.toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(gpt, ProviderListModelsParams.fromJson(t).providerId !== "a1"));
+      await prepare();
+      remember(new ComposerSettings("claude", null, null, "claude-1"));
+      await render();
+      await ready();
+      const before = hint();
+      await type("@Bob hello");
+      await Wait.until(() => expect(hint()).toBe(Resources.formatProviderNotSignedIn("Codex")));
+      await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
+      const named = holds();
+      await type("@Bob @Zoe hello");
+      await Wait.until(() => expect(holds()).toBe(""));
+
+      expect([before, named, holds(), hinted()]).toEqual([undefined, SendHold.SignedOut, "", null]);
+    });
+
+    it.each([{ title: "lists models it can run", list: SampleData.catalog(gpt, null) }, { title: "says signed in", list: SampleData.catalog(gpt, true) }])(
+      "leaves Send on for a provider marked signed out whose own list $title", async ({ list }) => {
+        context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+          .answer(MethodName.ProviderModelCatalog, () => list);
+        await prepare();
+        remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+        await render();
+        await ready();
+        await type("hello");
+
+        expect([holds(), sendButton()?.disabled, hinted()]).toEqual(["", false, null]);
+      });
+
+    it("turns Send on by itself once a provider that wasn't checked yet is signed in, without the window losing focus, and reads its models again", async () => {
+      const unchecked = SampleData.provider.withCheck(AuthStatus.Unknown, null, null, SampleData.timestamp, null);
+      const check = new DeferredResponse();
+      context.answer(MethodName.ProviderList, () => [unchecked.toJson()]).answer(MethodName.ProviderCheck, () => check.promise)
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await type("hello");
+      await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+      const unsure = [holds(), hinted()];
+      check.resolve(loggedOut.toJson());
+      await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
+      const loads = context.count(MethodName.ProviderModelCatalog);
+
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, true));
+      context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+      await Wait.until(() => expect([holds(), sendButton()?.disabled]).toEqual(["", false]));
+      await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBeGreaterThan(loads));
+
+      expect([unsure, hinted(), context.count(MethodName.ProviderCheck)]).toEqual([["", null], null, 1]);
+    });
+
+    it("still takes /reset while the provider is signed out", async () => {
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await type("hello");
+      const held = holds();
+      await type("/reset");
+
+      expect([held, holds()]).toEqual([SendHold.SignedOut, ""]);
     });
 
     it("says the chosen provider can't list its models, and clears once they load", async () => {
@@ -9035,13 +9258,14 @@ describe("ComposerComponent", () => {
         const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
         context.answer(MethodName.ProviderList, () => [providerOf(kind.id).toJson()]).answer(MethodName.TeammateList, () => [])
           .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+          .answer(MethodName.ProviderCheck, () => providerOf(kind.id).withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson())
           .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
         await prepare();
         remember(new ComposerSettings(kind.id, null, null, `${kind.id}-1`));
         await render();
         await ready();
 
-        expect(hint()).toBe(Resources.formatProviderNotSignedIn(kind.displayName));
+        await Wait.until(() => expect(hint()).toBe(Resources.formatProviderNotSignedIn(kind.displayName)));
         expect(context.parametersOf(MethodName.ProviderModelCatalog)).toEqual({ kind: kind.id, providerId: `${kind.id}-1`, refresh: false });
         expect(sent()).toEqual([]);
 
@@ -9254,13 +9478,14 @@ describe("ComposerComponent", () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
         .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
+        .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
       await prepare();
       remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
       const loads = context.count(MethodName.ProviderModelCatalog);
-      expect(hint()).toBe(Resources.formatProviderNotSignedIn(SampleData.codex.displayName));
+      await Wait.until(() => expect(hint()).toBe(Resources.formatProviderNotSignedIn(SampleData.codex.displayName)));
 
       context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, true));
       globalThis.dispatchEvent(new Event("focus"));
@@ -9274,16 +9499,18 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.ProviderModelCatalog)).toBe(loads + 1);
     });
 
-    it("keeps Send enabled and the settings idle while a focus reload of a signed-out model list runs", async () => {
+    it("keeps the settings idle while a focus reload of a signed-out model list runs, with Send off until it says signed in", async () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
         .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
+        .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
       await prepare();
       remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
       await type("hello");
+      await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
       const loads = context.count(MethodName.ProviderModelCatalog);
       const reload = new DeferredResponse();
       context.answer(MethodName.ProviderModelCatalog, () => reload.promise);
@@ -9291,7 +9518,7 @@ describe("ComposerComponent", () => {
       globalThis.dispatchEvent(new Event("focus"));
       await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBe(loads + 1));
       await fixture.whenStable();
-      expect(sendButton()?.disabled).toBe(false);
+      expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.SignedOut]);
       expect(loading().textContent).toBe("");
 
       reload.resolve(SampleData.catalog(models, true));
