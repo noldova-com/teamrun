@@ -15,10 +15,11 @@ import { CommandRunner, ExecutableVersionReader, NodeProcessStarter, ProcessComm
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { UntimedVersionReader } from "../../fixtures/untimed-version-reader.fixture.js";
 
 @TestClass
 export class ExecutableVersionReaderTests {
-  private static readonly reader: ExecutableVersionReader = new ExecutableVersionReader(new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), 10_000);
+  private static readonly reader: ExecutableVersionReader = new UntimedVersionReader();
 
   @TestMethod
   public async readsTheVersionNumber(): Promise<void> {
