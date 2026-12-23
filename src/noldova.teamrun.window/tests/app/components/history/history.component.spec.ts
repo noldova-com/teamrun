@@ -421,6 +421,21 @@ describe("HistoryComponent", () => {
       }
     });
 
+    it("keeps a textless part's last step behind its own arrow above the steered message", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [
+        SteeredMessage.command, SteeredMessage.text(2, "Second part.", 36)
+      ]), SteeredMessage.steer());
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("Second part.")).toBeDefined());
+      const earlier = Required.of(steering.replyHost()?.querySelector(".earlier-section"));
+      const arrow = Required.of(earlier.querySelector<HTMLElement>(".name-work .activity-toggle"));
+      expect(arrow.getAttribute("aria-expanded")).toBe("false");
+      expect(earlier.querySelector(".nol-message-part-line .activity-label, .run-toggle")).toBeNull();
+      arrow.click();
+      await Wait.until(() => expect(SteeredMessage.isAbove(earlier.querySelector(".run-toggle"), steering.steered())).toBe(true));
+    });
+
     it("leaves only the continuation active and gives the completed part its own Copy", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, SteeredMessage.ended.details), SteeredMessage.steer());
