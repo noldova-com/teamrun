@@ -428,25 +428,27 @@ describe("HistoryComponent", () => {
 
     it("dates each answer from its own steer when a later joined reply is compacting", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
-      const at = (minute: number): string => WakeChat.at(minute * 60);
+      const at = (minute: number, seconds: number = 0): string => new Date(2026, 8, 10, 10, minute, seconds).toISOString();
+      const from = (id: string, sequence: number, name: string, minute: number): Message =>
+        new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Text, "Review the guide.", null, at(minute))], null, at(minute), null, at(minute), [], null, null, [],
+          new MessageSender("chat-" + name, name, name));
       const steer = (id: string, sequence: number, target: string, minute: number, words: string): Message =>
         new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
           [new MessageDetail(0, DetailKind.Text, words, { steeredInto: target }, at(minute))], null, at(minute), null, at(minute));
-      const answer = (sequence: number, minute: number, words: string): MessageDetail =>
-        new MessageDetail(sequence, DetailKind.Text, words, { answersPerson: true }, WakeChat.at(minute * 60 + 20));
-      const command = (sequence: number, minute: number): MessageDetail =>
-        new MessageDetail(sequence, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, WakeChat.at(minute * 60 + 10));
+      const details = (start: number, minute: number, words: string): MessageDetail[] => [
+        new MessageDetail(0, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, at(start, 10)),
+        new MessageDetail(1, DetailKind.Command, "> ls\nnotes", { tool: "Bash" }, at(minute, 10)),
+        new MessageDetail(2, DetailKind.Text, words, { answersPerson: true }, at(minute, 20))
+      ];
       const first = steer("s2", 2, "s1", 14, "Check the build.");
-      const second = steer("s4", 4, "s3", 23, "Check the links.");
-      arrived.push(SteeredMessage.asked, new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", MessageStatus.Completed,
-        [command(0, 13), command(1, 14), answer(2, 14, "The build passed.")], SampleData.provenance, at(13), at(13), at(15)), first,
-      new Message("s3", "c3", 3, MessageAuthor.Provider, "s1", MessageStatus.Running, [
-        new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Build" }, at(16)),
-        command(1, 16), command(2, 23), answer(3, 23, "The links work.")
-      ], SampleData.provenance, at(16), at(16), null), second,
-      new Message("s5", "c3", 5, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Review the guide.", 24 * 60)],
-        null, at(24), null, at(24), [], null, null, [], new MessageSender("c2", "bob", "Bob")),
-      new Message("s6", "c3", 6, MessageAuthor.Provider, "s5", MessageStatus.Pending, [], SampleData.provenance, at(24), null, null));
+      const second = steer("s4", 5, "s3", 23, "Check the links.");
+      arrived.push(from("s0", 0, "Ada", 13),
+        new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", MessageStatus.Completed, details(13, 14, "The build passed."),
+          SampleData.provenance, at(13), at(13), at(15)), first, from("later", 3, "Cy", 16),
+        new Message("s3", "c3", 4, MessageAuthor.Provider, "later", MessageStatus.Running, details(16, 23, "The links work."),
+          SampleData.provenance, at(16), at(16), null), second, from("s5", 6, "Bob", 24),
+        new Message("s6", "c3", 7, MessageAuthor.Provider, "s5", MessageStatus.Pending, [], SampleData.provenance, at(24), null, null));
       await steering.openAsync();
       context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("s3").toJson());
       const root = feed.element();
