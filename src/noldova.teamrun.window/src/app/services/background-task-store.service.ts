@@ -48,6 +48,7 @@ export class BackgroundTaskStoreService {
   private readonly unlistedSignal: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly loadingMoreSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly askedSignal: WritableSignal<AskedTasks | null> = signal(null);
+  private readonly refusedClears: Map<string, string> = new Map();
   private readonly nexts: Map<string, string> = new Map();
   private readonly pagesFailed: Set<string> = new Set();
   private readonly outputChanged: Set<string> = new Set();
@@ -212,13 +213,16 @@ export class BackgroundTaskStoreService {
 
   public async clearFinished(conversationId: string, endedAt: string): Promise<void> {
     this.clearingSignal.update(t => new Set([...t, conversationId]));
-    this.clearErrorsSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
+    this.dropRefusedClear(conversationId);
     try {
       this.remove(BackgroundTasksClearedPayload.fromJson(await this.request(MethodName.BackgroundTaskClearFinished,
         new BackgroundTaskClearParams(conversationId, endedAt).toJson())));
     }
     catch (error) {
-      this.clearErrorsSignal.update(t => new Map([...t, [conversationId, error instanceof Error ? error.message : String(error)]]));
+      if (!this.areGone(conversationId, endedAt)) {
+        this.refusedClears.set(conversationId, endedAt);
+        this.clearErrorsSignal.update(t => new Map([...t, [conversationId, error instanceof Error ? error.message : String(error)]]));
+      }
     }
     finally {
       this.clearingSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
@@ -327,6 +331,19 @@ export class BackgroundTaskStoreService {
     else
       this.nexts.delete(conversationId);
     this.unlistedSignal.update(t => new Map([...t, [conversationId, page.count - listed.length]]));
+    const refused = this.refusedClears.get(conversationId);
+    if (!Object.isUndefined(refused) && this.areGone(conversationId, refused))
+      this.dropRefusedClear(conversationId);
+  }
+
+  private areGone(conversationId: string, endedAt: string): boolean {
+    return this.tasksSignal().has(conversationId) && this.unlistedOf(conversationId) === 0
+      && !this.endedOf(conversationId).some(t => String(t.endedAt) <= endedAt);
+  }
+
+  private dropRefusedClear(conversationId: string): void {
+    this.refusedClears.delete(conversationId);
+    this.clearErrorsSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
   }
 
   private endedOf(conversationId: string): readonly BackgroundTask[] {
@@ -372,6 +389,9 @@ export class BackgroundTaskStoreService {
   }
 
   private remove(payload: BackgroundTasksClearedPayload): void {
+    const refused = this.refusedClears.get(payload.chatId);
+    if (!Object.isUndefined(refused) && refused <= payload.clearedAt)
+      this.dropRefusedClear(payload.chatId);
     const tasks = this.tasksSignal().get(payload.chatId);
     const isPartial = this.bases.has(payload.chatId);
     if (Object.isUndefined(tasks)) {
@@ -402,7 +422,7 @@ export class BackgroundTaskStoreService {
     this.dropFailure(conversationId);
     this.tasksSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
     this.unlistedSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
-    this.clearErrorsSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
+    this.dropRefusedClear(conversationId);
   }
 
   private dispose(): void {
