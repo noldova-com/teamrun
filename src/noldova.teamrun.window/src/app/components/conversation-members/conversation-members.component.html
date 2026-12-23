@@ -80,7 +80,7 @@ LICENSE file in the root directory of this source tree.
 <ng-template #foldersMenu>
   <nol-menu class="nol-teamrun-folders-menu">
     @if (conversation(); as chat) {
-      @if (mainFolder(); as main) {
+      @if (mainFolderOf(chat); as main) {
         <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-main-folder">
           <button nol-menu-item [id]="mainRowId" [icon]="resources.attachFolderIcon" [label]="resources.formatFolderLine(main.name, main.isMissing)" [note]="resources.mainFolderNote"
             [description]="shortPath(main.path)" [nolTooltip]="main.path" [nolTooltipDisabled]="shortPath(main.path) === main.path" [nolTooltipSide]="beside" [nolTooltipBeside]="resources.menuSelector"

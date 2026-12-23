@@ -75,10 +75,6 @@ export class ConversationMembersComponent {
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
-  protected readonly mainFolder: Signal<MainFolder | null> = computed(() => {
-    const chat = this.conversation();
-    return Object.isNull(chat) ? null : this.mainFolderOf(chat);
-  });
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
@@ -92,7 +88,7 @@ export class ConversationMembersComponent {
   protected readonly attachableChat: Signal<Chat | null> = computed(() => {
     const chat = this.conversation();
     const isAttachable = !Object.isNull(chat) && Object.isNull(chat.attachedFolder) && Object.isNull(chat.projectId);
-    return isAttachable && (!Object.isNull(this.mainFolder()) || this.isFolderUnread(chat)) ? chat : null;
+    return isAttachable && (!Object.isNull(this.mainFolderOf(chat)) || this.isFolderUnread(chat)) ? chat : null;
   });
   protected readonly mainRowId: string = `${this.folderIdPrefix}-main`;
   protected readonly scratchRowId: string = `${this.folderIdPrefix}-scratch`;
@@ -194,7 +190,7 @@ export class ConversationMembersComponent {
     });
   }
 
-  private mainFolderOf(chat: Chat): MainFolder | null {
+  protected mainFolderOf(chat: Chat): MainFolder | null {
     if (!Object.isNull(chat.attachedFolder))
       return this.namedFolderOf(chat.attachedFolder, this.store.isAttachedFolderMissing(chat));
     if (!Object.isNull(chat.projectId)) {
