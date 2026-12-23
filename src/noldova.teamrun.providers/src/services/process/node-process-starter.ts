@@ -97,7 +97,7 @@ export class NodeProcessStarter implements IProcessStarter {
   private announce(started: StartedProcess, child: ChildProcess): void {
     const { stdin } = child;
     if (!Object.isNull(stdin))
-      started.attachInput(Number(child.pid), stdin, () => this.terminator.terminate(child));
+      started.attachInput(Number(child.pid), stdin, () => this.terminator.stopAsync(child));
   }
 
   private end(started: StartedProcess, code: number | null, signal: NodeJS.Signals | null): void {
