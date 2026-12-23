@@ -163,7 +163,7 @@ export class LeftGitTests {
       await new LeftGit("linux", new ListingCommandRunner([listing]), {}, 1000).askToStopAsync(LeftGitTests.LEFT);
       const [code, signal] = await exited;
 
-      Assert.areEqual(JSON.stringify([null, "SIGTERM"]), JSON.stringify([code, signal]));
+      Assert.areEqual(JSON.stringify(process.platform === "win32" ? [1, null] : [null, "SIGTERM"]), JSON.stringify([code, signal]));
     }
     finally {
       git.kill("SIGKILL");
