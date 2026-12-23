@@ -386,7 +386,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
   The next close tries each save once more, for at most that second, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
   When more was typed since the error, in any chat, that close counts as a first one again; text merged in from another window's draft doesn't count as typed.
-  A window that is blocked for the 5 seconds Noldova Desktop's main process waits for its answer closes all the same.
+  A page that is blocked saves nothing, so the window tells Noldova Desktop beforehand that it holds unsaved text: a `ChatDraft` calls `registerUnsavedText()` as soon as its text isn't what is saved, and releases it once the text is saved, sent or cleared, or its chat is deleted.
+  Each chat's draft has a registration of its own, and text typed after a save gets a new one, so **Close anyway** for one text doesn't cover another one started later.
+  The message box registers a waiting message's edit the same way while it holds words that differ from the waiting message's; an emptied edit loses nothing, so it registers none.
+  A window that is blocked for the 5 seconds Noldova Desktop's main process waits for its answer asks first while such a registration stands, with **Keep open** and **Close anyway**, also when the app quits; without one it closes all the same.
   Two tabs of one chat, such as its own and the Organization view's, show the same text, also while the draft is read.
   Only what is being sent, or waits for a command's confirmation, is held apart from that text, in its own tab; text that isn't sent goes back below the draft, also when its tab has closed.
   While a word is composed in one tab, its box stays as it is, and each change to it is merged into the shared text the same way.
