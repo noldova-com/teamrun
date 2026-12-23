@@ -411,6 +411,7 @@
 
 :host(.ends-in-waiting) > .work-heading:empty + .work-entries {
   margin-block-start: var(--nol-space-1);
+  padding-inline-start: 0;
 }
 
 .work-entry {

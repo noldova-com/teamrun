@@ -489,7 +489,7 @@ describe("ConversationComponent", () => {
         await scrollToEnd();
       };
 
-      it.each(WaitingGapCase.all)("stands $count waiting below $name as far as its steps stand apart, and the message box as close below", async waiting => {
+      it.each(WaitingGapCase.all)("stands $count waiting below $name as far as its steps stand apart, at the start of the reply's text, and the message box as close below", async waiting => {
         await show(waiting, waiting.count);
         const first = Required.of(waitingNames().at(0));
         const final = Required.of(waitingNames().at(-1));
@@ -497,6 +497,9 @@ describe("ConversationComponent", () => {
         const between = MessageGlyphs.capsMiddleOf(final) - MessageGlyphs.capsMiddleOf(first);
         const below = boxTop() - MessageGlyphs.capsBottomOf(final);
         const cap = MessageGlyphs.capOf(final);
+        const text = lastOf("nol-teamrun-history-message .nol-message-content").getBoundingClientRect().left;
+        for (const time of element().querySelectorAll(".work-stamp"))
+          AppearanceFixture.expectPixels(time.getBoundingClientRect().left, text);
         expect(viewport().getBoundingClientRect().bottom).toBeGreaterThan(Required.of(final.closest(".work-entry")).getBoundingClientRect().bottom - 1);
 
         if (!waiting.opened)
