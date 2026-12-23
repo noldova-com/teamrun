@@ -33,7 +33,7 @@ export class ConversationActions {
   public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null): Promise<void> {
     store.conversationOpening(hit.chatId);
     const chat = store.conversation(hit.chatId);
-    if (Object.isNull(chat))
+    if (Object.isNull(chat) || Object.isNull(chat.organizationChat))
       context.openDocument(Resources.conversationDocumentName, hit.chatId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
     else
       ConversationActions.openTab(context, store, chat, {});

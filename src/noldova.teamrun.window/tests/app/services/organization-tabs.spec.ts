@@ -7,7 +7,7 @@
  */
 
 import {
-  Chat, ChatListParams, Department, EventName, Harness, MethodName, Organization, OrganizationChat, OrganizationParent, Teammate, TeammatePlacement
+  Chat, ChatListParams, ChatSearchHit, Department, EventName, Harness, MethodName, Organization, OrganizationChat, OrganizationParent, Teammate, TeammatePlacement
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -76,6 +76,13 @@ describe("OrganizationTabs", () => {
       ["g2", "Writer", { preview: false, breadcrumb: ["Chats"], imageGlyph: "lan", tooltip: "Organization · Garden · Writer" }],
       ["c1", "First", { preview: true, breadcrumb: ["repo"] }]
     ]);
+  });
+
+  it("opens a found message's Organization chat with the tab of its teammate, not with the whole title the search gave", async () => {
+    await ConversationActions.show(context, store, new ChatSearchHit("g2", null, "Organization · Writer", null, null, SampleData.timestamp, null), null);
+
+    expect(context.openedDocuments.map(t => [t.instance, t.title, t.options]))
+      .toEqual([["g2", "Writer", { breadcrumb: ["Chats"], imageGlyph: "lan", tooltip: "Organization · Garden · Writer" }]]);
   });
 
   it("keeps a title the person chose in the tab, and puts it before the place in the tooltip", () => {
