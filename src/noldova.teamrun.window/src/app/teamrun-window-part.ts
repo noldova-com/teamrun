@@ -32,6 +32,7 @@ import { OrganizationFlowService } from "./services/organization-flow.service";
 import { OrganizationLayoutState } from "./services/organization-layout-state";
 import { OrganizationLayoutService } from "./services/organization-layout.service";
 import { OrganizationStoreService } from "./services/organization-store.service";
+import { OrganizationTabs } from "./services/organization-tabs";
 import { BrowserAvailability } from "./services/browser-availability";
 import { ChatDetails } from "./services/chat-details";
 import { ChatGitRoots } from "./services/chat-git-roots";
@@ -79,6 +80,7 @@ export class TeamRunWindowPart implements IWindowPart {
     PersonFlagStoreService.of(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
+    OrganizationTabs.register(context, store);
     AbilitySettingsRows.register(context, store);
     ComputerUseBorder.register(context);
     BrowserAvailability.register(context);
@@ -201,6 +203,7 @@ export class TeamRunWindowPart implements IWindowPart {
     if (!Object.isNull(this.activeContext)) {
       PanelRequests.release(this.activeContext);
       SubAgentsBadge.release(this.activeContext);
+      OrganizationTabs.release(this.activeContext);
       ChatPullRequests.release(this.activeContext);
       PushedPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);

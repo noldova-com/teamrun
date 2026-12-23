@@ -87,16 +87,16 @@ describe("ScratchFoldersPageComponent", () => {
     expect(chat.counted).toEqual(["c1", "c2"]);
   });
 
-  it("names the organization of an organization's chat, none for one that is gone, and puts folders of one size in their titles' order", async () => {
+  it("names an Organization chat's whole title and organization, none for one that is gone, and puts folders of one size in their titles' order", async () => {
     const chatOf = (id: string, title: string, organizationId: string): Chat => new Chat(id, null, title, used, used, false, null, null, false, null, false, [], false,
       false, null, new OrganizationChat(organizationId, "alice"));
     const organization = SampleData.organizationOf([], []);
-    await createAsync([chatOf("c1", "Trail notes", organization.id), chatOf("c2", "Booking form", "gone")], () => {
+    await createAsync([chatOf("c1", "Organization · Alice", organization.id), chatOf("c2", "Booking form", "gone")], () => {
       chat.chats = new Map([["c1", 5], ["c2", 5]]);
       context.answer(MethodName.OrganizationList, () => [organization.toJson()]);
     });
 
-    await Wait.until(() => expect(rows()).toEqual(["Booking form | - | 5 B | Mar 5", `Trail notes | ${organization.name} | 5 B | Mar 5`]));
+    await Wait.until(() => expect(rows()).toEqual(["Booking form | - | 5 B | Mar 5", `Organization · Alice | ${organization.name} | 5 B | Mar 5`]));
   });
 
   it("keeps the last use of a folder that is empty by the time the uses are read again", async () => {
