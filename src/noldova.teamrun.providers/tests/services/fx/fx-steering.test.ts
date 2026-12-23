@@ -14,7 +14,6 @@ import { MessageAttachment } from "@noldova/teamrun.protocol";
 import { FxSteering } from "@noldova/teamrun.providers";
 import { FxTestHost } from "../../fixtures/fx-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class FxSteeringTests {
@@ -30,12 +29,12 @@ export class FxSteeringTests {
     writeFileSync(image.path, "png");
     try {
       const running = adapter.runTurn(host.request("cancel"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
-      await Wait.until(() => offers.length === 1, "The listener did not get a steering offer.");
+      await host.programs.untilAsync(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await host.programs.untilAsync(() => offers.length === 1, "The listener did not get a steering offer.");
       const offered = offers[0];
       const withImage = await offered?.(new TurnSteer("See this", [image]));
       const taking = offered?.(new TurnSteer("Look again", [notes]));
-      await Wait.until(() => offers.length === 2, "The second steering offer did not come.");
+      await host.programs.untilAsync(() => offers.length === 2, "The second steering offer did not come.");
       writeFileSync(host.directory.resolve("chat", "steer-released.txt"), "");
       const taken = await taking;
       const result = await running;

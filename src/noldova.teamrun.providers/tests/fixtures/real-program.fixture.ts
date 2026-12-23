@@ -19,6 +19,7 @@ export class RealProgram {
   private readonly program: ChildProcess | StartedProcess;
   private errors: string = String.empty;
   private ending: string | null = null;
+  private endedWell: boolean = false;
 
   public constructor(program: ChildProcess | StartedProcess) {
     this.program = program;
@@ -33,6 +34,10 @@ export class RealProgram {
 
   public get state(): string {
     return this.ending ?? `The program still runs. ${this.written}`;
+  }
+
+  public get hasFailed(): boolean {
+    return !Object.isNull(this.ending) && !this.endedWell;
   }
 
   private get written(): string {
@@ -55,6 +60,7 @@ export class RealProgram {
     for (const stream of [this.program.stdout, this.program.stderr])
       if (stream?.readableFlowing === true)
         await ProgramOutput.readRestAsync(stream);
+    this.endedWell = code === 0;
     this.ending ??= `The program ended first, with ${Object.isNull(code) ? `signal ${String(signal)}` : `exit code ${String(code)}`}. ${this.written}`;
   }
 }

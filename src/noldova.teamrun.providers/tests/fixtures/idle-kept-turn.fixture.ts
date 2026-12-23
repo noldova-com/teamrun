@@ -16,7 +16,7 @@ export class IdleKeptTurn {
   public static async runAsync(adapter: IProviderAdapter, request: TurnRequest, listener: RecordingTurnListener, idleTimer: ManualTimer): Promise<TurnResult> {
     const begun = idleTimer.begun;
     const result = await adapter.runTurn(request, listener, new AbortController().signal);
-    await Wait.until(() => idleTimer.begun > begun, "The session was not kept for the idle limit.");
+    await Wait.reachAsync(() => idleTimer.begun > begun, "The session was not kept for the idle limit.");
     return result;
   }
 }

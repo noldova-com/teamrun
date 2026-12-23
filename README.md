@@ -865,9 +865,9 @@ A row that names a call after the file, as "`file`, only `call`", lets that file
 | `src/noldova.teamrun.providers/tests/fixtures/fake-codex-app-server.fixture.ts` | When a test tells it to, the fake app-server stays alive for at most a minute after its input closes, so the test reaches the stop grace; or it answers a turn's start late, so the test can interrupt first; or it holds a `--version` read until the test releases it, for at most a minute; or it holds `initialize` unanswered, for at most a minute, until the adapter stops it; or it ends a background task 20 ms after listing it, so the command outlives its turn. |
 | `src/noldova.teamrun.providers/tests/fixtures/wait.fixture.ts` | Between checks of a condition, and in `delay`, which the delta stream test uses to show that a flushed stream reports nothing more, the Copilot adapter test to show that an unanswered session delete logs nothing before its grace elapses on its timer, the Pi auth file test to show that a change waits while Pi's lock is held, and the Pi API keys test to show that closing waits for a release and a drop under way. |
 | `src/noldova.teamrun.providers/tests/services/process/abort-timer.test.ts` | Past the timers' 10 ms, to show that disposed timers never fire. |
+| `src/noldova.teamrun.runtime/tests/fixtures/process-trees.fixture.ts` | Between checks, 50 ms apart, of a background task's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 | `src/noldova.teamrun.runtime/tests/fixtures/updates/sample-clock.fixture.ts`, only `setTimeout(resolve, milliseconds)` | The update test waits for a sample's chats to settle until 20 seconds after the test started; if their work never ends, this timer ends the wait, so the test names the release and the chat before the runner's limit. Its own test steps a clock instead. |
 | `src/noldova.teamrun.runtime/tests/services/mcp-http-endpoint.test.ts` | Gives a tool call at most 5 seconds to be aborted after its connection drops, so the test fails with that reason rather than at the runner's timeout. |
-| `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background task's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 
 The check reads each test file with the TypeScript parser and treats these as fixed pauses, never text in strings or comments:
 
@@ -878,6 +878,9 @@ The check reads each test file with the TypeScript parser and treats these as fi
 A providers test that waits for a real program it started doesn't judge by a clock, since a busy machine starts programs late.
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.
 `Wait.reachAsync`, from the `wait.fixture.ts` beside it, waits the same way where the test has no program to watch, such as for a process to be gone.
+Where a test host starts the programs, its `programs.untilAsync` does this for all of them, and a program that ends well or was asked to stop doesn't fail the wait.
+`programs.reachAsync` is for a test that makes a program fail on purpose.
+In the runtime package, `ProcessTrees` waits this way for the process trees of a chat's commands.
 The fake ACP agent, `fake-acp-agent.fixture.ts`, imports no TeamRun package, not even through another fixture: the adapter tests start it hundreds of times, and each start would load the package again, which takes about a second on Windows.
 If the runner's limit ends the test first, the run writes at its end what each open wait waited for, and whether its program still ran or how it ended, with its errors.
 
