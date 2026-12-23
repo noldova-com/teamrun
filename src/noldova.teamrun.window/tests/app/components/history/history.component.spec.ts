@@ -744,6 +744,8 @@ describe("HistoryComponent", () => {
     it.each([
       { onlyLast: true, received: false, answered: false },
       { onlyLast: false, received: false, answered: false },
+      { onlyLast: true, received: true, answered: true },
+      { onlyLast: true, received: true, answered: false },
       { onlyLast: false, received: true, answered: true },
       { onlyLast: false, received: true, answered: false }
     ])("keeps the earlier files card still when steering a running reply (last text only $onlyLast, received $received, answered $answered)",
@@ -756,21 +758,28 @@ describe("HistoryComponent", () => {
         const failed = [{ name: "Bob", status: MessageStatus.Failed, text: null, ...ending }];
         const wake = received ? new MessageDetail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c2", wakeReplies: failed }, WakeChat.at(2))
           : Required.of(reply.details[0]);
-        arrived[2] = reply.withStatus(MessageStatus.Running, null).withDetails([wake]);
+        const running = reply.withStatus(MessageStatus.Running, null).withDetails([wake]);
+        arrived[2] = running;
         await feed.showAsync("c3");
         const card = (): Element => Required.of(feed.element().querySelector(".reply-files"));
         await Wait.until(() => expect(card().checkVisibility()).toBe(true));
         await feed.settleAsync();
         const top = card().getBoundingClientRect().top;
         await steering.updateAsync(steer, EventName.MessageCreated);
-        await steering.updateAsync(reply.withDetails([wake, SteeredMessage.text(1, "After the steer.", 36)]), EventName.MessageUpdated);
+        await Wait.until(() => expect(steering.steered()).not.toBeNull());
         await feed.settleAsync();
-        expect(Math.abs(card().getBoundingClientRect().top - top)).toBeLessThan(1);
+        const afterSteer = card().getBoundingClientRect().top;
+        await steering.updateAsync(running.withDetails([wake, SteeredMessage.text(1, "After the steer.", 36)]), EventName.MessageUpdated);
+        await Wait.until(() => expect(feed.element().textContent).toContain("After the steer."));
+        await feed.settleAsync();
+        const afterText = card().getBoundingClientRect().top;
+        expect(Math.abs(afterSteer - top)).toBeLessThan(1);
+        expect(Math.abs(afterText - top)).toBeLessThan(1);
         const cards = feed.element().querySelectorAll(".reply-files");
         expect(cards).toHaveLength(1);
         expect(cards[0]?.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe("before");
         expect(SteeredMessage.isAbove(cards[0], steering.steered())).toBe(true);
-        if (received && !answered) {
+        if (!onlyLast && received && !answered) {
           const line = feed.element().querySelector("nol-teamrun-wake-line");
           expect(SteeredMessage.isAbove(cards[0], line)).toBe(true);
           expect(SteeredMessage.isAbove(line, steering.steered())).toBe(true);
