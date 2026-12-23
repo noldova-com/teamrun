@@ -189,6 +189,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
+  public registerUnsavedText(): () => void {
+    throw new Error("The fixture registers no unsaved text.");
+  }
+
   public registerSelectionSource(_element: HTMLElement, _source: ISelectionSource): () => void {
     throw new Error("The fixture registers no selection sources.");
   }

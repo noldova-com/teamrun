@@ -35,7 +35,8 @@ export class ChatScratchService implements IChatScratchService {
   private readonly trash: IScratchTrash | null;
   private readonly log: ILog | null;
   private readonly timer: ITimer;
-  private readonly meter: ScratchMeter = new ScratchMeter();
+  private readonly chatMeter: ScratchMeter = new ScratchMeter();
+  private readonly itemMeter: ScratchMeter = new ScratchMeter();
   private readonly sizes: Map<string, CountedSize> = new Map();
   private cleanings: number = 0;
 
@@ -97,12 +98,12 @@ export class ChatScratchService implements IChatScratchService {
     if (Object.isNull(folder))
       return 0;
     if (!Object.isNull(params.name))
-      return await this.meter.measureAsync(join(folder, params.name), signal);
+      return await this.itemMeter.measureAsync(join(folder, params.name), signal);
     const kept = this.sizes.get(params.chatId);
     if (!Object.isUndefined(kept) && this.timer.now() - kept.countedAt < Resources.scratchSizeKeptTime)
       return kept.size;
     const cleanings = this.cleanings;
-    const size = await this.meter.measureAsync(folder, signal);
+    const size = await this.chatMeter.measureAsync(folder, signal);
     if (cleanings === this.cleanings)
       this.sizes.set(params.chatId, new CountedSize(size, this.timer.now()));
     return size;
