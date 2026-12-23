@@ -448,17 +448,14 @@ describe("ConversationComponent", () => {
         viewport().scrollTop = viewport().scrollHeight;
         await settle();
       };
-      const press = async (selector: string): Promise<void> => {
-        await Wait.until(() => expect(element().querySelector(selector)).not.toBeNull());
-        Required.of(element().querySelector<HTMLElement>(selector)).click();
+      const pressIfShown = async (selector: string): Promise<void> => {
+        element().querySelector<HTMLElement>(selector)?.click();
         await settle();
       };
       const openSteps = async (): Promise<void> => {
-        await press(".activity-toggle");
-        if (!Object.isNull(element().querySelector(".step-live-toggle")))
-          await press(".step-live-toggle");
-        if (!Object.isNull(element().querySelector(".call-row[aria-expanded=true]")))
-          await press(".call-row[aria-expanded=true]");
+        await Wait.until(() => expect(element().querySelector(".activity-toggle, .run-toggle, .step-live-toggle")).not.toBeNull());
+        for (const selector of [".activity-toggle[aria-expanded=false]", ".step-live-toggle[aria-expanded=false]", ".run-toggle[aria-expanded=false]", ".call-row[aria-expanded=true]"])
+          await pressIfShown(selector);
         await Wait.until(() => expect(element().querySelectorAll(".call-title").length).toBeGreaterThan(1));
         await settle();
       };
@@ -483,8 +480,10 @@ describe("ConversationComponent", () => {
         shown.set(true);
         if (opened)
           await openSteps();
-        else if (count > 0)
-          await press(".line-waiting");
+        else if (count > 0) {
+          await Wait.until(() => expect(element().querySelector(".line-waiting")).not.toBeNull());
+          await pressIfShown(".line-waiting");
+        }
         await Wait.until(() => expect(waitingNames()).toHaveLength(count));
         await settle();
         await scrollToEnd();
