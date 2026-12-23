@@ -39,7 +39,7 @@ export class StoppedBackupNoticeTests {
       Assert.areEqual("teamrun.backupsStopped|No new backups are made|The last backup is from Dec 20, 2026, 5:20 PM. 3 older backups are kept, since they have saved data "
         + "that is missing now. New backups are made again once you let them go.", [shown?.kind.text, shown?.title, shown?.text].join("|"));
       Assert.areEqual("Let them go teamrun.letBackupsGo|Show in folder teamrun.showKeptBackup",
-        shown?.actions.map(t => `${t.title} ${t.run.command.text}`).join("|"));
+        shown?.actions.map(t => `${t.title} ${t.command.name.text}`).join("|"));
       answer(context, null, []);
       await notice.refreshAsync();
       counts.push(context.shownNotices().length);

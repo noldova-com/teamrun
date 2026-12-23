@@ -627,7 +627,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("shows the newest daily backup, selected, in the system's file manager, and the database's folder while there is none", async () => {
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     await load(t => t.answer(MethodName.DataFolderRead, () => folder.toJson())
       .answer(MethodName.DailyBackupRead, () => new DailyBackup("/data/backups/b.sqlite", "2026-12-22T17:20:00.000Z", 1, null).toJson()));
     const show = command(Resources.showBackupsFolderCommand);
