@@ -135,13 +135,13 @@ export class WorkLines {
     this.source.revision();
     return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
   });
-  private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() =>
-    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => WorkLines.lastOf(t) + 1)));
+  private readonly runsAbove: Signal<ReadonlyMap<number, WorkRun>> = computed(() =>
+    new Map([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => [this.shownFrom(WorkLines.lastOf(t) + 1, 1), t])));
   private readonly runsBelow: Signal<ReadonlyMap<number, WorkRun>> = computed(() => {
     const below = new Map<number, WorkRun>();
     for (const run of new Set(this.runs().values()))
       if (!this.isAway(run) && !this.startsOnReplyAbove(run))
-        below.set(this.sequenceAbove(run), run);
+        below.set(this.shownFrom(Math.min(...run.messages.map(t => t.sequence)) - 1, -1), run);
     return below;
   });
   private readonly waitingRuns: Signal<readonly WorkRun[]> = computed(() => [...new Set(this.runs().values())].filter(t => t.waiting.length > 0));
@@ -212,7 +212,7 @@ export class WorkLines {
   }
 
   public isAfterRun(message: Message): boolean {
-    return this.nextSequences().has(message.sequence);
+    return !Object.isNull(this.runBefore(message));
   }
 
   public isUnderLine(message: Message): boolean {
@@ -226,6 +226,10 @@ export class WorkLines {
 
   public editsOf(message: Message): readonly FileEdit[] {
     return this.reasons.editsOf(message);
+  }
+
+  public runBefore(message: Message): WorkRun | null {
+    return this.runsAbove().get(message.sequence) ?? null;
   }
 
   public runAfter(message: Message): WorkRun | null {
@@ -361,11 +365,11 @@ export class WorkLines {
       && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
   }
 
-  private sequenceAbove(run: WorkRun): number {
-    let above = Math.min(...run.messages.map(t => t.sequence)) - 1;
-    for (let row = this.source.heldAt(above); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.heldAt(above))
-      above--;
-    return above;
+  private shownFrom(sequence: number, step: number): number {
+    let shown = sequence;
+    for (let row = this.source.heldAt(shown); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.heldAt(shown))
+      shown += step;
+    return shown;
   }
 
   private rowAbove(sequence: number): Message | null {
