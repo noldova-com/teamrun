@@ -18,6 +18,7 @@ import { ControlledProcessTerminator } from "../../fixtures/controlled-process-t
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { HeldOutput } from "../../fixtures/held-output.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -123,7 +124,7 @@ export class NodeProcessStarterTests {
 
     const error = await Assert.throwsAsync(() => child.stopAsync(), InvalidOperationException);
     const hadExited = child.hasExited;
-    process.kill(Number(child.pid), "SIGKILL");
+    TestProgram.end(Number(child.pid), "SIGKILL");
     await closed;
 
     Assert.areEqual(Resources.formatProcessOutlivedKill(Number(child.pid), Resources.processStopGrace), error.message);
@@ -215,7 +216,7 @@ export class NodeProcessStarterTests {
     const [error] = await once(child, "error");
     const processId = Number(terminator.child?.pid);
     const hadExited = child.hasExited;
-    process.kill(processId, "SIGKILL");
+    TestProgram.end(processId, "SIGKILL");
     const message = `${Resources.processSecretSpent} ${Resources.formatProcessOutlivedKill(processId, Resources.processStopGrace)}`;
 
     Assert.areEqual(message, error instanceof Error ? error.message : null);

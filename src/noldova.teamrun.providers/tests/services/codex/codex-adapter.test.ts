@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -45,6 +45,7 @@ import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { ScriptedResponsesServer } from "../../fixtures/scripted-responses-server.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { TokenRecordingTurnListener } from "../../fixtures/token-recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
@@ -4498,7 +4499,7 @@ export class CodexAdapterTests {
       const atOnce = held().length;
       threads.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
       const results = await running;
-      const areHeld = CodexAdapterTests.idsIn(holders).every(t => process.kill(t, 0));
+      const areHeld = CodexAdapterTests.idsIn(holders).every(t => TestProgram.runs(t));
 
       Assert.areEqual(Resources.codexTrialLimit, atOnce);
       Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
@@ -4507,7 +4508,7 @@ export class CodexAdapterTests {
     }
     finally {
       await adapter.shutdown();
-      CodexAdapterTests.idsIn(holders).forEach(t => process.kill(t));
+      CodexAdapterTests.idsIn(holders).forEach(t => TestProgram.end(t));
     }
   }
 
@@ -4535,7 +4536,7 @@ export class CodexAdapterTests {
       const before = [waiting.length, host.programs.started.length, waiting.filter(isHeld).length];
       const trial = host.programs.started[1];
       Assert.isDefined(trial);
-      process.kill(trial.processId, "SIGKILL");
+      TestProgram.end(trial.processId, "SIGKILL");
       const results = await all;
 
       Assert.areEqual(JSON.stringify([1, 5, 0]), JSON.stringify(before));
@@ -4596,7 +4597,7 @@ export class CodexAdapterTests {
     rmSync(heldMark);
     const shared = host.programs.started[0];
     Assert.isDefined(shared);
-    process.kill(shared.processId);
+    TestProgram.end(shared.processId);
     await Wait.untilOrSettled(() => existsSync(heldMark), running);
     const clients = adapter.clientCount;
     const ending = end === "shutdown" ? adapter.shutdown() : adapter.releaseProviderAsync(end === "release" ? provider : host.createProvider("acc-2", "other"));
@@ -4633,7 +4634,7 @@ export class CodexAdapterTests {
     rmSync(heldMark);
     const shared = host.programs.started[0];
     Assert.isDefined(shared);
-    process.kill(shared.processId);
+    TestProgram.end(shared.processId);
     await Wait.untilOrSettled(() => existsSync(heldMark), running);
     stop.abort();
     const result = await running;
@@ -4668,7 +4669,7 @@ export class CodexAdapterTests {
     writeFileSync(initialization, "fail\n");
     const shared = host.programs.started[0];
     Assert.isDefined(shared);
-    process.kill(shared.processId);
+    TestProgram.end(shared.processId);
     await Wait.untilOrSettled(() => starter.stopsAsked === 1, running);
     writeFileSync(initialization, "ok\n");
     release.resolve();
@@ -4703,14 +4704,14 @@ export class CodexAdapterTests {
       await CodexAdapterTests.triedAsync(provider, thread, 1, others);
     const shared = host.programs.started[0];
     Assert.isDefined(shared);
-    process.kill(shared.processId);
+    TestProgram.end(shared.processId);
     await Wait.untilOrSettled(() => held.every(t => existsSync(join(provider.profileDir, `${t}.held`))), others);
     const last = run("steps-3-wait");
     await CodexAdapterTests.triedAsync(provider, "steps-3-wait", 1, last);
     writeFileSync(initialization, "fail\n");
     const next = host.programs.started[3];
     Assert.isDefined(next);
-    process.kill(next.processId);
+    TestProgram.end(next.processId);
     const result = await last;
     const started = host.programs.started.length;
     writeFileSync(initialization, "ok\n");
@@ -6365,7 +6366,7 @@ export class CodexAdapterTests {
   }
 
   private static idsIn(path: string): readonly number[] {
-    return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").map(Number) : [];
+    return existsSync(path) ? readdirSync(path).filter(t => t.endsWith(".id")).map(t => TestProgram.readId(join(path, t))) : [];
   }
 
   private static resumeNotesOf(listener: RecordingTurnListener): readonly string[] {

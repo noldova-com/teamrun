@@ -17,6 +17,7 @@ import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testin
 import { GitIgnores, type IgnoredPaths, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 
 @TestClass
 export class GitIgnoresTests {
@@ -215,17 +216,17 @@ export class GitIgnoresTests {
     const programs = join(directory.path, "programs");
     const holder = join(directory.path, "holder");
     mkdirSync(programs);
-    writeFileSync(join(programs, "git"), `#!/bin/sh\nsleep 90 &\nprintf %s $! > "${holder}"\necho 0123456789\n`, { mode: 0o755 });
+    writeFileSync(join(programs, "git"), `#!/bin/sh\nsleep 90 &\nprintf %s $! > "${holder}.part"\nmv "${holder}.part" "${holder}"\necho 0123456789\n`, { mode: 0o755 });
 
     let isBefore: boolean;
     let isHeld: boolean;
     try {
       isBefore = await GitIgnoresTests.withVariableAsync("PATH", [programs, process.env["PATH"]].join(delimiter),
         () => new GitIgnores().hasHistoryBeforeAsync(directory.path, Date.UTC(2100, 0), new AbortController().signal));
-      isHeld = process.kill(Number(readFileSync(holder, "utf8")), 0);
+      isHeld = TestProgram.runs(TestProgram.readId(holder));
     }
     finally {
-      process.kill(Number(readFileSync(holder, "utf8")));
+      TestProgram.end(TestProgram.readId(holder));
     }
 
     Assert.areEqual("true true", `${isBefore} ${isHeld}`);

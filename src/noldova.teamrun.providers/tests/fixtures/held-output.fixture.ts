@@ -6,23 +6,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 
 import { ProcessCommand } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
+import { TestProgram } from "./test-program.fixture.js";
 
 export class HeldOutput implements Disposable {
   public static readonly LENGTH: number = 3_000_000;
   public static readonly END: string = "END";
   private static readonly SCRIPT: string = `const { spawn } = require("node:child_process");
-const { writeFileSync } = require("node:fs");
+const { renameSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { cwd: require("node:os").tmpdir(), detached: true,
   stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
 holder.unref();
 holder.once("spawn", () => {
-  writeFileSync(join(__dirname, "holder"), String(holder.pid));
+  writeFileSync(join(__dirname, "holder.part"), String(holder.pid));
+  renameSync(join(__dirname, "holder.part"), join(__dirname, "holder"));
   process.stdin.destroy();
   process.stdout.write("x".repeat(${String(HeldOutput.LENGTH)}) + "${HeldOutput.END}");
 });
@@ -41,16 +43,16 @@ holder.once("spawn", () => {
   }
 
   public get isHeld(): boolean {
-    return process.kill(this.holder, 0);
+    return TestProgram.runs(this.holder);
   }
 
   private get holder(): number {
-    return Number(readFileSync(this.directory.resolve("holder"), "utf8"));
+    return TestProgram.readId(this.directory.resolve("holder"));
   }
 
   public [Symbol.dispose](): void {
     if (existsSync(this.directory.resolve("holder")))
-      process.kill(this.holder);
+      TestProgram.end(this.holder);
     this.directory[Symbol.dispose]();
   }
 }

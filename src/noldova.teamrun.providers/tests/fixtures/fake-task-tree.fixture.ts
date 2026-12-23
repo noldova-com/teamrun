@@ -10,6 +10,8 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { TestProgram } from "./test-program.fixture.js";
+
 export type FakeTaskTreeMode = "follow" | "sequence" | "stay";
 
 export class FakeTaskTree {
@@ -19,7 +21,7 @@ export class FakeTaskTree {
   }
 
   public static read(pidFile: string): number[] {
-    return existsSync(pidFile) ? readFileSync(pidFile, "utf8").trim().split("\n").filter(t => t.length !== 0).map(Number) : [];
+    return existsSync(pidFile) ? readFileSync(pidFile, "utf8").split("\n").slice(0, -1).map(t => TestProgram.idOf(t)) : [];
   }
 
   public static runs(processId: number): boolean {
@@ -37,7 +39,7 @@ export class FakeTaskTree {
   public static endAll(pidFile: string): void {
     for (const processId of FakeTaskTree.read(pidFile))
       try {
-        process.kill(processId, "SIGKILL");
+        TestProgram.end(processId, "SIGKILL");
       }
       catch {
         continue;

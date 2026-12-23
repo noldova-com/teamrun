@@ -16,6 +16,7 @@ import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { OpenPrograms } from "./open-programs.fixture.js";
+import { TestProgram } from "./test-program.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 @TestClass
@@ -57,7 +58,7 @@ export class OpenProgramsTests {
       await Wait.until(() => !Object.isNull(program.exitCode), "The program didn't end.");
       const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
       Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended with 0, its output is still open)`, error.message);
-    }, () => process.kill(Number(String(holder)), "SIGKILL"), () => Wait.within(closed, 5_000, () => "The program's output didn't close."));
+    }, () => TestProgram.end(TestProgram.idOf(String(holder)), "SIGKILL"), () => Wait.within(closed, 5_000, () => "The program's output didn't close."));
   }
 
   @TestMethod

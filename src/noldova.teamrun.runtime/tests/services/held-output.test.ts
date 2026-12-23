@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DataDirectory, OwnershipLock, ProcessSupervisor, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
@@ -18,6 +18,7 @@ import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+import { TestProgram } from "../fixtures/test-program.fixture.js";
 
 @TestClass
 export class HeldOutputTests {
@@ -40,10 +41,11 @@ export class HeldOutputTests {
     try {
       const result = await new CommandRunner(new RuntimeProcessStarter(context, directory.path, process.platform), 2 * HeldOutputTests.LENGTH)
         .run(new ProcessCommand(process.execPath, ["-e", HeldOutputTests.scriptOf(code, isDetached)]), process.env, null);
+      Assert.areEqual(code, result.exitCode);
       const [holder, body, end] = result.stdout.split(" ");
-      const wasHeld = HeldOutputTests.end(Number(holder));
+      const wasHeld = TestProgram.end(TestProgram.idOf(holder));
 
-      Assert.areEqual(JSON.stringify([code, HeldOutputTests.LENGTH, "END"]), JSON.stringify([result.exitCode, body?.length, end]));
+      Assert.areEqual(JSON.stringify([HeldOutputTests.LENGTH, "END"]), JSON.stringify([body?.length, end]));
       Assert.isTrue(code !== 0 || wasHeld || process.platform === "win32", "The program left behind had ended before the result came.");
     }
     finally {
@@ -68,11 +70,12 @@ export class HeldOutputTests {
       const command = await new RuntimeCommandStarter(new RuntimeProcessStarter(context, directory.path, process.platform))
         .prepareAsync(`"${process.execPath}" command.cjs`);
       let output = "";
-      const exit = await command.start(directory.path, text => output += text, new AbortController().signal).exited;
+      const exit = await command.start(realpathSync.native(directory.path), text => output += text, new AbortController().signal).exited;
+      Assert.areEqual(JSON.stringify({ code, signal: null, error: null }), JSON.stringify(exit));
       const [holder, body, end] = output.split(" ");
-      const wasHeld = HeldOutputTests.end(Number(holder));
+      const wasHeld = TestProgram.end(TestProgram.idOf(holder));
 
-      Assert.areEqual(JSON.stringify([code, HeldOutputTests.LENGTH, "END"]), JSON.stringify([exit.code, body?.length, end]));
+      Assert.areEqual(JSON.stringify([HeldOutputTests.LENGTH, "END"]), JSON.stringify([body?.length, end]));
       Assert.isTrue(code !== 0 || wasHeld || process.platform === "win32", "The program left behind had ended before the command did.");
     }
     finally {
@@ -89,14 +92,5 @@ export class HeldOutputTests {
         process.exitCode = ${String(code)};
         process.stdout.write(holder.pid + " " + "x".repeat(${String(HeldOutputTests.LENGTH)}) + " END");
       });`;
-  }
-
-  private static end(processId: number): boolean {
-    try {
-      return process.kill(processId);
-    }
-    catch {
-      return false;
-    }
   }
 }

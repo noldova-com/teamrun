@@ -21,6 +21,7 @@ import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -205,25 +206,16 @@ export class GeneralAcpAdapterTests {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     const listener = GeneralAcpAdapterTests.running();
-    const runs = (processId: number): boolean => {
-      try {
-        process.kill(processId, 0);
-        return true;
-      }
-      catch {
-        return false;
-      }
-    };
 
     try {
       await adapter.runTurn(host.request("terminal-fork"), listener, new AbortController().signal);
       const [, child, root] = /child (\d+) root (\d+)/u.exec(listener.taskOutputs.map(t => t.text).join("")) ?? [];
-      const [childId, rootId] = [Number(child), Number(root)];
+      const [childId, rootId] = [TestProgram.idOf(child), TestProgram.idOf(root)];
       writeFileSync(join(host.directory.path, "finish.txt"), "0");
-      await Wait.until(() => !runs(rootId), "The command's first process never exited.");
+      await Wait.until(() => !TestProgram.runs(rootId), "The command's first process never exited.");
       await Wait.until(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
       await adapter.shutdown();
-      await Wait.until(() => !runs(childId), "The forked child still ran after the chat's end.");
+      await Wait.until(() => !TestProgram.runs(childId), "The forked child still ran after the chat's end.");
       Assert.areEqual(JSON.stringify([1, BackgroundTaskStatus.Completed]), JSON.stringify([listener.taskStarts.length, listener.taskEnds[0]?.status]));
     }
     finally {
@@ -239,32 +231,23 @@ export class GeneralAcpAdapterTests {
     const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path), host.starter,
       host.timings, null, host.timer, host.idleTimer, host.realTree());
     const listener = GeneralAcpAdapterTests.running();
-    const runs = (processId: number): boolean => {
-      try {
-        process.kill(processId, 0);
-        return true;
-      }
-      catch {
-        return false;
-      }
-    };
 
     try {
       const first = await adapter.runTurn(host.request("terminal-fork"), listener, new AbortController().signal);
-      const childId = Number(/child (\d+)/u.exec(listener.taskOutputs.map(t => t.text).join(""))?.[1]);
+      const childId = TestProgram.idOf(/child (\d+)/u.exec(listener.taskOutputs.map(t => t.text).join(""))?.[1]);
       writeFileSync(join(host.directory.path, "finish.txt"), "0");
       await Wait.until(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
       const agents = host.programs.started.length;
       for (let turn = 0; turn < 2; turn++)
         await adapter.runTurn(host.request(later, first.nativeSessionId), listener, new AbortController().signal);
-      const kept = [host.programs.started.length - agents, runs(childId)];
+      const kept = [host.programs.started.length - agents, TestProgram.runs(childId)];
       if (later === "complete") {
         await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
         host.idleTimer.advance(host.timings.idleLimit);
       }
       else
         await adapter.shutdown();
-      await Wait.until(() => !runs(childId), "The forked child still ran after the session's end.");
+      await Wait.until(() => !TestProgram.runs(childId), "The forked child still ran after the session's end.");
 
       Assert.areEqual(JSON.stringify([later === "complete" ? 0 : 2, true]), JSON.stringify(kept));
     }
@@ -277,7 +260,7 @@ export class GeneralAcpAdapterTests {
   public async stopsItsTerminalsWhenTheAgentEndsAndAtShutdownEvenWhenEndingTheirTreesFails(): Promise<void> {
     await using host = new GrokTestHost();
     const tree: IProcessTree = { endTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(), endLeftovers: () => Promise.resolve(),
-      endOwnTree: processId => { process.kill(processId); return Promise.reject(new Error("The listing failed.")); } };
+      endOwnTree: processId => { TestProgram.end(processId); return Promise.reject(new Error("The listing failed.")); } };
     const adapter = new AcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path), host.info,
       host.programs.wrap(host.starter), host.timings, host.timer, null, null, tree);
     const listener = GeneralAcpAdapterTests.running();

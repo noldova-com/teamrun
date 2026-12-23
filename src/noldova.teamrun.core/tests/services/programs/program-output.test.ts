@@ -15,6 +15,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProgramOutput, Resources } from "@noldova/teamrun.core";
 
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
+
 @TestClass
 export class ProgramOutputTests {
   private static readonly LENGTH: number = 3_000_000;
@@ -35,8 +37,8 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
     await ProgramOutput.readRestAsync(program.stdout);
 
     const [holder, body, end] = output.split(" ");
-    const isHeld = process.kill(Number(holder), 0) && !program.stdout.readableEnded;
-    process.kill(Number(holder));
+    const isHeld = TestProgram.runs(TestProgram.idOf(holder)) && !program.stdout.readableEnded;
+    TestProgram.end(TestProgram.idOf(holder));
     program.stdout.destroy();
     Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END", true]), JSON.stringify([body?.length, end, isHeld]));
   }
