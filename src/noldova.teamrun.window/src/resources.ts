@@ -513,6 +513,7 @@ export class Resources {
   public static readonly pinnedChatsField: string = "pinnedChats";
   public static readonly projectOrderField: string = "projectOrder";
   public static readonly chatOrderField: string = "chatOrder";
+  public static readonly organizationOrderField: string = "organizationOrder";
   public static readonly collapsedGroupsField: string = "collapsedGroups";
   public static readonly collapsedDepartmentsField: string = "collapsedDepartments";
   public static readonly organizationCardsShowField: string = "cardsShow";
@@ -3562,6 +3563,10 @@ export class Resources {
 
   public static formatOrganizationChatKey(organizationId: string, teammateId: string): string {
     return `${organizationId}/${teammateId}`;
+  }
+
+  public static formatDepartmentsKey(organizationId: string): string {
+    return `departments:${organizationId}`;
   }
 
   public static formatOrganizationExplorerKey(organizationId: string): string {
