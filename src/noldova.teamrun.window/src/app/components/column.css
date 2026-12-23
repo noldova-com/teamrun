@@ -13,10 +13,12 @@
   --nol-teamrun-avatar-gap: var(--nol-space-3);
   --nol-teamrun-column-min-side: calc(var(--nol-teamrun-avatar-gap) + var(--nol-avatar) + var(--nol-teamrun-avatar-gap));
   --nol-teamrun-column-side: max(var(--nol-teamrun-column-min-side), calc((100cqw - var(--nol-teamrun-column-width)) / 2));
+  --nol-teamrun-box-side: clamp(var(--nol-teamrun-avatar-gap), var(--nol-teamrun-column-min-side) + (100cqw - var(--nol-teamrun-wide-from, 34rem)) * 10000, var(--nol-teamrun-column-min-side));
+  --nol-teamrun-column-end: max(var(--nol-teamrun-box-side), calc((100cqw - var(--nol-teamrun-column-width)) / 2));
   --nol-teamrun-message-end: calc(var(--nol-message-block-gap) + var(--nol-text-message) * var(--nol-line-message) - 1cap + var(--nol-icon));
 }
 
 :host(.nol-teamrun-column) {
   max-width: var(--nol-teamrun-column-width);
-  margin-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-side) - (100cqw - 100%));
+  margin-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-end) - (100cqw - 100%));
 }

@@ -221,7 +221,7 @@ describe("HistoryComponent with a line of another teammate's work under a name",
 
     it("moves nothing of a finished line when the pointer comes to it", async () => {
       feed.replyWith(answered, 2).lasted(40);
-      await openAsync(300, 40);
+      await openAsync(260, 40);
       const read = (): readonly unknown[] => [shownWords(), boxOf(".work-head .sent-toggle").left,
         boxOf(".work-head .sent-toggle").right, boxOf(".work-head .sent-chevron").left];
       const rested = read();
