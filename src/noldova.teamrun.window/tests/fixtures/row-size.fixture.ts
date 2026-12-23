@@ -20,4 +20,12 @@ export class RowSize {
   public static expectGap(upper: Element, lower: Element): void {
     AppearanceFixture.expectPixels(lower.getBoundingClientRect().top - upper.getBoundingClientRect().bottom, AppearanceFixture.measureLook("row-gap"));
   }
+
+  public static expectGapAnswers(upper: Element, lower: Element): void {
+    upper.scrollIntoView({ block: "center" });
+    const box = upper.getBoundingClientRect();
+    const middle = (box.bottom + lower.getBoundingClientRect().top) / 2;
+    const reached = [box.left + 1, box.left + box.width / 2, box.right - 1].map(t => document.elementFromPoint(t, middle));
+    expect(reached.map(t => upper.contains(t) || lower.contains(t))).toEqual([true, true, true]);
+  }
 }

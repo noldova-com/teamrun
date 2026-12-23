@@ -56,6 +56,7 @@
 }
 
 .tasks-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--nol-space-1);
@@ -69,6 +70,14 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.tasks-toggle::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: calc(var(--nol-row-gap) / 2);
+  content: "";
 }
 
 .tasks-toggle:is(:focus-visible, [data-nol-state="Focus"]) {

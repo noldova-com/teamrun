@@ -26,6 +26,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
@@ -1023,6 +1024,16 @@ describe("ActivityBlockComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("puts the steps' rows the kit's row gap apart and gives that gap to a row, so no click between two steps is lost", () => {
+      const rows = [...(render(new ReplyExpansion(), steps).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li > button.call-row")];
+
+      expect(rows.length).toBeGreaterThan(1);
+      for (const [index, row] of rows.slice(1).entries()) {
+        RowSize.expectGap(rows[index]!, row);
+        RowSize.expectGapAnswers(rows[index]!, row);
+      }
+    });
 
     it("gives the line of a step TeamRun can't read the height of a closed step, so its text stands as far from the step above", () => {
       const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];

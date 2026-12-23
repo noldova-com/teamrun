@@ -1426,6 +1426,7 @@ describe("ProjectsViewComponent", () => {
           RowSize.expectCorners(row);
         }
         RowSize.expectGap(newChat, openFolder);
+        RowSize.expectGapAnswers(newChat, openFolder);
         RowSize.expectGap(header(Resources.projectsViewTitle), project);
         RowSize.expectGap(chatsHeader, first);
         RowSize.expectGap(first, next);
