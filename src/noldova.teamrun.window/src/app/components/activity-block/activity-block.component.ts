@@ -77,6 +77,8 @@ export class ActivityBlockComponent implements OnInit {
   private initialTitles: ReadonlySet<string> = new Set();
   private wasStreaming: boolean = false;
   private sizing: ResizeObserver | null = null;
+  private pressedStep: string | null = null;
+  private bareStep: string | null = null;
 
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly entries: InputSignal<readonly ActivityEntry[]> = input.required<readonly ActivityEntry[]>();
@@ -211,9 +213,11 @@ export class ActivityBlockComponent implements OnInit {
     afterRenderEffect(() => {
       const rows = this.wholeRows();
       const opened = this.openedRows();
+      const isPartial = this.partial();
       untracked(() => {
         this.measure(rows);
         this.closeBare(opened);
+        this.keepFocus(isPartial);
       });
     });
     effect(onCleanup => {
@@ -284,12 +288,34 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   private closeBare(opened: readonly ActivityRow[]): void {
-    const bare = this.host.offsetWidth === 0 ? [] : opened.filter(t => !Object.isNull(t.call) && !this.opensBody(t.call, t)).map(t => this.sequenceOf(t.key));
-    if (bare.length === 0)
+    const rows = this.host.offsetWidth === 0 ? [] : opened.filter(t => !Object.isNull(t.call) && !this.opensBody(t.call, t));
+    if (rows.length === 0)
       return;
+    const bare = rows.map(t => this.sequenceOf(t.key));
     if (!this.formatter.isActive(this.message()))
-      this.expansion().activityBare.update(t => new Set([...t, ...bare]));
+      this.expansion().activityBare.update(t => new Set([...t, ...rows.filter(u => u.call?.hasEnded).map(u => this.sequenceOf(u.key))]));
     this.expansion().activity.update(t => new Set([...t].filter(u => !bare.includes(u))));
+    this.bareStep = rows.find(t => t.key === this.pressedStep)?.key ?? null;
+  }
+
+  private keepFocus(isPartial: boolean): void {
+    if (!isPartial)
+      this.pressedStep = null;
+    if (Object.isNull(this.bareStep))
+      return;
+    const row = this.rowOf(this.bareStep);
+    if (isPartial)
+      this.bareStep = null;
+    const owner = this.host.ownerDocument;
+    if (Object.isNull(row) || owner.activeElement !== owner.body)
+      return;
+    if (!(row instanceof HTMLButtonElement))
+      row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+  }
+
+  private rowOf(key: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`${Resources.formatStepSelector(this.sequenceOf(key))} > ${Resources.callRowSelector}`);
   }
 
   private saysWhole(row: ActivityRow, call: ToolCall): boolean {
@@ -314,8 +340,12 @@ export class ActivityBlockComponent implements OnInit {
   protected async toggleCall(row: ActivityRow, call: ToolCall): Promise<void> {
     const isOpening = this.partial() || !row.views.isExpanded(call);
     const load = this.beforeExpand();
-    if (isOpening && !Object.isNull(load) && !await load())
-      return;
+    const isFocused = this.rowOf(row.key) === this.host.ownerDocument.activeElement;
+    if (isOpening && !Object.isNull(load)) {
+      if (!await load())
+        return;
+      this.pressedStep = isFocused ? row.key : null;
+    }
     this.remember(call, row.views.withExpanded(call, isOpening));
   }
 

@@ -306,6 +306,24 @@ describe("ReplyHistoryRowComponent", () => {
     expect([context.count(MethodName.MessageDetails), context.count(MethodName.MessageDetailsAfter)]).toEqual([1, 0]);
   });
 
+  it.each([MessageStatus.Completed, MessageStatus.Running])("keeps the focus on a step opened by keyboard that has nothing to open, in a reply that is %s", async status => {
+    const reply = SampleData.withStatus(running(0), status, [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp),
+      ...running(2).details.slice(1)]);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    within(element(), "button.call-row").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(context.count(MethodName.MessageDetails)).toBe(1));
+    await settle(Required.of(reads[0]));
+    const isOffered = status === MessageStatus.Running;
+    await Wait.until(() => expect([element().querySelectorAll("button.call-row").length, history.expansionOf("r1").activity().size]).toEqual([isOffered ? 2 : 1, 0]));
+
+    await Wait.until(() => expect(document.activeElement).toBe(element().querySelector(".call-row")));
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe([...element().querySelectorAll("button.call-row")].at(-1));
+  });
+
   it("shows a finished reply's tokens, time and cost after its time in its header in the Activity panel only, and its time alone without figures", async () => {
     const reply = measured(MessageStatus.Completed);
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);

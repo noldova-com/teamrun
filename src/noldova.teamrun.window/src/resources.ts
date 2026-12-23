@@ -75,6 +75,7 @@ export class Resources {
   public static readonly callTitleSelector: string = ".call-title";
   public static readonly callArrowSelector: string = ".call-arrow";
   public static readonly callSelector: string = ".call";
+  public static readonly callRowSelector: string = ".call-row";
   public static readonly callRoomSelector: string = ".call-said";
   public static readonly runRoomSelector: string = ".nol-message-part";
   public static readonly workRoomSelector: string = ".work-said";

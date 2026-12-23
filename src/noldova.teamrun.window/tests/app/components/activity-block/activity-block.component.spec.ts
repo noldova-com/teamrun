@@ -18,6 +18,7 @@ import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldo
 import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { BareStepCase } from "../../../fixtures/bare-step-case.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -779,7 +780,7 @@ describe("ActivityBlockComponent", () => {
       expect([new CallRows(element).opened(), element.querySelector(".call-thought")]).toEqual([["false", null], null]);
     });
 
-    it.each([{ status: MessageStatus.Completed, again: null }, { status: MessageStatus.Running, again: "false" }])(
+    it.each([new BareStepCase(MessageStatus.Completed, null), new BareStepCase(MessageStatus.Running, "false")])(
       "closes an opened step whose details show nothing more, and offers it again only while the reply still works, in a reply that is $status", async ({ status, again }) => {
         const expansion = new ReplyExpansion();
         const fixture = renderHistory(expansion, SampleData.withStatus(failing, status, failing.details), () => Promise.resolve(true));
@@ -794,6 +795,27 @@ describe("ActivityBlockComponent", () => {
 
         expect([opened, left, rows.opened()]).toEqual([[2], [], ["false", again]]);
       });
+
+    it("offers a sub-agent that goes on after its reply has ended again, though it had nothing to show when it was opened", async () => {
+      const agent = (status: SubAgentStatus): MessageDetail => new MessageDetail(0, DetailKind.SubAgent, "One", new SubAgent("ta", null, "One", null, status, true).toJson(), SampleData.timestamp);
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [agent(SubAgentStatus.Running)]), () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      const rows = new CallRows(element);
+      await click(fixture, rows.toggle(0));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      const before = [[...expansion.activity()], rows.opened()];
+      const ended = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [agent(SubAgentStatus.Completed),
+        new MessageDetail(1, DetailKind.Note, "Found it.", { toolUseId: "ta" }, SampleData.timestamp)]);
+      fixture.componentRef.setInput("message", ended);
+      fixture.componentRef.setInput("entries", TestBed.inject(FormatterService).activity(ended));
+      fixture.componentRef.setInput("partial", true);
+      await fixture.whenStable();
+
+      expect(before).toEqual([[], [null]]);
+      expect(rows.opened()).toEqual(["false"]);
+    });
 
     it("offers a thought its row said whole again once a narrower view cuts it, and opens it by hand only", async () => {
       const expansion = new ReplyExpansion();
