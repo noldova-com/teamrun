@@ -51,6 +51,7 @@
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-header {
   min-height: var(--nol-row-height);
+  margin-block: 0;
   padding: 0;
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);

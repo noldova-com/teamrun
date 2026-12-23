@@ -1202,7 +1202,7 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(Number.parseFloat(padding.paddingTop), AppearanceFixture.measureLook("space-2"));
     });
 
-    it("gives up a plan header's time first, then the name and then the avatar as the Plans panel narrows to 10rem, each whole or left out, with the arrow and Copy whole at their place, and shortens only a status that doesn't fit alone", async () => {
+    it("gives up a plan header's time first, then the name and then the avatar as the Plans panel narrows to 9.5rem, each whole or left out, with the arrow and Copy whole at their place, and shortens only a status that doesn't fit alone", async () => {
       const replies = [PlanHeader.reply("r1", 6, 6), PlanHeader.reply("r2", 12, 24), PlanHeader.reply("r3", 0, 0, true), PlanHeader.reply("r4", 0, 0)];
       await create(new Map(), PlanHeader.reply("r0", 2, 2));
       fixture.componentRef.setInput("panel", ReplyPanel.Plan);
