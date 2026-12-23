@@ -108,8 +108,12 @@ export class CodexMovesTests {
     await this.pollAsync("c-1");
     await this.passQuietAsync();
     const polledAgain = this.offers();
+    const answer = Promise.withResolvers<void>();
+    this.answer = answer.promise;
     const ending = this.offer(1).move();
+    await this.settleAsync();
     await this.endAsync("c-1");
+    answer.resolve();
 
     Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([moved, await ending]));
     Assert.areEqual(JSON.stringify(["c-1", "c-1"]), JSON.stringify(afterTheMove));
