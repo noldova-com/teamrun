@@ -180,10 +180,14 @@ export class WorkLineComponent {
       return Resources.formatWorkSent(sent);
     if (commands === 0)
       return entries.reduce(first => first).lead;
-    const agents = new Set(entries.filter(t => t.isSubAgent).map(t => t.sourceKey)).size;
-    if (agents === 0)
+    const tasks = entries.filter(t => !Object.isNull(t.wakeKind));
+    if (tasks.length === 0)
       return Resources.formatWorkCommands(commands);
-    return agents === commands ? Resources.formatWorkSubAgents(agents) : Resources.formatWorkTasks(commands);
+    const running = tasks.filter(t => t.isRunning).length;
+    const agents = tasks.filter(t => t.wakeKind === ProtocolResources.wakeSubAgentTask).length;
+    const reminders = tasks.filter(t => t.wakeKind === ProtocolResources.wakeReminderTask).length;
+    const finished = Resources.formatTasksWakeLabel(tasks.length - running, 0, agents, reminders);
+    return [finished, running > 0 ? Resources.formatRunningTasks(running) : String.empty].filter(t => t.length > 0).join(Resources.workSeparator);
   });
   protected readonly failures: Signal<string> = computed(() => Resources.formatGroupedFailed(this.run().failedTasks));
   protected readonly checked: Signal<readonly Message[]> = computed(() => this.run().failedTasks > 0 || this.isBusy() ? [] : this.run().emptyReplies);

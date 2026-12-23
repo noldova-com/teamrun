@@ -3340,11 +3340,11 @@ export class Resources {
   public static readonly grokStopSubAgentAbility: string = "x.ai/subagent/cancel";
   public static readonly opencodeStopSubAgentAbility: string = "TeamRun gets no sub-agent rows from it";
   public static readonly cursorStopSubAgentAbility: string = "it offers no way to stop one; the reply's Stop ends the whole turn";
-  public static readonly copilotBackgroundCommandsAbility: string = "it holds its turn open until a background command ends";
+  public static readonly copilotBackgroundCommandsAbility: string = "it holds its turn open until a background task ends";
   public static readonly opencodeBackgroundCommandsAbility: string = "its shell tool has no background mode";
   public static readonly cursorBackgroundCommandsAbility: string = "it ends its turn and names nothing to follow or stop";
-  public static readonly antigravityBackgroundCommandsAbility: string = "it holds its turn open until a background command ends";
-  public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
+  public static readonly antigravityBackgroundCommandsAbility: string = "it holds its turn open until a background task ends";
+  public static readonly piBackgroundCommandsAbility: string = "it has no background tasks";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
   public static readonly codexMoveCommandAbility: string = "its turn is interrupted, which leaves the command running, and goes on in the same reply";
@@ -3508,7 +3508,7 @@ export class Resources {
   public static readonly musePlanChecklistAbility: string = "TeamRun can show its plan steps, but hasn't seen it send any yet";
   public static readonly musePlanLimitsAbility: string = "it offers no plan usage";
   public static readonly museSubAgentRowsAbility: string = "it offers no sub-agents";
-  public static readonly museBackgroundCommandsAbility: string = "it offers no background commands";
+  public static readonly museBackgroundCommandsAbility: string = "it offers no background tasks";
   public static readonly museGeneratedImagesAbility: string = "TeamRun can show an image in its reply, but hasn't seen it send one yet";
   public static readonly museTeamRunToolsAbility: string = "TeamRun offers it its tools, but hasn't seen it use them yet";
   public static readonly museSharedServersAbility: string = "TeamRun gives it the shared servers when a chat starts, but hasn't seen it use them yet";

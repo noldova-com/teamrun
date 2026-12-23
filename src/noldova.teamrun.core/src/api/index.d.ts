@@ -7860,10 +7860,12 @@ export declare class Resources {
   /**
    * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
    * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * A sub-agent's note says that a sub-agent ended without naming a task.
    * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
+   * @param isSubAgent Whether the turn started because a sub-agent ended.
    */
-  public static formatWakeNote(description: string | null, command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent?: boolean): string;
 
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
@@ -8097,8 +8099,8 @@ export declare class Resources {
   public static formatLastingHeldWake(teammate: string, folder: string): string;
 
   /**
-   * What a command's wake waits for.
-   * @param name The command's description.
+   * What a background task's wake waits for.
+   * @param name The background task's description.
    * @returns The text.
    */
   public static formatWatchedCommand(name: string): string;
@@ -11860,9 +11862,26 @@ export declare class TurnWake {
    * answered first.
    */
   public readonly followsStop: boolean;
+  /**
+   * The IDs in endedTaskIds that belong to sub-agents.
+   */
+  public readonly endedSubAgentIds: readonly string[];
+  /**
+   * The description or command for each task in a batch, keyed by task ID, or null when the provider supplied neither.
+   */
+  public readonly endedTaskNames: ReadonlyMap<string, string | null>;
+  /**
+   * Whether only sub-agents ended to start this turn.
+   */
+  public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[],
+    endedTaskNames?: ReadonlyMap<string, string | null>);
+  /**
+   * Starts a turn for a provider sub-agent that ended.
+   */
+  public static subAgent(taskId: string, description: string, waitsItsTurn?: boolean): TurnWake;
 }
 
 /**
