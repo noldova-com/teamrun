@@ -257,6 +257,7 @@ Each running task has a **Stop** at its end.
 Once it ends, a sign takes Stop's place: a green check for Worked, a red exclamation mark for Failed or a gray dash for Stopped.
 
 **Delete finished tasks**, the trash can beside Finished, asks first, then permanently deletes the chat's finished tasks and their output.
+When they can't be deleted, for example because the disk is full, they stay in the list and the reason shows under **Finished**.
 Running tasks, a task that ends while it asks, and the chat's messages stay.
 To hide finished tasks and keep them, turn off **Show finished tasks** in Settings › TeamRun › Chat details.
 

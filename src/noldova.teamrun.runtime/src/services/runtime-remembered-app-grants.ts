@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type IPermissionsContext, PermissionDecision } from "@noldova/desktop.runtime";
+import { ChangesNotSavedException, type IPermissionsContext, PermissionDecision } from "@noldova/desktop.runtime";
 import { type IRememberedAppGrants, RememberedAppGrant } from "@noldova/teamrun.core";
 
 import { Resources } from "../resources.js";
@@ -31,5 +31,15 @@ export class RuntimeRememberedAppGrants implements IRememberedAppGrants {
 
   public revoke(id: string): boolean {
     return this.permissions.revoke(id);
+  }
+
+  public async settledAsync(): Promise<void> {
+    try {
+      await this.permissions.savedAsync();
+    }
+    catch (error) {
+      if (!(error instanceof ChangesNotSavedException))
+        throw error;
+    }
   }
 }

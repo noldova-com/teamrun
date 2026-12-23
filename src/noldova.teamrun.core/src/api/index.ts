@@ -47,6 +47,7 @@ export type { IMessagesService } from "../interfaces/i-messages.service.js";
 export type { IGitHubAccountAnswers } from "../interfaces/i-github-account-answers.js";
 export type { IPermissionAsker } from "../interfaces/i-permission-asker.js";
 export type { ILaunchGate } from "../interfaces/i-launch-gate.js";
+export type { IRunKeeper } from "../interfaces/i-run-keeper.js";
 export type { IPermissionDecider } from "../interfaces/i-permission-decider.js";
 export type { IProjectsService } from "../interfaces/i-projects.service.js";
 export type { IProvidersService } from "../interfaces/i-providers.service.js";

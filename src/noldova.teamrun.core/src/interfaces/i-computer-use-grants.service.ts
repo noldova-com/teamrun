@@ -10,6 +10,6 @@ import type { ComputerUseGrant, ComputerUseGrantIdParams } from "@noldova/teamru
 
 export interface IComputerUseGrantsService {
   listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
-  revoke(params: ComputerUseGrantIdParams): void;
-  forget(chatIds: readonly string[]): void;
+  revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
 }

@@ -182,10 +182,10 @@ export class ComputerUseGrantsServiceTests {
     host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope("c1", null), new Date())];
 
     await host.computerUseGrants.listAsync();
-    host.computerUseGrants.revoke(new ComputerUseGrantIdParams("g1"));
+    await host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("g1"));
     host.rememberedGrants.grants = [new RememberedAppGrant("g2", "com.example.notes", Resources.formatToolScope("c2", null), new Date())];
     await host.computerUseGrants.listAsync();
-    host.computerUseGrants.forget(["c2"]);
+    await host.computerUseGrants.forgetAsync(["c2"]);
     host.rememberedGrants.grants = [new RememberedAppGrant("g3", "com.example.notes", Resources.formatToolScope("c3", null), new Date())];
     const listed = await host.computerUseGrants.listAsync();
 
@@ -214,7 +214,7 @@ export class ComputerUseGrantsServiceTests {
     host.rememberedGrants.grants = [grant];
 
     const listing = host.computerUseGrants.listAsync();
-    host.computerUseGrants.revoke(new ComputerUseGrantIdParams("g1"));
+    await host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("g1"));
     host.appDescriptions.release();
     await listing;
     host.rememberedGrants.grants = [grant];
@@ -300,9 +300,9 @@ export class ComputerUseGrantsServiceTests {
       new RememberedAppGrant("g2", "com.example.mail", Resources.formatToolScope(chat.id, null), new Date("2026-10-29T11:00:00.000Z"))
     ];
 
-    host.computerUseGrants.revoke(new ComputerUseGrantIdParams("g1"));
-    const again = Assert.throws(() => host.computerUseGrants.revoke(new ComputerUseGrantIdParams("g1")), ServiceException);
-    const other = Assert.throws(() => host.computerUseGrants.revoke(new ComputerUseGrantIdParams("other-module")), ServiceException);
+    await host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("g1"));
+    const again = await Assert.throwsAsync(() => host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("g1")), ServiceException);
+    const other = await Assert.throwsAsync(() => host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("other-module")), ServiceException);
 
     Assert.areEqual("g2", (await host.computerUseGrants.listAsync()).map(t => t.id).join(","));
     Assert.areEqual(JSON.stringify(["g1"]), JSON.stringify(host.rememberedGrants.revoked));
@@ -316,7 +316,7 @@ export class ComputerUseGrantsServiceTests {
     host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope("c1", null), new Date())];
     host.rememberedGrants.revoke = (): boolean => false;
 
-    const missing = Assert.throws(() => host.computerUseGrants.revoke(new ComputerUseGrantIdParams("g1")), ServiceException);
+    const missing = await Assert.throwsAsync(() => host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("g1")), ServiceException);
 
     Assert.areEqual(ErrorCode.NotFound, missing.info.name);
   }
@@ -333,10 +333,30 @@ export class ComputerUseGrantsServiceTests {
       new RememberedAppGrant("g5", "com.example.paint", Resources.formatToolScope("c3", null), date)
     ];
 
-    host.computerUseGrants.forget(["c1", "c2"]);
-    host.computerUseGrants.forget([]);
+    await host.computerUseGrants.forgetAsync(["c1", "c2"]);
+    await host.computerUseGrants.forgetAsync([]);
 
     Assert.areEqual("g1,g2,g3", host.rememberedGrants.revoked.join(","));
     Assert.areEqual("g4,g5", host.rememberedGrants.grants.map(t => t.id).join(","));
+    Assert.areEqual(1, host.rememberedGrants.saves);
+  }
+
+  @TestMethod
+  public async dropsARevokedGrantAtOnceAndEndsTheRevokeOnlyOnceItIsSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const save = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope("c1", null), new Date())];
+    host.rememberedGrants.saveAsync = () => save.promise;
+
+    const revoking = host.computerUseGrants.revokeAsync(new ComputerUseGrantIdParams("g1")).then(() => steps.push("revoked"));
+    const whileSaving = (await host.computerUseGrants.listAsync()).length;
+    await new Promise(resolve => setImmediate(resolve));
+    steps.push("saved");
+    save.resolve();
+    await revoking;
+
+    Assert.areEqual(0, whileSaving);
+    Assert.areEqual("saved,revoked", steps.join(","));
   }
 }

@@ -28,6 +28,7 @@ import { MessageControlState } from "./message-control-state";
 import { NoteRows } from "./note-rows";
 import type { ReplyExpansion } from "./reply-expansion";
 import type { ReplyReasons } from "./reply-reasons";
+import type { ReplySection } from "./reply-section";
 import { RequestEntry } from "./request-entry";
 import { SentMessage } from "./sent-message";
 import type { SourceChoices } from "./source-choices";
@@ -260,28 +261,28 @@ export class WorkLines {
       open.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
   }
 
-  public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
-    return this.isBusy(run, workers) ? null : this.workedOf([...run.messages, ...workers]);
+  public workedIn(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): number | null {
+    return this.isBusy(run, workers, joinedStart) ? null : this.workedOf([...run.messages, ...workers]);
   }
 
-  public isBusy(run: WorkRun, workers: readonly Message[]): boolean {
-    return this.isLive(run, workers) || this.answersIn(run, workers).some(t => this.formatter.isActive(t));
+  public isBusy(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): boolean {
+    return this.isLive(run, workers, joinedStart) || this.answersIn(run, workers).some(t => this.formatter.isActive(t));
   }
 
-  public isLive(run: WorkRun, workers: readonly Message[]): boolean {
-    return this.live.workingIn(this.answersIn(run, workers)).length > 0;
+  public isLive(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): boolean {
+    return this.live.workingIn(this.answersIn(run, workers), joinedStart).length > 0;
   }
 
-  public startedIn(run: WorkRun, workers: readonly Message[]): number | null {
-    return this.live.startedIn(this.answersIn(run, workers));
+  public startedIn(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): number | null {
+    return this.live.startedIn(this.answersIn(run, workers), null, joinedStart);
   }
 
   public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {
     return [...run.replies, ...workers].filter(t => this.hasSteps(t) || this.hasThought(t)).map(t => t.endedAt).filter(t => !Object.isNull(t));
   }
 
-  public workingIn(run: WorkRun, workers: readonly Message[] = []): readonly Message[] {
-    return this.live.workingIn([...run.replies, ...workers]);
+  public workingIn(run: WorkRun, workers: readonly Message[] = [], joinedStart?: ReplySection): readonly Message[] {
+    return this.live.workingIn([...run.replies, ...workers], joinedStart);
   }
 
   public isOpen(run: WorkRun): boolean {

@@ -308,6 +308,14 @@ Its arrow opens **Other ways to send**, which lists each way with its key.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
 The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
+The teammate's name appears again below your message.
+Each arrow opens the steps for just that part of the reply.
+**Copy** copies that part's text.
+With **Show only a reply's last text** on, the last text of each finished part stays visible.
+A task that started above your message stays there while it runs.
+Use **Stop** on the last part to stop the reply.
+The files card and **Show stats** on the last part cover the whole reply.
+
 Claude Code takes one while it uses a tool.
 A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
 While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.

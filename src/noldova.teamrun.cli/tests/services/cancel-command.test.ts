@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { ChatIdParams, Message, MessageStatus, SenderEnvironment } from "@noldova/teamrun.protocol";
+import { ChatIdParams, ChatStoppedReply, Message, MessageStatus, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -19,11 +19,12 @@ export class CancelCommandTests {
   @TestMethod
   public async stopsTheChatInOneAskAndNamesEveryReplyItStopped(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.chatCancel", () => ["m2", "m3", "m4"].map((t, index) => SampleData.reply(t, "c1", index + 1, MessageStatus.Cancelled).toJson()));
+    context.answer("teamrun.chatCancel", () => ["m2", "m3", "m4"].map((t, index) =>
+      new ChatStoppedReply(SampleData.reply(t, "c1", index + 1, MessageStatus.Cancelled), false).toJson()));
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
-    Assert.areEqual("Stopped m2, m3, m4.", result.text);
+    Assert.areEqual("Stopped the replies m2, m3, m4.", result.text);
     Assert.areEqual("m2,m3,m4", (result.value as unknown[]).map(t => Message.fromJson(t).id).join(","));
     Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, context.payloadsOf("teamrun.messageListOpen").length);
@@ -41,40 +42,45 @@ export class CancelCommandTests {
   }
 
   @TestMethod
-  public async namesOnlyTheRepliesTheStopAnswersAsCancelled(): Promise<void> {
+  @TestData("m3", "m1", MessageStatus.Completed, "Stopped the reply m3 and the helpers of the reply m1.")
+  @TestData("", "m1,m2", MessageStatus.Completed, "Stopped the helpers of the replies m1, m2.")
+  @TestData("m3", "m1", MessageStatus.Cancelled, "Stopped the reply m3 and the helpers of the reply m1.")
+  @TestData("", "m1", MessageStatus.Cancelled, "Stopped the helpers of the reply m1.")
+  public async namesTheEndedRepliesWhoseHelpersItStopped(cancelled: string, helped: string, status: MessageStatus, text: string): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.chatCancel", () => [
-      SampleData.reply("m2", "c1", 1, MessageStatus.Completed).toJson(),
-      SampleData.reply("m3", "c1", 2, MessageStatus.Cancelled).toJson()
-    ]);
+    const answered = [
+      ...cancelled.split(",").filter(t => t.length > 0).map(t => new ChatStoppedReply(SampleData.reply(t, "c1", 3, MessageStatus.Cancelled), false)),
+      ...helped.split(",").map((t, index) => new ChatStoppedReply(SampleData.reply(t, "c1", index + 1, status), true))
+    ];
+    context.answer("teamrun.chatCancel", () => answered.map(t => t.toJson()));
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
-    Assert.areEqual("Stopped m3.", result.text);
-    Assert.areEqual("m3", (result.value as unknown[]).map(t => Message.fromJson(t).id).join(","));
+    Assert.areEqual(text, result.text);
+    Assert.areEqual(JSON.stringify(answered.map(t => t.toJson())), JSON.stringify(result.value));
   }
 
   @TestMethod
-  public async saysTheChatHasNoWorkingReplyWhenTheStopStoppedNone(): Promise<void> {
+  public async saysThatNothingWasStoppedWhenTheStopStoppedNone(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     context.answer("teamrun.chatCancel", () => []);
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
-    Assert.areEqual("The chat has no working reply.", result.text);
+    Assert.areEqual("Nothing was stopped: what worked had already ended or was being stopped.", result.text);
     Assert.areEqual("[]", JSON.stringify(result.value));
   }
 
   @TestMethod
-  public async saysTheChatHasNoWorkingReplyWhenItHasNoSendInProgress(): Promise<void> {
+  public async saysThatNoReplyOrHelperWasWorkingOnlyWhenNoneWas(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     context.answer("teamrun.chatCancel", () => {
-      throw new MethodFailureException(new Failure(FailureCode.Conflict, "The conversation \"c1\" has no reply in progress."));
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, "No reply or helper was working in the chat \"c1\"."));
     });
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
-    Assert.areEqual("The chat has no working reply.", result.text);
+    Assert.areEqual("No reply or helper was working in the chat.", result.text);
     Assert.areEqual("[]", JSON.stringify(result.value));
   }
 

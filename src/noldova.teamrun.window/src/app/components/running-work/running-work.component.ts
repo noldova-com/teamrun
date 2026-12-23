@@ -13,6 +13,7 @@ import { ChipComponent, ChipKind, OverlaySide, TooltipDirective } from "@noldova
 
 import { Resources } from "../../../resources";
 import { MessageHeaders } from "../../models/message-headers";
+import type { ReplySection } from "../../models/reply-section";
 import type { RunningWork } from "../../models/running-work";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -30,18 +31,20 @@ export class RunningWorkComponent {
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly headers: MessageHeaders = new MessageHeaders(inject(ChatStoreService), inject(FormatterService), this.tasks);
 
+  public readonly joinedStart: InputSignal<ReplySection | undefined> = input<ReplySection>();
+  public readonly section: InputSignal<ReplySection | undefined> = input<ReplySection>();
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly kind: ChipKind = ChipKind.Status;
   protected readonly below: OverlaySide = OverlaySide.below;
-  protected readonly works: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.replies()));
+  protected readonly works: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.replies(), this.section(), this.joinedStart()));
 
   protected open(work: RunningWork): void {
     const replies = this.replies();
     const [first] = replies;
     if (work.viewName === Resources.backgroundTasksViewName && !Object.isUndefined(first))
-      this.tasks.askFor(first.chatId, replies.map(t => t.id));
+      this.tasks.askFor(first.chatId, replies.map(t => t.id), t => this.section()?.includesTask(t) !== false && this.joinedStart()?.includesTask(t) !== false);
     this.context.showView(work.viewName);
   }
 }
