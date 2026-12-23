@@ -822,12 +822,14 @@ export class FakeCodexAppServer {
     this.turnCounter += 1;
     const threadId = String(params["threadId"]);
     const turnId = `turn-${this.turnCounter}`;
-    if (process.env["TEAMRUN_FAKE_CODEX_HOLD_COMPACT"] === "1") {
+    const received = process.env["TEAMRUN_FAKE_CODEX_HOLD_COMPACT"];
+    if (received !== undefined) {
       this.heldAnswers.push(() => {
         this.respond(id, {});
         this.holding.set(threadId, turnId);
         this.notify("turn/started", { threadId, turn: { id: turnId, status: "inProgress" } });
       });
+      writeFileSync(received, turnId);
       return;
     }
     this.respond(id, {});
