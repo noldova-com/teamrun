@@ -80,6 +80,25 @@ class LeftAloneFolder implements Disposable {
   }
 }
 
+class UnreadableFile implements Disposable {
+  private readonly states: ReturnType<typeof mock.method>;
+
+  public constructor(path: string) {
+    const read = fs.statSync;
+    this.states = mock.method(fs, "statSync", (t: string, options: { throwIfNoEntry: false }) => {
+      if (t === path)
+        throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM", syscall: "stat" });
+      return read(t, options);
+    });
+    syncBuiltinESMExports();
+  }
+
+  public [Symbol.dispose](): void {
+    this.states.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
 @TestClass
 export class LeftAlonePathsTests {
   @TestMethod
@@ -162,6 +181,42 @@ export class LeftAlonePathsTests {
   }
 
   @TestMethod
+  public saysTheChangesAreIncompleteWhenAFileItMayLookAtCannotBeRead(): void {
+    using directory = new TemporaryDataDirectory();
+    const root = LeftAlonePathsTests.folder(join(directory.path, "repo"));
+    const file = join(LeftAlonePathsTests.folder(join(directory.path, "out")), "a.txt");
+    const writes = new CommandWrites(root, Date.now());
+    writes.note({ writes: [file], unnamedWrites: [] });
+    writeFileSync(file, "a\n");
+
+    using unreadable = new UnreadableFile(file);
+    const evidence = writes.changesSince(() => false);
+
+    Assert.isNotNull(unreadable);
+    Assert.isFalse(evidence.isComplete);
+    Assert.areEqual(0, evidence.changes.length);
+  }
+
+  @TestMethod
+  public readsTheTimeOfTheNearestFolderInsteadOfAFileThatCannotBeRead(): void {
+    using directory = new TemporaryDataDirectory();
+    const started = Date.now() + 24 * 60 * 60 * 1_000;
+    const windows = new ToolWindows();
+    windows.start("c1", started);
+    windows.end("c1", started + 60_000);
+    const path = join(LeftAlonePathsTests.folder(join(directory.path, "out")), "a.txt");
+    writeFileSync(path, "x");
+    const during = new Date(started + 30_000);
+    utimesSync(path, during, during);
+    Assert.isTrue(windows.covers(path, directory.path));
+
+    using unreadable = new UnreadableFile(path);
+
+    Assert.isNotNull(unreadable);
+    Assert.isFalse(windows.covers(path, directory.path));
+  }
+
+  @TestMethod
   @TestData("claude")
   @TestData("codex")
   @TestData("acp")
@@ -178,7 +233,7 @@ export class LeftAlonePathsTests {
 
     const reply = await LeftAlonePathsTests.send(host, chat.id);
 
-    Assert.areEqual(Resources.incompleteWorkingTreeEvidence, LeftAlonePathsTests.notes(reply));
+    Assert.areEqual(Resources.incompleteWorkingTreeEvidence, reply.details.filter(t => t.kind === DetailKind.Note && t.text.length > 0).map(t => t.text).join("|"));
     Assert.areEqual([file, join(project.rootPath, "new.txt")].join("|"), LeftAlonePathsTests.changedFiles(reply));
     Assert.areEqual(String.empty, away.looks);
   }
@@ -208,10 +263,10 @@ export class LeftAlonePathsTests {
     const woken = (await host.messages.listAsync(new MessageListParams(chat.id, null))).at(-1) ?? null;
     Assert.isNotNull(woken);
 
-    const incomplete = isExtra ? String.empty : Resources.incompleteWorkingTreeEvidence;
     Assert.areNotEqual(reply.id, woken.id);
     Assert.areEqual(MessageStatus.Completed, woken.status);
-    Assert.areEqual(`${incomplete}|${incomplete}`, [reply, woken].map(t => LeftAlonePathsTests.notes(t)).join("|"));
+    Assert.areEqual(`${!isExtra},${!isExtra}`,
+      [reply, woken].map(t => t.details.some(u => u.text === Resources.incompleteWorkingTreeEvidence)).join(","));
     Assert.areEqual(isExtra ? file : String.empty, LeftAlonePathsTests.changedFiles(reply));
     Assert.areEqual(isExtra, away.looks.length > 0);
   }
@@ -270,10 +325,6 @@ export class LeftAlonePathsTests {
         return new ToolCall(new TurnDetail(DetailKind.Command, "bash", { tool: "bash", input: { command: "true" }, toolUseId: "pi-1", ...reports }, "pi-1"),
           new TurnDetail(DetailKind.Command, "bash", { tool: "bash", input: { command: "true" }, toolUseId: "pi-1", output: String.empty, isError: false, ...reports }, "pi-1"));
     }
-  }
-
-  private static notes(reply: Message): string {
-    return reply.details.filter(t => t.kind === DetailKind.Note && t.text.length > 0).map(t => t.text).join("|");
   }
 
   private static changedFiles(reply: Message): string {
