@@ -1452,6 +1452,8 @@ export class Resources {
   public static readonly claudeMemoryCopyInfix: string = ".copy-";
   public static readonly claudeMemoryCopyHashLength: number = 8;
   public static readonly claudeSettingsFile: string = "settings.json";
+  public static readonly claudeFolderSettingsFiles: readonly string[] = [Resources.claudeSettingsFile, "settings.local.json"];
+  public static readonly claudeApiKeyHelperSetting: string = "apiKeyHelper";
   public static readonly claudeAutoMemoryDirectoryField: string = "autoMemoryDirectory";
   public static readonly claudeProjectNameCharacters: RegExp = /[^a-zA-Z0-9]/g;
   public static readonly claudeProjectNameReplacement: string = "-";
@@ -2954,6 +2956,7 @@ export class Resources {
   public static readonly unknownAssistantError: string = "unknown";
   public static readonly unauthorizedStatus: number = 401;
   public static readonly apiRetrySubtype: "api_retry" = "api_retry";
+  public static readonly codexSignInRefused: string = "Codex isn't signed in. Choose Providers to connect one.";
   public static readonly claudeSignInRefused: string = "Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.";
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
@@ -3477,7 +3480,6 @@ export class Resources {
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
   public static readonly localModesAbility: string = "TeamRun's own file and command tools";
-  public static readonly localQuestionsAbility: string = "it asks in its reply's text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
@@ -4159,6 +4161,14 @@ export class Resources {
 
   public static formatClaudeKeyRefused(label: string): string {
     return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
+  }
+
+  public static formatCodexServerRefused(address: string): string {
+    return `The model server at ${address} refused Codex's request. TeamRun sends a model server no key, so choose a server that needs none.`;
+  }
+
+  public static formatCodexModelProviderRefused(name: string, message: string): string {
+    return `The model provider ${name} in Codex's config.toml refused the request: ${message}`;
   }
 
   public static formatClaudeServerRefused(address: string): string {

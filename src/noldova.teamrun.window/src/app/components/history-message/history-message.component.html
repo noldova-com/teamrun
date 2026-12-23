@@ -32,11 +32,17 @@ LICENSE file in the root directory of this source tree.
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
-          <span class="name-fit" [attr.data-shortest]="nameTexts().at(-1)" [attr.data-worked]="nameWorked()"><span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span></span></span>
+          <span class="name-fit" [attr.data-worked]="nameWorked()">
+            <ng-container [ngTemplateOutlet]="nameMinimum" />
+            <span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span></span>
+          </span>
           <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
       } @else {
-        <div class="name-fit" [attr.data-shortest]="nameTexts().at(-1)" [attr.data-worked]="nameWorked()"><div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div></div>
+        <div class="name-fit" [attr.data-worked]="nameWorked()">
+          <ng-container [ngTemplateOutlet]="nameMinimum" />
+          <div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div>
+        </div>
       }
       @if (waiting().length > 0) {
         <button type="button" class="line-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())"></button>
@@ -255,6 +261,9 @@ LICENSE file in the root directory of this source tree.
                 {{ resources.startNewSessionLabel }}
               </button>
             }
+            @if (offersSignIn(segment)) {
+              <button type="button" nol-button class="show-providers" [variant]="secondary" (click)="showProviders()">{{ resources.providersTitle }}</button>
+            }
           </div>
         </div>
       }
@@ -403,6 +412,14 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-message>
 <span [nolContextMenuTriggerFor]="fileMenuItems"></span>
+<ng-template #nameMinimum>
+  <span class="name-minimum" aria-hidden="true">
+    @for (part of minimumWords(); track $index) {
+      <span [attr.data-words]="part"></span>
+    }
+  </span>
+</ng-template>
+
 <ng-template #clippedNote let-clip>
   @if (areSlotsShown()) {
     <p class="clipped-note nol-teamrun-note-line" role="status">

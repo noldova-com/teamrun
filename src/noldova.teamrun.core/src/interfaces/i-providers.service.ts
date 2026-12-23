@@ -30,6 +30,7 @@ export interface IProvidersService {
   setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
   setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
   checkAsync(params: ProviderIdParams): Promise<Provider>;
+  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
   listOwnMcpServersAsync(params: ProviderIdParams): Promise<ProviderMcpServerList>;
   signInAsync(params: ProviderIdParams, signal?: AbortSignal): Promise<Provider>;
   readSignInCommandAsync(params: ProviderIdParams): Promise<ProviderSignInCommand | null>;

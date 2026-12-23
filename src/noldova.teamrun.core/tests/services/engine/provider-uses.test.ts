@@ -8,8 +8,9 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type ITurnListener, Resources, TaskEnd, TaskStart, TurnOutcome, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, DetailKind, Harness, MessageIdParams, MessageSendParams, MessageStatus, ObservedSettings, SenderEnvironment, SubAgentStartParams, SubAgentStatus, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { type ITurnListener, Resources, SignInCheck, TaskEnd, TaskStart, TurnOutcome, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
+import { AuthStatus, BackgroundTaskStatus, DetailKind, Harness, MessageIdParams, MessageSendParams, MessageStatus, ObservedSettings, ProviderIdParams, SenderEnvironment, SubAgentStartParams, SubAgentStatus, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -35,6 +36,29 @@ export class ProviderUsesTests {
     Assert.areEqual(note, Resources.formatWaitsForUpdate("Fake provider"));
     Assert.areEqual(0, early);
     Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(replyId))?.status);
+  }
+
+  @TestMethod
+  public async sendsToAProviderMarkedSignedOutWhileItIsUpdatedWithoutAskingItsProgram(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const request = await ProviderUsesTests.requestAsync(host);
+    const provider = Listed.at(await host.providers.listAsync(), 0);
+    const signedIn = host.adapter.signInCheck;
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+    host.adapter.signedIn = false;
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    const refused = await Assert.throwsAsync(() => host.engine.sendAsync(request), ServiceException);
+    const hold = host.registry.uses.hold("fake");
+
+    const replyId = Listed.at((await host.engine.sendAsync(request)).replies, 0).id;
+    await host.until("the note", async () => (await host.messages.findAsync(replyId))?.details.some(t => t.text === note) === true);
+    host.adapter.signInCheck = signedIn;
+    host.adapter.signedIn = true;
+    hold[Symbol.dispose]();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.formatProviderNotSignedIn("Fake provider"), refused.message);
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(replyId))?.status);
   }
 

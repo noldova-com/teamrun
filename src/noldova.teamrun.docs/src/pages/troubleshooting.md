@@ -32,7 +32,9 @@ Nothing is sent anywhere; see [Privacy and network](privacy.md).
 ## Problems with any provider
 
 **The provider isn't signed in, or its sign-in expired.**
-Sign in again from the provider's row in **Manage providers**.
+The message box says so, keeps your message and doesn't send it to a provider that can't answer without a sign-in.
+When a sign-in turns out to be missing only after sending, the reply says it once.
+Choose **Providers** in either place and sign in from the provider's row, then send the message.
 See [Providers](providers.md).
 
 **The model isn't offered.**
