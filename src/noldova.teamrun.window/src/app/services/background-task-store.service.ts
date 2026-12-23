@@ -25,6 +25,7 @@ import {
 
 import { Resources } from "../../resources";
 import { AskedTasks } from "../models/asked-tasks";
+import { ChatDetails } from "./chat-details";
 import { EngineResync } from "./engine-resync";
 
 export class BackgroundTaskStoreService {
@@ -133,7 +134,7 @@ export class BackgroundTaskStoreService {
 
   public askFor(conversationId: string, messageIds: readonly string[]): void {
     const running = this.runningOf(conversationId).filter(t => messageIds.includes(t.messageId));
-    const shown = running.length > 0 ? running : this.finishedOf(conversationId).filter(t => messageIds.includes(t.messageId)).slice(-1);
+    const shown = running.length > 0 || !ChatDetails.showFinishedTasks() ? running : this.finishedOf(conversationId).filter(t => messageIds.includes(t.messageId)).slice(-1);
     const newest = shown.at(-1);
     this.askedSignal.set(Object.isUndefined(newest) ? null : new AskedTasks(conversationId, shown.map(t => t.id), newest.id));
   }
