@@ -421,7 +421,7 @@ export class ComposerComponent {
         ...candidates.of(store.teammates().filter(t => !members.includes(t)), options(Resources.otherTeammatesLabel))
       ];
     });
-    this.chosenKind = computed(() => this.responderProvider()?.kind ?? this.kind());
+    this.chosenKind = computed(() => Object.isNull(this.responder()) ? this.kind() : this.responderProvider()?.kind ?? null);
     this.chosenDescriptor = computed(() => store.kinds().find(t => t.id === this.chosenKind()));
     this.ownProvider = computed(() => this.providerId() ?? store.usualProviderOf(this.kind()));
     this.chosenProvider = computed(() => {

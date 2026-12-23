@@ -4684,7 +4684,7 @@ describe("ComposerComponent", () => {
     expect(choice("c2")).toBeNull();
   });
 
-  it("offers no disabled provider, and answers without a member whose provider is disabled", async () => {
+  it("offers no disabled provider, and keeps a chosen member whose provider is disabled", async () => {
     const off = new Provider("a2", "codex", "Off", "D:/off", AuthStatus.LoggedIn, null, null, null, null, "t", false);
     const data = new TeammateFixture(context);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"));
@@ -4694,7 +4694,7 @@ describe("ComposerComponent", () => {
     remember(new ComposerSettings("codex", "gpt-5", "high", null, "carol"));
     await render();
 
-    expect([summary()?.includes("Carol"), buttonLabel()?.startsWith("Codex")]).toEqual([false, true]);
+    expect([summary()?.includes("Carol"), buttonLabel()?.startsWith(Resources.formatMention("Carol"))]).toEqual([true, true]);
     await chooseProvider();
     expect(labels()).toContain("Work · This computer");
     expect(labels()).not.toContain("Off · This computer");
@@ -4715,10 +4715,10 @@ describe("ComposerComponent", () => {
   });
 
   it.each([
-    { title: "deleted", providers: [SampleData.provider], why: "Its provider was deleted" },
-    { title: "turned off", providers: [SampleData.provider, providerOf("claude").withEnabled(false)], why: "Work is turned off" },
-    { title: "of a kind TeamRun doesn't know", providers: [SampleData.provider, providerOf("gone")], why: "TeamRun doesn't know Work's kind of provider" }
-  ])("keeps a message in the box while the provider of the chosen teammate is $title, and sends it once another teammate is chosen", async ({ providers, why }) => {
+    { title: "deleted", providers: [SampleData.provider], why: "Its provider was deleted", line: undefined },
+    { title: "turned off", providers: [SampleData.provider, providerOf("claude").withEnabled(false)], why: "Work is turned off", line: Resources.formatDisabledProviderOption("Work · Claude Code") },
+    { title: "of a kind TeamRun doesn't know", providers: [SampleData.provider, providerOf("gone")], why: "TeamRun doesn't know Work's kind of provider", line: undefined }
+  ])("keeps a message in the box while the provider of the chosen teammate is $title, and sends it once another teammate is chosen", async ({ providers, why, line }) => {
     const data = new TeammateFixture(context);
     const zoe = new Teammate("zoe", "Zoe", null, providers.at(1)?.id ?? "missing", Harness.Provider, null, null, "t", "t");
     data.teammates.push(zoe);
@@ -4730,7 +4730,7 @@ describe("ComposerComponent", () => {
     await type("Any news?");
     await Wait.until(() => expect(holds()).toBe(SendHold.TeammateStopped));
     await key("Enter");
-    const held = [reason(), summary()?.includes("Zoe"), sendButton()?.disabled,
+    const held = [reason(), providerLine(), summary()?.includes("Zoe"), sendButton()?.disabled,
       box().value, sent().length, choice()?.responderTeammateId];
 
     await choose();
@@ -4739,7 +4739,7 @@ describe("ComposerComponent", () => {
     await key("Enter");
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
-    expect(held).toEqual([Resources.formatTeammateCannotAnswer("Zoe", why), true, true, "Any news?", 0, "zoe"]);
+    expect(held).toEqual([Resources.formatTeammateCannotAnswer("Zoe", why), line, true, true, "Any news?", 0, "zoe"]);
     expect([sent()[0]?.text, sent()[0]?.responderTeammateId, sent()[0]?.requested?.kind]).toEqual(["Any news?", null, "codex"]);
   });
 
