@@ -17,9 +17,11 @@ export class ClaudeSteerFlight {
   public readonly answer: PromiseWithResolvers<SteerOutcome> = Promise.withResolvers<SteerOutcome>();
   public uuid: UUID;
   public isNow: boolean;
+  public isQueued: boolean = false;
   public isReturning: boolean = false;
   public isKept: boolean = false;
   public isDropped: boolean = false;
+  public readonly moved: Set<string> = new Set();
   public returned: Promise<void> = Promise.resolve();
 
   public constructor(steer: TurnSteer, message: SDKUserMessage, uuid: UUID, isNow: boolean) {

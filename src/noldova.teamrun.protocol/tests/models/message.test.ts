@@ -20,6 +20,16 @@ import { TeammateMention } from "@noldova/teamrun.protocol";
 @TestClass
 export class MessageTests {
   @TestMethod
+  public knowsTheReplyWhoseMessageTheRunningReplyRead(): void {
+    const messages = [null, [], { source: "wake" }, { readBy: "r1" }].map(t => new Message("r2", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Read.", t, "t")], MessageTests.provenance, "t", null, "t"));
+    const asked = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Stop.", { readBy: "r1" }, "t")], null, "t",
+      null, "t");
+
+    Assert.areEqual("false,false,false,true,false", [...messages, asked].map(t => t.isReadElsewhere).join());
+  }
+
+  @TestMethod
   public retainsHistoricalAuthorsAndResolvedMentionsAcrossCopies(): void {
     const mentions = [new TeammateMention("alice", "Alice")];
     const user = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t", [], null, null, mentions);
@@ -143,6 +153,18 @@ export class MessageTests {
     Assert.isFalse(whole.isAwaited);
     Assert.isFalse("awaited" in whole.toJson());
     Assert.isFalse(Message.fromJson(whole.toJson()).isAwaited);
+  }
+
+  @TestMethod
+  public movesToAnotherPlaceWithEverythingElseAsItWas(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Running, [MessageTests.text], provenance, "t", "start", null).withAwaited();
+    const moved = whole.withSequence(5);
+
+    Assert.areEqual(JSON.stringify({ ...whole.toJson(), sequence: 5 }), JSON.stringify(moved.toJson()));
+    Assert.areEqual(1, whole.sequence);
+    Assert.isTrue(whole.withSequence(1) === whole);
+    Assert.throws(() => whole.withSequence(-1), ArgumentOutOfRangeException);
   }
 
   @TestMethod

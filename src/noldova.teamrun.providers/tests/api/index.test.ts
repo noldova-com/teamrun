@@ -16,7 +16,9 @@ export class ProvidersApiTests {
     const expected = [
       "WorkSlots",
       "AbortTimer", "AgentSdkQueryFactory", "AppServerClient", "AppServerClientInfo", "AppServerException", "AppServerInitialization", "SummaryText",
-      "AppServerUnavailableException", "BoundedOutput", "TailOutput", "ClaudeAdapter", "ClaudeChat", "ClaudeCompactionReader", "ClaudeSessionFile", "ClaudeMemoryFolder", "ClaudeMemoryMerge", "ClaudeEnvironment", "ApiKeyGrant", "ApiKeyPrinter", "ApiKeyCommand", "ApiKeyServer", "ClaudeInput", "ClaudeLaunch", "ClaudePlan", "ClaudePrompt", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
+      "AppServerUnavailableException", "BoundedOutput", "TailOutput", "ClaudeAdapter", "ClaudeChat", "ClaudeCompactionReader", "ClaudeSessionFile",
+      "ClaudeMemoryFolder", "ClaudeMemoryMerge", "ClaudeEnvironment", "ApiKeyGrant", "ApiKeyPrinter", "ApiKeyCommand", "ApiKeyServer", "ClaudeInput",
+      "ClaudeLaunch", "ClaudePlan", "ClaudePrompt", "ClaudeReminders", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
       "ClaudeDiagnostics", "ClaudeOutputScope", "ClaudeHiddenListener", "ClaudeHiddenWake", "ClaudeShownQuestions", "ClaudeKeyHandoff", "ClaudeKeyHandoffs",
       "ClaudeManagedPolicy", "ClaudePolicyReader", "CodexFileChange",
       "ClaudeTasks", "ClaudeTurn", "ClaudeUsageReader", "CodexAccount", "CodexChildAnswer", "CodexAdapter", "CodexAppServerDownload", "CodexAppServerProgram", "CodexServerChoice", "CodexServerReading", "CodexKeyTicket", "CodexKeyStart", "CodexKeyDelivery", "CodexCompactionReader", "CodexSessionFile", "JsonlTail", "SessionFileCarry", "CodexEnvironment", "CodexItemReader", "CodexLogin", "CodexMoves", "CodexSteers", "CodexRateLimits", "CodexRequestRouter", "CodexSubAgents", "CodexTasks", "CodexTurn",
@@ -31,7 +33,7 @@ export class ProvidersApiTests {
       "GrokImageReader", "GrokMcpBlockReader", "GrokModelListReader", "GrokQuestionReader", "GrokPlanReader", "ImageDataReader", "SavedImageFile", "ScratchFolder", "SavedImage", "CommandOutputDecoder", "ShellCommandReader", "TaskOutputFollower", "TaskOutputReader", "CommandTitleReader",
       "ShellDialect", "CommandKind", "CommandFlags", "CommandOptions", "CmdletParameters", "CmdletCall", "ShellRedirect", "ShellToken", "ShellTokenKind", "ShellTokenReader", "WriteKind", "WriteTargetReader", "WriteTargets",
       "InstallHeldException", "InvalidOperationException", "ModelUnavailableException", "JsonRpcError", "ListedProcess", "LocatedExecutable", "NodeProcessStarter", "PendingRequest", "ProcessCommand",
-      "ProcessSecret", "SecretMask", "LaunchReach",
+      "ProcessSecret", "SecretMask", "LaunchReach", "LeftProcess",
       "PowershellSession", "ProcessExit", "ProcessOrigin", "ProcessTerminator", "ProcessTree", "ProviderAbilityTable", "ProviderTimings", "ReadOnlyMcpTools", "RequestSummary", "Resources", "ServedToolNames", "SharedMcpLaunch", "SharedMcpLauncher", "SharedMcpCommand", "StartedProcess", "TailBuffer", "ThreadStartResult", "TokenTotals", "UsageValues", "PlanDetails",
       "TerminalSecrets", "TerminalSignIn", "TerminalToolCall", "TerminalToolReader", "TerminalToolResult",
       "SendResultText", "TypedAction", "TypedBatchTool", "TypedCall", "TypedCallReader", "TypedDispatcher", "TypedTool", "TypedToolWords", "AcpTypedCall",
@@ -41,7 +43,7 @@ export class ProvidersApiTests {
       "AcpConnectionException", "AcpRegistryException", "AgentLaunchException", "ConfigurationUnreadableException", "ForkUnavailableException", "InstallCancelledException",
       "InstallFailedException", "ModelListException", "ProfileFolderException", "ProviderRefusedException", "ProviderStoppedException", "ProvidersException", "ReleaseSourceException", "SignInException", "SignOutException",
       "SettingUnavailableException", "TaskException", "ToolsUnavailableException", "UnsupportedVersionException",
-      "ArchiveUnpacker", "ClaudeInstaller", "CodexInstaller", "CopilotInstaller", "GrokInstaller", "GrokRelease", "GrokReleaseTarget", "FoundProgramInstallation", "InstallRename", "InstallStaging", "NpmFoundInstallation", "NpmGlobalPackage", "ReleaseDownload", "UpdateHints",
+      "ArchiveUnpacker", "ClaudeInstaller", "CodexInstaller", "CopilotInstaller", "GrokInstaller", "GrokRelease", "GrokReleaseTarget", "FoundProgramInstallation", "InstallRename", "InstallStaging", "NpmFoundInstallation", "NpmGlobalPackage", "NpmOutput", "ReleaseDownload", "UpdateHints",
       "ReleaseFile"
     ];
 

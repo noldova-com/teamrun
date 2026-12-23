@@ -9,7 +9,7 @@
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type ITimer, NodeTimer, TimeoutException } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { CommandRunner, type IPowershellSession, ListedProcess, NodeProcessStarter, PowershellSession, ProcessCommand, ProcessTerminator, ProcessTree, Resources } from "@noldova/teamrun.providers";
+import { CommandRunner, type IPowershellSession, LeftProcess, ListedProcess, NodeProcessStarter, PowershellSession, ProcessCommand, ProcessTerminator, ProcessTree, Resources } from "@noldova/teamrun.providers";
 
 import { FailingContextProcessTree } from "../../fixtures/failing-context-process-tree.fixture.js";
 import { FakeTaskTree, type FakeTaskTreeMode } from "../../fixtures/fake-task-tree.fixture.js";
@@ -409,6 +409,33 @@ export class ProcessTreeTests {
 
     Assert.areEqual(1, runner.calls);
     Assert.areEqual(0, signals.sent.length);
+  }
+
+  @TestMethod
+  public async endsWhatSeveralExitedProcessesLeftOutsideWindowsWithOneListingAndSparesAGroupWhoseIdAnotherProgramTookSinceAsync(): Promise<void> {
+    const [first, reused, listed] = [2001, 2002, 2003];
+    const start = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+    const runner = new ListingCommandRunner([ProcessTreeTests.listing("linux", [[2011, first, start + 5000], [2012, first, start + 40_000],
+      [2021, reused, start + 40_000], [listed, listed, start + 40_000], [2031, listed, start + 5000]])]);
+    const signals = ProcessTreeTests.signals([2011, 2012, 2021, listed, 2031]);
+
+    await ProcessTreeTests.tree("linux", runner, signals.kill).endAllLeftoversAsync([first, reused, listed].map(t => new LeftProcess(t, start, start + 10_000)));
+
+    Assert.areEqual(1, runner.calls);
+    Assert.areEqual(JSON.stringify(["2011 SIGKILL", "2012 SIGKILL"]), JSON.stringify(signals.sent));
+  }
+
+  @TestMethod
+  public async endsWhatSeveralExitedProcessesLeftOnWindowsWithOneListingAndSparesWhatStartedUnderAnIdAnotherProgramTookSinceAsync(): Promise<void> {
+    const start = Date.now() - 60_000;
+    const spared = [[1021, 1002, start + 40_000]];
+    const runner = new ListingCommandRunner([ProcessTreeTests.listing("win32", [...spared, [1011, 1001, start + 5000], [1022, 1002, start + 6000]]),
+      ProcessTreeTests.listing("win32", spared)]);
+
+    await ProcessTreeTests.tree("win32", runner).endAllLeftoversAsync([1001, 1002].map(t => new LeftProcess(t, start, start + 10_000)));
+
+    Assert.areEqual(2, runner.calls);
+    Assert.isTrue(runner.commands[1]?.arguments.at(-1)?.includes("$ids = @(1011, 1022); ") === true);
   }
 
   @TestMethod

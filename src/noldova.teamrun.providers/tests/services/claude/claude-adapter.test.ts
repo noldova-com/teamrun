@@ -5257,6 +5257,97 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData("before", "default")
+  @TestData("after", "default")
+  @TestData("never", "")
+  @TestData("kept", "")
+  public async namesTheModeClaudeLeftAPlanChosenDirectlyForOnceItsPlanIsApprovedWithoutReportingAConfirmedLeave(told: string, expected: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(told === "kept" ? "deny" : "allow");
+    const plan = { plan: "# Move the cache" };
+    const status = SdkMessages.modeStatus("s-direct", "default");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-direct", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told === "before" || told === "kept" ? [status] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Answered.", told === "kept")]),
+      ...told === "after" ? [status] : [], SdkMessages.success("s-direct", "Done.")]);
+
+    const result = await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), null, [], null, null), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(`${expected}|`, `${listener.workingModes.join(",")}|${listener.leftPlans.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("before", "default")
+  @TestData("after", "default")
+  @TestData("never", "")
+  @TestData("always", "default,plan,default,default")
+  public async returnsAPlanChosenDirectlyToPlanEachTimePlanFirstIsTurnedOnAfterClaudeLeftIt(told: string, expected: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow", "allow");
+    const plan = { plan: "# Move the cache" };
+    const left = SdkMessages.modeStatus("s-again", "default");
+    const first = new GateStep();
+    const second = new GateStep();
+    const query = new FakeClaudeQuery([SdkMessages.init("s-again", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told === "before" || told === "always" ? [left] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Approved.")]), ...told === "after" ? [left] : [], first,
+      ...told === "always" ? [SdkMessages.modeStatus("s-again", "plan")] : [],
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-2"), ...told === "always" ? [left] : [],
+      SdkMessages.user("44444444-4444-4444-4444-444444444444", [SdkMessages.toolResult("tu-2", "Approved.")]), second,
+      SdkMessages.success("s-again", "Done.")]);
+    host.factory.next = query;
+
+    const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), null, [], null, null), listener, new AbortController().signal);
+    for (const gate of [first, second]) {
+      await gate.reached;
+      await adapter.plansFirst(["s-again"]);
+      gate.open();
+    }
+    const result = await running;
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify(["plan,plan", 2, expected, []]), JSON.stringify([query.permissionModes.join(","), listener.planReturns,
+      listener.workingModes.join(","), listener.leftPlans]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async returnsAQueryClaudeLeftAPlanChosenDirectlyInToPlanForItsNextTurn(told: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const plan = { plan: "# Move the cache" };
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-next", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told ? [SdkMessages.modeStatus("s-next", "default")] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Approved.")]),
+      new StampedStep(SdkMessages.success("s-next", "Done.")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-next", "Again.")),
+      new WaitForCloseStep()]);
+    host.factory.next = query;
+    const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), resume, [], null, null);
+
+    await adapter.runTurn(request(null), listener, new AbortController().signal);
+    const before = query.permissionModes.join(",");
+    const next = await adapter.runTurn(request("s-next"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "", "plan", 1]), JSON.stringify([next.outcome, before, query.permissionModes.join(","),
+      host.factory.queries.length]));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async liftsTheRepliesCeilingWithTheReportedLeaveOnlyWhenPlanFirstWasNotTurnedOnAgainWhileTheSwitchWasPendingAndThenReturnsItToPlan(replanned: boolean): Promise<void> {
@@ -5309,9 +5400,12 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async leavesPlanForTheTurnsModeAndReportsItOnceItsPlanIsApprovedAfterPlanFirstReturnedItsRunningQueryToPlan(refused: boolean): Promise<void> {
+  @TestData(false, false)
+  @TestData(false, true)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async leavesPlanForTheTurnsModeAndReportsItOnceItsPlanIsApprovedAfterPlanFirstReturnedItsRunningQueryToPlan(refused: boolean,
+    told: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
@@ -5320,7 +5414,7 @@ export class ClaudeAdapterTests {
     const plan = { plan: "# Move the cache" };
     const query = new FakeClaudeQuery([SdkMessages.init("s-mid", "none", null, []), gate,
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
-      new ToolAskStep("ExitPlanMode", plan, "tu-1"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told ? [SdkMessages.modeStatus("s-mid", "default")] : [],
       SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]),
       SdkMessages.success("s-mid", "Done.")]);
     host.factory.next = query;
@@ -5839,15 +5933,19 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async sendsPlanAgainOnceItsChatPlansFirstAfterASwitchBackClaudeDidntAnswerInTimeSinceItMayStillLandAndLeavesPlanForTheModeItLeft(pushed: boolean): Promise<void> {
+  @TestData(true, false)
+  @TestData(false, false)
+  @TestData(true, true)
+  @TestData(false, true)
+  public async sendsPlanAgainOnceItsChatPlansFirstAfterASwitchBackClaudeDidntAnswerInTimeSinceItMayStillLandAndLeavesPlanForTheModeItLeft(pushed: boolean,
+    toldLate: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
     const gate = new GateStep();
     const warm = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-unsure", "none", null, []),
       SdkMessages.taskStarted("s-unsure", "server", undefined, true, "npm start"),
-      new StampedStep(SdkMessages.success("s-unsure", "Started")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-unsure", "Again")), gate,
+      new StampedStep(SdkMessages.success("s-unsure", "Started")), new WaitForInputStep(),
+      ...toldLate ? [SdkMessages.modeStatus("s-unsure", "plan")] : [], new StampedStep(SdkMessages.success("s-unsure", "Again")), gate,
       SdkMessages.taskNotification("s-unsure", "server", "completed", host.directory.resolve("missing.output")),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Restart" })], "claude-opus-5"),
       new ToolAskStep("ExitPlanMode", { plan: "# Restart" }, "tu-1"),
@@ -7128,7 +7226,8 @@ export class ClaudeAdapterTests {
   public async runsOnItsModelServerWithAPlaceholderTokenAndAsksNoSignInOrPlanAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     await using server = await LocalChatServer.start();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter({ ...host.environment, CLAUDE_CODE_SUBAGENT_MODEL: "personal-model",
+      CLAUDE_CODE_WEB_SEARCH_MODEL: "personal-model", CLAUDE_CODE_AUTO_MODE_MODEL: "personal-model" });
     const provider = host.createProvider().withServerAddress(server.address);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
     server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
@@ -7149,13 +7248,14 @@ export class ClaudeAdapterTests {
     const cleared = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_CUSTOM_HEADERS"];
     const variables = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
       "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
-      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_WEB_SEARCH_MODEL", "CLAUDE_CODE_AUTO_MODE_MODEL",
+      "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
 
     Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, AuthStatus.LoggedIn]), JSON.stringify([check.authStatus, found.authStatus]));
     Assert.areEqual(LocalChatServer.MODEL, list.models.map(t => t.id).join(","));
     Assert.isNull(plan);
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(JSON.stringify([server.address, "local", "", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
+    Assert.areEqual(JSON.stringify([server.address, "local", "", ...Array.from({ length: 7 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
       JSON.stringify([...variables.map(t => options?.env?.[t]), options?.model]));
     Assert.isFalse(JSON.stringify(options?.settings).includes("autoCompactWindow"));
     const settingsEnvironment = JsonReader.fromValue(options?.settings).readObject("env");
@@ -7252,8 +7352,9 @@ export class ClaudeAdapterTests {
     const answer = (tools: readonly string[], conversation: string): readonly Record<string, unknown>[] => tools.length === 0
       ? [{ type: "text", text: "Title" }]
       : conversation.includes(`toolu_${tool}`) ? [{ type: "text", text: "Wrote" }]
-        : tools.includes(tool) && conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
-          ? [model.toolUse(tool, { text: "hello" })]
+        : conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
+          ? [conversation.includes("toolu_ToolSearch") ? model.toolUse(tool, { text: "hello" })
+            : model.toolUse("ToolSearch", { query: `select:${tool}`, max_results: 1 })]
           : conversation.includes("toolu_Bash") ? [{ type: "text", text: "Started" }]
             : tools.includes("Bash") && conversation.includes("Start the server")
               ? [model.toolUse("Bash", { command: command.text, description: "Serve", run_in_background: true })]

@@ -14,6 +14,7 @@ import type { ReplyRun } from "./reply-run.js";
 
 export class TurnState {
   public readonly groups: Map<string, ReplyWork[]> = new Map();
+  public readonly opening: Set<ReplyWork> = new Set();
   public readonly turns: Map<string, ReplyWork> = new Map();
   public readonly runs: Map<string, ActiveRun> = new Map();
   public readonly replyRuns: Map<ReplyWork, ReplyRun> = new Map();

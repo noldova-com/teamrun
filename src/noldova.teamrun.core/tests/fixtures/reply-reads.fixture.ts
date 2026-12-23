@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { MessageQuery, MessageReach, Resources } from "@noldova/teamrun.core";
 import {
   ChatSearchParams, DetailKind, type Message, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePageParams, ReplyPanel
 } from "@noldova/teamrun.protocol";
@@ -17,7 +16,7 @@ import { OpenReply } from "./open-reply.fixture.js";
 export class ReplyReads {
   public static readonly NAMES: readonly string[] = ["list", "digest", "first", "outlines", "page", "earlier", "later", "endedAfter", "repliesEndedAfter", "find", "details", "content", "cut",
     "summary", "activity", "changes", "plan", "subAgents", "openReply", "lastReply", "session", "window", "attachment", "refusal", "usage", "folders", "folder", "open",
-    "agents", "search", "files"];
+    "agents", "search"];
 
   private readonly host: CoreHost;
   private readonly reply: Message;
@@ -65,8 +64,6 @@ export class ReplyReads {
       case "open": return (await messages.listOpenAsync()).map(t => t.toJson());
       case "agents": return (await messages.listWithRunningSubAgentsAsync()).map(t => t.toJson());
       case "search": return (await this.host.chats.searchAsync(new ChatSearchParams("needle", 5))).hits.map(t => t.toJson());
-      case "files": return (await this.host.context.messageTable.queryAsync(new MessageQuery(Resources.selectAttachmentPaths, [], MessageReach.all)))
-        .map(t => t.readString("path"));
       default: throw new RangeError(name);
     }
   }

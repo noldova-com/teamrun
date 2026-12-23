@@ -349,10 +349,10 @@ export class AcpAdapter implements IProviderAdapter {
     const readOnlyMode = this.readOnlyModeOf(asked);
     const restarts = new Set<string>();
     const held: AcpHeldSteer[] = [];
-    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string, reported: string | null) => Promise<string | null>) =>
+    const leaveFor = (target: ITurnListener, policy: TurnRequest, planned: TurnRequest): ((t: string, reported: string | null) => Promise<string | null>) =>
       (t: string, reported: string | null): Promise<string | null> => {
       if (Object.isUndefined(this.readOnlyModeOf(policy)) || policy === planned || this.agent.plans?.leavesPlan !== true)
-        return this.leavePlan(client, t, policy, planned, reported);
+        return this.leavePlan(client, t, policy, planned, target, reported);
       this.sessionModes.set(client, this.agent.defaultMode);
       restarts.add(t);
       turn.restartAfterCancel();
@@ -364,7 +364,7 @@ export class AcpAdapter implements IProviderAdapter {
       target, turnSignal, this.timings.streamInterval, (tool, session) => this.savedImages?.read(tool, session, request.provider, request.workingDirectory) ?? null,
       this.agent.routedMcpTool, async t => (await request.tools?.host.listToolsAsync(t) ?? []).map(u => String(u[Resources.nameField])),
       (tool, session) => this.agent.toDos?.read(tool, session, request.provider) ?? null, tool => this.savedImages?.failureOf(tool) ?? null, this.agent.questions,
-      this.agent.plans ?? null, leaveFor(policy, planned), approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
+      this.agent.plans ?? null, leaveFor(target, policy, planned), approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
       async t => Object.isNull(request.tools) ? [] : ReadOnlyMcpTools.listAsync(request.tools, t),
       !Object.isUndefined(this.agent.allowAllMode) && policy.requested.mode === this.agent.allowAllMode, policy !== planned, this.agent.toDoList ?? null,
       !Object.isUndefined(this.readOnlyModeOf(policy)),
@@ -564,7 +564,7 @@ export class AcpAdapter implements IProviderAdapter {
       let result = JsonReader.fromValue(await client.request(Resources.acpSessionPrompt, { sessionId, prompt }, null));
       if (restarts.has(sessionId))
         try {
-          const left = await this.leavePlan(client, sessionId, asked, request);
+          const left = await this.leavePlan(client, sessionId, asked, request, listener);
           if (!Object.isNull(left))
             await listener.onPlanLeftAsync(left);
           if (!signal.aborted && result.readNonBlankString(Resources.acpStopReasonField) === Resources.acpCancelled) {
@@ -688,6 +688,10 @@ export class AcpAdapter implements IProviderAdapter {
       if (!Object.isNull(client))
         await this.close(client);
     }
+  }
+
+  public retireProgramsAsync(): Promise<void> {
+    return this.closeSessions([...[...this.kept.values()].map(t => t.sessionId), ...this.runningSessions]);
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
@@ -1016,11 +1020,11 @@ export class AcpAdapter implements IProviderAdapter {
     return models.find(t => Object.isNull(model) ? t.isDefault : t.id === model)?.configuredEffort ?? null;
   }
 
-  private async leavePlan(client: AcpClient | null, sessionId: string, asked: TurnRequest, request: TurnRequest, reported: string | null = null)
-    : Promise<string | null> {
+  private async leavePlan(client: AcpClient | null, sessionId: string, asked: TurnRequest, request: TurnRequest, listener: ITurnListener,
+    reported: string | null = null): Promise<string | null> {
     const leaves = this.agent.plans?.leavesPlan === true;
     if (leaves)
-      this.sessionModes.set(client, reported ?? this.agent.defaultMode);
+      this.noteLeft(client, reported ?? this.agent.defaultMode, listener);
     if (asked === request || Object.isNull(client))
       return null;
     const wanted = this.agent.modes.find(t => t.id === asked.requested.mode && t.id !== this.planMode);
@@ -1033,7 +1037,14 @@ export class AcpAdapter implements IProviderAdapter {
     await client.request(Resources.acpSessionSetMode, { sessionId, modeId: mode });
     if (leaves)
       this.sessionModes.set(client, mode);
+    listener.onWorkingMode?.(mode);
     return worked;
+  }
+
+  private noteLeft(client: AcpClient | null, mode: string | null, listener: ITurnListener): void {
+    this.sessionModes.set(client, mode);
+    if (!Object.isNull(mode))
+      listener.onWorkingMode?.(mode);
   }
 
   private async noteWakeModeAsync(client: AcpClient | null, planned: TurnRequest, wake: WakeTurn): Promise<void> {

@@ -70,6 +70,7 @@ jobs:
       target: ${{ matrix.target }}
       parts: ${{ matrix.parts }}
       runs-on: ${{ matrix.target == 'Linux arm64' && needs.versions.outputs.runs-on-linux-arm64 || matrix.target == 'Windows x64' && needs.versions.outputs.runs-on-windows-x64 || matrix.target == 'Windows arm64' && needs.versions.outputs.runs-on-windows-arm64 || matrix.target == 'macOS x64' && needs.versions.outputs.runs-on-macos-x64 || needs.versions.outputs.runs-on-macos-arm64 }}
+      merge-runs-on: ${{ startsWith(matrix.target, 'macOS') && needs.versions.outputs.runs-on-macos-arm64 || '' }}
       checkout: ${{ matrix.target == 'Windows arm64' && needs.versions.outputs.checkout-windows-arm64 || '' }}
 
   docs:

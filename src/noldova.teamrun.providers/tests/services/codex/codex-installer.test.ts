@@ -33,6 +33,7 @@ import { DownloadProgress } from "../../fixtures/download-progress.fixture.js";
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
 import { FoundAfterInstallCase } from "../../fixtures/found-after-install-case.fixture.js";
 import { InstallCancelCase } from "../../fixtures/install-cancel-case.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
 import { RecordingAppServerProgram } from "../../fixtures/recording-app-server-program.fixture.js";
@@ -101,12 +102,16 @@ export class CodexInstallerTests {
       const progress: DownloadProgress[] = [];
       Assert.isNull(installer.unavailable);
       Assert.isNull(installer.missingTool);
+      Assert.isTrue(installer.updatesWhenUnused);
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", CodexInstallerTests.versions(await installer.readVersions(true)));
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal, () => undefined,
+        t => chosen.push(t));
 
+      Assert.areEqual("0.164.0", chosen.join(","));
       const root = directory.resolve("home", "packages", "standalone");
       const release = join(root, "releases", "0.164.0-x86_64-unknown-linux-musl");
       const last = progress.at(-1);
@@ -356,27 +361,17 @@ export class CodexInstallerTests {
   }
 
   @TestMethod
-  public failsAsItselfWithoutNamingTheStandaloneFolderWhenALeftStagingFolderCantBeRemoved(): Promise<void> {
-    if (process.platform === "win32" || process.getuid?.() === 0)
+  public installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
       return Promise.resolve();
     return CodexInstallerTests.withReleases(async (server, directory) => {
       CodexInstallerTests.publish(server, "/c", "0.164.0", "linux");
-      const releases = directory.resolve("home", "packages", "standalone", "releases");
-      mkdirSync(join(releases, ".teamrun-staging-left", "bin"), { recursive: true });
-      chmodSync(join(releases, ".teamrun-staging-left"), 0o555);
-      const installer = CodexInstallerTests.installer([server.url("/c")], directory);
-      let failure: Error;
-      try {
-        failure = await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), Error);
-      }
-      finally {
-        chmodSync(join(releases, ".teamrun-staging-left"), 0o755);
-      }
+      await using left = await LeftStagingFolders.leaveAsync(directory.resolve("home", "packages", "standalone", "releases"));
 
-      Assert.areEqual(process.platform === "darwin" ? "ENOTEMPTY" : "EACCES", CodexInstallerTests.codeOf(failure));
-      Assert.areNotEqual(Resources.formatCodexFolderNotWritable(directory.resolve("home", "packages", "standalone")), failure.message);
-      Assert.areEqual(".teamrun-staging-left", readdirSync(releases).join(","));
-      Assert.areEqual(String.empty, CodexInstallerTests.paths(server));
+      const path = await CodexInstallerTests.installer([server.url("/c")], directory).install(() => undefined, new AbortController().signal);
+
+      Assert.areEqual(process.execPath, path);
+      Assert.areEqual(LeftStagingFolders.held, left.names);
     });
   }
 

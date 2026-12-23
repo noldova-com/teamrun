@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -20,6 +19,7 @@ import { AcpRegistryAgent } from "../../models/acp-registry-agent.js";
 import { LocalAcpCommand } from "../../models/local-acp-command.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { InstallStaging } from "../installs/install-staging.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import { AcpAgentInstaller } from "./acp-agent-installer.js";
 import type { AcpRegistryIcons } from "./acp-registry-icons.js";
@@ -116,7 +116,11 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
 
   public async removeFilesAsync(stored: AcpStoredAgent): Promise<void> {
     if (!AcpAgentCatalog.isLocal(stored))
-      await Promise.allSettled([rm(join(this.directory, stored.kind), { recursive: true, force: true, maxRetries: Resources.removeRetries })]);
+      await Promise.allSettled([InstallStaging.discardAsync(this.directory, stored.kind, this.settle)]);
+  }
+
+  public sweepAsync(): Promise<void> {
+    return InstallStaging.sweepAsync(this.directory);
   }
 
   private async latestOf(id: string): Promise<AcpRegistryAgent | null> {

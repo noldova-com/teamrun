@@ -397,7 +397,9 @@ export class ReplyTurnsTests {
     const chat = await host.createChatAsync();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    let selections = 0;
     host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      selections += 1;
       const selected = await select(chosen, teammateId, folder, consent);
       return new SharedMcpSelection(selected.servers, ["One was left out."], selected.values);
     };
@@ -423,6 +425,7 @@ export class ReplyTurnsTests {
     const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
     Assert.areEqual(JSON.stringify([new LaunchSeen("ask", true, false, "")]), JSON.stringify(ReplyTurnsTests.launchesOf(host.adapter.requests)));
     Assert.areEqual(JSON.stringify(["", "", "search", ""]), JSON.stringify(seen));
+    Assert.areEqual(1, selections);
     Assert.areEqual(1, reply.details.filter(t => t.text === "One was left out.").length);
   }
 

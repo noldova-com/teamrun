@@ -22,7 +22,7 @@ export class TurnToken {
   public require(): string {
     const token = SenderEnvironment.read(this.environment);
     if (Object.isNull(token))
-      throw new UsageException(Resources.flagOutsideTurn);
+      throw new UsageException(Resources.outsideTurn);
     return token;
   }
 }

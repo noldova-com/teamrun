@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import type {
-  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn
+  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer,
+  TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
@@ -32,11 +33,14 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly usages: ReplyUsage[] = [];
   public readonly planUsages: (readonly PlanWindow[])[] = [];
   public readonly leftPlans: string[] = [];
+  public readonly workingModes: string[] = [];
   public planReturns: number = 0;
   public readonly taskStarts: TaskStart[] = [];
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
   public readonly wakes: TurnWake[] = [];
+  public readonly reminders: ReminderReport[] = [];
+  public reminderFailure: Error | null = null;
   public readonly owedWakes: number[] = [];
   public droppedWakes: number = 0;
   public readonly owedTasks: (string | null)[] = [];
@@ -58,6 +62,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly heldDecisions: Promise<string>[] = [];
   public heldAnswer: Promise<readonly QuestionAnswer[] | null> | null = null;
   public sharedFailureError: Error | null = null;
+  public taskStartFailure: Error | null = null;
   public heldDetail: Promise<void> | null = null;
   public heldDetailText: string | null = null;
   public refusedDetail: string | null = null;
@@ -110,6 +115,11 @@ export class RecordingTurnListener implements ITurnListener {
     this.finishedDetails.push(detail);
   }
 
+  public onRemindersAsync(report: ReminderReport): Promise<void> {
+    this.reminders.push(report);
+    return Object.isNull(this.reminderFailure) ? Promise.resolve() : Promise.reject(this.reminderFailure);
+  }
+
   public onThinking(): void {
     this.thinking += 1;
     this.settle();
@@ -131,6 +141,10 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onPlanReturned(): void {
     this.planReturns += 1;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.workingModes.push(mode);
   }
 
   public onPlanLeft(): void {
@@ -185,7 +199,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.taskStarts.push(start);
-    return Promise.resolve();
+    return Object.isNull(this.taskStartFailure) ? Promise.resolve() : Promise.reject(this.taskStartFailure);
   }
 
   public onTaskOutput(taskId: string, text: string): void {

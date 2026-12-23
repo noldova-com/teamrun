@@ -83,7 +83,7 @@
   padding-inline: var(--nol-space-1);
 }
 
-.nol-teamrun-composer-unavailable nol-field-message {
+.nol-teamrun-composer-unavailable :is(nol-field-message, .nol-teamrun-composer-note) {
   flex: 1 1 calc(12rem * var(--nol-type-scale));
   min-width: 0;
 }
@@ -105,6 +105,10 @@
   margin: var(--nol-space-1) 0 0;
   color: var(--nol-text-muted);
   overflow-wrap: anywhere;
+}
+
+.nol-teamrun-composer-unavailable .nol-teamrun-composer-note {
+  margin: 0;
 }
 
 .nol-teamrun-composer-editing {

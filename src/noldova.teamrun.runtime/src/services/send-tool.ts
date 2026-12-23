@@ -23,7 +23,7 @@ import {
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import "@noldova/context.core";
 import { type ISenderSends, type ISenderTokens, type ITeammatesService, Resources as CoreResources, type SendAsk } from "@noldova/teamrun.core";
-import { MentionResolver, MessageSendParams, TeammateMention } from "@noldova/teamrun.protocol";
+import { MentionResolver, MessageSendParams, type MessageSendResult, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { PermissionTitle } from "../models/permission-title.js";
 import { ToolArguments } from "../models/tool-arguments.js";
@@ -47,17 +47,18 @@ export class SendTool implements IToolHandler {
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const input = JsonReader.fromValue(call.arguments);
     const result = await this.sendToAsync(call, ToolArguments.readNonBlank(input, Resources.chatIdArgument),
-      ToolArguments.readNonBlank(input, Resources.textArgument), Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true);
+      ToolArguments.readNonBlank(input, Resources.textArgument), Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true,
+      call.arguments[Resources.urgentArgument] === true);
 
     return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.sendMessageTool))]);
   }
 
-  public async sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject> {
+  public async sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean, isUrgent: boolean): Promise<JsonObject> {
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.noRunningTurn));
     const mentioned = MentionResolver.resolveTeammateText(text, (await this.teammates.listAsync()).map(t => new TeammateMention(t.id, t.name))).map(t => t.teammateId);
-    const params = new MessageSendParams(chatId, text, null, null, [], mentioned, null, token, isWaking);
+    const params = new MessageSendParams(chatId, text, null, null, [], mentioned, null, token, isWaking, [], isUrgent);
     const sendId = this.sends.announceSend(params);
     try {
       return await this.sendAsync(call, params, tool);
@@ -75,7 +76,7 @@ export class SendTool implements IToolHandler {
       if (Object.isNull(ask) || await this.askAsync(call, ask, params, tool)) {
         call.markSending();
         try {
-          return (await this.sends.sendAllowedAsync(params, ask?.binding ?? null)).toJson();
+          return SendTool.answerOf(await this.sends.sendAllowedAsync(params, ask?.binding ?? null));
         }
         catch (error) {
           const failure = DispatchedMethod.failureOf(error);
@@ -87,6 +88,11 @@ export class SendTool implements IToolHandler {
       if (round >= CoreResources.sendAskRounds)
         throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
     }
+  }
+
+  private static answerOf(result: MessageSendResult): JsonObject {
+    return Object.isNull(result.urgentDelivery) ? result.toJson()
+      : { [Resources.urgentNoteField]: Resources.urgentNotes[result.urgentDelivery], ...result.toJson() };
   }
 
   private static isChanged(failure: MethodFailureException): boolean {

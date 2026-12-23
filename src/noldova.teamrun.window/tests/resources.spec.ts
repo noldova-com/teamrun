@@ -259,6 +259,14 @@ describe("Resources", () => {
     expect(Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, null, new WakeEnding("No usage is left"))).toBe("Bob · Didn't start: No usage is left");
   });
 
+  it("names a reminder by the time it was due and says why it started no reply", () => {
+    expect([Resources.formatTaskWakeLabel("reminder", "07:03", null),
+      Resources.formatTaskWakeLabel("reminder", "Dec 22 at 07:03", "its provider is turned off"),
+      Resources.formatTaskWakeLabel("reminder", null, null)])
+      .toEqual(["Reminder for 07:03", "Reminder for Dec 22 at 07:03 · Not started: its provider is turned off", "Reminder for an earlier time"]);
+    expect([1, 2].map(t => Resources.formatWorkReminders(t))).toEqual(["1 reminder", "2 reminders"]);
+  });
+
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
     expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 background tasks ended", "3 background tasks ended · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
@@ -343,6 +351,8 @@ describe("Resources", () => {
       .toBe("Installing Claude Code: setting up");
     expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing)))
       .toBe("Installing Claude Code: starting");
+    const waiting = new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 0, 0, "0.178.0", null, true, null, null, null, true);
+    expect([Resources.formatKindInstalling("Codex", waiting), Resources.formatInstalling(waiting)]).toEqual(["Updating Codex once nothing uses it", "Updating once nothing uses it"]);
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 

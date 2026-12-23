@@ -10,9 +10,11 @@ import { Resources } from "../resources.js";
 
 export class ClaudeMainTool {
   public readonly movesUnreported: boolean;
+  public readonly isCommand: boolean;
   public isReported: boolean = false;
 
   public constructor(name: string) {
     this.movesUnreported = name.startsWith(Resources.claudeMcpToolPrefix) || Resources.claudeWebTools.includes(name);
+    this.isCommand = !this.movesUnreported;
   }
 }
