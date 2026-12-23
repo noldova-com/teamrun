@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { constants, zstdCompressSync } from "node:zlib";
+
 import { basename } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -53,6 +55,7 @@ export class StoredValuesTests {
     const reply = StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed);
 
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
 
     const json = await StoredValuesTests.readJsonAsync(host, "reply-1");
     Assert.isTrue(json.includes(StoredValuesTests.MARKER));
@@ -78,6 +81,7 @@ export class StoredValuesTests {
       new MessageDetail(3, DetailKind.FileChange, "a.txt", { changes }, "t"),
       ...running.details.filter(t => t.sequence === OpenReply.TEXT)]).withStatus(MessageStatus.Completed, "t");
     await host.messages.updateAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const reads = new ReplyReads(host, reply);
     const stored = await StoredValuesTests.readJsonAsync(host, reply.id);
     const kept: string[] = [];
@@ -96,6 +100,7 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
 
     const parts: string[] = [];
     for (let offset = 0; ;) {
@@ -119,10 +124,12 @@ export class StoredValuesTests {
     const chat = await host.createChatAsync();
     const running = StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Running);
     await host.messages.insertAsync(running);
+    await host.context.messageShortening.whenEndedAsync();
     const whileRunning = await StoredValuesTests.readJsonAsync(host, "reply-1");
     const storedWhileRunning = await StoredValuesTests.countContentsAsync(host);
 
     await host.messages.updateFoundAsync(running.withStatus(MessageStatus.Completed, StoredValuesTests.TIME));
+    await host.context.messageShortening.whenEndedAsync();
 
     Assert.isFalse(whileRunning.includes(StoredValuesTests.MARKER));
     Assert.areEqual(0, storedWhileRunning);
@@ -134,7 +141,9 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-2", 2, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
     const shared = await StoredValuesTests.countContentsAsync(host);
 
     await StoredValuesTests.deleteAsync(host, "reply-1");
@@ -152,8 +161,10 @@ export class StoredValuesTests {
     const chat = await host.createChatAsync();
     const reply = StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed);
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
 
     await host.messages.updateFoundAsync(reply.withDetails(reply.details.slice(0, 1), false));
+    await host.context.messageShortening.whenEndedAsync();
 
     Assert.areEqual(0, await StoredValuesTests.countContentsAsync(host));
     Assert.isFalse((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes(StoredValuesTests.MARKER));
@@ -171,6 +182,7 @@ export class StoredValuesTests {
     StoredValuesTests.TIME, StoredValuesTests.TIME, StoredValuesTests.TIME);
 
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
 
     const json = await StoredValuesTests.readJsonAsync(host, "reply-1");
     const panel = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 5), ReplyPanel.Changes);
@@ -191,6 +203,7 @@ export class StoredValuesTests {
     StoredValuesTests.TIME, StoredValuesTests.TIME, StoredValuesTests.TIME);
 
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
 
     Assert.isFalse((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes("src/folder-2/file-499.ts"));
     Assert.areEqual(JSON.stringify(reply.toJson()), JSON.stringify((await host.messages.findAsync("reply-1"))?.toJson()));
@@ -202,6 +215,7 @@ export class StoredValuesTests {
     const chat = await host.createChatAsync();
     const reply = StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed);
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const params = new MessageContentReadParams("reply-1", 1, "$.\"payload\".\"output\"", 0);
 
     const [record] = await host.context.messageTable.queryAsync(new MessageQuery("SELECT json FROM messages WHERE id = 'reply-1'", [], MessageReach.none));
@@ -216,6 +230,7 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
 
     await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 2, "$.\"payload\".\"files\"", 0)), ServiceException);
   }
@@ -236,6 +251,7 @@ export class StoredValuesTests {
     const list = [text, "\ud83d", "\ufffd"];
     const reply = StoredValuesTests.withPayload(chat.id, 1, { output: text, list, items: [{ path: text, status: "x" }, { path: "\ude00", diff: text }] }, text);
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const written = await StoredValuesTests.readWholeAsync(host, reply.id);
 
     await StoredValuesTests.reclaimAsync(host, reply);
@@ -255,6 +271,7 @@ export class StoredValuesTests {
     const texts = ["\ud83d", "\ude00", "\ufffd"].map(t => `${"a".repeat(3_999)}${t}`);
     for (const [index, text] of texts.entries())
       await host.messages.insertAsync(StoredValuesTests.withPayload(chat.id, index + 1, { output: text }));
+    await host.context.messageShortening.whenEndedAsync();
 
     const read = (await host.messages.listAsync(new MessageListParams(chat.id, null))).map(t => JSON.stringify(t.details[0]?.payload));
 
@@ -270,16 +287,39 @@ export class StoredValuesTests {
     await connection.executeAsync(new SqlQuery("CREATE TEMP TRIGGER lose AFTER INSERT ON messageContents "
       + "BEGIN DELETE FROM messageContents WHERE id = new.id; END"));
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
     await connection.executeAsync(new SqlQuery("DROP TRIGGER lose"));
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-2", 2, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
     await connection.executeAsync(new SqlQuery("UPDATE messageContents SET data = x'00'"));
 
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-3", 3, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
 
     const [lost, stored, damaged] = await Promise.all(["reply-1", "reply-2", "reply-3"].map(t => StoredValuesTests.readJsonAsync(host, t)));
     Assert.areEqual(JSON.stringify(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed).toJson()), lost);
     Assert.isTrue(Object.isString(stored) && StoredValues.isStored(stored));
     Assert.areEqual(JSON.stringify(StoredValuesTests.reply(chat.id, "reply-3", 3, MessageStatus.Completed).toJson()), damaged);
+  }
+
+  @TestMethod
+  public async usesAValueTheDatabaseHoldsWithOtherBytesForTheSameText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const connection = host.context.database.connection;
+    const reply = StoredValuesTests.withPayload(chat.id, 1, { output: StoredValuesTests.OUTPUT });
+    const other = zstdCompressSync(JSON.stringify(StoredValuesTests.OUTPUT), { params: { [constants.ZSTD_c_compressionLevel]: 19 } }).toString("hex");
+    await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
+    await connection.executeAsync(new SqlQuery("UPDATE messageContents SET data = unhex(?)", [other]));
+
+    await host.messages.insertAsync(StoredValuesTests.withPayload(chat.id, 2, { output: StoredValuesTests.OUTPUT }));
+    await host.context.messageShortening.whenEndedAsync();
+
+    const [short] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messages WHERE storedLength IS NOT NULL"));
+    Assert.areEqual(2, short?.readInteger(Resources.countColumn));
+    Assert.areEqual(1, await StoredValuesTests.countContentsAsync(host));
+    Assert.areEqual(JSON.stringify(reply.toJson()), await StoredValuesTests.readWholeAsync(host, reply.id));
   }
 
   @TestMethod
@@ -289,6 +329,7 @@ export class StoredValuesTests {
     const reply = StoredValuesTests.withPayload(chat.id, 1, { changes: [{ path: `/${"long/".repeat(600)}`, kind: "add" }] });
 
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
 
     Assert.areEqual(JSON.stringify(reply.toJson()), await StoredValuesTests.readJsonAsync(host, reply.id));
     Assert.areEqual(0, await StoredValuesTests.countContentsAsync(host));
@@ -302,6 +343,7 @@ export class StoredValuesTests {
     const reply = StoredValuesTests.withPayload(chat.id, 1, { changes });
 
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
 
     Assert.isTrue((await StoredValuesTests.readJsonAsync(host, reply.id)).length < Resources.storedValueLength);
     Assert.areEqual(JSON.stringify(reply.toJson()), await StoredValuesTests.readWholeAsync(host, reply.id));
@@ -339,6 +381,7 @@ export class StoredValuesTests {
     const texts = ["push", " -> ", ".md\"", ".markdown\"", ".txt\""];
     const statement = `SELECT ${columns} AS text FROM (SELECT ? AS json)`;
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const short = await StoredValuesTests.readJsonAsync(host, reply.id);
 
     const read = await Promise.all([short, JSON.stringify(reply.toJson())]
@@ -366,6 +409,7 @@ export class StoredValuesTests {
       (await host.messages.listWrittenFoldersAsync(reply.chatId, null)).folders,
       (await host.messages.listTeammateLastRepliesAsync()).map(t => t.toJson())]);
     await host.messages.updateAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const isStored = StoredValues.isStored(await StoredValuesTests.readJsonAsync(host, reply.id));
     const short = await readAsync();
 
@@ -397,6 +441,7 @@ export class StoredValuesTests {
       await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 9)]);
     for (const reply of replies)
       await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const short = await readAsync();
 
     for (const reply of replies)
@@ -412,6 +457,7 @@ export class StoredValuesTests {
     const reply = StoredValuesTests.withPayload(chat.id, 1, { output: `one\n${StoredValuesTests.OUTPUT}` });
     const next = StoredValuesTests.withPayload(chat.id, 2, { output: `two\n${StoredValuesTests.OUTPUT}` });
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     const connection = host.context.database.connection;
     const writes: Promise<void>[] = [];
     using _ = new StatementTrap(connection, t => {
@@ -437,6 +483,7 @@ export class StoredValuesTests {
     const chat = await host.createChatAsync();
     const reply = StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed);
     await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     await StoredValuesTests.writeWholeAsync(host, reply);
     const connection = host.context.database.connection;
     for (const read of [
@@ -497,6 +544,7 @@ export class StoredValuesTests {
     });
     for (const reply of replies)
       await host.messages.insertAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     await host.context.database.connection.executeAsync(new SqlQuery(damage));
 
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 10));
@@ -520,9 +568,11 @@ export class StoredValuesTests {
     const lost = StoredValuesTests.withPayload(chat.id, 1, { output: `lost\n${StoredValuesTests.OUTPUT}` });
     const later = StoredValuesTests.withPayload(other.id, 2, { output: `later\n${StoredValuesTests.OUTPUT}` });
     await host.messages.insertAsync(lost);
+    await host.context.messageShortening.whenEndedAsync();
     const before = await StoredValuesTests.readContentIdAsync(host);
     await connection.executeAsync(new SqlQuery("DELETE FROM messageContents"));
     await host.messages.insertAsync(later);
+    await host.context.messageShortening.whenEndedAsync();
     const after = await StoredValuesTests.readContentIdAsync(host);
 
     const [message] = (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 10))).messages;
@@ -549,15 +599,24 @@ export class StoredValuesTests {
   }
 
   @TestMethod
+  public keepsApartOnlyTheLongTextInAListOfDifferentKindsOfValues(): void {
+    const reply = StoredValuesTests.withPayload("c1", 1, { none: [], mixed: [StoredValuesTests.OUTPUT, 1, null] });
+    const json = JSON.stringify(reply.toJson());
+
+    const prepared = new StoredValues().prepare(json);
+
+    Assert.areEqual(String(JSON.stringify(StoredValuesTests.OUTPUT).length), prepared.contents.map(t => t.length).join());
+    Assert.areEqual(json.length, prepared.storedLength);
+    Assert.isTrue(prepared.json.includes("\"none\":[]"));
+  }
+
+  @TestMethod
   public async leavesWhatTheListsAndTheSearchKnowOfAMessageAsItIsWhenTheReclaimStoresIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
     const replies = Array.from({ length: 60 }, (_, i) => StoredValuesTests.reply(chat.id, `reply-${i + 1}`, i + 1, MessageStatus.Completed));
-    for (const reply of replies) {
-      await host.messages.insertAsync(reply);
-      await StoredValuesTests.writeWholeAsync(host, reply);
-    }
+    await StoredValuesTests.insertWholeAsync(host, replies);
     const [last] = replies.slice(-1);
     Assert.isDefined(last);
     const known = await StoredFacts.readSavedAsync(connection);
@@ -582,6 +641,7 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Completed));
+    await host.context.messageShortening.whenEndedAsync();
     using trap = new StatementTrap(host.context.database.connection);
 
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
@@ -596,12 +656,17 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const running = await OpenReply.createAsync(host);
     await host.messages.updateAsync(running.withStatus(MessageStatus.Completed, "a"));
-    for (let sequence = 2; sequence <= 40; sequence++) {
+    await host.context.messageShortening.whenEndedAsync();
+    const replies = Array.from({ length: 39 }, (_, i) => i + 2).map(sequence => {
       const reply = StoredValuesTests.withPayload(running.chatId, sequence, { changes: [{ path: `/work/${sequence}.md`, kind: "add",
         diff: `${sequence}${"x".repeat(3_000)}` }] }, "changed", DetailKind.FileChange);
-      await host.messages.insertAsync(new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
-        `t${String(sequence).padStart(2, "0")}`, [], running.teammateId, "Ada"));
-    }
+      return new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
+        `t${String(sequence).padStart(2, "0")}`, [], running.teammateId, "Ada");
+    });
+    const [last] = replies.slice(-1);
+    Assert.isDefined(last);
+    await StoredValuesTests.insertWholeAsync(host, replies);
+    await StoredValuesTests.reclaimAsync(host, last);
     using trap = new StatementTrap(host.context.database.connection);
 
     const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
@@ -615,12 +680,14 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const running = await OpenReply.createAsync(host);
     await host.messages.updateAsync(running.withStatus(MessageStatus.Completed, "a"));
+    await host.context.messageShortening.whenEndedAsync();
     for (const sequence of [2, 3]) {
       const reply = StoredValuesTests.withPayload(running.chatId, sequence, { changes: [{ path: `/work/${sequence}.md`, kind: "add", diff: "+x" }] },
         "changed", DetailKind.FileChange);
       await host.messages.insertAsync(new Message(reply.id, reply.chatId, sequence, reply.author, null, reply.status, reply.details, reply.provenance, "t", "t",
         `t${sequence}`, [], running.teammateId, "Ada"));
     }
+    await host.context.messageShortening.whenEndedAsync();
     let reads = 0;
     using _ = new StatementTrap(host.context.database.connection, t =>
       t.text === Resources.selectMessageById && ++reads === 1 ? new SqlQuery(t.text, ["deleted"]) : t);
@@ -655,6 +722,14 @@ export class StoredValuesTests {
     const [size] = await host.context.database.connection.queryAsync(new SqlQuery(statement));
     Assert.isDefined(size);
     return size.readString(Resources.textColumn);
+  }
+
+  private static async insertWholeAsync(host: CoreHost, replies: readonly Message[]): Promise<void> {
+    await host.context.messageTable.runInTransactionAsync(async t => {
+      for (const reply of replies)
+        await host.messages.insertAsync(reply, t);
+      await t.executeAsync(new SqlQuery("DELETE FROM messageContentUses WHERE contentId = 0"));
+    });
   }
 
   private static async writeWholeAsync(host: CoreHost, reply: Message): Promise<void> {
