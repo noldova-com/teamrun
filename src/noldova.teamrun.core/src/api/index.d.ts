@@ -2889,6 +2889,12 @@ export interface IApprovalsService {
    * @param transaction The transaction to work in; a new one when left out.
    */
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -13665,6 +13671,12 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  public updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**

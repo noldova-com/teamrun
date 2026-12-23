@@ -1743,8 +1743,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const now = ReplyRun.now();
     for (const approval of (await this.approvals.listPendingAsync(this.message.id)).filter(t => this.run.isCancelled || Object.isNull(ReplyRun.replyToOf(t)))) {
       const cancelled = this.cancelledApproval(approval, now);
-      await this.approvals.updateAsync(cancelled);
-      this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+      if (await this.approvals.updatePendingAsync(cancelled))
+        this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
     }
   }
 
