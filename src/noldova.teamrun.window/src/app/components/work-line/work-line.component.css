@@ -9,7 +9,7 @@
 :host {
   display: grid;
   grid-template-columns: fit-content(60%) minmax(min-content, 1fr);
-  column-gap: var(--nol-space-1);
+  column-gap: var(--nol-teamrun-running-dot-gap);
   align-items: center;
   padding-block: 0 calc(var(--nol-space-2) - (var(--nol-line-label) - 1cap) / 2);
   --nol-teamrun-work-pin: var(--nol-space-1);
@@ -119,6 +119,16 @@
   inset-block-start: calc((100% - var(--nol-icon-button-target)) / 2);
   inset-inline-start: calc(var(--nol-teamrun-work-end) + var(--nol-teamrun-chevron-gap) - var(--nol-teamrun-chevron-inset) + var(--nol-icon-button-target));
   opacity: 0;
+}
+
+.work-live > .work-tools {
+  position: static;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.work-live > .work-tools:empty {
+  display: none;
 }
 
 .work-tools > .work-stats {

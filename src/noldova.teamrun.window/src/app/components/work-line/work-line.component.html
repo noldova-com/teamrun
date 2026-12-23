@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="checked().length > 0">
+  <div #head class="work-head" [class.has-tools]="part() !== null && !showsWork()" [class.has-check]="checked().length > 0">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -32,6 +32,20 @@ LICENSE file in the root directory of this source tree.
   @if (checked().length > 0) {
     <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="checked()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
   }
+  @if (!showsWork()) {
+    <ng-container [ngTemplateOutlet]="replyTools" />
+  }
+  </div>
+}
+@if (showsWork()) {
+  <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
+    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())">
+    @if (run().entries.length > 0) {
+      <ng-container [ngTemplateOutlet]="replyTools" />
+    }
+  </nol-teamrun-line-work>
+}
+<ng-template #replyTools>
   @if (part() !== null) {
     <span class="work-tools" [class.shown]="showsTools()">
       @if (tools.isCopyable() && clipboard; as writer) {
@@ -50,12 +64,7 @@ LICENSE file in the root directory of this source tree.
       }
     </span>
   }
-  </div>
-}
-@if (showsWork()) {
-  <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
-    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())" />
-}
+</ng-template>
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>
     @for (entry of shown(); track entry.key) {

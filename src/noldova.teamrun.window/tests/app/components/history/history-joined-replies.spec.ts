@@ -356,6 +356,28 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect([closed, stepsShown()]).toEqual([1, 1]);
   });
 
+  it("keeps a joined reply's controls together at the right while its background task continues", async () => {
+    const task = new BackgroundTask("b1", "c1", "m3", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, "");
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
+    const steps = [step, SampleData.detail(1, DetailKind.Text, texts[1])];
+    await feed.reply(texts[0], 1).from("Bob", "More?", 2).put(3, "m0", steps, MessageStatus.Completed, 3).openAsync();
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const part = (selector: string): HTMLElement => Required.of(line.querySelector<HTMLElement>(selector));
+    const boxes = (): DOMRect[] => [".sent-chevron", ".work-copy", ".work-stats", ".work-running"].map(t => part(t).getBoundingClientRect());
+    for (const width of ["1100px", "440px"]) {
+      feed.view.element().style.width = width;
+      await userEvent.hover(Required.of(rowOf("m0").querySelector(".nol-markdown-paragraph")));
+      await feed.view.settleAsync();
+      const before = boxes();
+      const [copy, stats, running] = before.slice(1);
+      await userEvent.hover(part(".work-copy"));
+      expect(boxes()).toEqual(before);
+      expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
+      expect(Required.of(running).left - Required.of(stats).right).toBeCloseTo(parseFloat(getComputedStyle(part(".work-live")).columnGap), 1);
+      expect(Required.of(running).right).toBeCloseTo(part(".work-live").getBoundingClientRect().right, 1);
+    }
+  });
+
   it.each([13, 18])("keeps the running dot beside the joined line's arrow at message size %i, including on hover", async size => {
     SizedChat.paint(TextSizeCase.default.withMessage(size));
     try {

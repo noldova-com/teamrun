@@ -131,6 +131,15 @@ describe("HistoryComponent with the running tasks of a line", () => {
       const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
+      if (extra.startsWith("Copy")) {
+        const live = Required.of(feed.all(".work-live")[0]);
+        const controls = [...live.querySelectorAll<HTMLElement>(".work-copy, .work-stats, .work-stop")];
+        expect(controls).toEqual([".work-copy", ".work-stats", ".work-stop"].map(t => Required.of(feed.all(t)[0])));
+        const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());
+        expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
+        AppearanceFixture.expectPixels(Required.of(stats).right + parseFloat(getComputedStyle(live).columnGap), Required.of(stop).left);
+        AppearanceFixture.expectPixels(Required.of(stop).right, live.getBoundingClientRect().right);
+      }
       expect(feed.all(checks)).toEqual([]);
       expect(covered([...words, ...feed.all(".work-head .sent-chevron"), ...buttons.flat()])).toEqual([]);
     });
