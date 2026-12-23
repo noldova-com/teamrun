@@ -50,7 +50,7 @@ export class ReplyDivisionTests {
   @TestMethod
   public passesOverASubAgentsStep(): void {
     const own = ReplyDivisionTests.reply([1, 4, 6]);
-    const reply = own.withDetails(own.details.map(t => t.sequence === 1 ? new MessageDetail(1, t.kind, t.text, null, t.createdAt, 0) : t));
+    const reply = own.withDetails(own.details.map(t => t.sequence === 1 ? new MessageDetail(1, DetailKind.Command, t.text, null, t.createdAt, 0) : t));
 
     Assert.areEqual("0,1>s1 2>", ReplyDivisionTests.describe(reply, [ReplyDivisionTests.message("s1", 2, { steeredInto: "r1" }, 3)]));
   }

@@ -223,7 +223,7 @@ export class ParticipantContextTests {
 
     const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats)
       .createAsync(ParticipantContextTests.answer(chat.id, 3, next.id, carol.id, "Carol"), next, null);
-    Assert.isTrue(prompt.includes("Here it is.\n# Move the cache\n1. Read it\nShall I go on?"));
+    Assert.isTrue(prompt.includes("Here it is.\n\n# Move the cache\n1. Read it\n\nShall I go on?"));
     Assert.isFalse(prompt.includes("Read the cache"));
   }
 
