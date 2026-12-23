@@ -62,11 +62,17 @@ export class Wait {
   }
 
   public static async reachAsync(condition: () => boolean | Promise<boolean>, missing: string | (() => string)): Promise<void> {
-    const describe = (): string => Object.isString(missing) ? missing : missing();
-    Wait.open.add(describe);
-    try {
+    await Wait.namedAsync(missing, async () => {
       while (!await condition())
         await Wait.delay(Wait.POLL_INTERVAL);
+    });
+  }
+
+  public static async namedAsync<T>(step: string | (() => string), work: () => Promise<T>): Promise<T> {
+    const describe = (): string => Object.isString(step) ? step : step();
+    Wait.open.add(describe);
+    try {
+      return await work();
     }
     finally {
       Wait.open.delete(describe);
