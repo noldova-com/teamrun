@@ -676,7 +676,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly namedRunner: Signal<Message | null> = computed(() => this.sharers().find(t => this.formatter.isActive(t) && this.hasNameRow(t)) ?? null);
   private readonly lastShown: Signal<Message> = computed(() => this.lastVisible(true));
   private readonly holdsFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
-    ? this.holdsFooter() : this.startsJoined() && this.message().details.length > 0);
+    ? this.holdsFooter() : this.startsJoined() && this.hasVisibleDetails(this.message()));
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.part().first.id === this.message().id);
@@ -1814,8 +1814,12 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private lastVisible(includeJoinedStart: boolean): Message {
-    return this.sharers().reduce((last, t) => this.isJoinedStart(t) && (!includeJoinedStart || t.details.length === 0)
+    return this.sharers().reduce((last, t) => this.isJoinedStart(t) && (!includeJoinedStart || !this.hasVisibleDetails(t))
       || this.groupActivity?.isBlank(t.id) === true || this.nameFolds()?.hides(t) === true ? last : t);
+  }
+
+  private hasVisibleDetails(message: Message): boolean {
+    return message.details.some(t => !this.formatter.isUnseenNote(t));
   }
 
   private isJoinedStart(message: Message): boolean {

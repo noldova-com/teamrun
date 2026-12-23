@@ -741,14 +741,22 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(feed.element().querySelector(".reply-files .path")?.textContent).toContain("earlier.ts"));
     });
 
-    it.each([true, false])("keeps the earlier card on its reply when the joined start is empty with last text only: %s", async onlyLast => {
+    it.each([true, false])("keeps the earlier card on its reply when only a wake note precedes the steer with last text only: %s", async onlyLast => {
       context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
       const steer = joinedWake(false);
       arrived[1] = Required.of(arrived[1]).withFiles([new FileChangeSummary("before.ts", "update", 1, 1, true)]);
-      arrived[2] = Required.of(arrived[2]).withDetails([SteeredMessage.text(0, "After the steer.", 36)]);
-      arrived.push(steer);
-      await steering.openAsync();
+      const reply = Required.of(arrived[2]);
+      const wake = Required.of(reply.details[0]);
+      arrived[2] = reply.withDetails([wake]);
+      await feed.showAsync("c3");
+      const card = (): Element => Required.of(feed.element().querySelector(".reply-files"));
+      await Wait.until(() => expect(card().checkVisibility()).toBe(true));
       await feed.settleAsync();
+      const top = card().getBoundingClientRect().top;
+      await steering.updateAsync(steer, EventName.MessageCreated);
+      await steering.updateAsync(reply.withDetails([wake, SteeredMessage.text(1, "After the steer.", 36)]), EventName.MessageUpdated);
+      await feed.settleAsync();
+      expect(Math.abs(card().getBoundingClientRect().top - top)).toBeLessThan(1);
       const cards = feed.element().querySelectorAll(".reply-files");
       expect(cards).toHaveLength(1);
       expect(cards[0]?.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe("before");
