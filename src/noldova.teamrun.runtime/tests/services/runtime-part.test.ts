@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
+import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -352,6 +353,7 @@ export class RuntimePartTests {
     Assert.areEqual(400, registries.readStepLimit?.());
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
+    Assert.areEqual(homedir(), folder.homeFolder);
     Assert.areEqual(part.migrations, HostedMigrations.all);
     Assert.areEqual(0, context.openWork.size);
     Assert.areEqual("false null null", `${outside.enabled} ${outside.token} ${outside.failure}`);

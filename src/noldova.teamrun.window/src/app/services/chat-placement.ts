@@ -59,12 +59,18 @@ export class ChatPlacement {
       await this.store.addFolder(conversation.id, folder);
   }
 
-  public async removeFolder(conversation: Chat, folder: string): Promise<void> {
-    await this.store.removeFolder(conversation.id, folder);
+  public removeFolder(conversation: Chat, folder: string): void {
+    this.confirm(new ConfirmRequest(Resources.removeFolderTitle, Resources.formatRemoveFolderText(folder), Resources.removeFolderConfirmLabel), async () => {
+      await this.store.removeFolder(conversation.id, folder);
+    });
   }
 
-  public async detachFolder(conversation: Chat): Promise<void> {
-    await this.store.detachFolder(conversation.id);
+  public detachFolder(conversation: Chat): void {
+    const folder = conversation.attachedFolder;
+    if (!Object.isNull(folder))
+      this.confirm(new ConfirmRequest(Resources.detachFolderTitle, Resources.formatDetachFolderText(folder), Resources.detachFolderConfirmLabel), async () => {
+        await this.store.detachFolder(conversation.id, folder);
+      });
   }
 
   private async moveInto(conversation: Chat, name: string, open: () => Promise<Project | null>): Promise<void> {

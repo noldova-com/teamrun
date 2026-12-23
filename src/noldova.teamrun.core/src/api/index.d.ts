@@ -2177,18 +2177,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
    * next turn, and its replies keep no checkpoint, as with an attach; a chat with none attached comes back as it is.
    * Like an attach, it waits for a rewind of the chat's folders to end and holds them until the chat is updated, and other chats' turns
-   * there don't refuse it.
-   * @param params The chat id.
+   * there don't refuse it. A folder attached since, which the parameters don't name, stays.
+   * @param params The chat id and the attached folder to detach.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
    * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
    *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
    *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
    *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
-   * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` when another folder is attached than
+   * the named one, while a reply runs in the chat, while a rewind of one of its folders is held only for its late restore, or as
+   * `guardAsync` refuses.
    */
-  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -9322,6 +9323,11 @@ export declare class Resources {
   public static formatFolderNotAdded(path: string): string;
 
   /**
+   * Composes the refusal of a detach that names another folder than the one the chat has attached by then.
+   */
+  public static formatFolderNotDetached(named: string, attached: string): string;
+
+  /**
    * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
    */
   public static formatFolderNotReleased(folderId: string, reason: string): string;
@@ -13347,7 +13353,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  public detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
