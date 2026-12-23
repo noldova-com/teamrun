@@ -120,6 +120,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly runningSubAgents: Set<string> = new Set();
   private readonly runningTasks: Map<string, TaskStart> = new Map();
   private readonly stoppedTasks: Set<string> = new Set();
+  private readonly taskStops: WeakMap<TaskStart, Promise<void>> = new WeakMap();
   private stopsHelpers: boolean = false;
   private readonly taskStarts: Map<string, Promise<void>> = new Map();
   private readonly movableCommands: Map<string, MovableCommand> = new Map();
@@ -641,7 +642,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.noteDetailAsync(reported);
       return;
     }
-    const follow = (): Promise<void> => this.followDetailAsync(reported);
+    await this.followAfterTurnAsync(() => this.followDetailAsync(reported));
+  }
+
+  private async followAfterTurnAsync(follow: () => Promise<void>): Promise<void> {
     const followed = this.followed.then(follow, follow);
     this.followed = followed;
     await followed;
@@ -1442,7 +1446,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (await this.hasLeftAsync()) {
       if (this.runningTasks.get(start.taskId) === start)
         this.runningTasks.delete(start.taskId);
-      void start.stop().catch(() => undefined);
+      void this.stopTaskAsync(start).catch(() => undefined);
       await this.releaseIfDoneAsync();
       return;
     }
@@ -1611,7 +1615,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.log?.write(Resources.formatAgentNotStopped(Resources.formatFailureKind(error)));
   }
 
-  private async stopTaskAsync(task: TaskStart): Promise<void> {
+  private stopTaskAsync(task: TaskStart): Promise<void> {
+    const asked = this.taskStops.get(task);
+    if (!Object.isUndefined(asked))
+      return asked;
+    const stop = this.askToStopAsync(task);
+    this.taskStops.set(task, stop);
+    void stop.catch(() => this.taskStops.delete(task));
+    return stop;
+  }
+
+  private async askToStopAsync(task: TaskStart): Promise<void> {
     this.stoppedTasks.add(task.taskId);
     try {
       await task.stop();
@@ -1625,20 +1639,32 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async stopSubAgentsAsync(): Promise<void> {
     this.stopsHelpers = true;
     const refusals: unknown[] = [];
-    const stops = Promise.all([...this.runningTasks.values()].filter(t => !Object.isNull(t.subAgentId) && !this.stoppedTasks.has(t.taskId))
+    const stops = Promise.all([...this.runningTasks.values()].filter(t => !Object.isNull(t.subAgentId) && !this.taskStops.has(t))
       .map(t => this.stopTaskAsync(t).catch((error: unknown) => refusals.push(error))));
-    const isSettled = (id: string): boolean => !this.runningSubAgents.has(id) || [...this.runningTasks.values()].some(t => t.subAgentId === id);
     try {
       await this.cancelPendingApprovalsAsync();
       for (const [id, row] of [...this.detailsByItem])
-        if (!isSettled(id))
-          await this.onDetailAsync(new TurnDetail(DetailKind.SubAgent, row.text, SubAgent.fromJson(row.payload).with({ status: SubAgentStatus.Stopped }).toJson(), id));
+        if (this.isWithoutTask(id))
+          await this.followAfterTurnAsync(() => this.markStoppedAsync(id, row));
     }
     finally {
       await stops;
     }
     if (refusals.length > 0)
       throw new ServiceException(ErrorCode.ProviderError, Resources.formatBackgroundTaskStopFailed(ReplyRun.describe(refusals[0])), [this.message.id]);
+  }
+
+  private isWithoutTask(subAgentId: string): boolean {
+    return this.runningSubAgents.has(subAgentId) && ![...this.runningTasks.values()].some(t => t.subAgentId === subAgentId);
+  }
+
+  private async markStoppedAsync(id: string, row: MessageDetail): Promise<void> {
+    const stopped = new TurnDetail(DetailKind.SubAgent, row.text, SubAgent.fromJson(row.payload).with({ status: SubAgentStatus.Stopped }).toJson(), id);
+    const isFollowed = await this.followsSubAgentAsync(stopped);
+    while (this.notes > 0)
+      await this.noting;
+    if (isFollowed && this.isWithoutTask(id))
+      await this.applyDetailAsync(stopped);
   }
 
   private async releaseIfDoneAsync(): Promise<void> {
@@ -1664,7 +1690,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private ownsRunningTask(subAgentId: string): boolean {
     const prefix = `${subAgentId}${Resources.subAgentItemSeparator}`;
-    return [...this.runningTasks.keys()].some(t => t.startsWith(prefix));
+    return [...this.runningTasks.values()].some(t => t.subAgentId === subAgentId || t.taskId.startsWith(prefix));
   }
 
   private async followsSubAgentAsync(detail: TurnDetail): Promise<boolean> {
@@ -1688,6 +1714,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async noteDetailAsync(reported: TurnDetail): Promise<void> {
     await this.untilNotedAsync();
+    await this.applyDetailAsync(reported);
+  }
+
+  private async applyDetailAsync(reported: TurnDetail): Promise<void> {
     this.windows.note(reported, Date.now());
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);

@@ -2681,42 +2681,79 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  @TestData(false, false, "")
-  @TestData(false, true, "A stopped reply couldn't be ended cleanly: RangeError")
-  @TestData(true, false, "")
-  public async stopsASubAgentOnceWhoseTaskStartsWhileAStopOfItsReplyReadsTheApprovals(failsRead: boolean, refuses: boolean, logged: string): Promise<void> {
+  @TestData("approvals", false, false, SubAgentStatus.Running, "")
+  @TestData("approvals", false, true, SubAgentStatus.Running, "A stopped reply couldn't be ended cleanly: RangeError")
+  @TestData("approvals", true, false, SubAgentStatus.Running, "")
+  @TestData("reply", false, false, SubAgentStatus.Running, "")
+  @TestData("reply", false, true, SubAgentStatus.Running, "A stopped reply couldn't be ended cleanly: RangeError")
+  @TestData("save", false, true, SubAgentStatus.Stopped, "A stopped reply couldn't be ended cleanly: RangeError")
+  public async stopsASubAgentOnceWhoseTaskStartsDuringAStopOfItsReplyAndFollowsItOn(held: string, fails: boolean, refuses: boolean, status: SubAgentStatus,
+    logged: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
-      new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
+    const agent = new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1");
+    host.adapter.extraDetails = [agent];
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
     const stops: string[] = [];
-    const reading = Promise.withResolvers<void>();
-    const read = Promise.withResolvers<void>();
+    const passed: string[] = [];
+    const release = Promise.withResolvers<void>();
+    const holdAsync = async (place: string): Promise<void> => {
+      if (passed.includes(place) || place !== "approvals" && !passed.includes("approvals"))
+        return;
+      passed.push(place);
+      ChangeSignal.notify();
+      if (place === held)
+        await release.promise;
+    };
     const listPending = host.approvals.listPendingAsync.bind(host.approvals);
+    const find = host.messages.findAsync.bind(host.messages);
+    const update = host.messages.updateAsync.bind(host.messages);
     host.approvals.listPendingAsync = async (messageId, transaction) => {
-      reading.resolve();
-      await read.promise;
+      await holdAsync("approvals");
       return listPending(messageId, transaction);
+    };
+    host.messages.findAsync = async (messageId, transaction) => {
+      await holdAsync("reply");
+      return find(messageId, transaction);
+    };
+    host.messages.updateAsync = async (message, transaction) => {
+      await holdAsync("save");
+      await update(message, transaction);
     };
 
     const cancelling = Promise.allSettled([host.engine.cancelAsync(new MessageIdParams(id))]);
-    await reading.promise;
-    await ReplyRunTests.listenerOf(host).onTaskStartedAsync(new TaskStart("a1", "Explore", () => {
-      stops.push("a1");
-      return refuses ? Promise.reject(new RangeError("still busy")) : Promise.resolve();
-    }, "a1"));
-    if (failsRead)
-      read.reject(new RangeError("The disk is full."));
-    else
-      read.resolve();
+    let isOver = false;
+    void cancelling.then(() => {
+      isOver = true;
+      ChangeSignal.notify();
+    });
+    try {
+      await host.until("the held step or the stop's end", () => passed.includes(held) || isOver);
+      Assert.isFalse(isOver);
+      await listener.onTaskStartedAsync(new TaskStart("a1", "Explore", () => {
+        stops.push("a1");
+        return refuses ? Promise.reject(new RangeError("still busy")) : Promise.resolve();
+      }, "a1"));
+      if (fails)
+        release.reject(new RangeError("The disk is full."));
+    }
+    finally {
+      release.resolve();
+      await cancelling;
+      host.approvals.listPendingAsync = listPending;
+      host.messages.findAsync = find;
+      host.messages.updateAsync = update;
+    }
     const [cancelled] = await cancelling;
-    host.approvals.listPendingAsync = listPending;
+    const after = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
+    await listener.onDetailAsync(agent);
 
-    Assert.areEqual(failsRead ? "rejected" : "fulfilled", cancelled.status);
+    Assert.areEqual(fails ? "rejected" : "fulfilled", cancelled.status);
     Assert.areEqual("a1", stops.join());
+    Assert.areEqual(status, after);
     Assert.areEqual(SubAgentStatus.Running, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
     Assert.areEqual(logged, host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
   }
