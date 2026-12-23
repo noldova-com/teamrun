@@ -42,6 +42,10 @@ export class ReplyReasons {
       || this.factsOf(reply).showsSomething;
   }
 
+  public steersOf(reply: Message): readonly Message[] {
+    return this.store.steersOf(reply.id);
+  }
+
   public hasResult(reply: Message): boolean {
     return this.factsOf(reply).texts.some(t => !ChatDetails.isEmptyText(t));
   }

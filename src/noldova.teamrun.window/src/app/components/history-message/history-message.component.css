@@ -16,6 +16,10 @@
   display: block;
 }
 
+:host(.nol-teamrun-column.earlier-section) {
+  margin-inline: 0;
+}
+
 :host(.blank) {
   height: 0;
   overflow: hidden;
@@ -932,7 +936,6 @@ span.sender-place {
 
 :host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-bubble .nol-message-footer {
   height: var(--nol-icon-button-target);
-  margin-bottom: 0;
 }
 
 :host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-bubble .nol-message-footer > .nol-message-actions:first-child {

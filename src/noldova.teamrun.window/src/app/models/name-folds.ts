@@ -36,7 +36,7 @@ export class NameFolds {
 
   public isOpen(message: Message): boolean {
     const names = this.choices.names();
-    return this.groups.partOf(message).members.some(t => names.has(t.id));
+    return this.groups.partOf(message).members.some(t => names.has(this.keyOf(t)));
   }
 
   public isRowOpen(reply: Message): boolean {
@@ -44,11 +44,18 @@ export class NameFolds {
     const before = this.groups.earlierOf(reply);
     if (!isWhole && this.rows.work.isUnderLine(reply))
       return !Object.isNull(before) && this.rows.work.isLineOpenOver(reply);
-    return isWhole && this.choices.names().has(reply.id) || !Object.isNull(before) && this.isRowOpen(before);
+    return isWhole && this.isSectionOpen(this.keyOf(reply)) || !Object.isNull(before) && this.isRowOpen(before);
   }
 
   public setOpen(message: Message, isOpen: boolean): void {
-    const ids = this.groups.partOf(message).members.map(t => t.id);
+    this.chooseSections(this.groups.partOf(message).members.map(t => this.keyOf(t)), isOpen);
+  }
+
+  public isSectionOpen(key: string): boolean {
+    return this.choices.names().has(key);
+  }
+
+  public chooseSections(ids: readonly string[], isOpen: boolean): void {
     this.choices.names.update(t => isOpen && ids.every(u => t.has(u)) ? t : new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
   }
 
@@ -97,6 +104,10 @@ export class NameFolds {
 
   public repliesInView(message: Message): readonly Message[] {
     return this.groups.partOf(message).lines.filter(t => this.staysInView(t)).flatMap(t => t.replies);
+  }
+
+  private keyOf(message: Message): string {
+    return this.rows.reasons.steersOf(message).findLast(MessageHeaders.isOwnWords)?.id ?? message.id;
   }
 
   private closedNameOverLine(run: WorkRun): Message | null {

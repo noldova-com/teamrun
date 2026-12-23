@@ -30,7 +30,7 @@ export class ReplyTools {
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   public readonly messages: Signal<readonly Message[]> = computed(() => this.part()?.members ?? []);
   private readonly isActive: Signal<boolean> = computed(() => this.messages().some(t => this.formatter.isActive(t)));
-  private readonly members: Signal<readonly Message[]> = computed(() => this.messages().map(t => this.clipped.withLoaded(t)));
+  private readonly members: Signal<readonly Message[]> = computed(() => (this.copyMembers?.() ?? this.messages()).map(t => this.clipped.withLoaded(t)));
 
   public readonly readableBefore: Signal<number | null> = computed(() => this.readable(t => t.unreadBefore, t => t.last));
   public readonly readableAfter: Signal<number | null> = computed(() => this.readable(t => t.unreadAfter, t => t.first));
@@ -60,7 +60,8 @@ export class ReplyTools {
     this.isActive() || !this.isReadable() && !this.members().some(t => this.partialsOf(t).length > 0) ? null : () => this.wholeTextAsync());
   public readonly isCopyable: Signal<boolean> = computed(() => !this.isActive() && (!String.isNullOrWhitespace(this.copyText()) || !Object.isNull(this.copySource())));
 
-  public constructor(private readonly part: Signal<ReplyPart | null>, private readonly rows: Signal<SourceRows | null>) {
+  public constructor(private readonly part: Signal<ReplyPart | null>, private readonly rows: Signal<SourceRows | null>,
+    private readonly copyMembers?: Signal<readonly Message[]>) {
   }
 
   public answersOf(message: Message): readonly MessageDetail[] {
