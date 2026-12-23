@@ -135,7 +135,7 @@ for (const load of LOADS)
           channel.port1.onmessage = () => resolve();
           channel.port2.postMessage(0);
         });
-        const look = (): [number, number, number, number] => {
+        const look = (): [number, number, number, number, number] => {
           const box = view.getBoundingClientRect();
           const rows = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
           const slots = Array.from(view.querySelectorAll<HTMLElement>(".nol-virtual-list-slot"))
@@ -159,18 +159,18 @@ for (const load of LOADS)
             missing += box.bottom - cursor;
           const at = slots.find(t => t.rect.top <= box.top) ?? slots.at(0);
           return [missing / box.height, at ? at.index : Number.NaN, at ? box.top - at.rect.top : Number.NaN,
-            last?.drawn === true ? last.index : Number.NaN];
+            at?.drawn === true ? at.index : Number.NaN, last?.drawn === true ? last.index : Number.NaN];
         };
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
         view.scrollTop = view.scrollHeight;
         for (let count = 0; count < 120; count++)
           await frame();
         const rowCount = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
-        let [, row, into, start] = look();
+        let [, row, into, , start] = look();
         for (let count = 0; count < mostSteps && start !== rowCount - 1; count++) {
           view.scrollTop = view.scrollHeight;
           await frame();
-          [, row, into, start] = look();
+          [, row, into, , start] = look();
         }
         const missing: number[] = [];
         const reached = new Set<number>();
@@ -182,11 +182,11 @@ for (const load of LOADS)
           view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
           view.scrollTop -= size;
           await painted();
-          const [share, nextRow, nextInto] = look();
+          const [share, nextRow, nextInto, drawnRow] = look();
           missing.push(share);
           current = nextRow;
-          if (!Number.isNaN(nextRow))
-            reached.add(Math.floor(nextRow * parts / rowCount));
+          if (!Number.isNaN(drawnRow))
+            reached.add(Math.floor(drawnRow * parts / rowCount));
           if (nextRow < row || (nextRow === row && nextInto < into))
             [row, into] = [nextRow, nextInto];
           else
@@ -194,7 +194,7 @@ for (const load of LOADS)
         }
         for (let count = 0; count < 10; count++)
           await frame();
-        const [, end] = look();
+        const [, , , end] = look();
         return { missing, stalls, start, end, top: view.scrollTop, reached: reached.size };
       }, [step, MOST_STEPS, PARTS] as const);
 
