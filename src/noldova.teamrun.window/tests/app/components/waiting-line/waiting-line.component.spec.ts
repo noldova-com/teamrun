@@ -19,6 +19,7 @@ import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -1154,4 +1155,19 @@ describe("WaitingLineComponent", () => {
     expect([part.context.count(MethodName.ApprovalList), part.context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title])
       .toEqual([4, Resources.chatActionTitles[ChatAction.ShowRequests]]);
   });
+
+  for (const [clock, format, shown] of [["24 hours", "HH:mm", "14:05"], ["AM and PM", "h:mm a", "2:05 PM"]] as const)
+    it(`writes when in the person's format, with ${clock}`, async () => {
+      part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", new Date(2026, 9, 12, 14, 5).toISOString()));
+      TimeFormatService.register(part.context);
+      try {
+        part.context.changeSetting("desktop.timeFormat", format);
+        await part.fixture.whenStable();
+
+        expect(PartReads.text(part.root, ".nol-teamrun-waiting-time")).toBe(shown);
+      }
+      finally {
+        TimeFormatService.release(part.context);
+      }
+    });
 });

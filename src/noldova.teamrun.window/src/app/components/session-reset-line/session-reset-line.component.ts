@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { formatDate } from "@angular/common";
-import { Component, computed, inject, input, type InputSignal, LOCALE_ID, type Signal } from "@angular/core";
+import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 
 import { Resources } from "../../../resources";
 import type { SessionResetNote } from "../../models/session-reset-note";
+import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-session-reset-line",
@@ -23,9 +23,9 @@ export class SessionResetLineComponent {
   public readonly note: InputSignal<SessionResetNote> = input.required<SessionResetNote>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
-  private readonly locale: string = inject(LOCALE_ID);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   protected readonly text: Signal<string> = computed(() => {
     const note = this.note();
-    return Resources.formatSessionResetLine(note.teammateName, note.byName, formatDate(note.createdAt, Resources.noteLineTimeFormat, this.locale));
+    return Resources.formatSessionResetLine(note.teammateName, note.byName, this.times.time(note.createdAt));
   });
 }

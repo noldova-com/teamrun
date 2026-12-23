@@ -3282,7 +3282,7 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   The chat's own row menu in the sidebar has no such item, since the window loads a chat's members only once the chat is open.
   The Organization view's composer that sends to several teammates at once refuses `/reset` with a note under the box and keeps the text, since a reset belongs to one chat.
   Once a divider arrives, the store keeps it per chat and teammate, and the composer shows neither that teammate's context use from a reply started before it nor a thread from a reply before it, until the next reply reports its own.
-  The history shows a divider, `SessionResetNote` read from the note's payload, as a line between two rules: "Alice's context reset by Bob · 2:14 PM", "The default teammate's" for the default teammate, "by you" for the person, and the time as Angular's `shortTime` in the window's locale; the messages before it stay as they were.
+  The history shows a divider, `SessionResetNote` read from the note's payload, as a line between two rules: "Alice's context reset by Bob · 2:14 PM", "The default teammate's" for the default teammate, "by you" for the person, and the time in the person's own time format; the messages before it stay as they were.
 
 - `teamrun_list_chats`, like `list-chats`, gives what each teammate's next reply in a chat uses: provider, model, effort, speed, context window, mode and Plan first, under the names `teamrun_set_chat_settings` takes.
   `ChatReplySettingsList` answers it from `ReplySettingsReader`, which asks `TeammateReplies.teammateSettingsOfAsync` and `ReplySustain`, the code a new reply takes its settings from, so a usage limit's fallback shows as well; a chat's default teammate has the settings chosen for it there.

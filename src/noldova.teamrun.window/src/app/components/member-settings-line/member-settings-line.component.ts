@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { formatDate } from "@angular/common";
-import { Component, computed, inject, input, type InputSignal, LOCALE_ID, type Signal } from "@angular/core";
+import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../resources";
 import type { MemberSettingsNote } from "../../models/member-settings-note";
+import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-member-settings-line",
@@ -24,7 +24,7 @@ export class MemberSettingsLineComponent {
   public readonly note: InputSignal<MemberSettingsNote> = input.required<MemberSettingsNote>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
-  private readonly locale: string = inject(LOCALE_ID);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   protected readonly text: Signal<string> = computed(() => {
     const note = this.note();
     const values: string[] = [];
@@ -34,6 +34,6 @@ export class MemberSettingsLineComponent {
       values.push(`${Resources.effortValueName} ${note.effort}`);
     if (!Object.isNull(note.speed))
       values.push(`${Resources.speedValueName} ${note.speed}`);
-    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, values, formatDate(note.createdAt, Resources.noteLineTimeFormat, this.locale));
+    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, values, this.times.time(note.createdAt));
   });
 }

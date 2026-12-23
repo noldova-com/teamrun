@@ -16,6 +16,7 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { SessionCompactedLineComponent } from "../../../../src/app/components/session-compacted-line/session-compacted-line.component";
 import { SessionCompactedNote } from "../../../../src/app/models/session-compacted-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -162,4 +163,28 @@ describe("SessionCompactedLineComponent", () => {
     await Wait.until(() => expect([PartReads.texts(root, "a.nol-markdown-link"), PartReads.text(root, ".call-thought")])
       .toEqual([["Release plan"], `Moved to chat Release plan, not ${unknown}.`]), MarkdownWait.coldImport);
   });
+
+  for (const [clock, time, dateTime, sameDay, anotherDay] of [
+    ["24 hours", "HH:mm", "d MMM yyyy, HH:mm", "09:30 · 14:05", "11 Oct, 21:30 · 14:05"],
+    ["AM and PM", "h:mm a", "MMM d, yyyy, h:mm a", "9:30 AM · 2:05 PM", "Oct 11, 9:30 PM · 2:05 PM"]
+  ] as const)
+    it(`writes when, and up to when the summary covers the chat, in the person's format, with ${clock}, with the date when that is another day`, async () => {
+      const at = new Date(2026, 9, 12, 14, 5).toISOString();
+      const showAsync = async (throughAt: string): Promise<string> => {
+        fixture.componentRef.setInput("note", new SessionCompactedNote(message.chatId, message.id, "Alice", summary, "Compacted.", at, throughAt));
+        await fixture.whenStable();
+        return PartReads.text(root, ".nol-teamrun-session-compacted-text");
+      };
+      TimeFormatService.register(context);
+      try {
+        context.changeSetting("desktop.timeFormat", time);
+        context.changeSetting("desktop.dateTimeFormat", dateTime);
+
+        expect([await showAsync(new Date(2026, 9, 12, 9, 30).toISOString()), await showAsync(new Date(2026, 9, 11, 21, 30).toISOString())])
+          .toEqual([sameDay, anotherDay].map(t => `Alice's session compacted by TeamRun · the summary covers the chat up to ${t}`));
+      }
+      finally {
+        TimeFormatService.release(context);
+      }
+    });
 });
