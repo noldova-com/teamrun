@@ -50,7 +50,7 @@ export class Resources {
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
-  public static readonly namesShortenedAttribute: string = "data-names-shortened";
+  public static readonly timeWrappedAttribute: string = "data-time-wrapped";
   public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly workBelowAttribute: string = "data-work-below";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
@@ -356,7 +356,7 @@ export class Resources {
   public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
   public static readonly sentTextSelector: string = ".sent-text";
-  public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > :is(.work-head, .work-live)";
+  public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > .work-heading";
   public static readonly lineField: string = "line";
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";

@@ -222,10 +222,6 @@ export class WorkLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
   private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
-  protected readonly toolsAtEnd: Signal<boolean> = linkedSignal<boolean, boolean>({
-    source: () => this.statsTrigger()?.isOpen() === true,
-    computation: (open, previous) => open && !Object.isUndefined(previous) ? previous.value : this.showsWork()
-  });
   protected readonly stats: Signal<ReplyStats | null> = linkedSignal<LineStats, ReplyStats | null>({
     source: () => new LineStats(this.tools.stats(), this.statsTrigger()?.isOpen() === true),
     computation: (line, previous) => Object.isUndefined(previous) ? line.stats : line.shownAfter(previous.value)
