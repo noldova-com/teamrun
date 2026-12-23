@@ -315,6 +315,43 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
+  public async asksForAKeptStandInOfATeammateWhoMayDoLessAlsoAfterTheRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const [rita] = await KeptRepliesTests.modedTeamAsync(host, "Rita");
+    Assert.isDefined(rita);
+    const work = await host.createProviderAsync("fake", "Work");
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null));
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { usageHandOffs: [rita.id] }));
+    await KeptRepliesTests.setModeAsync(host, chat, bob, "ask");
+    await KeptRepliesTests.setModeAsync(host, chat, rita, "bypass");
+    const params = new MessageSendParams(chat.id, "@Bob go on", null, null, [], [bob.id]);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await host.engine.sendAsync(params);
+    await host.engine.waitForIdle();
+    {
+      using _ = new StatementTrap(host.context.database.connection, t => {
+        if (t.text === Resources.insertMessage && JSON.stringify(t.parameters).includes(rita.id))
+          host.engine.prepareUpdate();
+        return t;
+      });
+      await host.engine.sendAsync(params);
+      await KeptRepliesTests.keptAsync(host, 1);
+    }
+    await host.engine.shutdown();
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    const card = await KeptRepliesTests.cardAsync(host, chat);
+    await engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await engine.waitForIdle();
+    const answered = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    Assert.areEqual("Bob, in ask", PermissionPayload.fromJson(card.payload).details[0]?.value);
+    Assert.areEqual(`${rita.id},Completed`, [answered.teammateId, answered.status].join());
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async keepsAHandOffWhoseProgramWasRefusedOrThatTheStopEndedBeforeItsFirstStep(refused: boolean): Promise<void> {
