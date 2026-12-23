@@ -241,7 +241,7 @@ export class RestoreSettlementTests {
   private static endOf(line: Message): string {
     const payload = Listed.at(line.details, 0).payload;
     const view: ReadonlyMap<string, unknown> = new Map(Object.entries(payload ?? {}));
-    return `${view.get(Resources.wakeIdField)}:${view.get(ProtocolResources.wakeEndField) ?? ""}`;
+    return `${view.get("wakeId")}:${view.get(ProtocolResources.wakeEndField) ?? ""}`;
   }
 }
 
