@@ -42,7 +42,9 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { ShortChat } from "../../../fixtures/short-chat.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 
@@ -192,8 +194,10 @@ describe("OrganizationChatComponent", () => {
       edges("nol-teamrun-history-message .nol-message-content").left));
   });
 
-  it.each(["22rem", "40rem", "58rem", "90rem"])("ends the messages at the message box's right edge, %s wide", async width => {
+  it.each([13, 18].flatMap(size => ["22rem", "40rem", "58rem", "90rem"].map(width => ({ size, width }))))(
+    "ends the messages at the message box's right edge, $width wide with messages of $size px", async ({ size, width }) => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    SizedChat.paint(TextSizeCase.default.withMessage(size));
     onTestFinished(() => AppearanceFixture.reset());
     kept = [chatOf("alice")];
     pages = new Map([["org-alice", [SampleData.userMessage, reply("org-alice", MessageStatus.Completed)]]]);
