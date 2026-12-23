@@ -149,12 +149,11 @@ export class ReplyTurns {
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
     const edits = await this.context.instructionEdits.readTextsAsync();
-    const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
-      : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
-        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
+    const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
+    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, false, item.handOffs);
+    const freshPrompt = Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued;
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-      : Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs)
-        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
+      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
@@ -452,9 +451,5 @@ export class ReplyTurns {
     const adapter = this.registry.get(requested.kind);
     const id = requested.mode ?? adapter.defaultMode;
     return adapter.modes.find(t => t.id === id) ?? null;
-  }
-
-  private static writtenOf(message: Message): string {
-    return message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator).trim();
   }
 }

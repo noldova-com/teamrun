@@ -687,6 +687,26 @@ export class ParticipantContextTests {
     Assert.areEqual("false,false,false", prompts.map(t => t?.includes(Resources.steeredLabel)).join());
   }
 
+  @TestMethod
+  public async givesAHandOffOfSeveralTextsOnceAndInParagraphs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const bob = Listed.at(await ParticipantContextTests.teamAsync(host, "Bob"), 0);
+    const sent = ParticipantContextTests.user(chat.id, 0, "Long work");
+    const handOff = ParticipantContextTests.divided(chat.id, 1, ["@Bob take the tests.", "Start with the short ones."], MessageStatus.Completed);
+    for (const message of [sent, handOff])
+      await host.messages.insertAsync(message);
+    const context = new ParticipantContext(host.messages, host.teammates, host.chats);
+    const reply = ParticipantContextTests.turn(chat.id, 2, handOff.id, MessageStatus.Pending, null, bob.id);
+
+    const prompts = [await context.createAsync(reply, handOff, null), (await context.createHandoverAsync(reply, handOff, null, [], null, null))?.text];
+
+    for (const prompt of prompts) {
+      Assert.isTrue(prompt?.endsWith(Resources.formatHandOff("alice", "@Bob take the tests.\n\nStart with the short ones.")) ?? false, prompt);
+      Assert.areEqual(2, prompt?.split("Start with the short ones.").length);
+    }
+  }
+
   private static turn(chatId: string, sequence: number, inReplyTo: string | null, status: MessageStatus, session: string | null, teammateId: string = "alice",
     text: string | null = null): Message {
     const ran = !Object.isNull(session);
