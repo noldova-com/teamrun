@@ -13,6 +13,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { Resources } from "../../../../src/resources";
+import { DotGap } from "../../../fixtures/dot-gap.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -139,6 +140,10 @@ describe("HistoryComponent with the running tasks of a line", () => {
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
       if (extra.startsWith("Copy")) {
         const live = Required.of(feed.all(".work-live")[0]);
+        const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]);
+        const dot = Required.of(live.querySelector(".work-dot, .work-dot-place")).getBoundingClientRect();
+        if (dot.top < arrow.getBoundingClientRect().bottom)
+          expect(DotGap.ofRem(arrow, dot.left)).toBeCloseTo(DotGap.rems, 2);
         const controls = [...live.querySelectorAll<HTMLElement>(".work-copy, .work-stats, .work-stop")];
         expect(controls).toEqual([".work-copy", ".work-stats", ".work-stop"].map(t => Required.of(feed.all(t)[0])));
         const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());

@@ -75,6 +75,14 @@
     anchor(--nol-teamrun-work-time end) - clamp(0px, (anchor(--nol-teamrun-work-words end) - anchor(--nol-teamrun-work-time start)) * 100000, 100000px));
 }
 
+.work-head:has(+ .work-live) .sent-toggle:is([data-names-shortened], [data-count-left-out]) + .work-time {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .work-head.has-tools {
   padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-teamrun-stats-width));
 }
@@ -125,6 +133,16 @@
   position: static;
   flex: none;
   margin-inline-start: auto;
+}
+
+.work-live > .work-tools:has(.nol-button-text) {
+  flex-shrink: 1;
+  min-width: calc(2 * var(--nol-icon-button-target));
+}
+
+.work-live > .work-tools > .work-stats.nol-button-text {
+  flex-shrink: 1;
+  min-width: var(--nol-icon-button-target);
 }
 
 .work-live > .work-tools:empty {

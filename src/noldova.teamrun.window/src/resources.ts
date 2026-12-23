@@ -50,6 +50,7 @@ export class Resources {
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly namesShortenedAttribute: string = "data-names-shortened";
   public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly workBelowAttribute: string = "data-work-below";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";

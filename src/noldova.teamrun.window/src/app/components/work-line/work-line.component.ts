@@ -222,7 +222,6 @@ export class WorkLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
   private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
-  // Moving the trigger between outlets would close the panel and drop its focus.
   protected readonly toolsAtEnd: Signal<boolean> = linkedSignal<boolean, boolean>({
     source: () => this.statsTrigger()?.isOpen() === true,
     computation: (open, previous) => open && !Object.isUndefined(previous) ? previous.value : this.showsWork()
