@@ -12,11 +12,12 @@ import { rmSync } from "node:fs";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
+import { ApprovalAsk, ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
-  type Approval, ApprovalDecideParams, ApprovalStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, CommandStartParams, DetailKind,
-  Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload,
-  ReplyAction, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
+  type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
+  ChatMemberModeParams, ChatMemberParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams,
+  MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload, ReplyAction, RequestedSettings, SenderEnvironment, type Teammate,
+  TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -312,6 +313,34 @@ export class KeptRepliesTests {
     Assert.areEqual(2, host.adapter.requests.length);
     const { prompt } = Listed.at(host.adapter.requests, 1);
     Assert.areEqual(!isGone, prompt.trimEnd().endsWith("@Bob check the second file"), prompt);
+  }
+
+  @TestMethod
+  public async keepsAHandOffThatJoinsAReplyAlreadyKeptForTheRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.teamAsync(host, "Alice", "Bob");
+    host.adapter.turnTexts = [["@Bob check the second file"], ["Checked."]];
+    host.adapter.steps = [() => host.engine.prepareUpdate()];
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null,
+      [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go on", null, null, [], team.map(t => t.id)));
+    const card = await KeptRepliesTests.cardAsync(host, chat);
+    await KeptRepliesTests.keptAsync(host, 1);
+    const before = await KeptRepliesTests.sendersAsync(host);
+    host.adapter.approvalAsk = null;
+    host.adapter.steps = [];
+
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, "accept"));
+    await host.until("the hand-off in the kept reply", async () => await KeptRepliesTests.sendersAsync(host) !== before);
+    await host.engine.shutdown();
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    await engine.waitForIdle();
+
+    Assert.areEqual(2, host.adapter.requests.length);
+    const { prompt } = Listed.at(host.adapter.requests, 1);
+    Assert.isTrue(prompt.trimEnd().endsWith("@Bob check the second file"), prompt);
+    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
   }
 
   @TestMethod
@@ -999,6 +1028,11 @@ export class KeptRepliesTests {
 
   private static async rowsAsync(host: CoreHost): Promise<number> {
     return (await host.context.database.connection.queryAsync(new SqlQuery(Resources.selectKeptReplies))).length;
+  }
+
+  private static async sendersAsync(host: CoreHost): Promise<string> {
+    const rows = await host.context.database.connection.queryAsync(new SqlQuery(Resources.selectKeptReplies));
+    return rows.map(t => t.readString(Resources.sendersColumn)).join("|");
   }
 
   private static async wakesAsync(host: CoreHost): Promise<string> {
