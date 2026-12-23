@@ -1679,8 +1679,8 @@ describe("ProjectsViewComponent", () => {
     await release();
     await dropFinished();
 
-    await Wait.until(() => expect(layout.layout().projectOrder).toEqual(["p3", "p2", "p1"]));
-    await Wait.until(() => expect(projectNames()).toEqual([site.name, SampleData.otherProject.name, SampleData.project.name]));
+    await Wait.until(() => expect(layout.layout().projectOrder).toEqual(["p3", "p1", "p2"]));
+    await Wait.until(() => expect(projectNames()).toEqual([site.name, SampleData.project.name, SampleData.otherProject.name]));
   });
 
   describe("a chat deleted elsewhere above a chat held in a drag", () => {
@@ -1716,6 +1716,24 @@ describe("ProjectsViewComponent", () => {
 
       await dropThirdOnFirstAsDeletedAsync(nested, "p1");
     });
+  });
+
+  it("keeps the rows as they are while one is dragged, then shows a chat started meanwhile and leaves the dragged one where it was dropped", async () => {
+    conversations = Array.from({ length: 3 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    await create();
+    const release = await holdDragAsync(dragItemOf(conversationRow("Note 0")), dragItemOf(conversationRow("Note 2")));
+
+    conversations = [...conversations, scratchOf("s9", "Started meanwhile", "2026-10-01T08:00:00.000Z")];
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(store.conversation("s9")).not.toBeNull());
+    await settle();
+    const held = [...new Set(chats())].sort();
+    await release();
+    await dropFinished();
+
+    await Wait.until(() => expect(chats()).toEqual(["Note 0", "Note 2", "Note 1", "Started meanwhile"]));
+    expect(held).toEqual(["Note 0", "Note 1", "Note 2"]);
+    expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-drag-item")].map(t => t.style.transform)).toEqual(["", "", "", ""]);
   });
 
   describe("a row above the held one leaving the list during a drag", () => {
@@ -3041,10 +3059,10 @@ describe("ProjectsViewComponent", () => {
     try {
       await create();
       const actions = part(conversationRow(second.title), ".nol-teamrun-row-actions");
-      const list = part(element(), ".nol-teamrun-project-list");
+      const view = part(element(), ".nol-teamrun-projects");
       const release = await holdDragAsync(projectRow(SampleData.otherProject.name), projectRow(SampleData.project.name));
       const moving = dragItemOf(projectRow(SampleData.project.name));
-      const dragging = [list.classList.contains("cdk-drop-list-dragging"), moving.classList.contains("cdk-drag-placeholder"), getComputedStyle(moving).transitionDuration];
+      const dragging = [view.classList.contains("nol-teamrun-arranging"), moving.classList.contains("cdk-drag-placeholder"), getComputedStyle(moving).transitionDuration];
       await release();
 
       expect(getComputedStyle(actions).transitionDuration).toBe("0s");

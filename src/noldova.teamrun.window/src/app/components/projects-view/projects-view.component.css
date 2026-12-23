@@ -247,14 +247,14 @@ nol-section-header + p.nol-teamrun-row {
 }
 
 .cdk-drag-animating,
-.nol-teamrun-drop-list.cdk-drop-list-dragging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
+.nol-teamrun-arranging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
   transition: transform 150ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .nol-teamrun-row-actions,
   .cdk-drag-animating,
-  .nol-teamrun-drop-list.cdk-drop-list-dragging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
+  .nol-teamrun-arranging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
     transition: none;
   }
 }

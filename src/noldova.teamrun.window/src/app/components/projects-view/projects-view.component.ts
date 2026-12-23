@@ -10,7 +10,7 @@ import type { DialogRef } from "@angular/cdk/dialog";
 import { CdkDrag, type CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
 import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, DestroyRef, ElementRef, Injector, type Signal, type WritableSignal, computed, inject, signal, viewChildren } from "@angular/core";
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, type Signal, type WritableSignal, computed, inject, signal, viewChildren } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -84,6 +84,7 @@ export class ProjectsViewComponent {
   private readonly announcer: Announcer = inject(Announcer);
   private readonly injector: Injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly treeItems: Signal<readonly TreeItemDirective[]> = viewChildren(TreeItemDirective);
 
   protected readonly pinsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
@@ -101,6 +102,8 @@ export class ProjectsViewComponent {
   protected readonly orderedProjects: Signal<readonly Project[]> = computed(() => this.layout.ordered(this.store.projects()));
 
   protected readonly listIds: Signal<string[]> = computed(() => this.orderedProjects().map(t => this.listIdOf(t.id)));
+
+  protected readonly isArranging: WritableSignal<boolean> = signal(false);
 
   protected readonly areChatsUnfolded: WritableSignal<boolean> = signal(false);
 
@@ -411,15 +414,25 @@ export class ProjectsViewComponent {
     return [...place, this.times.dateTime(conversation.updatedAt)].join(Resources.titleSeparator);
   }
 
+  protected holdRows(): void {
+    this.isArranging.set(true);
+    this.changes.detach();
+    this.changes.detectChanges();
+  }
+
+  protected releaseRows(): void {
+    this.isArranging.set(false);
+    this.changes.reattach();
+  }
+
   protected dropPin(event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = this.pinnedConversations().map(t => t.id);
-    if (ids.indexOf(event.item.data) !== event.currentIndex)
-      this.layout.orderPins(ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+    if (ProjectsViewComponent.isMoved(event))
+      this.layout.orderPins(ProjectsViewComponent.arranged(event, this.pinnedConversations()));
   }
 
   protected dropOrganization(event: CdkDragDrop<unknown, unknown, string>): void {
-    if (this.organizations().findIndex(t => t.id === event.item.data) !== event.currentIndex)
-      void this.catalog.moveAsync(event.item.data, event.currentIndex);
+    if (ProjectsViewComponent.isMoved(event))
+      void this.catalog.moveAsync(event.item.data, ProjectsViewComponent.arranged(event, this.organizations()).indexOf(event.item.data));
   }
 
   protected dropDepartment(organization: OrganizationExplorer, event: CdkDragDrop<unknown, unknown, string>): void {
@@ -435,34 +448,28 @@ export class ProjectsViewComponent {
   }
 
   protected dropProject(event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = this.orderedProjects().map(t => t.id);
-    if (ids.indexOf(event.item.data) !== event.currentIndex)
-      this.layout.orderProjects(ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+    if (ProjectsViewComponent.isMoved(event))
+      this.layout.orderProjects(ProjectsViewComponent.arranged(event, this.orderedProjects()));
   }
 
   protected dropChat(event: CdkDragDrop<unknown, unknown, string>): void {
-    const shown = this.shownChats().map(t => t.id);
-    if (shown.indexOf(event.item.data) === event.currentIndex)
-      return;
-    const hidden = this.chats().slice(shown.length).map(t => t.id);
-    this.layout.orderConversations(Resources.chatsOrderKey, [...ProjectsViewComponent.placed(shown, event.item.data, event.currentIndex), ...hidden]);
+    if (ProjectsViewComponent.isMoved(event))
+      this.layout.orderConversations(Resources.chatsOrderKey, ProjectsViewComponent.arranged(event, this.chats()));
   }
 
   protected async dropConversation(event: CdkDragDrop<string, string, string>): Promise<void> {
     const conversationId = event.item.data;
     const from = event.previousContainer.data;
     const to = event.container.data;
-    const shown = this.shownConversationsOf(to).map(t => t.id);
-    const hidden = this.orderedConversationsOf(to).map(t => t.id).filter(t => !shown.includes(t));
+    const arranged = ProjectsViewComponent.arranged(event, this.orderedConversationsOf(to));
     if (from === to) {
-      if (shown.indexOf(conversationId) !== event.currentIndex)
-        this.layout.orderConversations(to, [...ProjectsViewComponent.placed(shown, conversationId, event.currentIndex), ...hidden]);
+      if (ProjectsViewComponent.isMoved(event))
+        this.layout.orderConversations(to, arranged);
       return;
     }
     const fromOrder = this.layout.layout().conversationOrderOf(from);
     const toOrder = this.layout.layout().conversationOrderOf(to);
-    shown.splice(event.currentIndex, 0, conversationId);
-    this.layout.orderConversations(to, [...shown, ...hidden]);
+    this.layout.orderConversations(to, arranged);
     this.layout.orderConversations(from, this.orderedConversationsOf(from).map(t => t.id).filter(t => t !== conversationId));
     if (await this.store.moveConversation(conversationId, to))
       return;
@@ -542,6 +549,17 @@ export class ProjectsViewComponent {
 
   private static forgetRequest(name: string, checkpoints: number | null): ConfirmRequest {
     return new ConfirmRequest(Resources.forgetTitle, Resources.formatForgetText(name, checkpoints), Resources.forgetConfirmLabel, null, true);
+  }
+
+  private static isMoved<T>(event: CdkDragDrop<T, T, string>): boolean {
+    return event.previousIndex !== event.currentIndex;
+  }
+
+  private static arranged<T>(event: CdkDragDrop<T, T, string>, listed: readonly (Chat | OrganizationExplorer | Project)[]): string[] {
+    const ids = listed.map(t => t.id);
+    const placed = ProjectsViewComponent.placed(event.container.getSortedItems().map(t => String(t.data)), event.item.data, event.currentIndex)
+      .filter(t => t === event.item.data || ids.includes(t));
+    return [...placed, ...ids.filter(t => !placed.includes(t))];
   }
 
   private static placed(ids: readonly string[], id: string, index: number): string[] {
