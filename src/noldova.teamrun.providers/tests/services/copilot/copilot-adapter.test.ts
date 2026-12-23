@@ -1723,6 +1723,16 @@ export class CopilotAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await CopilotAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await CopilotAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new CopilotTestHost();
     const folder = join(host.provider.profileDir, "session-state", "copilot-session");
     mkdirSync(folder, { recursive: true });
@@ -1746,7 +1756,7 @@ export class CopilotAdapterTests {
         [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain, [ProviderAbility.PermissionCards]: "approve", [ProviderAbility.SteerTurn]: "cancel" }),
       ...turns.subAgents("background-sub-agents"),
       [ProviderAbility.ApprovedTools]: async () => (await turns.approvedTurnAsync("launch")).listener.texts.some(t => t.includes(`(${TurnAbilityProbes.approvedTool})`))
-    });
+    }, abilities);
   }
 
   @TestMethod

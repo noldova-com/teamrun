@@ -312,6 +312,16 @@ export class GeneralAcpAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await GeneralAcpAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await GeneralAcpAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new GrokTestHost();
     const options = [{ id: "model", name: "Model", category: "model", type: "select", currentValue: "devin-a", options: [{ value: "devin-a", name: "Devin A" }] },
       { id: "effort", name: "Thinking", category: "thought_level", type: "select", currentValue: "high", options: [{ value: "low" }, { value: "high" }] },
@@ -337,14 +347,14 @@ export class GeneralAcpAdapterTests {
         ...turns.subAgents(TurnAbilityProbes.plain),
         [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: TurnAbilityProbes.approvedTool,
           _meta: { "gemini-cli": { mcp: { server_name: "teamrun", tool_name: TurnAbilityProbes.approvedTool } } } }, true)
-      });
+      }, abilities);
     }
     finally {
       await adapter.shutdown();
     }
     const terminals = host.programs.started.filter(t => t.arguments.some(u => u.includes("setInterval")));
 
-    Assert.isTrue(terminals.length > 0);
+    Assert.areEqual(abilities.includes(ProviderAbility.BackgroundCommands) || abilities.includes(ProviderAbility.MoveCommand), terminals.length > 0);
     Assert.areEqual(String.empty, terminals.filter(t => GeneralAcpAdapterTests.isRunning(t.processId)).map(t => t.processId).join(","));
   }
 

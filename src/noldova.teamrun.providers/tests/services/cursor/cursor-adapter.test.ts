@@ -593,6 +593,16 @@ export class CursorAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await CursorAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await CursorAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new CursorTestHost();
     const adapter = host.createAdapter();
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
@@ -609,7 +619,7 @@ export class CursorAdapterTests {
         await turns.approvedTurnAsync(TurnAbilityProbes.plain);
         return readFileSync(join(host.provider.profileDir, "cli-config.json"), "utf8").includes(TurnAbilityProbes.approvedTool);
       }
-    });
+    }, abilities);
   }
 
   @TestMethod

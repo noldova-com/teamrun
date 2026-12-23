@@ -965,6 +965,16 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await AntigravityAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await AntigravityAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new GrokTestHost();
     const profile = host.directory.resolve("profile");
     mkdirSync(profile, { recursive: true });
@@ -992,7 +1002,7 @@ export class AntigravityAdapterTests {
         ...turns.subAgents("antigravity-sub-agent"),
         [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: TurnAbilityProbes.approvedTool, name: Resources.antigravityMcpToolName,
           rawInput: { [Resources.antigravityMcpServerField]: "teamrun", [Resources.antigravityMcpToolField]: TurnAbilityProbes.approvedTool } }, true)
-      });
+      }, abilities);
     }
     finally {
       await adapter.shutdown();

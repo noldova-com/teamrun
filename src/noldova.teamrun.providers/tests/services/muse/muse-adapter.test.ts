@@ -276,6 +276,16 @@ export class MuseAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await MuseAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await MuseAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new MuseTestHost();
     const adapter = host.createAdapter();
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, resume, attachments), host.directory.path);
@@ -290,7 +300,7 @@ export class MuseAdapterTests {
       ...turns.subAgents(TurnAbilityProbes.plain),
       [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: TurnAbilityProbes.approvedTool,
         _meta: { "gemini-cli": { mcp: { server_name: "teamrun", tool_name: TurnAbilityProbes.approvedTool } } } }, true)
-    });
+    }, abilities);
   }
 
   @TestMethod

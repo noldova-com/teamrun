@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { TestData } from "@noldova/context.testing";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AttachmentStore, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, TurnOutcome, TurnRequest, type TurnResult, type TurnSteer, TurnTools }
@@ -28,6 +29,11 @@ export type TurnScenarios = Readonly<Record<ProviderAbility.Questions | Provider
 export class TurnAbilityProbes {
   public static readonly plain: string = "hello";
   public static readonly approvedTool: string = "teamrun_list_chats";
+  public static readonly turnAbilities: readonly ProviderAbility[] = [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,
+    ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.SteerTurn, ProviderAbility.PermissionCards, ProviderAbility.Questions, ProviderAbility.PlanChecklist,
+    ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.MoveCommand, ProviderAbility.GeneratedImages,
+    ProviderAbility.BackgroundSubAgents, ProviderAbility.StopSubAgent, ProviderAbility.ApprovedTools];
+  public static readonly otherAbilities: readonly ProviderAbility[] = Object.values(ProviderAbility).filter(t => !TurnAbilityProbes.turnAbilities.includes(t));
   private static readonly terminalPrefix: string = "terminal-";
   private static readonly generatedImage: string = "\"itemType\":\"imageGeneration\"";
   private readonly adapter: IProviderAdapter;
@@ -42,6 +48,11 @@ export class TurnAbilityProbes {
     this.adapterFor = adapterFor;
     this.request = request;
     this.folder = folder;
+  }
+
+  public static eachTurnAbility(test: (ability: ProviderAbility) => unknown): void {
+    for (const ability of TurnAbilityProbes.turnAbilities)
+      TestData(ability)(test);
   }
 
   public probes(scenarios: TurnScenarios): Pick<AbilityProbes, TurnAbility> {

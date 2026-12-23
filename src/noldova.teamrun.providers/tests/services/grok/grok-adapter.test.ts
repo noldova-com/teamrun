@@ -108,11 +108,6 @@ export class GrokAdapterTests {
   }
 
   private static readonly hooks: JsonObject = { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } };
-  private static readonly turnCases: number = 18;
-  private static readonly turnAbilities: readonly ProviderAbility[] = [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,
-    ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.SteerTurn, ProviderAbility.PermissionCards, ProviderAbility.Questions, ProviderAbility.PlanChecklist,
-    ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.MoveCommand, ProviderAbility.GeneratedImages, ProviderAbility.BackgroundSubAgents,
-    ProviderAbility.StopSubAgent, ProviderAbility.ApprovedTools];
   private static readonly editRefused: string = Resources.formatReadOnlyChatRefused(Resources.grokDisplayName, "Edit notes.md");
 
   @TestMethod
@@ -1809,31 +1804,12 @@ export class GrokAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
-    Assert.areEqual(GrokAdapterTests.turnCases, GrokAdapterTests.turnAbilities.length, "Each turn ability needs a case of its own.");
-    await GrokAdapterTests.checkAbilityRowAsync(Object.values(ProviderAbility).filter(t => !GrokAdapterTests.turnAbilities.includes(t)));
+    await GrokAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
   }
 
   @TestMethod
-  @TestData(ProviderAbility.RunTurn)
-  @TestData(ProviderAbility.Resume)
-  @TestData(ProviderAbility.Fork)
-  @TestData(ProviderAbility.Compact)
-  @TestData(ProviderAbility.Images)
-  @TestData(ProviderAbility.Files)
-  @TestData(ProviderAbility.SteerTurn)
-  @TestData(ProviderAbility.PermissionCards)
-  @TestData(ProviderAbility.Questions)
-  @TestData(ProviderAbility.PlanChecklist)
-  @TestData(ProviderAbility.ReplyUsage)
-  @TestData(ProviderAbility.SubAgentRows)
-  @TestData(ProviderAbility.BackgroundCommands)
-  @TestData(ProviderAbility.MoveCommand)
-  @TestData(ProviderAbility.GeneratedImages)
-  @TestData(ProviderAbility.BackgroundSubAgents)
-  @TestData(ProviderAbility.StopSubAgent)
-  @TestData(ProviderAbility.ApprovedTools)
+  @TurnAbilityProbes.eachTurnAbility
   public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
-    Assert.isTrue(GrokAdapterTests.turnAbilities.includes(ability), `${ability} is not among the turn abilities.`);
     await GrokAdapterTests.checkAbilityRowAsync([ability]);
   }
 

@@ -364,6 +364,16 @@ export class OpencodeAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await OpencodeAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await OpencodeAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new OpencodeTestHost();
     const adapter = host.createAdapter();
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
@@ -377,7 +387,7 @@ export class OpencodeAdapterTests {
       ...turns.subAgents(TurnAbilityProbes.plain),
       [ProviderAbility.ApprovedTools]: async () => (await turns.approvedTurnAsync("opencode-environment")).listener.texts
         .some(t => t.includes(TurnAbilityProbes.approvedTool))
-    });
+    }, abilities);
   }
 
   @TestMethod

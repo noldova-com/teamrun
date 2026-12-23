@@ -506,6 +506,16 @@ export class FxAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    await FxAdapterTests.checkAbilityRowAsync(TurnAbilityProbes.otherAbilities);
+  }
+
+  @TestMethod
+  @TurnAbilityProbes.eachTurnAbility
+  public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    await FxAdapterTests.checkAbilityRowAsync([ability]);
+  }
+
+  private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {
     await using host = new FxTestHost();
     const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_COMMANDS: "compact", TEAMRUN_FAKE_ACP_COMPACT_ANSWER: "Compacted 12 turns." });
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
@@ -518,7 +528,7 @@ export class FxAdapterTests {
         [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain, [ProviderAbility.PermissionCards]: "approve", [ProviderAbility.SteerTurn]: "cancel" }),
       ...turns.subAgents(TurnAbilityProbes.plain),
       [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: `mcp_teamrun_${TurnAbilityProbes.approvedTool}` })
-    });
+    }, abilities);
   }
 
   @TestMethod
