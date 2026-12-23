@@ -202,6 +202,7 @@ export class GitIgnores {
       child.stdout.on(Resources.dataEvent, (text: string) => {
         output += text;
       });
+      ProgramOutput.pace(child.stdout);
       child.stdin.on(Resources.errorEvent, stop);
       child.once(Resources.errorEvent, settle);
       child.once(Resources.exitEvent, (code: number | null) => void ProgramOutput.readRestAsync(child.stdout).then(() => settle(code)));

@@ -49,7 +49,8 @@ export class LastingWorksTests {
     await during.find(t => t.key.startsWith(Resources.lastingTaskKey))?.stop?.();
     await host.until("the stopped command's end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
 
-    Assert.areEqual(JSON.stringify([[LastingWorkKind.Command, "Ada's background task npm run dev is running.", true], [LastingWorkKind.Wait, "Ada is waiting for the command Serve to wake it.", false]]),
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Command, "Ada's background task npm run dev is running.", true],
+      [LastingWorkKind.Wait, "Ada is waiting for the background task Serve to wake it.", false]]),
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.areEqual("1", host.commands.started.map(t => t.stops).join());
   }

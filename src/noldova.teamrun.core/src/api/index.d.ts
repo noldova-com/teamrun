@@ -60,6 +60,7 @@ import type {
   CommandStartParams,
   PictureSize,
   ShownSize,
+  PersonAnswerParams,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -614,6 +615,22 @@ export declare class DiskRoomException extends CoreException {
 }
 
 /**
+ * TeamRun closed while a change in its database waited for the disk, so the change may or may not be there at the next start. Nothing was undone:
+ * whoever gets this exception keeps the files the change names and starts nothing that depends on it.
+ */
+export declare class SaveUnfinishedException extends CoreException {
+  /**
+   * The exception's name, `"SaveUnfinishedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param reason Why the disk took nothing.
+   */
+  public constructor(reason: string);
+}
+
+/**
  * The worker thread that prepares a message ended without an answer, so the message stays whole.
  */
 export declare class MessageWorkerException extends CoreException {
@@ -805,6 +822,12 @@ export interface IProviderAdapter {
    * absent or `false` for an adapter that doesn't.
    */
   readonly takesTeamRunTools?: boolean;
+
+  /**
+   * Whether the adapter's turns get `Resources.answerPersonTool` and the instruction to answer with it, for a provider whose model's texts between two
+   * steps can reach TeamRun as thinking only; absent or `false` for a provider that gives such a text as it is.
+   */
+  readonly answersPersonByTool?: boolean;
 
   /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
@@ -1519,6 +1542,13 @@ export interface ITurnListener {
    * @param hold Why the turn can't take a message now although it may later, which the waiting message shows; `null`, the default, for no reason.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  /**
+   * Reports that a steer's message waits in the provider's own queue, for a provider that takes one before its model gets it; absent on a listener
+   * that takes no steer. The adapter reports it before that steer resolves; a steer it never reports reached the model once it resolved `true`.
+   * @param steer The steer the listener was offered a way to give.
+   * @param read Resolves once the model gets the message, and never when the turn ends before that.
+   */
+  onSteerQueued?(steer: TurnSteer, read: Promise<void>): void;
   /**
    * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
    * `toolCallId` of an Agent Client Protocol step's, or by the detail's `providerItemId` when its payload has neither; absent on a listener that takes no move. The adapter withdraws it through
@@ -2620,6 +2650,14 @@ export interface IMessagesService {
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
+   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply runs, the promise
+   * resolves before the change is on the disk, so a power loss may undo the last of them; its end, and any other save, waits for the disk.
+   * Nothing the person did may be saved this way.
+   * @param message The message.
+   */
+  updateStreamedAsync(message: Message): Promise<void>;
+
+  /**
    * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
    * update and no logged change.
    * @param message The message.
@@ -3404,6 +3442,14 @@ export interface IChatEngine {
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
+   * Shows the person a running turn's answer to the messages they sent into its reply, as a text of that reply; one answer covers every
+   * message the provider has taken since the last one.
+   * @param params The answering turn's token and the answer.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, and `ErrorCode.Conflict` when no message waits for its answer.
+   */
+  answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+
+  /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
    * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
@@ -3427,6 +3473,13 @@ export interface IChatEngine {
    * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
    */
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+
+  /**
+   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
+   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * @param params The conversation.
+   */
+  takeUnsentBack(params: ChatIdParams): void;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -3456,10 +3509,11 @@ export interface IChatEngine {
    * so the request still answers with it.
    * @param params The send and how it goes.
    * @param fromOutside Whether a client other than TeamRun's window added it; by default, it didn't.
+   * @param signal Takes the message back while it waits for the disk, when the client stops waiting.
    * @returns The waiting message, as added.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
 
   /**
    * Lists the chat's waiting messages in the order they go.
@@ -4137,6 +4191,14 @@ export declare class Resources {
   public static readonly senderTokenBytes: number;
   /** The line every teammate's instructions start with, after its role: keep work of several steps in its own plan tool, which TeamRun shows as the reply's live plan, and never type the plan as a checklist. */
   public static readonly planToolInstructions: string;
+  /** What a teammate does with a message the person sends into its running reply: answer it in a short message of its own, not in its thinking, before the next step, then go on. */
+  public static readonly steeredInstructions: string;
+  /** The tool a teammate answers the person's message with while its reply runs, on an adapter that `answersPersonByTool`: `teamrun_answer_person`. */
+  public static readonly answerPersonTool: string;
+  /** What `steeredInstructions` says, with `answerPersonTool` as the way to answer, for an adapter that `answersPersonByTool`. */
+  public static readonly steeredToolInstructions: string;
+  /** Why an answer isn't shown when no message of the person's waits for one, and where to write it instead. */
+  public static readonly noMessageToAnswer: string;
   /** How many random bytes a member's MCP token holds before base64url: 32. */
   public static readonly mcpTokenBytes: number;
   /** The refusal of an MCP token that names no member: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted. */
@@ -5468,6 +5530,8 @@ export declare class Resources {
    * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
    */
   public static readonly steerNotStored: string;
+  /** The refusal of an edit, a removal or a send now of a message that TeamRun is just handing over and can't take back anymore. */
+  public static readonly waitingMessageGoing: string;
   /**
    * What a Steer message says from the moment it is handed to a reply until the reply's answer is stored: the person sees it when that
    * answer never came or couldn't be stored, or TeamRun stopped in between.
@@ -5830,6 +5894,14 @@ export declare class Resources {
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
+  /**
+   * Formats the log line of a sent message's files that couldn't be removed.
+   * @param chatId The message's chat.
+   * @param reason Why, as {@link formatFailureReason} gives it.
+   * @returns The line.
+   */
+  public static formatSentFilesNotRemoved(chatId: string, reason: string): string;
+
   /** The log line for a waiting message's files that couldn't be removed; the message's own change goes on. */
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string;
   /** The log line for a deleted chat's waiting files that couldn't be removed; the delete goes on. */
@@ -6474,17 +6546,6 @@ export declare class Resources {
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
-  /** Begins a transaction that takes no lock, for the connection to commit or roll back as it ends its turn. */
-  public static readonly beginEmptyStatement: string;
-  /** Starts a savepoint, and a transaction with it when SQLite has already rolled a failed one back, so `rollbackStatement` always has one to end. */
-  public static readonly savepointStatement: string;
-  /** Rolls back the transaction of a step that failed, inside its turn. */
-  public static readonly rollbackStatement: string;
-  /** Lets the connection's commits return before the disk has the log. SQLite refuses it inside a transaction. */
-  public static readonly commitWithoutFlush: string;
-  /** Makes each commit wait until the disk has the whole log again, as every save of TeamRun's does. SQLite refuses it inside a transaction. */
-  public static readonly commitWithFlush: string;
-  public static readonly unflushedStepFailed: string;
   /**
    * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
@@ -6687,6 +6748,10 @@ export declare class Resources {
   public static readonly sqlitePrimaryCodes: number;
   /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
   public static readonly sqliteDamageCodes: readonly number[];
+  /** SQLite's primary result codes for a disk that refuses: `SQLITE_IOERR` and `SQLITE_FULL`. */
+  public static readonly sqliteDiskCodes: readonly number[];
+  /** The code of a file operation's error on a full disk. */
+  public static readonly fullDiskCode: string;
   /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
   public static readonly timedIdPattern: RegExp;
   /** Selects one message of a chat: `chatId`, `sequence`. */
@@ -6960,6 +7025,31 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+
+  /**
+   * The note appended to a reply that never started because TeamRun closed, when no other reply to its message had started either.
+   */
+  public static readonly replyNotSent: string;
+
+  /**
+   * The note appended to a reply that never started because TeamRun closed, when another teammate may have got the message.
+   */
+  public static readonly replyMaybeNotSent: string;
+
+  /**
+   * How long TeamRun waits, in milliseconds, before it tries again to remove a message that was taken back.
+   */
+  public static readonly sendUndoPause: number;
+
+  /**
+   * How long a message from the queue may take to be saved, in milliseconds, before its chat offers Stop for it.
+   */
+  public static readonly slowSendDelay: number;
+
+  /**
+   * Why a send ended without a message: the person stopped it while it waited for the disk.
+   */
+  public static readonly messageTakenBack: string;
   /** The note of a reply that an update ended after it had done something. */
   public static readonly replyInterruptedByUpdate: string;
   /**
@@ -7801,7 +7891,7 @@ export declare class Resources {
   public static formatPermissionWithoutTurn(module: string, action: string): string;
 
   /**
-   * A teammate's instructions, or the default teammate's: its role, when it has one, then `planToolInstructions`, then the adapter's `backgroundSubAgentsNote` when it has one, then, when the turn has the tools or there is a command, the note on handing work to a teammate with a mention
+   * A teammate's instructions, or the default teammate's: its role, when it has one, then `planToolInstructions`, then `steeredInstructions` when its provider takes a message into a running reply, then the adapter's `backgroundSubAgentsNote` when it has one, then, when the turn has the tools or there is a command, the note on handing work to a teammate with a mention
    * that starts the reply or a line, on reading the chats, messages and teammates and reaching other chats' teammates with TeamRun's tools,
    * `teamrun_send_message` among them, when the turn has them, or with `list-chats`, `list-teammates`, `list-messages` and `send` when it
    * doesn't, on how a message a teammate sent from another chat is named, on answering a default teammate by naming no teammate, and on
@@ -7815,9 +7905,11 @@ export declare class Resources {
    * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
    * which leaves it out.
    * @param edits The person's instruction edits by key, which replace the defaults of the notes they name; none by default.
+   * @param takesSteers Whether the provider takes a message into a running reply, which adds that note; `false` by default.
+   * @param answersByTool Whether that note is `steeredToolInstructions`, for a turn that has `answerPersonTool`; `false` by default.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>): string;
+    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>, takesSteers?: boolean, answersByTool?: boolean): string;
 
   /**
    * The log line when a provider's switch of a chat's running replies to planning rejects, with the provider's kind and the failure's kind.
@@ -7860,10 +7952,12 @@ export declare class Resources {
   /**
    * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
    * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * A sub-agent's note says that a sub-agent ended without naming a task.
    * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
+   * @param isSubAgent Whether the turn started because a sub-agent ended.
    */
-  public static formatWakeNote(description: string | null, command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent?: boolean): string;
 
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
@@ -8097,8 +8191,8 @@ export declare class Resources {
   public static formatLastingHeldWake(teammate: string, folder: string): string;
 
   /**
-   * What a command's wake waits for.
-   * @param name The command's description.
+   * What a background task's wake waits for.
+   * @param name The background task's description.
    * @returns The text.
    */
   public static formatWatchedCommand(name: string): string;
@@ -9051,6 +9145,21 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatMessagesNotCompacted(reason: string): string;
+
+  /**
+   * Composes that TeamRun closed while a change waited for the disk.
+   * @param reason Why the disk took nothing.
+   * @returns The sentence.
+   */
+  public static formatSaveUnfinished(reason: string): string;
+
+  /**
+   * Composes the log line of a stopped message that couldn't be taken out of the database, though it wasn't sent.
+   * @param chatId The message's chat, named by its last characters.
+   * @param reason Why it's still there.
+   * @returns The log line.
+   */
+  public static formatSendNotTakenBack(chatId: string, reason: string): string;
 
   /**
    * Composes why a step wasn't taken on a disk that is nearly full.
@@ -11567,21 +11676,34 @@ export declare class MessageChangeCut extends SteppedWork {
 }
 
 /**
- * A transaction whose commit doesn't wait for the disk, for work that can be taken again. SQLite's log is one sequence in which each frame is checked
- * against all before it, so a power loss loses the end of it and nothing in between. Any later commit flushes the whole log, this one included.
+ * A transaction that settles before its changes are on the disk, for what a provider streams into a running reply, for a read that writes such saved
+ * steps into the reply, and for background work that can be taken again. SQLite's log is one sequence in which each frame is checked against all
+ * before it, so a power loss loses the end of it and nothing in between. A later save that waits for the disk waits for this one too.
  */
 export declare class UnflushedTransaction {
   /**
-   * Runs an action in such a transaction, in one turn of the connection, so no other statement or transaction runs while its commits don't wait for
-   * the disk. They wait again before that turn ends, whether the action succeeds, throws or its commit fails. When the log has grown enough for
-   * SQLite to copy it into the file, the commit still waits for the disk.
-   * @param connection The connection to run it on.
+   * Runs an action in such a transaction.
+   * @param connection The connection to run it on. One that saves in the background, as the runtime's does, starts the flush without waiting for it;
+   * on any other each commit waits for the disk itself.
    * @param action Runs the statements. It doesn't begin or end a transaction.
    * @returns A promise of the action's result, once it's committed.
    * @throws What the action threw, or DataException when a statement failed even though the action caught that, or when the commit fails; nothing of
    * it is kept then.
    */
   public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+
+  /**
+   * Makes an open transaction one that settles before its changes are on the disk.
+   * @param transaction The transaction.
+   */
+  public static mark(transaction: SqlTransaction): void;
+
+  /**
+   * Whether a transaction settles before its changes are on the disk.
+   * @param transaction The transaction.
+   * @returns Whether it was marked.
+   */
+  public static isMarked(transaction: SqlTransaction): boolean;
 }
 
 /**
@@ -11860,9 +11982,26 @@ export declare class TurnWake {
    * answered first.
    */
   public readonly followsStop: boolean;
+  /**
+   * The IDs in endedTaskIds that belong to sub-agents.
+   */
+  public readonly endedSubAgentIds: readonly string[];
+  /**
+   * The description or command for each task in a batch, keyed by task ID, or null when the provider supplied neither.
+   */
+  public readonly endedTaskNames: ReadonlyMap<string, string | null>;
+  /**
+   * Whether only sub-agents ended to start this turn.
+   */
+  public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[],
+    endedTaskNames?: ReadonlyMap<string, string | null>);
+  /**
+   * Starts a turn for a provider sub-agent that ended.
+   */
+  public static subAgent(taskId: string, description: string, waitsItsTurn?: boolean): TurnWake;
 }
 
 /**
@@ -13693,6 +13832,11 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public updateStreamedAsync(message: Message): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
@@ -15494,14 +15638,27 @@ export declare class ReplyCheckpoints {
 }
 
 /**
- * Reads the end of an ended program's output without waiting for the output to close, which a program it left behind can keep open.
+ * Reads a program's output without holding up what else runs in the process, and the end of an ended program's output without waiting for the
+ * output to close, which a program it left behind can keep open.
  */
 export declare class ProgramOutput {
+  /**
+   * Gives the event loop its turn after each piece of the output: it pauses the stream and lets it go on in the next pass. Call it once for each
+   * pipe a program writes to, after its `data` listener, since the stream flows from then on.
+   * On Windows, Node.js reads a pipe on and on within one pass for as long as each read fills its 64 KB. A program that writes faster than its
+   * output is read would so hold up every timer, reply and stop in the process until it ends. Nothing is lost or reordered: what isn't read
+   * yet waits in the stream and the pipe, and the program with it. There is no fixed wait.
+   * @param stream The pipe of the program's output or error output.
+   * @param readyAsync Resolves once the reader takes more, asked after each piece; at once by default.
+   */
+  public static pace(stream: Readable, readyAsync?: () => Promise<void>): void;
+
   /**
    * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
    * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
    * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
-   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since.
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since. Each pass also takes all
+   * that waits in the stream, however small its pieces, so a paced stream has none left.
    * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
    * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
    * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.
@@ -16498,6 +16655,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onDetailAsync(detail: TurnDetail): Promise<void>;
 
   /**
+   * Stores a step of TeamRun's own as `onDetailAsync` stores a provider's, such as a sub-agent's start, end or stop, or a note.
+   * It isn't streamed, so the promise settles only once the step is on the disk.
+   * @param detail The step.
+   */
+  public recordDetailAsync(detail: TurnDetail): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public onThinking(): void;
@@ -16686,6 +16850,27 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public steer(steer: TurnSteer, isAllowed?: () => boolean): Promise<SteerOutcome>;
 
   /**
+   * Keeps when the model gets a message that waits in the provider's queue.
+   * @param steer The message's steer.
+   * @param read Resolves once the model gets the message.
+   */
+  public onSteerQueued(steer: TurnSteer, read: Promise<void>): void;
+
+  /**
+   * Lets the turn answer a message of the person's that the provider took, once its model has it.
+   * @param steer The message's steer.
+   * @returns A promise that settles once the model has the message, and never for one it doesn't get.
+   */
+  public notePersonsMessageAsync(steer: TurnSteer): Promise<void>;
+
+  /**
+   * Adds the answer to the person's messages the model got since the last one to the reply, as a text.
+   * @param text The answer.
+   * @returns `false`, with nothing added, when no such message waits for an answer or the run has ended.
+   */
+  public answerPersonAsync(text: string): Promise<boolean>;
+
+  /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.
    * @param command The command's tool use id and its move.
    */
@@ -16770,6 +16955,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * `Resources.defaultTurnLimit` by default.
    * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
    * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
+   * @param followReturnAsync Follows the save that returns a queued message taken back while it was going out, until it's on the disk; nobody follows it by default.
    */
   public constructor(
     context: DatabaseContext,
@@ -16796,7 +16982,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
     readIdleCompaction?: () => boolean,
     timer?: ITimer,
     readTurnLimit?: () => number,
-    readMemoryFollowsTeammate?: () => boolean);
+    readMemoryFollowsTeammate?: () => boolean,
+    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -17002,6 +17189,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
   public approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
 
   /**
@@ -17012,12 +17204,17 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public takeUnsentBack(params: ChatIdParams): void;
+
+  /**
+   * @inheritdoc
+   */
   public stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
    */
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
 
   /**
    * @inheritdoc
@@ -19497,6 +19694,11 @@ export declare class MessageTable {
    */
   public runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
   /**
+   * Runs an action that only reads as `runInTransactionAsync` does, in an `UnflushedTransaction`: all it can write is a running reply's saved steps
+   * into the reply, so a read never waits for the disk.
+   */
+  public readInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+  /**
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
@@ -19535,8 +19737,10 @@ export declare class MessageTable {
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
    * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * @param message The reply.
+   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
    */
-  public updateOpenAsync(message: Message): Promise<void>;
+  public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
   /**
    * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.

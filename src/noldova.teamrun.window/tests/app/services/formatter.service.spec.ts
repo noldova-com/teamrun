@@ -981,7 +981,7 @@ describe("FormatterService", () => {
       .toEqual(["Started in the background: Take the guide's pictures"]);
     expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, failed]).titles()).toEqual(["Couldn't start in the background: Take the guide's pictures"]);
     expect([[blank], [plain], [unserved]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles()))
-      .toEqual(["Starting a background command", "Starting a background command", "Starting a background command"]);
+      .toEqual(["Starting a background task", "Starting a background task", "Starting a background task"]);
   });
 
   it("says in words that a step sends a message, sent it or couldn't, whichever tool or provider sends it", () => {
@@ -1919,13 +1919,15 @@ describe("FormatterService", () => {
       .map(t => t.isReadElsewhere)).toEqual([false, true, false]);
   });
 
-  it("names the ended task that woke a reply by its description, else its command, else as a background command, and none without a task", () => {
+  it("names the ended task that woke a reply by its description, else its command, else without a name, and none without a task", () => {
     const at = SampleData.timestamp;
     const woken = (payload: JsonObject): Message => new Message("r1", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", payload, at)], SampleData.provenance, at, at, at);
 
     expect([{ source: "wake", taskId: "t1", command: "npm run docs", description: "Build the guide" }, { source: "wake", taskId: "t1", command: "npm run docs" },
-      { source: "wake", taskId: "t1" }, { source: "wake" }].map(t => formatter().endedTaskOf(woken(t))))
-      .toEqual(["Build the guide", "npm run docs", Resources.workBackgroundCommand, null]);
+      { source: "wake", taskId: "t1" }, { source: "wake" }].map(t => formatter().endedTaskOf(woken(t))?.name))
+      .toEqual(["Build the guide", "npm run docs", null, undefined]);
+    expect([{ source: "wake", command: "npm run docs\nnpm test" }, { source: "wake", taskId: "t1" }, { source: "wake", idleCompaction: true }]
+      .map(t => formatter().providerWakeOf(woken(t))?.task?.name)).toEqual(["npm run docs", undefined, undefined]);
   });
 });

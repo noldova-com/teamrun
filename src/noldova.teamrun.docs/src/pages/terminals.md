@@ -53,7 +53,7 @@ That output is yours only: no teammate reads it.
 
 Ctrl+click a link in a terminal (Cmd+click on macOS) to open it.
 
-## Background commands
+## Background tasks
 
 A teammate can also run a command unseen, in the background, such as a build or a server.
 Its step in the reply names the command by the teammate's description, such as **Started in the background: Build the guide**.

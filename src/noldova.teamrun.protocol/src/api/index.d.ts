@@ -1324,7 +1324,8 @@ export declare enum MethodName {
   MessageCommandMove = "MessageCommandMove",
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
-   * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
+   * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
+   * those messages. Parameters: `ChatCancelParams`. Result: an array of `Message`, the replies it stopped.
    */
   ChatCancel = "ChatCancel",
   /**
@@ -1427,6 +1428,11 @@ export declare enum MethodName {
    * Lists every chat's open flags for the person, the oldest first. Parameters: `null`. Result: `PersonFlagList`.
    */
   PersonFlagList = "PersonFlagList",
+  /**
+   * Shows the person the running turn's answer to the messages they sent into its reply, word for word, as a text of that reply. Parameters:
+   * `PersonAnswerParams`. Result: `null`; an ended turn is `Unauthorized`, and `Conflict` when no such message waits for its answer.
+   */
+  PersonAnswer = "PersonAnswer",
   /**
    * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
    * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
@@ -2338,6 +2344,10 @@ export declare class Resources {
    */
   public static readonly steeredIntoField: string;
   /**
+   * The payload field of a reply's text that `PersonAnswer` added, `true`: the answer to a message the person sent into it: `answersPerson`.
+   */
+  public static readonly answersPersonField: string;
+  /**
    * The payload field of the note on a waiting reply that never ran, because a running reply read its message, that names that reply: `readBy`.
    */
   public static readonly readByField: string;
@@ -3077,6 +3087,14 @@ export declare class Resources {
    * The hasLaterField protocol value.
    */
   public static readonly hasLaterField: string;
+  /**
+   * The isSendingField protocol value.
+   */
+  public static readonly isSendingField: string;
+  /**
+   * The unsentOnlyField protocol value.
+   */
+  public static readonly unsentOnlyField: string;
   /**
    * The ranCommandsField protocol value.
    */
@@ -4084,6 +4102,14 @@ export declare class Resources {
    */
   public static readonly lastHighSurrogate: number;
   /**
+   * The fields of a step whose strings are never cut to a preview, such as its command and its paths.
+   */
+  public static readonly wholeStepFields: readonly string[];
+  /**
+   * What the names of TeamRun's own tools start with.
+   */
+  public static readonly ownToolPrefix: string;
+  /**
    * Name of the field saying a list cut a background task's command: `commandCut`.
    */
   public static readonly commandCutField: string;
@@ -4244,7 +4270,7 @@ export declare class Resources {
   public static readonly abilityBackgroundSubAgentsName: string;
   /** An ability's name, as the table and the Settings page show it: `Stop one sub-agent`. */
   public static readonly abilityStopSubAgentName: string;
-  /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
+  /** An ability's name, as the table and the Settings page show it: `Follow and stop background tasks`. */
   public static readonly abilityBackgroundCommandsName: string;
   /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
   public static readonly abilityMoveCommandName: string;
@@ -4935,6 +4961,56 @@ export declare class Event extends WireMessage {
    * @returns The `name` and `payload` fields.
    */
   protected override toJsonFields(): JsonObject;
+}
+
+/**
+ * Shortens a finished reply's steps, its commands, file changes and tool calls, to previews: each long string goes to its start, and the
+ * step's `clips` name what was cut, so a reader reads it back with `MessageContentRead`.
+ * @remarks
+ * A string of at most `Resources.contentShortPreviewLength` characters, a step's title line, a patch's first line and the fields
+ * `Resources.wholeStepFields` names stay whole. Steps of TeamRun's own tools are no steps here, since their texts are shown as messages.
+ */
+export declare class StepShortener {
+  /**
+   * Returns the details that are steps, the same objects in the same order.
+   * @param details The details' JSON.
+   */
+  public static stepsIn(details: readonly JsonValue[]): JsonObject[];
+
+  /**
+   * Returns the step with its long strings cut to a length, or the same object when none is longer. A string already cut keeps the full
+   * length its clip names.
+   * @param step The step's JSON.
+   * @param length The most characters a string keeps.
+   */
+  public static shortened(step: JsonObject, length: number): JsonObject;
+
+  /**
+   * Returns how many characters of a step's text always stay: its first line for a command or a file change, which is its title.
+   * @param step The step's JSON.
+   * @param text The step's text.
+   */
+  public static leastTextOf(step: JsonObject, text: JsonValue): number;
+
+  /**
+   * Returns how many characters of a string always stay: a patch's first line, and none of another string.
+   * @param value The string.
+   * @param segments The string's path in the step.
+   */
+  public static leastOf(value: string, segments: readonly (string | number)[]): number;
+
+  /**
+   * Returns whether the string at a path is never cut, as `Resources.wholeStepFields` names its field.
+   * @param segments The string's path in the step.
+   */
+  public static staysWhole(segments: readonly (string | number)[]): boolean;
+
+  /**
+   * Returns a string's start, one character shorter where it would split a surrogate pair.
+   * @param value The string.
+   * @param end The most characters the start may hold.
+   */
+  public static previewOf(value: string, end: number): string;
 }
 
 /**
@@ -8118,6 +8194,12 @@ export declare class ProviderKind {
   public get supportsFork(): boolean;
 
   /**
+   * `true` when a message can go into a running turn of the kind: from the SteerTurn cell when it has `abilities`, one not checked yet
+   * included; `false` without them.
+   */
+  public get takesSteers(): boolean;
+
+  /**
    * Why the kind's own MCP servers can't be switched on, which the Providers panel shows beside the switch; `null` when they can:
    * when the kind has `abilities`, the OwnServersSwitch cell's `reasonAgainst` in `Resources.formatAbilityRefused`'s sentence;
    * without them, `ownMcpServersUnavailable` in the JSON, or `null`.
@@ -8257,6 +8339,10 @@ export declare class ProviderApiKeySetParams {
 export declare enum InstructionKey {
   /** The plan tool note, every turn. */
   Plan = "Plan",
+  /** How to answer a message the person sends into a running reply, every turn of a provider that takes one. */
+  Steered = "Steered",
+  /** How to answer such a message with `teamrun_answer_person`, in place of `Steered`, every turn of a provider whose texts between steps can stay in the thinking. */
+  SteeredTool = "SteeredTool",
   /** The scratch folder note. */
   Scratch = "Scratch",
   /** The note naming a chat's folders beside its working folder. */
@@ -8584,7 +8670,7 @@ export declare enum ProviderAbility {
   BackgroundSubAgents = "BackgroundSubAgents",
   /** Stop one sub-agent. */
   StopSubAgent = "StopSubAgent",
-  /** Follow and stop background commands. */
+  /** Follow and stop background tasks. */
   BackgroundCommands = "BackgroundCommands",
   /** Move a running foreground command to the background, from its step or by a manager's tool. */
   MoveCommand = "MoveCommand",
@@ -9305,6 +9391,47 @@ export declare class ChatDeleteParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, and `expectedFiles` when it isn't `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatCancel`: the chat, and whether its replies go on.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatCancelParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   */
+  public readonly unsentOnly: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param unsentOnly Whether the chat's replies go on; `false` by default.
+   * @throws ArgumentException when `chatId` is blank.
+   */
+  public constructor(chatId: string, unsentOnly?: boolean);
+
+  /**
+   * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
+   * @param value The untrusted value, expected to carry `chatId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatCancelParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, and `unsentOnly` when it is true.
    */
   public toJson(): JsonObject;
 }
@@ -18253,21 +18380,25 @@ export declare class WaitingMessagesPayload {
   public readonly hasLater: boolean;
   /** The notices that wait for Resume while the person has agents stopped, in the order they go; none otherwise. */
   public readonly notices: readonly WaitingNotice[];
+  /** Whether a message that left the queue has waited long to be saved, so that Stop can still take it back. */
+  public readonly isSending: boolean;
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
+   * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
-  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[]);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` or `notices` has none. */
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
+    isSending?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices` or `isSending` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
    * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` when it is true and `notices` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` when any. */
   public toJson(): JsonObject;
 }
 
@@ -19365,6 +19496,48 @@ export declare class PersonFlagList {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonAnswer`: a running turn's answer to the messages the person sent into its reply.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonAnswerParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The answer as the person reads it, in Markdown.
+   */
+  public readonly text: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param text The answer as the person reads it, in Markdown.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(senderToken: string, text: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonAnswerParams;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
    */
   public toJson(): JsonObject;
 }

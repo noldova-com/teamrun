@@ -22,4 +22,9 @@ export class AppServerException extends ProvidersException {
     this.method = method;
     this.error = error;
   }
+
+  public get isUnknownMethod(): boolean {
+    return this.error.code === Resources.unknownMethodCode
+      || this.error.code === Resources.codexInvalidRequestCode && this.error.message.includes(Resources.formatCodexUnknownMethod(this.method));
+  }
 }

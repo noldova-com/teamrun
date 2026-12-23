@@ -106,7 +106,7 @@ The docks around the chat show its **Background tasks**, **Pages**, **Git**, **P
 ## Follow a reply
 
 While a teammate works, its latest step shows under its newest text or step, and **Working for** on its name row counts the time.
-It keeps counting while a background command or task that the reply started still runs, and says **Worked for** with the reply's time once all of them ended.
+It keeps counting while a background task that the reply started still runs, and says **Worked for** with the reply's time once all of them ended.
 While a step runs, it stands in place of the row of steps it belongs to.
 Once that row holds more than one step, select the running step to open the row's list; a single step opens its own details.
 The latest step stays there until the reply writes a text or ends, and then the row's summary, such as **Ran 2 commands**, takes its place at the same height.

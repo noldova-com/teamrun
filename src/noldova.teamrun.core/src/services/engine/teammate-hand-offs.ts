@@ -64,7 +64,7 @@ export class TeammateHandOffs {
       open.join(stored, item.hop + 1, item.turns + 1);
     for (const next of pending) {
       work.push(next);
-      this.state.runs.set(next.message.id, next.run);
+      this.state.follow(next);
       item.run.passStopTo(next.run);
     }
     this.events.publish(new Event(EventName.MessageUpdated, stored.toJson()));

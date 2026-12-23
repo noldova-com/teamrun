@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
-import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -306,6 +306,40 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(feed.view.element().textContent).not.toMatch(/gone-chat|\(c2\)|wake-1/);
     });
 
+    it("counts an ended task beside a reminder separately", async () => {
+      await feed.taskEnded("command", 1, "m0", []).reminded(2, 2, "Check the links.", []).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-count .work-fixed")).toEqual(["1 task finished · 1 reminder"]);
+    });
+
+    it("calls a lone foreground step without output a command", async () => {
+      await feed.put(1, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 1).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 command");
+    });
+
+    it("counts a provider sub-agent apart from the provider task on a work line", async () => {
+      const task = new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake", taskId: "t1", command: "Build" }, OtherChatsFeed.at(1));
+      const agent = new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake", taskId: "t2", command: "Search", kind: "subAgent" }, OtherChatsFeed.at(2));
+      await feed.put(1, "m0", [task], running, 1).put(2, "m0", [agent], running, 2).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 task finished · 1 sub-agent");
+    });
+
+    it("does not count a lone foreground step without output as another finished task", async () => {
+      await feed.taskEnded("command", 1, "m0", [WorkingGroup.testing], running).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 task finished");
+    });
+
+    it("calls a running task a task when none has ended", async () => {
+      const task = new BackgroundTask("b1", "c1", "m1", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(1), null, "");
+      feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
+      await feed.put(1, "m0", [WorkingGroup.woke], running, 1).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 task running");
+    });
+
     it("counts a line's sub-agents, commands and both as tasks, and opens a lost one to why it ended", async () => {
       const task = (kind: string, name: string, isLost: boolean): JsonObject => ({ wakeTask: { kind, name }, ...isLost ? { wakeEnd: "lost" } : {} });
       feed.woken(["Bob"], 1, [], task("subAgent", "Search", false));
@@ -319,7 +353,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".work-entry:nth-child(2) .work-row");
       await feed.clickAsync(".work-entry:nth-child(3) .work-row");
 
-      expect(counts).toEqual(["1 sub-agent", "2 sub-agents", "3 tasks"]);
+      expect(counts).toEqual(["1 sub-agent", "2 sub-agents", "1 task finished · 2 sub-agents"]);
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual([Resources.wakeTaskLostText, Resources.wakeCommandLostText]), MarkdownWait.coldImport);
     });
 
@@ -344,10 +378,10 @@ describe("HistoryComponent's line of a group of replies", () => {
     });
 
     it.each([
-      ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 background tasks ended"],
-      ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 background tasks ended"],
-      ["a failure first", ["command 1", "subAgent", "command 0"], ["Step 0 · Failed (exit code 1)", "Step 1", "Step 2"], "3 background tasks ended · 1 failed"],
-      ["a failure later", ["subAgent", "command 0", "command 2"], ["Step 0", "Step 1", "Step 2 · Failed (exit code 2)"], "3 background tasks ended · 1 failed"]
+      ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 tasks finished"],
+      ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 sub-agents"],
+      ["a failure first", ["command 1", "subAgent", "command 0"], ["Step 0 · Failed (exit code 1)", "Step 1", "Step 2"], "2 tasks finished · 1 sub-agent · 1 failed"],
+      ["a failure later", ["subAgent", "command 0", "command 2"], ["Step 0", "Step 1", "Step 2 · Failed (exit code 2)"], "2 tasks finished · 1 sub-agent · 1 failed"]
     ])("lists every task of a waiting turn of %s in order with one remove action for the whole turn, then its line once it starts", async (_, kinds, rows, group) => {
       const tasks = kinds.map((kind, index) => ({ kind: kind.split(" ")[0] ?? kind, name: `Step ${index}`,
         ending: kind.startsWith("command") ? `exited with code ${kind.slice(-1)}` : "ended as completed", text: "It ended." }));
@@ -369,7 +403,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       const rows = feed.shownTexts(".work-text");
       await feed.clickAsync(".work-entry:nth-child(2) .work-row");
 
-      expect(closed).toEqual(["3 tasks · 1 failed · 12:01 PM", 0]);
+      expect(closed).toEqual(["2 tasks finished · 1 sub-agent · 1 failed · 12:01 PM", 0]);
       expect(rows).toEqual(["Run the tests", "Search", "Build · Failed (exit code 1)"]);
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual(["Nothing is old."]), MarkdownWait.coldImport);
     });

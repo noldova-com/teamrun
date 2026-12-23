@@ -71,6 +71,8 @@ export class RecordingTurnListener implements ITurnListener {
   private readonly textWaits: TextWait[] = [];
   private readonly waits: ListenerWait[] = [];
 
+  public onSteerQueued?: (steer: TurnSteer, read: Promise<void>) => void;
+
   public onSteerable?: (steer: ((steer: TurnSteer) => Promise<boolean>) | null, hold?: SteerHold | null) => void;
 
   public onTitleAsync(title: string): Promise<void> {

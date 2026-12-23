@@ -8,13 +8,14 @@
 
 import { PassThrough, type Readable, type Writable } from "node:stream";
 
-import { type OwnedProcess, ProcessExit } from "@noldova/desktop.runtime";
+import { type LeftProgram, type OwnedProcess, ProcessExit } from "@noldova/desktop.runtime";
 
 export class FakeOwnedProcess implements OwnedProcess {
   public readonly processId: number;
   public readonly program: string;
   public readonly started: Date = new Date();
   public readonly exited: Promise<ProcessExit>;
+  public readonly left: Promise<LeftProgram | null>;
   public stops: number = 0;
   private readonly ending: PromiseWithResolvers<ProcessExit> = Promise.withResolvers<ProcessExit>();
   private readonly inputStream: PassThrough = new PassThrough();
@@ -27,6 +28,7 @@ export class FakeOwnedProcess implements OwnedProcess {
     this.program = program;
     this.outputStream = output;
     this.exited = this.ending.promise;
+    this.left = this.exited.then(() => null);
   }
 
   public get input(): Writable {

@@ -23,12 +23,12 @@ export class LastingWorkReportTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
     const engine = new FakeLastingEngine([new LastingWork(LastingWorkKind.Command, "task:1", "Ada's background task npm test is running."),
-      new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the command Test to wake it.")]);
+      new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the background task Test to wake it.")]);
     using report = new LastingWorkReport(context, engine);
 
     await report.refresh();
     const first = [...context.openWork];
-    engine.work = [new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the command Test to wake it.")];
+    engine.work = [new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the background task Test to wake it.")];
     engine.change();
     await report.refresh();
     const second = [...context.openWork];
@@ -39,8 +39,8 @@ export class LastingWorkReportTests {
     await report.refresh();
     const third = [...context.openWork];
 
-    Assert.areEqual("Ada's background task npm test is running.|Ada is waiting for the command Test to wake it.", first.join("|"));
-    Assert.areEqual("Ada is waiting for the command Test to wake it.", second.join("|"));
+    Assert.areEqual("Ada's background task npm test is running.|Ada is waiting for the background task Test to wake it.", first.join("|"));
+    Assert.areEqual("Ada is waiting for the background task Test to wake it.", second.join("|"));
     Assert.areEqual(0, third.length);
     Assert.areEqual(2, context.beganWork);
     Assert.areEqual(3, readsBeforeTaskEvent);
@@ -75,7 +75,7 @@ export class LastingWorkReportTests {
         return Promise.resolve();
       }),
       new LastingWork(LastingWorkKind.SubAgent, "subAgent:1", "Ada's sub-agent Slow is running.", () => Promise.reject(new Error("It is gone."))),
-      new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the command Test to wake it.")
+      new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the background task Test to wake it.")
     ]);
     const items = context.beginWork.bind(context);
     const begun: WorkItem[] = [];
@@ -93,7 +93,8 @@ export class LastingWorkReportTests {
       item.cancel();
     await logged;
 
-    Assert.areEqual("command,sub-agent", counted.join(","));
+    Assert.areEqual("task,sub-agent", counted.join(","));
+    Assert.areEqual("tasks", Resources.commandKind.many);
     Assert.areEqual("task:1", stopped.join(","));
     Assert.areEqual(3, begun.length);
   }

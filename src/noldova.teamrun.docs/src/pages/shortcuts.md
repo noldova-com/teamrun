@@ -13,6 +13,7 @@ On macOS, use Cmd where this page says Ctrl, and Option where it says Alt, excep
 | Ctrl+Shift+. | [Stop agents](messages.md#stop-agents): end every running reply in every chat, from any app while an agent works. Until you choose **Resume**, only a message you send starts a reply, and its teammate can't use TeamRun's tools yet. Ended commands and sub-agents, and work this chat waits for in another chat, wait above the message box, each marked **Waits for Resume**. A message from another chat or app shows in its chat, and its reply waits for Resume. The stopped replies don't start again. Ctrl on macOS too. |
 | Alt+↑ / Alt+↓ | Previous / next of your five most recent chats |
 | Ctrl+Alt+\` | New chat terminal, in the chat's folder |
+| Ctrl+Q | Quit TeamRun, on Linux. It's Cmd+Q on macOS. Windows has no key for it: choose **File › Exit**. |
 
 **Search chats** (in the Chat menu), **Open browser** (in the Explorer) and **Open the chat's Browser page** (the Browser button in the top bar) have no key of their own.
 
