@@ -23,6 +23,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { OrganizationPlace } from "../../models/organization-place";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
 
@@ -69,7 +70,9 @@ export class ComputerUseGrantsViewComponent {
   }
 
   protected chatOf(grant: ComputerUseGrant): string {
-    return Resources.formatGrantChat(grant.chatTitle, grant.teammateName);
+    const chat = this.store.conversation(grant.chatId);
+    const ids = this.store.teammates().filter(t => t.name === grant.teammateName).map(t => t.id);
+    return Resources.formatGrantChat(grant.chatTitle, !Object.isNull(chat) && OrganizationPlace.isOwnChat(chat, ids) ? null : grant.teammateName);
   }
 
   protected grantedAt(grant: ComputerUseGrant): string {

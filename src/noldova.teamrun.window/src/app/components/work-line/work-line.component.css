@@ -468,6 +468,10 @@
   user-select: text;
 }
 
+.work-request {
+  grid-column: 3 / -1;
+}
+
 .work-mark {
   display: flex;
   align-items: center;

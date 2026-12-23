@@ -26,6 +26,7 @@ import { Clock } from "../../../fixtures/clock.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -119,8 +120,23 @@ describe("WaitingLineComponent", () => {
     part.fixture.componentRef.setInput("note", new WaitingNote("c-gone", null, null, SampleData.timestamp));
     await part.fixture.whenStable();
 
-    expect([named, part.text(), part.root.querySelector("button")]).toEqual([`Bob${Resources.waitingLineWaited}${SessionResets.time()} · Organization · Bob`,
+    expect([named, part.text(), part.root.querySelector("button")]).toEqual([`Bob${Resources.waitingLineWaited}${SessionResets.time()}`,
       `A teammate${Resources.waitingLineWaited}${SessionResets.time()} · a deleted chat`, null]);
+  });
+
+  it("names no title for the teammate's own Organization chat, whose name opens it and says so in a tooltip, and keeps a title the person gave it", async () => {
+    part = await WaitingLinePart.createAsync(note, [command], [OrganizationChats.renamed]);
+    const name = PartReads.one(part.root, ".nol-teamrun-waiting-own");
+    const shown = [part.text(), name.textContent, part.root.querySelector(".nol-teamrun-waiting-chat")];
+    await userEvent.hover(name);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Open Organization · Bob"));
+    const opened = await new ChatNameWalk(part.context).openAsync(name);
+    part.fixture.componentRef.setInput("note", new WaitingNote("org-renamed", "m2", "Bob", at));
+    await part.fixture.whenStable();
+
+    expect(shown).toEqual([`Bob${Resources.waitingLineWaits}${SessionResets.time()}`, "Bob", null]);
+    expect(opened).toEqual([ChatNameWalk.previews, ["org-bob"]]);
+    expect([part.root.querySelector(".nol-teamrun-waiting-own"), PartReads.text(part.root, ".nol-teamrun-waiting-chat")]).toEqual([null, "Bob's desk"]);
   });
 
   it("answers a short command from the line through the same path as the card, and then shows what happened", async () => {
@@ -496,7 +512,7 @@ describe("WaitingLineComponent", () => {
     await part.showAsync(1);
     part.button(0, "Deny").focus();
     await userEvent.keyboard("{Enter}");
-    const chat = PartReads.one(part.root, ".nol-teamrun-waiting-chat");
+    const chat = PartReads.one(part.root, ".nol-teamrun-waiting-own");
     chat.focus();
     answer.resolve(command.withDecision("deny", later).toJson());
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());

@@ -893,12 +893,13 @@ describe("HistoryComponent", () => {
       });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph of it, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign and shrinks by its request's extra lines once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as a waiting line comes under a reply's text, goes into a collapsed line of its own once its request is answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
           const ask = SampleData.approval;
           const asking = (status: ApprovalStatus, option: string | null, decidedAt: string | null): JsonObject =>
             new Approval("ap9", "r9", ask.kind, ask.nativeKind, ask.summary, null, ask.options, status, option, ask.createdAt, decidedAt).toJson();
           const line = (): HTMLElement | null => Required.of(feed.slotOf(11)).querySelector<HTMLElement>("nol-teamrun-waiting-line");
           const says = (words: string): Promise<void> => Wait.until(() => expect(line()?.textContent).toContain(words));
+          const counted = (): string | undefined => [...feed.element().querySelectorAll("nol-teamrun-work-line .work-count")].at(-1)?.textContent.trim();
           await steps.workAsync(id);
           context.emit(EventName.MessageUpdated, StepLine.replyOf(id, MessageStatus.Completed, [StepLine.text]).toJson());
           context.emit(EventName.ApprovalCreated, asking(ApprovalStatus.Pending, null, null));
@@ -917,10 +918,10 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
           }, part);
           const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
-          const waiting = Required.of(line() ?? undefined).getBoundingClientRect().height;
+          const waiting = steps.scrollHeight();
           const changed = await steps.paintedAsync(last, async () => {
             context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
-            await says(`${Resources.usageStoppedGlyph}Bob${Resources.waitingLineWaited}`);
+            await Wait.until(() => expect([line(), counted()]).toEqual([null, "1 request allowed"]));
             await feed.settleAsync();
             for (const words of isAtEnd ? ["Paragraph 28", "Paragraph 29"] : ["Paragraph 5", "Paragraph 4"])
               await userEvent.hover(Required.of(steps.paragraph(words)));
@@ -929,10 +930,10 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
             await userEvent.unhover(message);
           });
-          const shrunk = waiting - Required.of(line() ?? undefined).getBoundingClientRect().height;
+          const shrunk = waiting - steps.scrollHeight();
           const went = await feed.paintedAsync(async () => {
             context.emit(EventName.ChatRewound, new ChatRewoundPayload(id, 12).toJson());
-            await Wait.until(() => expect(line()).toBeNull());
+            await Wait.until(() => expect(counted()).not.toBe("1 request allowed"));
             await feed.settleAsync();
           }, part);
 

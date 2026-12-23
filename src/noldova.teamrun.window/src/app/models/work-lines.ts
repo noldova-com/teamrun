@@ -9,7 +9,7 @@
 import { computed, linkedSignal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
-  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, type MessageDetail, MessageStatus, Resources as ProtocolResources
+  type Approval, ApprovalStatus, type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, type MessageDetail, MessageStatus, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { type ToolCall, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -28,6 +28,7 @@ import { MessageControlState } from "./message-control-state";
 import { NoteRows } from "./note-rows";
 import type { ReplyExpansion } from "./reply-expansion";
 import type { ReplyReasons } from "./reply-reasons";
+import { RequestEntry } from "./request-entry";
 import { SentMessage } from "./sent-message";
 import type { SourceChoices } from "./source-choices";
 import { WaitingEntry } from "./waiting-entry";
@@ -44,6 +45,7 @@ export class WorkLines {
     TimeFormatService.formats();
     return new WeakMap();
   });
+  private readonly requests: WeakMap<Approval, Signal<RequestEntry>> = new WeakMap();
   private readonly heads: Set<string> = new Set();
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
@@ -63,7 +65,7 @@ export class WorkLines {
       if (this.isTurnHidden(message))
         continue;
       const isFrom = isElsewhere && message.author === MessageAuthor.User;
-      if (WorkLines.isNote(message) || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
+      if (WorkLines.isNote(message) || this.requestsOf(message).length > 0 || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
         group.push(message);
         continue;
       }
@@ -431,7 +433,7 @@ export class WorkLines {
 
   private isElsewhere(message: Message, known: ReadonlyMap<string, boolean>): boolean {
     if (message.author === MessageAuthor.User)
-      return !Object.isNull(this.receivedOf(message)) || !Object.isNull(FormatterService.wakeReceivedOf(message));
+      return !this.isPersons(message);
     if (message.author !== MessageAuthor.Provider || !Object.isNull(FormatterService.usageHandOffOf(message)))
       return false;
     if (!Object.isNull(FormatterService.wakeReceivedOf(message)) || message.details.some(t => this.formatter.isWakeNote(t)))
@@ -439,15 +441,42 @@ export class WorkLines {
     return !Object.isNull(message.inReplyTo) && (known.get(message.inReplyTo) ?? message.isChatStarted);
   }
 
+  private isPersons(message: Message): boolean {
+    return message.author === MessageAuthor.User && Object.isNull(this.receivedOf(message)) && Object.isNull(FormatterService.wakeReceivedOf(message));
+  }
+
+  private isAskedAfterPersonWrote(note: Message, approvals: readonly Approval[]): boolean {
+    const written = this.source.held.find(t => t.sequence > note.sequence && this.isPersons(t) && !this.isTurnHidden(t));
+    return !Object.isUndefined(written) && approvals.some(t => Date.parse(t.createdAt) > Date.parse(written.createdAt));
+  }
+
   private entriesOf(messages: readonly Message[]): readonly WorkEntry[] {
     const chatId = messages[0]?.chatId ?? String.empty;
     const running = this.runningOf(chatId).flatMap(t => messages.filter(u => u.id === t.messageId).map(started => new WorkEntry(`${t.messageId}:task:${t.id}`,
       WorkEntryKind.Command, started, t.startedAt, t.description ?? t.command, String.empty, null, t.output, [], [], true, false, [], null, undefined, null, null,
       ProtocolResources.wakeCommandTask)));
-    const entries = [...messages.flatMap(t => this.entriesIn(t)), ...running];
+    const requests = new Map(messages.flatMap(t => this.requestsOf(t)).map((t): [string, RequestEntry] => [t.row.approval.id, t]));
+    const entries = [...messages.filter(t => Object.isNull(WaitingNote.of(t))).flatMap(t => this.entriesIn(t)), ...requests.values(), ...running];
     const empty = entries.length === 0 ? [] : this.emptyRepliesOn(messages).flatMap(t => [t.endedAt].filter(u => !Object.isNull(u))
       .map(u => new WorkEntry(`${t.id}:empty`, WorkEntryKind.Empty, t, u, this.nameOf(t), Resources.workEmptyReply)));
     return WorkLines.sorted([...entries, ...empty]);
+  }
+
+  private requestsOf(message: Message): readonly RequestEntry[] {
+    const note = WaitingNote.of(message);
+    const approvals = Object.isNull(note) || Object.isNull(note.messageId) ? [] : this.store.approvalsOf(note.messageId);
+    if (Object.isNull(note) || approvals.some(t => t.status === ApprovalStatus.Pending || this.store.isAnswerRefused(t.id)) || this.isAskedAfterPersonWrote(message, approvals))
+      return [];
+    return approvals.map(t => this.requestOf(message, note, t)());
+  }
+
+  private requestOf(message: Message, note: WaitingNote, approval: Approval): Signal<RequestEntry> {
+    const known = this.requests.get(approval);
+    if (!Object.isUndefined(known))
+      return known;
+    const request = computed(() => new RequestEntry(message, note, approval, this.store));
+    this.requests.set(approval, request);
+    return request;
   }
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {

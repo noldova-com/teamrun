@@ -21,6 +21,7 @@ export class AnsweredRequest {
   public readonly answer: string;
   public readonly isByYou: boolean;
   public readonly outcome: string;
+  public readonly tally: string;
 
   public constructor(approval: Approval, words: string, hiddenKeys: string | null, folder: string | null, chatFolder: string | null) {
     const chosen = approval.options.find(t => t.id === approval.decision);
@@ -32,18 +33,22 @@ export class AnsweredRequest {
         : Resources.answerLineQuestionOutcomes[ApprovalStatus.Cancelled];
       this.outcome = (denied ? Resources.answeredDenied : this.answer).toLowerCase();
       this.isByYou = false;
+      this.tally = denied ? Resources.tallyDeniedByTeamRun : this.outcome;
       return;
     }
     if (Object.isUndefined(chosen) || approval.kind === ApprovalKind.Question) {
       this.answer = Resources.answerLineQuestionOutcomes[approval.status];
       this.outcome = this.answer.toLowerCase();
       this.isByYou = approval.status !== ApprovalStatus.Cancelled;
+      this.tally = this.outcome;
       return;
     }
     const said = approval.kind === ApprovalKind.Plan ? Resources.answeredPlans[chosen.outcome] : Resources.answerLineOutcomes[chosen.outcome][chosen.scope];
     this.outcome = (said ?? (chosen.outcome === ApprovalOutcome.Approved ? Resources.answeredAllowed : Resources.answeredDenied)).toLowerCase();
     this.answer = Object.isNull(said) ? Resources.formatAnsweredWith(UnseenCharacters.escape(chosen.label)) : said;
     this.isByYou = !Object.isNull(said);
+    this.tally = approval.kind === ApprovalKind.Plan ? this.outcome
+      : (chosen.outcome === ApprovalOutcome.Approved ? Resources.answeredAllowed : Resources.answeredDenied).toLowerCase();
   }
 
   private static wordsOf(approval: Approval, words: string): string {

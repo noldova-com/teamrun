@@ -24,6 +24,7 @@ import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
+import { RequestEntry } from "../../models/request-entry";
 import type { ReplyExpansion } from "../../models/reply-expansion";
 import type { HeaderGroups } from "../../models/header-groups";
 import { LiveState } from "../../models/live-state";
@@ -58,6 +59,8 @@ import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
+import { RequestCardComponent } from "../request-card/request-card.component";
+import { RequestLineComponent } from "../request-line/request-line.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RowWords } from "../row-words";
 import { StatsWidthDirective } from "../stats-width.directive";
@@ -67,7 +70,7 @@ import { TextClickDirective } from "../text-click.directive";
   selector: "nol-teamrun-work-line",
   imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent,
     IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective,
-    ReplyStatsComponent, StatsWidthDirective, TextClickDirective, ToolCallComponent, TooltipDirective],
+    ReplyStatsComponent, RequestCardComponent, RequestLineComponent, StatsWidthDirective, TextClickDirective, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css",
@@ -179,7 +182,7 @@ export class WorkLineComponent {
     if (sent > 0)
       return Resources.formatWorkSent(sent);
     if (commands === 0)
-      return entries.reduce(first => first).lead;
+      return entries.find(t => t.kind !== WorkEntryKind.Request)?.lead ?? RequestEntry.tallyOf(this.run().requests);
     const tasks = entries.filter(t => !Object.isNull(t.wakeKind));
     if (tasks.length === 0)
       return Resources.formatWorkCommands(commands);
@@ -203,7 +206,12 @@ export class WorkLineComponent {
       return String.empty;
     return this.isNamed() ? Resources.formatNamedWork(Resources.formatDuration(worked)) : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
-  private readonly told: Signal<string> = computed(() => [...this.namesWork() ? [this.worked(), this.sent()] : [this.sent(), this.worked()], this.failures()].join(String.empty));
+  protected readonly requests: Signal<string> = computed(() => {
+    const tally = RequestEntry.tallyOf(this.run().requests);
+    return tally.length === 0 || this.count().endsWith(tally) ? String.empty : `${Resources.workSeparator}${tally}`;
+  });
+  private readonly told: Signal<string> = computed(() =>
+    [...this.namesWork() ? [this.worked(), this.sent()] : [this.sent(), this.worked()], this.failures(), this.requests()].join(String.empty));
   protected readonly joint: Signal<string> = computed(() =>
     !this.isNamed() && this.run().received > 0 && this.told().length > 0 ? Resources.workSeparator : String.empty);
   protected readonly work: Signal<string> = computed(() => this.told().slice(this.joint().length));
@@ -237,7 +245,7 @@ export class WorkLineComponent {
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
-  protected readonly besideNames: Signal<string> = computed(() => [this.worker(), this.count(), this.sent(), this.worked(), this.failures(), this.time(), this.working().length,
+  protected readonly besideNames: Signal<string> = computed(() => [this.worker(), this.count(), this.sent(), this.worked(), this.failures(), this.requests(), this.time(), this.working().length,
     this.waiting().length, this.checked().length, Object.isNull(this.part())].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
@@ -426,6 +434,10 @@ export class WorkLineComponent {
 
   protected needsOpening(entry: WorkEntry): boolean {
     return entry.isOpenable && (!entry.isWhole || !Object.isNull(entry.text) && this.rowBody().hasLink(entry.text) || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
+  }
+
+  protected requestOf(entry: WorkEntry): RequestEntry | null {
+    return entry instanceof RequestEntry ? entry : null;
   }
 
   protected queuedOf(entry: WorkEntry): WaitingEntry | null {

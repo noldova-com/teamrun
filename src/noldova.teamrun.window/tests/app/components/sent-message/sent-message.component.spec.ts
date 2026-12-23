@@ -223,14 +223,15 @@ describe("SentMessageComponent", () => {
     new OrganizationPlaceCase("more than the chat's teammate, by the chat's title", "org-bob", null, ["Bob", "Alice"], ["bob", "alice"],
       "in Organization · Bob"),
     new OrganizationPlaceCase("another teammate than the chat's, by the chat's title", "org-bob", null, ["Alice"], ["alice"], "in Organization · Bob"),
-    new OrganizationPlaceCase("a teammate no longer in the organization, by the chat's title", "org-offline", null, ["Offline"], ["offline"],
-      "in Organization · Offline"),
-    new OrganizationPlaceCase("an organization that isn't listed, by the chat's title", "org-elsewhere", null, ["Bob"], ["bob"],
-      "in Organization · Bob elsewhere")
+    new OrganizationPlaceCase("a teammate no longer in the organization, without the chat's title", "org-offline", null, ["Offline"], ["offline"],
+      "· Organization"),
+    new OrganizationPlaceCase("an organization that isn't listed, without the chat's title", "org-elsewhere", null, ["Bob"], ["bob"],
+      "· Organization"),
+    new OrganizationPlaceCase("a chat the person renamed, by that title", "org-renamed", null, ["Bob"], ["bob"], "in Bob's desk")
   ])("names an Organization chat a message went to for $shown", async ({ chatId, teammateId, names, teammateIds, label }) => {
     part = await SentMessagePart.createAsync(new SentMessage(0, chatId, teammateId, names, teammateIds, "Hi"), t => {
       new TeammateFixture(t);
-      OrganizationChats.answer(t);
+      OrganizationChats.answer(t, [OrganizationChats.renamed]);
     });
     await Wait.until(() => expect([OrganizationCatalog.of(part.context).organizations().length, part.store.teammates().length]).toEqual([1, 3]));
 

@@ -364,6 +364,7 @@ export class ChatStoreService {
   private readonly noticesSignal: WritableSignal<ReadonlyMap<string, readonly WaitingNotice[]>> = signal(new Map());
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
+  private readonly answeredHere: Set<string> = new Set();
   private readonly readReplies: Set<string> = new Set();
   private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly terminalNamesSignal: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, TerminalName>>> = signal(new Map());
@@ -1300,6 +1301,10 @@ export class ChatStoreService {
     return this.answersSignal().get(approvalId) ?? null;
   }
 
+  public isAnsweredHere(approvalId: string): boolean {
+    return this.answeredHere.has(approvalId);
+  }
+
   public isAnswerRefused(approvalId: string): boolean {
     return this.refusedAnswersSignal().has(approvalId);
   }
@@ -1973,9 +1978,12 @@ export class ChatStoreService {
       return false;
     const answer = ApprovalAnswer.sending(optionId, new Date());
     this.setAnswer(approvalId, answer);
+    this.answeredHere.add(approvalId);
     const isSettled = await this.perform(() => ChatStoreService.unlessRefused(() => this.sendDecision(approvalId, optionId, answers)),
       this.actionFailed(ChatAction.Answer, approvalId));
     this.setAnswer(approvalId, isSettled ? null : answer.failed());
+    if (!isSettled)
+      this.answeredHere.delete(approvalId);
     return isSettled;
   }
 
