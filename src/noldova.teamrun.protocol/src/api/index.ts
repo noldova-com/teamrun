@@ -235,6 +235,7 @@ export { RequestedSettings } from "../models/requested-settings.js";
 export { Response } from "../models/response.js";
 export { WireMessage } from "../models/wire-message.js";
 export { Resources } from "../resources.js";
+export { StepShortener } from "../services/step-shortener.js";
 export { WireDecoder } from "../services/wire-decoder.js";
 export type { PayloadReader } from "../types/payload.reader.js";
 export type { PayloadWriter } from "../types/payload-writer.js";

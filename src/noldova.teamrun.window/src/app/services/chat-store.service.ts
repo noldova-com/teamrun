@@ -215,9 +215,11 @@ import type { ProviderAction } from "../types/provider-action";
 import { BackgroundTaskStoreService } from "./background-task-store.service";
 import { ChatDetails } from "./chat-details";
 import { ClippedContentService } from "./clipped-content.service";
+import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
+import { StepTextBudget } from "./step-text-budget";
 
 export class ChatStoreService {
   public static readonly terminals: InjectionToken<ITerminalLauncher> =
@@ -236,6 +238,7 @@ export class ChatStoreService {
   private readonly context: IWindowPartContext;
   private readonly terminals: ITerminalLauncher;
   private readonly notices: ErrorNotices;
+  private readonly stepTexts: StepTextBudget;
   private readonly retries: Map<string, () => Promise<unknown>> = new Map();
   private readonly unsent: Map<string, UnsentMessage> = new Map();
   private readonly takenBack: Set<string> = new Set();
@@ -490,6 +493,7 @@ export class ChatStoreService {
     this.context = context;
     this.terminals = terminals;
     this.notices = new ErrorNotices(context);
+    this.stepTexts = new StepTextBudget(new ClockService(), () => this.heldHistories(), t => this.opensSteps(t), ClippedContentService.of(context));
   }
 
   public static of(context: IWindowPartContext, terminals: ITerminalLauncher = TerminalLauncher): ChatStoreService {
@@ -577,6 +581,7 @@ export class ChatStoreService {
 
   public dispose(): void {
     this.disposed = true;
+    this.stepTexts.dispose();
     this.selectionGeneration += 1;
     this.snapshots.clear();
     this.messageIndexes.clear();
@@ -3554,6 +3559,15 @@ export class ChatStoreService {
     this.holdSelected(window);
   }
 
+  private heldHistories(): readonly ConversationHistorySource[] {
+    return [...this.windowsSignal().values()].map(t => t.history()).filter(t => !Object.isNull(t));
+  }
+
+  private opensSteps(message: Message): boolean {
+    return this.messageIndexes.get(message.chatId)?.find(message.id)?.controls?.opensSteps(ChatDetails.openFailedSteps()) === true
+      || this.sourceChoices.get(message.chatId)?.opens(message.id) === true;
+  }
+
   private windowOf(conversationId: string | null): ConversationWindow | null {
     return Object.isNull(conversationId) ? null : this.windowsSignal().get(conversationId) ?? null;
   }
@@ -3665,7 +3679,7 @@ export class ChatStoreService {
       window.pendingPosition.set(null);
       const source: ConversationHistorySource = new ConversationHistorySource(page,
         (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole),
-        t => void this.completeRestsInTurnAsync(window, source, t));
+        t => this.keepRead(window, source, t));
       window.history.set(source);
       this.completeRests(page.messages);
       for (const message of page.messages)
@@ -3757,6 +3771,11 @@ export class ChatStoreService {
     }
   }
 
+  private keepRead(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): void {
+    void this.completeRestsInTurnAsync(window, source, messages);
+    this.stepTexts.schedule();
+  }
+
   private takeRest(window: ConversationWindow, source: ConversationHistorySource): Message | null {
     const waiting = window.rests.splice(0).map(t => this.heldMessage(t)).filter(t => !Object.isNull(t)).filter(t => t.hasEarlierDetails)
       .toSorted((a, b) => source.distanceOf(a.sequence) - source.distanceOf(b.sequence) || b.sequence - a.sequence);
@@ -3819,7 +3838,7 @@ export class ChatStoreService {
     if (Object.isNull(history)) {
       const source: ConversationHistorySource = new ConversationHistorySource(page,
         (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole),
-        t => void this.completeRestsInTurnAsync(window, source, t));
+        t => this.keepRead(window, source, t));
       window.history.set(source);
     }
     else {
@@ -3860,6 +3879,8 @@ export class ChatStoreService {
       window.index.set(index.entries);
     }
     history.upsert(message);
+    if (!Object.isNull(message.endedAt))
+      this.stepTexts.schedule();
   }
 
   private rememberSessionResets(messages: readonly Message[]): void {
@@ -3974,8 +3995,11 @@ export class ChatStoreService {
     for (const window of this.windowsSignal().values()) {
       const history = window.history();
       const held = history?.find(payload.messageId) ?? null;
-      if (!Object.isNull(history) && !Object.isNull(held))
-        history.upsert(ClippedContentService.of(this.context).withDetail(held, payload.detail));
+      if (Object.isNull(history) || Object.isNull(held))
+        continue;
+      history.upsert(ClippedContentService.of(this.context).withDetail(held, payload.detail));
+      if (!Object.isNull(held.endedAt))
+        this.stepTexts.schedule();
     }
   }
 
@@ -3989,6 +4013,7 @@ export class ChatStoreService {
   }
 
   private rememberPage(window: ConversationWindow, page: MessagePage): void {
+    this.stepTexts.schedule();
     const index = this.indexFor(window.conversationId);
     index.rememberPage(page);
     window.index.set(index.entries);
