@@ -25,10 +25,10 @@ export class WrittenTimesTests {
     const detail = WrittenTimesTests.detail([new WrittenTime(9, "at 18:05", new Date(2026, 10, 12, 18, 5).toISOString()).toJson(),
       new WrittenTime(21, "on Nov 14 at 09:00", new Date(2026, 10, 14, 9, 0).toISOString()).toJson()]);
 
-    Assert.areEqual("A resets at 6:05 PM, B on Nov 14, 2026, 9:00 AM.", times.textOf(detail));
+    Assert.areEqual("A resets at 6:05 PM, B on Nov 14, 9:00 AM.", times.textOf(detail));
     settings.write("desktop.timeFormat", "HH:mm");
     settings.write("desktop.dateTimeFormat", "d MMM yyyy, HH:mm");
-    Assert.areEqual("A resets at 18:05, B on 14 Nov 2026, 09:00.", times.textOf(detail));
+    Assert.areEqual("A resets at 18:05, B on 14 Nov, 09:00.", times.textOf(detail));
   }
 
   @TestMethod

@@ -21,6 +21,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { Clock } from "../../../fixtures/clock.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -1156,15 +1157,15 @@ describe("WaitingLineComponent", () => {
       .toEqual([4, Resources.chatActionTitles[ChatAction.ShowRequests]]);
   });
 
-  for (const [clock, format, shown] of [["24 hours", "HH:mm", "14:05"], ["AM and PM", "h:mm a", "2:05 PM"]] as const)
-    it(`writes when in the person's format, with ${clock}`, async () => {
+  for (const clock of Clock.all)
+    it(`writes when in the person's format, with ${clock.name}`, async () => {
       part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", new Date(2026, 9, 12, 14, 5).toISOString()));
       TimeFormatService.register(part.context);
       try {
-        part.context.changeSetting("desktop.timeFormat", format);
+        clock.choose(part.context);
         await part.fixture.whenStable();
 
-        expect(PartReads.text(part.root, ".nol-teamrun-waiting-time")).toBe(shown);
+        expect(PartReads.text(part.root, ".nol-teamrun-waiting-time")).toBe(clock.pick("14:05", "2:05 PM"));
       }
       finally {
         TimeFormatService.release(part.context);

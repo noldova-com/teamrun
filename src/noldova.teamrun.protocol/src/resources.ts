@@ -687,6 +687,10 @@ export class Resources {
   public static readonly usedUpUntilField: string = "usedUpUntil";
   public static readonly timesField: string = "times";
   public static readonly atField: string = "at";
+  public static readonly defaultShortDateFormat: string = "d MMM";
+  public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
+  public static readonly datePatternQuote: string = "'";
+  public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly fullPercent: number = 100;
   public static readonly taskIdField: string = "taskId";
   public static readonly clearedAtField: string = "clearedAt";

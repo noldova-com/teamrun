@@ -4267,8 +4267,8 @@ export declare class WrittenTimes {
   /**
    * Writes a detail's text.
    * @param detail The detail.
-   * @returns Its text, with each time its payload holds in the person's format, and with the date when it is on another day than the detail; a
-   * detail without times keeps its words.
+   * @returns Its text, with each time its payload holds in the person's format, and with the date, short as the window writes it, when it is on another
+   * day than the detail; a detail without times keeps its words.
    */
   public textOf(detail: MessageDetail): string;
 }

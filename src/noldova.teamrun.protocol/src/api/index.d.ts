@@ -3969,6 +3969,22 @@ export declare class Resources {
    */
   public static readonly atField: string;
   /**
+   * The short date's format where a person's format, shortened, holds nothing: `d MMM`.
+   */
+  public static readonly defaultShortDateFormat: string;
+  /**
+   * Splits one of Noldova Desktop's date formats into its tokens and quoted text, at the odd places, and the text between them.
+   */
+  public static readonly datePatternToken: RegExp;
+  /**
+   * What starts and ends a date format's quoted text: an apostrophe.
+   */
+  public static readonly datePatternQuote: string;
+  /**
+   * The date format tokens that write the year and the weekday.
+   */
+  public static readonly yearAndWeekdayTokens: readonly string[];
+  /**
    * A whole window's percentage, 100, the least a used-up window rounds to.
    */
   public static readonly fullPercent: number;
@@ -15571,6 +15587,25 @@ export declare class WrittenTime {
    * @returns The start, text and at wire fields.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * Shortens one of Noldova Desktop's date formats, so the window and the runtime write the same short date.
+ */
+export declare class ShortDatePattern {
+  /**
+   * Leaves the year and the weekday out of a date-and-time format, such as `MMM d, h:mm a` for `MMM d, yyyy, h:mm a`.
+   * @param pattern The format.
+   * @returns The short format, or `d MMM` when nothing is left.
+   */
+  public static dateTimeOf(pattern: string): string;
+  /**
+   * Leaves tokens out of a format, each with the text before it, or with the text after it when it has none before.
+   * @param pattern The format.
+   * @param dropped The tokens to leave out.
+   * @returns The rest, in the format's order, or `d MMM` when no token is left.
+   */
+  public static without(pattern: string, dropped: readonly string[]): string;
 }
 
 /**

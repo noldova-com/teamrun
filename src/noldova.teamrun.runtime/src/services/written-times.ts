@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 import type { IModuleSettings } from "@noldova/desktop.runtime";
-import { type MessageDetail, Resources as ProtocolResources, WrittenTime } from "@noldova/teamrun.protocol";
+import { type MessageDetail, Resources as ProtocolResources, ShortDatePattern, WrittenTime } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -24,7 +24,7 @@ export class WrittenTimes {
     return WrittenTime.rewrite(detail.text, WrittenTime.ofPayload(detail.payload), t => {
       const isSameDay = t.isOn(detail.createdAt);
       const pattern = isSameDay ? this.patternOf(Resources.timeFormatSetting, Resources.defaultTimeFormat)
-        : this.patternOf(Resources.dateTimeFormatSetting, Resources.defaultDateTimeFormat);
+        : ShortDatePattern.dateTimeOf(this.patternOf(Resources.dateTimeFormatSetting, Resources.defaultDateTimeFormat));
       return ProtocolResources.formatWrittenTime(DatePattern.format(new Date(t.at), pattern), isSameDay);
     });
   }

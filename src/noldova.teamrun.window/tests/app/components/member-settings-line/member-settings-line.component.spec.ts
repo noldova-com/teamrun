@@ -11,6 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { MemberSettingsLineComponent } from "../../../../src/app/components/member-settings-line/member-settings-line.component";
 import { MemberSettingsNote } from "../../../../src/app/models/member-settings-note";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
+import { Clock } from "../../../fixtures/clock.fixture";
 import { MemberSettingsNotes } from "../../../fixtures/member-settings-notes.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -65,16 +66,16 @@ describe("MemberSettingsLineComponent", () => {
     ]);
   });
 
-  for (const [clock, format, shown] of [["24 hours", "HH:mm", "14:05"], ["AM and PM", "h:mm a", "2:05 PM"]] as const)
-    it(`writes when in the person's format, with ${clock}`, async () => {
+  for (const clock of Clock.all)
+    it(`writes when in the person's format, with ${clock.name}`, async () => {
       const context = SampleData.createContext();
       TimeFormatService.register(context);
       try {
         fixture.componentRef.setInput("note", new MemberSettingsNote("Bob", null, "opus", null, null, new Date(2026, 9, 12, 14, 5).toISOString()));
-        context.changeSetting("desktop.timeFormat", format);
+        clock.choose(context);
         await fixture.whenStable();
 
-        expect(PartReads.text(root, ".nol-teamrun-member-settings-text")).toBe(`You set Bob's model opus for this chat · ${shown}`);
+        expect(PartReads.text(root, ".nol-teamrun-member-settings-text")).toBe(`You set Bob's model opus for this chat · ${clock.pick("14:05", "2:05 PM")}`);
       }
       finally {
         TimeFormatService.release(context);
