@@ -10,7 +10,7 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -123,6 +123,8 @@ export class Resources {
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
+  public static readonly searchSpace: string = " ";
+  public static readonly searchBoundary: RegExp = /[ \r\n]/u;
   public static readonly searchDelayMilliseconds: number = 150;
   public static readonly messageSearchCap: number = 1000;
   public static readonly abortEvent: string = "abort";
@@ -779,6 +781,17 @@ export class Resources {
   public static readonly enableProviderIcon: IconName = "check_circle";
   public static readonly updateProviderIcon: IconName = "download";
   public static readonly approvalRequesterKind: string = "Teammate";
+  public static readonly moduleWithdrawal: string = "This request was withdrawn before it was answered.";
+  public static readonly approvalRefusals: Readonly<Record<ApprovalRefusal, string>> = {
+    [ApprovalRefusal.Expired]: "Nobody answered this request in time.",
+    [ApprovalRefusal.Stopped]: "The reply was stopped before this request was answered.",
+    [ApprovalRefusal.ModeChanged]: "TeamRun denied this request because the permission mode changed.",
+    [ApprovalRefusal.Restricted]: "TeamRun denied this request because the permission mode doesn't allow it.",
+    [ApprovalRefusal.Withdrawn]: "The teammate withdrew this request."
+  };
+  public static readonly approvalExpired: string = "Expired";
+  public static readonly approvalDeniedByTeamRun: string = "Denied by TeamRun";
+  public static readonly approvalTeamRun: string = "TeamRun";
   public static readonly approvalDecidedBy: string = "You";
   public static readonly approvalHeadings: Readonly<Record<ApprovalKind, string>> = {
     [ApprovalKind.Command]: "Run a command",
@@ -1752,6 +1765,7 @@ export class Resources {
   public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
+  public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
   public static readonly noChangesText: string = "No files were edited in this chat.";
   public static readonly noFolderChangesText: string = "No files changed in this chat's folder.";
@@ -2469,6 +2483,10 @@ export class Resources {
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
+      + "Leave it empty to use your Codex sign-in."]
+  ]);
+  public static readonly serverAddressKeyHints: ReadonlyMap<string, string> = new Map([
+    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
       + "Leave it empty to use your Codex sign-in or the API key under Signs in with."]
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
@@ -2923,6 +2941,10 @@ export class Resources {
       default:
         return `TeamRun doesn't know ${provider}'s kind of provider`;
     }
+  }
+
+  public static formatTeammateCannotAnswer(name: string, reason: string): string {
+    return `${name} can't answer here. ${reason}.`;
   }
 
   public static formatOrganizationHeadcount(teammates: number, departments: number): string {
@@ -4814,8 +4836,8 @@ export class Resources {
     return `The name "${label}" has no character a folder name can use. Choose another name.`;
   }
 
-  public static serverAddressHintFor(kind: string): string {
-    return Resources.serverAddressHints.get(kind) ?? Resources.serverAddressHint;
+  public static serverAddressHintFor(kind: string, choosesKey: boolean): string {
+    return (choosesKey ? Resources.serverAddressKeyHints.get(kind) : undefined) ?? Resources.serverAddressHints.get(kind) ?? Resources.serverAddressHint;
   }
 
   public static profileHintFor(kind: string, sharesSignIn: boolean = false, windows: boolean = false): string {

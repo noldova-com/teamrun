@@ -115,6 +115,8 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly openedFiles: string[] = [];
   public openFileFailure: string | null = null;
   public readonly saves: Set<() => Promise<void>> = new Set();
+  public readonly unsavedTexts: Set<symbol> = new Set();
+  public unsavedTextCount: number = 0;
   public readonly palettes: Type<unknown>[] = [];
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
@@ -189,7 +191,12 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   }
 
   public registerUnsavedText(): () => void {
-    throw new Error("The fixture registers no unsaved text.");
+    const registration = Symbol("unsaved text");
+    this.unsavedTexts.add(registration);
+    this.unsavedTextCount++;
+    return () => {
+      this.unsavedTexts.delete(registration);
+    };
   }
 
   public registerSelectionSource(_element: HTMLElement, _source: ISelectionSource): () => void {

@@ -658,6 +658,17 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async keepsAnEndedTurnsOwnErrorWhenItsModelProviderRefusesItLater(): Promise<void> {
+    const turn = CodexTurnTests.createTurn(new RecordingTurnListener(), "t-1", null, null, "corp");
+    turn.fail("The app-server closed.");
+
+    await turn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error: { message: "No key", codexErrorInfo: "unauthorized" },
+      willRetry: true }));
+
+    Assert.areEqual("The app-server closed. null false", `${turn.error} ${turn.toResult(false).action} ${turn.isModelProviderRefused}`);
+  }
+
+  @TestMethod
   public async passesOnAFailureReadingAQuestionThatIsntOneOfItsReadFailures(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new CodexTurn("t-1", listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new FailingQuestionReader(), new DeltaStream(listener, 1));
