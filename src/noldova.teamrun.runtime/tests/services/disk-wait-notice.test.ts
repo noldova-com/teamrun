@@ -29,7 +29,7 @@ export class DiskWaitNoticeTests {
     notice.show();
 
     Assert.areEqual(["teamrun.diskWaiting", "Waiting for the disk",
-      "TeamRun can't save right now, so it waits for the disk its data is on and goes on by itself once that works.", NotificationSeverity.Warning].join("|"), shown.join());
+      "TeamRun can't save right now. It goes on by itself once the disk works again.", NotificationSeverity.Warning].join("|"), shown.join());
     Assert.areEqual(0, hidden);
     Assert.areEqual(1, context.shownNotices().length);
   }
