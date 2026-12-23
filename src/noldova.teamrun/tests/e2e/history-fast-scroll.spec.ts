@@ -188,14 +188,17 @@ for (const load of LOADS)
       const missed = Array.from({ length: rowCount }, (_, index) => index).filter(t => !drawn.has(t));
 
       seen = await end();
-      const fast = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, halfEmpty: Number.NaN, endEmpty: Number.NaN, parts: 0 };
+      const fast = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, rises: 0, halfEmpty: Number.NaN, endEmpty: Number.NaN, parts: 0 };
       const reached = new Set<number>();
       let row = seen.first;
       while (fast.steps < mostSteps && !(view.scrollTop === 0 && row === 0)) {
+        const from = view.scrollTop;
         await step(fastStep);
         await painted();
         const { first } = look();
         fast.steps++;
+        if (from > fastStep && view.scrollTop > from)
+          fast.rises++;
         if (Number.isNaN(first))
           continue;
         reached.add(Math.floor(first * parts / rowCount));
@@ -223,6 +226,7 @@ for (const load of LOADS)
     expect(scroll.jumps, said).toBe(0);
     expect([scroll.fast.start, scroll.fast.end, scroll.fast.top, scroll.fast.parts], said).toEqual([MESSAGES - 1, 0, 0, PARTS]);
     expect(scroll.fast.back, said).toBeLessThanOrEqual(0);
+    expect(scroll.fast.rises, said).toBe(0);
     expect(Math.max(scroll.fast.halfEmpty, scroll.fast.endEmpty), said).toBeLessThanOrEqual(SEAM);
 
     expect(app.unexpectedFailures).toEqual([]);
