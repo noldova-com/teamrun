@@ -50,6 +50,7 @@ export class InitialMigrationTests {
     Assert.areEqual([
       "__changes", "__migrations", "accountLimits", "acpAgents", "apiKeys", "approvals", "backgroundTasks", "branchPushes", "chatTeammates", "chatWakes", "chats",
       "clearedPlans", "createdPullRequests", "departments", "draftWrites", "drafts", "earlierPushes", "handoverSummaries", "instructionEdits",
+      "keptReplies",
       "messageContentUses", "messageContents", "messageFacts", "messageText", "messageText_config",
       "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "openReplySteps", "organizations", "owedPushes", "owedReclaims",
       "owedRemovals", "personFlags", "preferences", "projects", "providerUpdates",

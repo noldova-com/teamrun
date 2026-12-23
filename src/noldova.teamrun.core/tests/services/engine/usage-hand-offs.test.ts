@@ -11,8 +11,11 @@ import { JsonReader } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
-import { type Chat, ChatMemberParams, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
-  type Provider, ProviderEnabledParams, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+import {
+  type Approval, type Chat, ChatMemberModeParams, ChatMemberParams, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
+  MessageSendParams, MessageStatus, PermissionPayload, type Provider, ProviderEnabledParams, SenderEnvironment, type Teammate, TeammateCreateParams,
+  TeammateFallback, TeammateUpdateParams
+} from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -488,6 +491,41 @@ export class UsageHandOffsTests {
       .map(t => JsonReader.parse(t.readString("json")));
     Assert.areEqual(JSON.stringify(["r9", ritas]), JSON.stringify(stored?.readStringArray("watchedIds")));
     Assert.areEqual(JSON.stringify([{ from: "r1", to: ritas }, { from: "r2", to: "r9" }]), JSON.stringify(stored?.readObjectArray("continued").map(t => t.toJson())));
+  }
+
+  @TestMethod
+  public async asksBeforeAStandInStartsInAModeThatAllowsMoreThanTheTeammateThatSentTheMessageFromAnotherChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [first, chat] = [await host.createChatAsync(), await host.createChatAsync()];
+    const alice = await UsageHandOffsTests.teammateAsync(host, "Alice", await host.createProviderAsync("fake", "Other"), []);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", await host.createProviderAsync("fake", "Spare"), []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", await host.createProviderAsync("fake", "Work"), [rita]);
+    for (const [place, teammate, mode] of [[first, alice, "ask"], [chat, bob, "bypass"], [chat, rita, "bypass"]] as const) {
+      await host.chats.addMemberAsync(new ChatMemberParams(place.id, teammate.id));
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(place.id, teammate.id, mode));
+    }
+    await UsageHandOffsTests.runOut(host, chat, bob, null);
+    const sends: Promise<unknown>[] = [];
+    host.adapter.holdTurn = async request => {
+      if (request.instructions?.includes("Work as Alice") === true && sends.length === 0)
+        sends.push(host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix it", null, null, [], [bob.id], null,
+          SenderEnvironment.read(request.environment))));
+      await Promise.all(sends);
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    const cardsAsync = async (): Promise<readonly Approval[]> => {
+      const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === rita.id);
+      return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
+    };
+    await host.until("Rita's card", async () => (await cardsAsync()).length === 1, host.runs());
+
+    const [card] = await cardsAsync();
+    Assert.isDefined(card);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual("Alice, in ask", PermissionPayload.fromJson(card.payload).details[0]?.value);
   }
 
   private static async teammateAsync(host: CoreHost, name: string, provider: Provider, handOffs: readonly Teammate[]): Promise<Teammate> {

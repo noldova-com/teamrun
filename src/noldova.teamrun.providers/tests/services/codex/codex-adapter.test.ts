@@ -5800,6 +5800,7 @@ export class CodexAdapterTests {
       const readsEndedFirst = host.versionReader.ended;
       writeFileSync(`${release}-1`, "");
       await host.versionReader.endedAt(1);
+      await Wait.until(() => adapter.clientCount === 0, "The version read brought no new version, so the old app-server stays.");
       await host.programs.endedAt(1);
 
       Assert.areEqual("The Codex sign-in was cancelled.", ended);
@@ -5862,6 +5863,7 @@ export class CodexAdapterTests {
       const readsEndedFirst = host.versionReader.ended;
       writeFileSync(`${release}-1`, "");
       await host.versionReader.endedAt(1);
+      await Wait.until(() => adapter.clientCount === 0, "The version read brought no new version, so the old app-server stays.");
       await host.programs.endedAt(1);
 
       Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome);
