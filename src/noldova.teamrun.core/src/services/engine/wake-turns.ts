@@ -346,14 +346,15 @@ export class WakeTurns {
       return;
     await this.settleSafelyAsync(source.chatId, async () => {
       const name = Resources.formatWakeName(wake.description, wake.command);
+      const ending = this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
       const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         for (const taskId of taskIds) {
           const kept = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
           await this.wakes.addAsync(kept, transaction);
-          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits), step.hop, step.turns,
-            ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, Resources.stoppedTaskEnding, null)), transaction);
+          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits, ending), step.hop, step.turns,
+            ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
         }
       });
       await this.sendWakesAsync(source.chatId);
