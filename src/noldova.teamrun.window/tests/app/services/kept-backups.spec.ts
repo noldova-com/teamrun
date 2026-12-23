@@ -41,16 +41,27 @@ describe("KeptBackups", () => {
     await start([first]).letGoAsync();
 
     expect(question()).toEqual(["Let this backup go?",
-      "The backup from Dec 18, 2026, 5:20 PM has saved data that is missing now. Deleting the backup deletes that data for good.", "Delete the backup", true]);
+      "The backup from Dec 18, 2026 has saved data that is missing now. Deleting it deletes that data for good.", "Delete the backup", true]);
     expect(asked).toEqual([{ backupIds: ["a"] }]);
   });
 
   it("names the date of each backup it deletes and none it can't", async () => {
     await start([first, second, unread, third]).letGoAsync();
 
-    expect(question()).toEqual(["Let these 3 backups go?", "The backups from Dec 18, 2026, 5:20 PM; Dec 19, 2026, 5:20 PM and Dec 20, 2026, 5:20 PM have saved data "
-      + "that is missing now. Deleting the backups deletes that data for good.", "Delete 3 backups", true]);
+    expect(question()).toEqual(["Let these 3 backups go?", "The backups from Dec 18, Dec 19 and Dec 20, 2026 have saved data that is missing now. "
+      + "Deleting them deletes that data for good.", "Delete 3 backups", true]);
     expect(asked).toEqual([{ backupIds: ["a", "b", "c"] }]);
+  });
+
+  it.each([
+    ["whole dates over a year's end", new Date(2027, 0, 1, 9, 5), "Dec 18, 2026; Dec 19, 2026 and Jan 1, 2027"],
+    ["the times too when two are from one day", new Date(2026, 11, 19, 21, 5), "Dec 18, 2026, 5:20 PM; Dec 19, 2026, 5:20 PM and Dec 19, 2026, 9:05 PM"]
+  ])("names %s", async (_, last, expected) => {
+    await start([first, second, new KeptBackup("d", last.toISOString(), 1, "/data/backups/e.sqlite")]).letGoAsync();
+
+    expect(context.questions.map(t => t.text)).toEqual([
+      `The backups from ${expected} have saved data that is missing now. Deleting them deletes that data for good.`
+    ]);
   });
 
   it("deletes nothing when the person says no", async () => {

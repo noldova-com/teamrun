@@ -13,7 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import "@noldova/context.core";
 import { StoredValues } from "@noldova/teamrun.core";
 import { DetailKind, MessageDetail } from "@noldova/teamrun.protocol";
-import { type Page, expect } from "playwright/test";
+import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
@@ -57,8 +57,8 @@ test("older backups that have missing data are kept until the person lets them g
     copyFileSync(whole, file);
     change(file, t => t.prepare("DELETE FROM messageContents WHERE id NOT IN (SELECT id FROM messageContents ORDER BY id LIMIT 1 OFFSET ?)").run(position - 1));
   };
-  const shootAsync = async (page: Page, name: string, look: string): Promise<void> =>
-    testInfo.attach(`kept-backups-${name}-${look}`, { body: await page.screenshot(), contentType: "image/png" });
+  const shootAsync = async (shown: Page | Locator, name: string, look: string): Promise<void> =>
+    testInfo.attach(`kept-backups-${name}-${look}`, { body: await shown.screenshot(), contentType: "image/png" });
 
   await app.openChatAsync();
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Kept in the backups`);
@@ -80,13 +80,14 @@ test("older backups that have missing data are kept until the person lets them g
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await TeamRunApp.chooseSettingsPageAsync(page, "TeamRun");
   await daily.scrollIntoViewIfNeeded();
-  await expect(note).toContainText("Kept: 1 older backup, ", { timeout: 120_000 });
+  await expect(note).toContainText("is kept. The older backup takes ", { timeout: 120_000 });
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
-    await shootAsync(page, "one", look);
+    await shootAsync(page, "window", look);
+    await shootAsync(daily, "one", look);
     await daily.getByRole("button", { name: "Let it go", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-    await shootAsync(page, "one-question", look);
+    await shootAsync(dialog, "one-question", look);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   }
@@ -106,18 +107,19 @@ test("older backups that have missing data are kept until the person lets them g
   await stopped.getByRole("button", { name: "Settings", exact: true }).click();
   await TeamRunApp.chooseSettingsPageAsync(stopped, "TeamRun");
   await rowNote.scrollIntoViewIfNeeded();
-  await expect(rowNote).toContainText("so no new one is made. Kept: 3 older backups, ", { timeout: 120_000 });
+  await expect(rowNote).toContainText("so no new one is made. They take ", { timeout: 120_000 });
   await expect(rowNote).toContainText("Last backup: ");
   for (const look of LOOKS) {
     await stopped.emulateMedia({ colorScheme: look });
-    await shootAsync(stopped, "several", look);
+    await shootAsync(stopped.locator("[data-setting='teamrun.dailyBackup']"), "several", look);
+    await shootAsync(stopped.locator(".nol-toast").filter({ hasText: "No new backups are made" }), "popup", look);
     await stopped.locator("nol-notifications .nol-notifications-item").click();
     await expect(row).toHaveCount(1);
-    await shootAsync(stopped, "notice", look);
+    await shootAsync(row, "notice", look);
     await stopped.keyboard.press("Escape");
     await letGo.click();
     await expect(question.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-    await shootAsync(stopped, "several-question", look);
+    await shootAsync(question, "several-question", look);
     await question.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(question).toHaveCount(0);
   }

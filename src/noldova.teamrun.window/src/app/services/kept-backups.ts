@@ -24,9 +24,8 @@ export class KeptBackups {
 
   public async letGoAsync(): Promise<void> {
     const asked = (await this.readAsync()).kept.filter(t => !Object.isNull(t.id));
-    const names = asked.map(t => this.times.dateTime(t.madeAt));
-    if (asked.length === 0 || !await this.context.confirmAsync(new Confirmation(Resources.formatLetBackupsGoTitle(names.length),
-      Resources.formatLetBackupsGoText(names), Resources.formatLetBackupsGoLabel(names.length), true)))
+    if (asked.length === 0 || !await this.context.confirmAsync(new Confirmation(Resources.formatLetBackupsGoTitle(asked.length),
+      this.describe(asked.map(t => t.madeAt)), Resources.formatLetBackupsGoLabel(asked.length), true)))
       return;
     const ids = asked.map(t => t.id).filter(t => !Object.isNull(t));
     if (await this.context.requestAsync(Resources.formatQualifiedName(MethodName.DailyBackupLetGo), new DailyBackupLetGoParams(ids).toJson()) !== true)
@@ -38,6 +37,16 @@ export class KeptBackups {
     const shown = kept.find(t => Object.isNull(t.id)) ?? kept[0];
     if (!Object.isUndefined(shown))
       await this.context.showInFolderAsync(shown.file);
+  }
+
+  private describe(times: readonly string[]): string {
+    const days = new Set(times.map(t => new Date(t).toDateString()));
+    if (days.size < times.length)
+      return Resources.formatLetBackupsGoText(times.map(t => this.times.dateTime(t)), Resources.wholeDatesSeparator);
+    if (new Set(times.map(t => new Date(t).getFullYear())).size > 1)
+      return Resources.formatLetBackupsGoText(times.map(t => this.times.date(t)), Resources.wholeDatesSeparator);
+    return Resources.formatLetBackupsGoText([...times.slice(0, -1).map(t => this.times.shortDate(t)), ...times.slice(-1).map(t => this.times.date(t))],
+      Resources.shortDatesSeparator);
   }
 
   private async readAsync(): Promise<DailyBackup> {

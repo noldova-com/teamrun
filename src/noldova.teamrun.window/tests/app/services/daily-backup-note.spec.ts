@@ -65,17 +65,18 @@ describe("DailyBackupNote", () => {
 
     const last = "Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.";
     expect(seen).toEqual([
-      [`Some data is missing. Kept: 1 older backup, 1.2 GB. ${last}`, "Let it go", "teamrun.letBackupsGo", true, true], [false, false],
-      [`Some data is missing. Kept: 3 older backups, 3.6 GB together. ${last}`, "Let them go", "teamrun.letBackupsGo", true, true], [false, false],
-      [`Some data is missing. Kept: 1 older backup, 1.2 GB. ${last}`, "Show in folder", "teamrun.showKeptBackup", false, true], [false, false],
+      [`Some data is missing. The older backup takes 1.2 GB. ${last}`, "Let it go", "teamrun.letBackupsGo", true, true], [false, false],
+      [`Some data is missing. The 3 older backups take 3.6 GB. ${last}`, "Let them go", "teamrun.letBackupsGo", true, true], [false, false],
+      [`Some data is missing. The older backup takes 1.2 GB. ${last}`, "Show in folder", "teamrun.showKeptBackup", false, true], [false, false],
       [last, undefined, undefined, false, false], [false, false]
     ]);
   });
 
   it("doesn't say there is no backup yet while older ones are kept", async () => {
-    await start(new DailyBackup(null, null, null, "No new one is made.", [new KeptBackup(null, madeAt, 1_288_490_189, "/data/backups/c.sqlite")]));
+    const unread = new KeptBackup(null, madeAt, 1_288_490_189, "/data/backups/c.sqlite");
+    await start(new DailyBackup(null, null, null, "3 are kept, so no new one is made.", [unread], madeAt));
 
-    expect(note()).toBe("No new one is made. Kept: 1 older backup, 1.2 GB.");
+    expect(note()).toBe("3 are kept, so no new one is made. They take 1.2 GB.");
   });
 
   it("reads it again after each try and when the runtime starts again, and keeps the line when a read fails", async () => {

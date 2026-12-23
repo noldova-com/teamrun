@@ -1859,6 +1859,8 @@ export class Resources {
   public static readonly dailyBackupSetting: string = "teamrun.dailyBackup";
   public static readonly noDailyBackup: string = "No backup yet.";
   public static readonly backupNoteSeparator: string = " ";
+  public static readonly shortDatesSeparator: string = ", ";
+  public static readonly wholeDatesSeparator: string = "; ";
   public static readonly letBackupsGoCommand: string = "teamrun.letBackupsGo";
   public static readonly letBackupsGoTitle: string = "Let kept backups go";
   public static readonly letBackupsGoIcon: IconName = "delete";
@@ -3760,19 +3762,21 @@ export class Resources {
     return `Last backup: ${time}, ${size}.`;
   }
 
-  public static formatKeptBackups(count: number, size: string): string {
-    return count === 1 ? `Kept: 1 older backup, ${size}.` : `Kept: ${count} older backups, ${size} together.`;
+  public static formatKeptBackups(count: number, size: string, isStopped: boolean): string {
+    if (isStopped)
+      return `They take ${size}.`;
+    return count === 1 ? `The older backup takes ${size}.` : `The ${count} older backups take ${size}.`;
   }
 
   public static formatLetBackupsGoTitle(count: number): string {
     return count === 1 ? "Let this backup go?" : `Let these ${count} backups go?`;
   }
 
-  public static formatLetBackupsGoText(times: readonly string[]): string {
+  public static formatLetBackupsGoText(times: readonly string[], separator: string): string {
     if (times.length === 1)
-      return `The backup from ${times.join(String.empty)} has saved data that is missing now. Deleting the backup deletes that data for good.`;
-    const named = `${times.slice(0, -1).join("; ")} and ${times.slice(-1).join(String.empty)}`;
-    return `The backups from ${named} have saved data that is missing now. Deleting the backups deletes that data for good.`;
+      return `The backup from ${times.join(String.empty)} has saved data that is missing now. Deleting it deletes that data for good.`;
+    const named = `${times.slice(0, -1).join(separator)} and ${times.slice(-1).join(String.empty)}`;
+    return `The backups from ${named} have saved data that is missing now. Deleting them deletes that data for good.`;
   }
 
   public static formatLetBackupsGoLabel(count: number): string {

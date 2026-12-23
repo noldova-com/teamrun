@@ -36,8 +36,8 @@ export class StoppedBackupNoticeTests {
         counts.push(context.shownNotices().length);
       }
       const [shown] = context.shownNotices();
-      Assert.areEqual("teamrun.backupsStopped|No new backups are made|The last backup is from Dec 20, 2026, 5:20 PM. 3 older backups are kept, since they have saved data "
-        + "that is missing now. New backups are made again once you let them go.", [shown?.kind.text, shown?.title, shown?.text].join("|"));
+      Assert.areEqual("teamrun.backupsStopped|No new backups are made|3 older backups have saved data that is missing now, so they are kept. "
+        + "Let them go to get new backups again. The last backup is from Dec 20, 2026, 5:20 PM.", [shown?.kind.text, shown?.title, shown?.text].join("|"));
       Assert.areEqual("Let them go teamrun.letBackupsGo|Show in folder teamrun.showKeptBackup",
         shown?.actions.map(t => `${t.title} ${t.command.name.text}`).join("|"));
       answer(context, null, []);
@@ -71,7 +71,7 @@ export class StoppedBackupNoticeTests {
 
     const [shown] = context.shownNotices();
     Assert.areEqual(1, context.shownNotices().length);
-    Assert.areEqual("The last backup is from Dec 20, 2026, 5:20 PM. 3 older backups are kept, since they couldn't be compared with it.", shown?.text);
+    Assert.areEqual("3 older backups couldn't be compared with the last one, so they are kept. The last backup is from Dec 20, 2026, 5:20 PM.", shown?.text);
     Assert.areEqual("Show in folder", shown?.actions.map(t => t.title).join());
   }
 

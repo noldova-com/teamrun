@@ -1122,8 +1122,8 @@ export class Resources {
 
   public static formatBackupsStopped(time: string, count: number, canLetGo: boolean): string {
     return canLetGo
-      ? `The last backup is from ${time}. ${count} older backups are kept, since they have saved data that is missing now. New backups are made again once you let them go.`
-      : `The last backup is from ${time}. ${count} older backups are kept, since they couldn't be compared with it.`;
+      ? `${count} older backups have saved data that is missing now, so they are kept. Let them go to get new backups again. The last backup is from ${time}.`
+      : `${count} older backups couldn't be compared with the last one, so they are kept. The last backup is from ${time}.`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

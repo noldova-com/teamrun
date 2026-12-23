@@ -25,6 +25,7 @@ export class TimeFormatService {
   private static readonly shortDateTimePattern: Signal<string> = computed(() => ShortDatePattern.dateTimeOf(TimeFormatService.dateTimePattern()));
   private static readonly shortDatePattern: Signal<string> = computed(() => ShortDatePattern.without(TimeFormatService.dateTimePattern(),
     [...ProtocolResources.yearAndWeekdayTokens, ...Resources.timeTokens]));
+  private static readonly datePattern: Signal<string> = computed(() => ShortDatePattern.without(TimeFormatService.dateTimePattern(), Resources.timeTokens));
   private static readonly weekdayTimePattern: Signal<string> = computed(() => Resources.formatWeekdayTimePattern(TimeFormatService.timePattern()));
   private static readonly periodlessTimePattern: Signal<string> = computed(() => ShortDatePattern.without(TimeFormatService.timePattern(),
     [Resources.dayPeriodToken]));
@@ -89,6 +90,10 @@ export class TimeFormatService {
 
   public shortDate(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.shortDatePattern());
+  }
+
+  public date(at: string | number): string {
+    return DatePattern.format(new Date(at), TimeFormatService.datePattern());
   }
 
   private static periodless(at: string | number): string {

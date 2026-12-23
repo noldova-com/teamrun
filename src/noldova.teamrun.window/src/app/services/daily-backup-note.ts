@@ -78,7 +78,8 @@ export class DailyBackupNote {
     const last = Object.isNull(backup.madeAt) || Object.isNull(backup.size) ? none
       : Resources.formatDailyBackup(this.times.dateTime(backup.madeAt), Resources.formatFileSize(backup.size));
     const kept = backup.kept.length === 0 ? null
-      : Resources.formatKeptBackups(backup.kept.length, Resources.formatFileSize(backup.kept.reduce((sum, t) => sum + t.size, 0)));
+      : Resources.formatKeptBackups(backup.kept.length, Resources.formatFileSize(backup.kept.reduce((sum, t) => sum + t.size, 0)),
+        !Object.isNull(backup.stoppedSince));
     return [backup.problem, kept, last].filter(t => !Object.isNull(t)).join(Resources.backupNoteSeparator);
   }
 
