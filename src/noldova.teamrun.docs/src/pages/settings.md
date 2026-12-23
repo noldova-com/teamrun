@@ -128,6 +128,9 @@ The default teammate also answers a message sent from the [command line](command
   Each teammate's own settings, such as what happens [when usage runs out](sustain.md), are in its dialog.
 - **Manage providers** opens the providers TeamRun uses on this computer.
   See [Providers](providers.md).
+- **Update providers** says what TeamRun does with a provider's new version once it has been the newest one for a day.
+  **Automatically**, the default, installs it and shows a notification; **Ask** shows a notification with **Update** and installs nothing on its own.
+  See [Automatic updates](providers.md#automatic-updates).
 - **Manage MCP servers** opens the shared MCP servers you add, and the ones each provider's own configuration names, which stay off until you switch them on for that provider.
   See [MCP servers](mcp-servers.md).
 - **Manage computer use** lists the apps, and the screen, you allowed a chat to control.

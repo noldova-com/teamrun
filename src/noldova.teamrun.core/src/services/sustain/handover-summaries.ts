@@ -69,7 +69,9 @@ export class HandoverSummaries {
       const settings = new RequestedSettings(requested.kind, requested.model, requested.effort, null, null, false, requested.contextWindow);
       const request = new TurnRequest(provider, this.folder, prompt, settings, null, [], null, null, {}, false, null, [], null, undefined,
         SharedMcpValues.none, null, true, null, false, null, [], null, true, await this.context.instructionEdits.readTextsAsync());
-      return await SummaryTurn.ask(this.registry.get(requested.kind), request, AbortSignal.any([signal, timed.signal]));
+      const adapter = this.registry.get(requested.kind);
+      const ended = AbortSignal.any([signal, timed.signal]);
+      return await this.registry.usingAsync(adapter, () => SummaryTurn.ask(adapter, request, ended), ended);
     }
     finally {
       timed.abort();
