@@ -217,6 +217,7 @@ export { ProviderContextWindows } from "../models/provider-context-windows.js";
 export { ProviderSpeed } from "../models/provider-speed.js";
 export { ProviderMode } from "../models/provider-mode.js";
 export { ProviderKindParams } from "../models/methods/provider-kind-params.js";
+export { ProviderKindInstallParams } from "../models/methods/provider-kind-install-params.js";
 export { ProviderKindListParams } from "../models/methods/provider-kind-list-params.js";
 export { ProviderKindInstallation } from "../models/provider-kind-installation.js";
 export { ProviderTool } from "../models/provider-tool.js";

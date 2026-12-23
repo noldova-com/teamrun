@@ -14,12 +14,15 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProviderTool } from "../../interfaces/i-provider-tool.js";
 import { Resources } from "../../resources.js";
+import { ProviderUseGate } from "./provider-use-gate.js";
 
 export class ProviderKindRegistry {
   private readonly adapters: Map<string, IProviderAdapter> = new Map();
   private readonly toolsByKind: Map<string, IProviderTool> = new Map();
   private readonly refreshes: Map<string, Promise<boolean>> = new Map();
   private readonly changeListeners: Set<() => void> = new Set();
+
+  public readonly uses: ProviderUseGate = new ProviderUseGate();
 
   public register(adapter: IProviderAdapter, tool: IProviderTool | null = null): void {
     if (this.adapters.has(adapter.descriptor.id))
@@ -28,6 +31,16 @@ export class ProviderKindRegistry {
     this.adapters.set(adapter.descriptor.id, adapter);
     if (!Object.isNull(tool))
       this.toolsByKind.set(adapter.descriptor.id, tool);
+  }
+
+  public async usingAsync<T>(adapter: IProviderAdapter, ask: () => Promise<T>, signal: AbortSignal | null = null): Promise<T> {
+    const use = await this.uses.enterAsync(adapter.descriptor.id, signal ?? new AbortController().signal);
+    try {
+      return await ask();
+    }
+    finally {
+      use[Symbol.dispose]();
+    }
   }
 
   public unregister(kind: string): IProviderAdapter | null {

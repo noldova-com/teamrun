@@ -12,7 +12,7 @@ import type { FileHandle, FileReadResult } from "node:fs/promises";
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
@@ -149,6 +149,7 @@ import type {
   ProviderUpdateParams,
   ProviderEnabledParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderListModelsParams,
@@ -494,6 +495,46 @@ export declare enum SessionCarry {
    * The session file wasn't found, or its copy failed or doesn't read back whole, so the move hands over to a new session.
    */
   Unread = "Unread",
+}
+
+/**
+ * Whether TeamRun updates the providers by itself.
+ */
+export declare enum ProviderUpdateChoice {
+  /**
+   * TeamRun installs a provider's new version itself, once it has been the newest for a day.
+   */
+  Automatically = "Automatically",
+
+  /**
+   * TeamRun shows a notification with an Update button and installs nothing on its own.
+   */
+  Ask = "Ask"
+}
+
+/**
+ * How an update TeamRun started by itself ended when it didn't fail.
+ */
+export declare enum ProviderUpdateOutcome {
+  /**
+   * The new version is installed.
+   */
+  Updated = "Updated",
+
+  /**
+   * The person cancelled it.
+   */
+  Cancelled = "Cancelled",
+
+  /**
+   * It installed nothing, as the person wants to be asked, or turned the update checks off, while it waited or downloaded.
+   */
+  Dropped = "Dropped",
+
+  /**
+   * It installed nothing, as another version is the newest by now, the version was withdrawn or couldn't be read, or an install was already running.
+   */
+  Superseded = "Superseded"
 }
 
 /**
@@ -928,6 +969,13 @@ export interface IProviderAdapter {
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * Closes the programs the adapter keeps between turns, those at work once their turn and background work end, so the next turn starts the
+   * version installed now. Absent when the adapter keeps none.
+   * @returns A promise that resolves once the idle ones are closed.
+   */
+  retireProgramsAsync?(): Promise<void>;
+
+  /**
    * Opens a session again without a message, so that the provider starts the turn of a reminder the session keeps, and keeps the session open for it.
    * Does nothing when the session is open already.
    * @param request What a turn in the session would start with; its prompt isn't sent.
@@ -1015,6 +1063,66 @@ export interface IProviderAdapter {
 }
 
 /**
+ * What the person chose about the providers' updates.
+ */
+export interface IProviderUpdateSettings {
+  /**
+   * Whether TeamRun installs an update or asks.
+   */
+  readonly choice: ProviderUpdateChoice;
+
+  /**
+   * Whether TeamRun may install or offer an update without the person asking: `false` while the update checks are off.
+   */
+  readonly allowsUnasked: boolean;
+
+  /**
+   * Calls a listener each time one of them changes.
+   */
+  onChanged(listener: () => void): void;
+}
+
+/**
+ * What an update nobody asked for by hand needs while it runs.
+ */
+export interface IUnaskedUpdate {
+  /**
+   * Whether it may still install.
+   */
+  readonly isWanted: boolean;
+
+  /**
+   * Declares the install as work, until what it returns is disposed.
+   */
+  beginWork(): Disposable;
+}
+
+/**
+ * What shows the person what happened with a provider's new version.
+ */
+export interface IProviderUpdateNotices {
+  /**
+   * Offers a version the person can install, one notice for each kind.
+   */
+  offer(kind: string, name: string, version: string): void;
+
+  /**
+   * Takes back a kind's offer, if one is up.
+   */
+  withdraw(kind: string): void;
+
+  /**
+   * Says a provider was updated.
+   */
+  updated(kind: string, name: string, version: string): void;
+
+  /**
+   * Says a provider couldn't be updated, with the reason.
+   */
+  failed(kind: string, name: string, version: string, reason: string): void;
+}
+
+/**
  * Whether TeamRun may look for newer versions of the providers' programs without the person asking, as the app's Check for updates setting
  * chooses.
  */
@@ -1065,6 +1173,22 @@ export interface IProviderKindInstallation {
   readonly notInstalledReason?: string | null;
 
   /**
+   * Whether each TeamRun release brings the version an install takes, so TeamRun doesn't update it by itself; `false` or absent otherwise.
+   */
+  readonly comesWithTeamRun?: boolean;
+
+  /**
+   * Whether an update replaces the program's files where they are, as npm does, so nothing may start it until the update is done; `false` or absent
+   * otherwise.
+   */
+  readonly replacesFilesInPlace?: boolean;
+
+  /**
+   * Whether an update has to wait until nothing uses the program; `false` or absent otherwise. Nothing starts it until the update is done.
+   */
+  readonly updatesWhenUnused?: boolean;
+
+  /**
    * Reads the installed program's version and the version an install would bring now, each `null` when it can't be read; it never throws, and
    * settles within its own time limits, as Core reads no other versions of the kind until it does.
    * @param checksLatest Whether it may ask the network for the version an install would bring; without it, the latest version is `null`, or
@@ -1078,10 +1202,13 @@ export interface IProviderKindInstallation {
    * @param progress Called with the bytes received so far and the download's size.
    * @param commit Called once the install can no longer be stopped, such as when a setup that must run to its end starts; `signal` is then
    * never aborted.
+   * @param chosen Called with the version it read and is about to install, and whether that one was pulled back, before it changes anything; when it
+   * throws, the install ends with that error.
    * @returns The installed program's path.
    * @throws Error with the one-line reason when it fails.
    */
-  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void, chosen: (version: string, isWithdrawn?: boolean) => void)
+    : Promise<string>;
 }
 
 /**
@@ -3033,13 +3160,15 @@ export interface IProviderKindsService extends IKnownModels {
   /**
    * Installs a provider, updates an installed one that has an update, or joins the install already running for it, so every window's request ends
    * with the same result.
+   * With a `version`, it installs that one, the version TeamRun last offered, or nothing.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
    * @returns The provider once the install ends: `Installed`, or `NotInstalled` when it was cancelled.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds.
+   * state when an update failed, until an install succeeds; and `ErrorCode.Conflict` when the `version` isn't the one offered, is no longer the
+   * newest, was pulled back or couldn't be checked.
    */
-  install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * Stops the provider's running install, if any, for every request that joined it, unless the install can no longer be stopped.
@@ -3757,6 +3886,25 @@ export interface ITurnToolSessions {
  * names, and the service messages.
  */
 export declare class Resources {
+  public static readonly providerUpdatesMigrationId: string;
+  public static readonly providerUpdatesTable: string;
+  public static readonly selectProviderUpdates: string;
+  public static readonly saveProviderUpdate: string;
+  /** The line for a failure while looking after the providers' updates. */
+  public static formatProviderUpdateFailed(kind: string): string;
+  /** The note of a reply that waits for its provider's update. */
+  public static formatWaitsForUpdate(name: string): string;
+  /** How long a version has to be the newest before TeamRun acts on it, in milliseconds: a day. */
+  public static readonly providerUpdateWait: number;
+  /** The longest time between two checks TeamRun starts by itself, in milliseconds: 6 hours. */
+  public static readonly providerUpdateCheckInterval: number;
+  public static readonly newestVersionField: string;
+  public static readonly providerUpdatedAtField: string;
+  public static readonly seenAtField: string;
+  public static readonly offeredVersionField: string;
+  public static readonly failedVersionField: string;
+  public static readonly cancelledVersionField: string;
+  public static readonly updatedVersionField: string;
   /**
    * database version unsupported used when the database opens.
    */
@@ -5219,6 +5367,7 @@ export declare class Resources {
    * @returns The refusal.
    */
   public static formatRewindNotSavedAfterRestore(reason: string): string;
+  public static formatProgramsNotClosed(kind: string, failure: string): string;
   public static formatDescriptorNotRefreshed(kind: string, failure: string): string;
   public static formatAcpAgentNotOpened(kind: string, reason: string): string;
   public static formatAcpAgentAlreadyAdded(id: string): string;
@@ -8921,6 +9070,11 @@ export declare class Resources {
   public static formatFailureKind(error: unknown): string;
 
   /**
+   * An error's message, or the thrown value's text when it isn't an error.
+   */
+  public static messageOf(error: unknown): string;
+
+  /**
    * Names a file removal's failure for a log line: the error's code when it has one, else its name, or the thrown value's type.
    */
   public static formatFailureReason(error: unknown): string;
@@ -9060,6 +9214,16 @@ export declare class Resources {
    * Composes the message refusing a sign-in check, a sign-in or a send on a disabled provider.
    */
   public static formatProviderDisabled(label: string): string;
+
+  /**
+   * Composes why nothing was installed when the version offered is no longer the one to update to.
+   */
+  public static formatVersionNotOffered(name: string, version: string): string;
+
+  /**
+   * Composes why nothing was installed when the newest version couldn't be read.
+   */
+  public static formatVersionNotChecked(name: string, version: string): string;
 
   /**
    * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
@@ -9992,14 +10156,19 @@ export declare class ProviderKindVersions {
    * What the person should know about how TeamRun runs the installed program, or `null`; the installation's `notice` while it's `Installed`.
    */
   public readonly notice: string | null;
+  /**
+   * Whether the version an install would bring was withdrawn, as npm marks a deprecated one; `update` is then `null`.
+   */
+  public readonly isWithdrawn: boolean;
 
   /**
    * Initializes the versions.
    * @param installed The installed version, or `null`.
    * @param latest The version an install would bring now, or `null`.
    * @param notice What the person should know about how TeamRun runs the installed program, or `null`, the default.
+   * @param isWithdrawn Whether `latest` was withdrawn; `false` by default.
    */
-  public constructor(installed: string | null, latest: string | null, notice?: string | null);
+  public constructor(installed: string | null, latest: string | null, notice?: string | null, isWithdrawn?: boolean);
 
   /**
    * `latest` when both are known and it is newer than `installed` by semantic versioning's precedence: their dot-separated release numbers in order, each
@@ -11183,6 +11352,24 @@ export declare class StoredValues {
    */
   public storeAsync(messageId: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<boolean>;
 
+  /** Reads a message's JSON as an object without fields when it isn't one. */
+  public static messageOf(json: string): JsonObject;
+
+  /**
+   * Gives what a read can give for a step it can't put together.
+   * @param detail The step's stored JSON value.
+   * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
+   */
+  public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /**
+   * Stops a message from using any stored value but those its JSON names.
+   * @param messageId The message's id.
+   * @param json The JSON the message is written with.
+   * @param transaction The transaction the message is written in.
+   */
+  public static keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void>;
+
   /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
@@ -11217,6 +11404,28 @@ export declare class StoredValues {
    * @param transaction The transaction the detail was read in.
    */
   public static expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue>;
+}
+
+/** The steps of a stored message, to put back in the place of the notes a read gives for those it can't read. */
+export declare class UnreadableSteps {
+  /**
+   * @param stored The message's JSON as its row keeps it.
+   * @param expanded The same JSON as it was read, with its stored values put back.
+   */
+  public constructor(stored: string, expanded: string);
+
+  /**
+   * Tells whether every note of a message that stands for something unreadable is one of these steps, or the whole message.
+   * @param message The message to save.
+   */
+  public knows(message: Message): boolean;
+
+  /**
+   * Writes a message with each step it couldn't read as it is stored.
+   * @param message The message to save.
+   * @returns Its JSON, or null when the message stands for a row that can't be read at all.
+   */
+  public putBack(message: Message): string | null;
 }
 
 /**
@@ -12133,6 +12342,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The pushes teammates made and their pull requests.
    */
   public readonly branchPushes: BranchPushStore;
+  /**
+   * What TeamRun knows about each provider's newest version and its last update.
+   */
+  public readonly providerUpdates: ProviderUpdateStore;
   /**
    * The files each delete left to remove.
    */
@@ -13575,12 +13788,26 @@ export declare class WindowsService implements IWindowsService {
  */
 export declare class ProviderKindRegistry {
   /**
+   * Which kinds' programs are in use, and which are being updated.
+   */
+  public readonly uses: ProviderUseGate;
+
+  /**
    * Registers an adapter under its descriptor's id, with how TeamRun finds its command-line tool when the person installs one.
    * @param adapter The adapter.
    * @param tool How TeamRun finds the provider's command-line tool; `null` by default, for a provider without one or one TeamRun installs.
    * @throws ArgumentException when the provider is already registered.
    */
   public register(adapter: IProviderAdapter, tool?: IProviderTool | null): void;
+
+  /**
+   * Asks an adapter something that starts its program, counted as a use of it, once no update of the program holds it.
+   * @param adapter The adapter.
+   * @param ask What to ask.
+   * @param signal Ends the wait for an update; none by default.
+   * @returns What `ask` returns.
+   */
+  public usingAsync<T>(adapter: IProviderAdapter, ask: () => Promise<T>, signal?: AbortSignal | null): Promise<T>;
 
   /**
    * Returns whether a provider is registered.
@@ -13630,6 +13857,154 @@ export declare class ProviderKindRegistry {
    * @throws The adapter's failure; the kind keeps its last descriptor.
    */
   public refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<boolean>;
+}
+
+/**
+ * Counts what uses each provider's program, and keeps new uses waiting while the program is updated.
+ */
+export declare class ProviderUseGate {
+  /**
+   * Whether an update holds a kind's program.
+   */
+  public isHeld(kind: string): boolean;
+
+  /**
+   * Whether anything uses a kind's program.
+   */
+  public isUsed(kind: string): boolean;
+
+  /**
+   * Counts a use once no update holds the program.
+   * @param signal Ends the wait.
+   * @returns The use, which its disposal ends.
+   * @throws The signal's reason when it aborts first.
+   */
+  public enterAsync(kind: string, signal: AbortSignal): Promise<Disposable>;
+
+  /**
+   * Counts a use of a program that already runs, without waiting.
+   */
+  public use(kind: string): Disposable;
+
+  /**
+   * Holds a program for an update, while what uses it goes on.
+   */
+  public hold(kind: string): Disposable;
+
+  /**
+   * Holds a program for an update once nothing uses it; what starts meanwhile doesn't wait.
+   * @param signal Ends the wait.
+   * @throws The signal's reason when it aborts first.
+   */
+  public holdWhenIdleAsync(kind: string, signal: AbortSignal): Promise<Disposable>;
+}
+
+/**
+ * A kind whose newest version was read, with the version it can be updated to.
+ */
+export declare class CheckedKind {
+  public readonly kind: string;
+  public readonly name: string;
+  /**
+   * The version to update to, or `null` when the kind isn't installed or has none newer.
+   */
+  public readonly update: string | null;
+  /**
+   * Whether TeamRun may act on it by itself, as its own check found it, and not only the person's.
+   */
+  public readonly isUnasked: boolean;
+  public constructor(kind: string, name: string, update: string | null, isUnasked: boolean);
+}
+
+/**
+ * What TeamRun knows about a provider's newest version, since when, and what it did about it, and its last update.
+ */
+export declare class ProviderUpdateRecord {
+  public readonly kind: string;
+  /**
+   * The newest version, which the installed one can be updated to, or `null` when there is none.
+   */
+  public readonly version: string | null;
+  /**
+   * When TeamRun first saw that version as the newest, in milliseconds since 1970.
+   */
+  public readonly seenAt: number;
+  public readonly offeredVersion: string | null;
+  public readonly failedVersion: string | null;
+  public readonly cancelledVersion: string | null;
+  public readonly updatedVersion: string | null;
+  public readonly updatedAt: number | null;
+  public constructor(kind: string, version?: string | null, seenAt?: number, offeredVersion?: string | null, failedVersion?: string | null,
+    cancelledVersion?: string | null, updatedVersion?: string | null, updatedAt?: number | null);
+  public static fromReader(reader: JsonReader): ProviderUpdateRecord;
+  public toJson(): JsonObject;
+
+  /**
+   * The record after a check: itself when the newest version is the same, else one whose day starts now. A time first seen in the future, as after the
+   * clock was set back, starts the day again.
+   */
+  public seen(version: string | null, now: number): ProviderUpdateRecord;
+
+  /**
+   * When the version has been the newest for a day, or `null` when there is none.
+   */
+  public dueAt(): number | null;
+  public isDue(now: number): boolean;
+  public offered(): ProviderUpdateRecord;
+  public failed(): ProviderUpdateRecord;
+  public cancelled(): ProviderUpdateRecord;
+  public updated(version: string, now: number): ProviderUpdateRecord;
+}
+
+/**
+ * Keeps each provider's update record in the database.
+ */
+export declare class ProviderUpdateStore {
+  public constructor(context: DatabaseContext);
+  public listAsync(): Promise<readonly ProviderUpdateRecord[]>;
+  public saveAsync(record: ProviderUpdateRecord): Promise<void>;
+}
+
+/**
+ * Updates the installed providers, or offers their updates, once a version has been the newest for a day.
+ */
+export declare class ProviderUpdates implements Disposable, IUnaskedUpdate {
+  /**
+   * @param store Where each provider's record is kept.
+   * @param kinds What reads the versions and installs them.
+   * @param settings Whether to update or to ask, and whether TeamRun may do either by itself.
+   * @param notices What the person sees.
+   * @param timer Tells the time, and waits for the next check.
+   * @param log Where a record that couldn't be kept is written, or `null`.
+   * @param declareWork Declares that a provider installs, until what it returns is disposed.
+   */
+  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, settings: IProviderUpdateSettings, notices: IProviderUpdateNotices, timer: ITimer,
+    log: ILog | null, declareWork: () => Disposable);
+
+  /**
+   * Whether TeamRun may install an update by itself now: it isn't disposed, the update checks aren't off, and the person doesn't want to be asked.
+   */
+  public get isWanted(): boolean;
+
+  /**
+   * Reads the records, then follows every check, and checks by itself each `Resources.providerUpdateCheckInterval` and when a version's day ends.
+   */
+  public startAsync(): Promise<void>;
+
+  /**
+   * Resolves once what the checks so far brought is kept.
+   */
+  public whenIdleAsync(): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public beginWork(): Disposable;
+
+  /**
+   * Stops checking; an install that runs goes on.
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**
@@ -13695,6 +14070,39 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public checkInstallationsAsync(): Promise<readonly ProviderKindInstallation[]>;
 
   /**
+   * Reads each installed kind's versions again, when the update checks allow one that nobody asked for.
+   */
+  public checkUnaskedAsync(): Promise<void>;
+
+  /**
+   * Calls a listener each time a kind's newest version was read.
+   */
+  public onChecked(listener: (checked: CheckedKind) => void): void;
+
+  /**
+   * Calls a listener each time an update of an installed kind ended without failing, with the version, or `null` when the person cancelled it.
+   */
+  public onEnded(listener: (kind: string, version: string | null) => void): void;
+
+  /**
+   * Takes a kind's record, whose last update the kind's installation carries.
+   */
+  public noteUpdated(record: ProviderUpdateRecord): void;
+
+  /**
+   * Updates a kind to a version nobody asked for by hand, if it is still the newest once the program may be replaced.
+   * @param unasked Says after the wait whether it is still wanted, and declares the install as work.
+   * @returns How it ended.
+   * @throws ServiceException named `ErrorCode.Unavailable` with the reason when it fails.
+   */
+  public updateAsync(kind: string, version: string, unasked: IUnaskedUpdate): Promise<ProviderUpdateOutcome>;
+
+  /**
+   * Ends each update `updateAsync` started that can still be stopped; an install the person started goes on.
+   */
+  public dropUnasked(): void;
+
+  /**
    * @inheritdoc
    */
   public listTools(): Promise<readonly ProviderTool[]>;
@@ -13702,7 +14110,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  public install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * @inheritdoc
@@ -18864,8 +19272,9 @@ export declare class MessageTable {
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
    * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
-   * change feed.
-   * @returns Whether the message is still there.
+   * change feed. A step the message shows as unreadable stays in its row as it was stored, with its stored values, and a row that can't be read
+   * at all isn't written.
+   * @returns Whether the message was written.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
   /**
@@ -18957,6 +19366,15 @@ export declare class PersonFlagStore {
 export declare class BranchPushesMigration extends SqlMigration {
   public constructor();
   /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `providerUpdates` table, with what TeamRun knows about each provider's newest version and its last update.
+ */
+export declare class ProviderUpdatesMigration extends SqlMigration {
+  public constructor();
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 

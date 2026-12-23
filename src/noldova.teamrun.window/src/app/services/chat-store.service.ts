@@ -121,6 +121,7 @@ import {
   ProviderApiKeySetParams,
   ProviderUpdateParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderKindListParams,
@@ -2345,12 +2346,12 @@ export class ChatStoreService {
     return Object.isUndefined(installation) || installation.state === ProviderKindInstallState.Installed;
   }
 
-  public async installKind(kind: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
-    if (this.installationsSignal().get(kind)?.state === ProviderKindInstallState.Installing)
-      return;
-    await this.attempt(async () => {
-      this.applyInstallation(ProviderKindInstallation.fromJson(await this.request(MethodName.ProviderKindInstall, new ProviderKindParams(kind).toJson())));
-    }, report);
+  public installKind(kind: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind), report);
+  }
+
+  public updateKind(kind: string, version: string): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind, version), this.kindFailed(ChatAction.InstallKind, kind));
   }
 
   public async readFirstLaunch(retry: () => Promise<unknown> = () => this.readFirstLaunch()): Promise<FirstLaunch | null> {
@@ -2847,6 +2848,14 @@ export class ChatStoreService {
       const same = t.find(u => u.kind === usage.kind && u.providerId === usage.providerId && u.pool === usage.pool);
       return !Object.isUndefined(same) && same.readAt > usage.readAt ? t : [...t.filter(u => u !== same), usage];
     });
+  }
+
+  private async requestInstall(params: ProviderKindInstallParams, report: (message: string) => void): Promise<void> {
+    if (this.installationsSignal().get(params.kind)?.state === ProviderKindInstallState.Installing)
+      return;
+    await this.attempt(async () => {
+      this.applyInstallation(ProviderKindInstallation.fromJson(await this.request(MethodName.ProviderKindInstall, params.toJson())));
+    }, report);
   }
 
   private applyInstallation(installation: ProviderKindInstallation): void {

@@ -40,6 +40,7 @@ export class ProviderKindVersionsTests {
 
     for (const [installed, latest, update] of cases)
       Assert.areEqual(update, new ProviderKindVersions(installed, latest).update, `${installed} ${latest}`);
+    Assert.areEqual(null, new ProviderKindVersions("2.1.211", "2.1.212", null, true).update);
     Assert.areEqual("null null null", [ProviderKindVersions.unknown.installed, ProviderKindVersions.unknown.latest, ProviderKindVersions.unknown.update].map(String).join(" "));
   }
 }

@@ -68,6 +68,7 @@ import {
   Provenance,
   type ProviderMode,
   ProviderModel,
+  type ProviderModelList,
   type McpToolCallParams,
   type McpToolListParams,
   ReplyPlan,
@@ -1261,7 +1262,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async requireOfferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<ChatMemberSettings> {
     const provider = await this.providers.findAsync(teammate.providerId);
     const list = Object.isNull(provider) || !this.registry.has(provider.kind) ? null
-      : await this.registry.get(provider.kind).listModels(provider).catch(() => null);
+      : await this.listModelsAsync(provider).catch(() => null);
     if (Object.isNull(provider) || Object.isNull(list) || list.partial)
       return settings;
     const refusal = OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
@@ -1790,8 +1791,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         item.hop, item.turns, report));
     this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
+    run.countUses(this.registry.uses);
     run.followReads(() => this.readsLeftAsync(run, item.message, requested));
     return run;
+  }
+
+  private listModelsAsync(provider: Provider): Promise<ProviderModelList> {
+    const adapter = this.registry.get(provider.kind);
+    return this.registry.usingAsync(adapter, () => adapter.listModels(provider));
   }
 
   private limitPoolOf(provider: Provider | null, model: string | null): string | null {

@@ -179,8 +179,8 @@ export class OwnCompactions {
       const adapter = this.registry.get(requested.kind);
       if (!Object.isUndefined(adapter.compactSessionAsync)) {
         const edits = await this.context.instructionEdits.readTextsAsync();
-        await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits),
-          SessionCompaction.keptOf(window), edits), limited);
+        const compaction = new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits), SessionCompaction.keptOf(window), edits);
+        await this.registry.usingAsync(adapter, async () => adapter.compactSessionAsync?.(compaction, limited), limited);
       }
       return new SummaryPrompt(prompt.through, summary);
     }

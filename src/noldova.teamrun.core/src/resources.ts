@@ -862,6 +862,28 @@ export class Resources {
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
+  public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
+  public static readonly providerUpdatesTable: string = "providerUpdates";
+  public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
+  public static readonly saveProviderUpdate: string =
+    "INSERT INTO providerUpdates (kind, json) VALUES (?, ?) ON CONFLICT (kind) DO UPDATE SET json = excluded.json";
+  public static formatProviderUpdateFailed(kind: string): string {
+    return `Looking after the providers' updates failed: ${kind}.`;
+  }
+
+  public static formatWaitsForUpdate(name: string): string {
+    return `${name} is being updated, so this reply starts when the update is done.`;
+  }
+
+  public static readonly providerUpdateWait: number = 24 * 60 * 60 * 1000;
+  public static readonly providerUpdateCheckInterval: number = 6 * 60 * 60 * 1000;
+  public static readonly newestVersionField: string = "version";
+  public static readonly providerUpdatedAtField: string = "updatedAt";
+  public static readonly seenAtField: string = "seenAt";
+  public static readonly offeredVersionField: string = "offeredVersion";
+  public static readonly failedVersionField: string = "failedVersion";
+  public static readonly cancelledVersionField: string = "cancelledVersion";
+  public static readonly updatedVersionField: string = "updatedVersion";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
@@ -2279,6 +2301,10 @@ export class Resources {
     return `${provider} can't compact its context here: ${reason}.`;
   }
 
+  public static formatProgramsNotClosed(kind: string, failure: string): string {
+    return `The ${kind} kind's programs couldn't all be closed for its update: ${failure}.`;
+  }
+
   public static formatDescriptorNotRefreshed(kind: string, failure: string): string {
     return `The ${kind} kind's descriptor couldn't be rebuilt from the environment its tooling is given, so it keeps the last one: ${failure}.`;
   }
@@ -2794,6 +2820,10 @@ export class Resources {
       return Resources.typeNameOf(error);
     const code = Resources.errorCodeOf(error);
     return Object.isNull(code) ? error.name : `${error.name} ${code}`;
+  }
+
+  public static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   public static formatFailureReason(error: unknown): string {
@@ -3912,6 +3942,14 @@ export class Resources {
 
   public static formatProviderNotFound(providerId: string): string {
     return `The provider "${providerId}" does not exist.`;
+  }
+
+  public static formatVersionNotOffered(name: string, version: string): string {
+    return `${name} ${version} is no longer the version to update to, so TeamRun installed nothing.`;
+  }
+
+  public static formatVersionNotChecked(name: string, version: string): string {
+    return `TeamRun couldn't check that ${version} is still the newest version of ${name}, so it installed nothing.`;
   }
 
   public static formatProviderDisabled(label: string): string {
