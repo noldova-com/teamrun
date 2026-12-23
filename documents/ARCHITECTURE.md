@@ -1218,7 +1218,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each folder is a row of the kit, `nol-menu-item-row`: its name, its path on a muted line under it, and its actions as icon buttons at its end, each with a tooltip.
   Every folder ends with Show in Finder, Show in File Explorer or Open containing folder, by system; before it an attached folder has Replace the folder… and Detach the folder, an extra folder Remove with its name, and the scratch folder Show contents…, while a project's folder has none, since the project decides it.
   Choosing a folder's row shows it in its place, as its last action does, and choosing the scratch folder's row lists its contents.
-  A path inside the person's home folder starts with `~`, the row's tooltip has the whole path, and a name or path too long for the menu ends with an ellipsis before the actions.
+  A path inside the person's home folder starts with `~`, and a name or path too long for the menu ends with an ellipsis before the actions, with its whole text in the kit's tooltip for a cut text.
+  The scratch folder's row has no path of its own, so its tooltip has it, beside the menu where the window has room.
   The window learns the home folder from `DataFolder.homeFolder`, which it asks for when the menu first opens, and shows whole paths until it has it.
   The scratch folder's row has its size and its number of items instead of a path, counted while the menu is open.
   A missing folder's row says so after its name and is disabled, as is showing it, while Replace, Detach and Remove stay.

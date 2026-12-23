@@ -83,7 +83,7 @@ LICENSE file in the root directory of this source tree.
       @if (mainFolder(); as main) {
         <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-main-folder">
           <button nol-menu-item [id]="mainRowId" [icon]="resources.attachFolderIcon" [label]="resources.formatFolderLine(main.name, main.isMissing)" [note]="resources.mainFolderNote"
-            [description]="shortPath(main.path)" [nolTooltip]="main.path" [disabled]="main.isMissing" (triggered)="showFolder(main.path, main.name)"></button>
+            [description]="shortPath(main.path)" [disabled]="main.isMissing" (triggered)="showFolder(main.path, main.name)"></button>
           @if (chat.attachedFolder !== null) {
             <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.replaceFolderIcon" [label]="resources.replaceFolderLabel" [nolTooltip]="resources.replaceFolderLabel"
               [attr.aria-describedby]="mainRowId" (triggered)="placement.attachFolder(chat)"></button>
@@ -100,7 +100,7 @@ LICENSE file in the root directory of this source tree.
       @for (folder of extraFolders(); track folder; let index = $index) {
         <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-extra-folder">
           <button nol-menu-item [id]="extraRowId(index)" [icon]="resources.attachFolderIcon" [label]="resources.formatFolderLine(folderNameOf(folder), isMissing(folder))"
-            [description]="shortPath(folder)" [nolTooltip]="folder" [disabled]="isMissing(folder)" (triggered)="showFolder(folder, folderNameOf(folder))"></button>
+            [description]="shortPath(folder)" [disabled]="isMissing(folder)" (triggered)="showFolder(folder, folderNameOf(folder))"></button>
           <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.removeGlyph" [label]="resources.formatRemoveFolderLabel(folderNameOf(folder))"
             [nolTooltip]="resources.formatRemoveFolderLabel(folderNameOf(folder))" [attr.aria-describedby]="extraRowId(index)" (triggered)="placement.removeFolder(chat, folder)"></button>
           <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.showFolderIcon" [label]="folderShowLabel" [nolTooltip]="folderShowLabel" [disabled]="isMissing(folder)"
@@ -110,7 +110,7 @@ LICENSE file in the root directory of this source tree.
     }
     <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-scratch-folder">
       <button nol-menu-item [id]="scratchRowId" [icon]="resources.attachFolderIcon" [label]="resources.scratchFolderTitle" [description]="scratchLine()"
-        [nolTooltip]="scratchPath()" (triggered)="showScratch()"></button>
+        [nolTooltip]="scratchPath()" [nolTooltipSide]="beside" [nolTooltipBeside]="resources.menuSelector" (triggered)="showScratch()"></button>
       <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.folderContentsIcon" [label]="resources.scratchShowContentsLabel" [nolTooltip]="resources.scratchShowContentsLabel"
         [attr.aria-describedby]="scratchRowId" (triggered)="showScratch()"></button>
       <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.showFolderIcon" [label]="folderShowLabel" [nolTooltip]="folderShowLabel" [disabled]="!hasScratch()"

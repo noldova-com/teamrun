@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { getDebugNode } from "@angular/core";
+import { type DebugNode, getDebugNode } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -795,7 +795,7 @@ describe("ConversationMembersComponent", () => {
       expect(menu.querySelectorAll("nol-menu-separator, nol-menu-group").length).toBe(0);
     });
 
-    it("shortens the home folder in each path to ~, with the full path in the row's tooltip, and leaves the paths outside it whole", async () => {
+    it("shortens the home folder in each path to ~, and leaves the paths outside it whole", async () => {
       await create(t => {
         folderChat.answerOn(t);
         t.answer(MethodName.DataFolderRead, () => new DataFolder("/home/ada/.noldova", "/home/ada/.noldova/teamrun.sqlite", "/home/ada").toJson());
@@ -807,7 +807,6 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect(FolderMenuEntry.listIn(menu)[0]).toEqual(FolderMenuEntry.main("site", "~/work/site")));
 
       expect(FolderMenuEntry.listIn(menu)).toContainEqual(FolderMenuEntry.folder("tides", "/home/adam/tides"));
-      expect(["site", "tides"].map(t => Required.of(getDebugNode(FoldersMenu.item(t))).injector.get(TooltipDirective).text())).toEqual(["/home/ada/work/site", "/home/adam/tides"]);
       expect(context.count(MethodName.DataFolderRead)).toBe(1);
     });
 
@@ -1502,6 +1501,24 @@ describe("ConversationMembersComponent", () => {
       finally {
         await userEvent.unhover(longPath);
       }
+    });
+
+    it("shows the scratch folder's path in a tooltip beside the menu, on its row's line, and gives a folder's row, whose path stands in it, none of its own", async () => {
+      await create(t => folderChat.answerOn(t));
+      await store.addFolder(SampleData.conversation.id, "/work/api");
+      await store.attachFolder(SampleData.conversation.id, "/work/CONTEXT");
+      await settle();
+      const menu = box(await folders.openAsync());
+      const nodeOf = (name: string): DebugNode => Required.of(getDebugNode(FoldersMenu.item(name)));
+      nodeOf(Resources.scratchFolderTitle).injector.get(TooltipDirective).show();
+      await settle();
+      const tooltip = box(PartReads.one(document.body, ".cdk-overlay-container nol-tooltip"));
+      const line = box(FoldersMenu.row(Resources.scratchFolderTitle));
+
+      expect(["CONTEXT", "api", Resources.scratchFolderTitle].map(t => nodeOf(t).providerTokens.includes(TooltipDirective))).toEqual([false, false, true]);
+      expect(tooltip.right <= menu.left + 0.5 || tooltip.left >= menu.right - 0.5).toBe(true);
+      expect(FoldersMenu.centreOf(tooltip)).toBeGreaterThan(line.top);
+      expect(FoldersMenu.centreOf(tooltip)).toBeLessThan(line.bottom);
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {

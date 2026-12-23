@@ -1768,6 +1768,7 @@ export class Resources {
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
+  public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";

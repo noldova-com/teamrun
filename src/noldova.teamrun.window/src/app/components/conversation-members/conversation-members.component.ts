@@ -17,7 +17,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import {
   DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupComponent, MenuItemActionDirective, MenuItemComponent, MenuItemRowComponent,
-  MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, TooltipDirective
+  MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, OverlaySide, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -97,6 +97,7 @@ export class ConversationMembersComponent {
   protected readonly mainRowId: string = `${this.folderIdPrefix}-main`;
   protected readonly scratchRowId: string = `${this.folderIdPrefix}-scratch`;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
+  protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly folderShowLabel: string = FolderShowLabel.of(navigator.platform);
   private readonly scratch: WritableSignal<ChatScratch | null> = signal(null);
   private readonly scratchSize: WritableSignal<number | null> = signal(null);
