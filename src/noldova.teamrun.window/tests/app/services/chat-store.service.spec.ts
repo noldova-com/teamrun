@@ -2037,6 +2037,46 @@ describe("ChatStoreService", () => {
     expect(ids()).toEqual(["n0", "n1"]);
   });
 
+  it("lets go of a closed chat's messages at once, with the next chat's members still on their way, and of the last open chat's", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.MessagePage, t => pageOf(MessagePageParams.fromJson(t).chatId === "c1" ? numbered : [], t).toJson());
+    await store.initialize();
+    await store.conversationInView("c2");
+    await store.conversationInView("c1");
+    expect(store.isHistoryLoaded("c1")).toBe(true);
+    const members = new DeferredResponse();
+    context.answer(MethodName.ChatListMembers, () => members.promise);
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c2")).toBe(true));
+    expect([store.selectedConversationId(), store.historyOf("c1")]).toEqual(["c2", null]);
+
+    members.resolve([]);
+    await store.selectConversation("c2");
+    expect(store.isHistoryLoaded("c2")).toBe(true);
+    context.documentClosedListeners.forEach(t => t("c2"));
+    store.conversationOutOfView("c2");
+    expect(store.historyOf("c2")).toBeNull();
+  });
+
+  it("lets go of a chat that is closed before it has loaded", async () => {
+    await store.initialize();
+    const page = new DeferredResponse();
+    context.answer(MethodName.MessagePage, () => page.promise);
+    const pages = context.count(MethodName.MessagePage);
+    const opening = store.conversationInView("c1");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    page.resolve(SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
+    await opening;
+
+    expect(store.historyOf("c1")).toBeNull();
+    expect(context.noticeText()).toBeNull();
+  });
+
   it("reads a conversation once for its history and its selection together, and drops a page whose window closed before it answered", async () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();

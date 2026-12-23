@@ -540,7 +540,8 @@ export class ChatStoreService {
         ...Object.values(EventName).map(t => this.context.onEvent(Resources.formatQualifiedName(t), u => this.apply(new Event(t, u)))),
         this.context.onSettingChanged(Resources.sendKeySetting, t => this.applySendKey(t)),
         this.context.onSettingChanged(Resources.whileReplyingSetting, t => this.applyWhileReplying(t)),
-        this.context.registerSave(() => this.savePositions())
+        this.context.registerSave(() => this.savePositions()),
+        this.context.onDocumentClosed(Resources.conversationDocumentName, t => this.letGoOfClosed(t))
       ];
       this.applySendKey(this.context.readSetting(Resources.sendKeySetting));
       this.applyWhileReplying(this.context.readSetting(Resources.whileReplyingSetting));
@@ -3522,6 +3523,13 @@ export class ChatStoreService {
     this.selectedWindow = window;
     if (!Object.isNull(previous))
       this.releaseWindow(previous);
+  }
+
+  private letGoOfClosed(conversationId: string): void {
+    if (this.requestedWindow?.conversationId === conversationId)
+      this.holdRequested(null);
+    if (this.selectedWindow?.conversationId === conversationId)
+      this.holdSelected(null);
   }
 
   private async waitLoaded(window: ConversationWindow): Promise<boolean> {
