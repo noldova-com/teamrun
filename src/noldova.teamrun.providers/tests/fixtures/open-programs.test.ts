@@ -67,6 +67,7 @@ export class OpenProgramsTests {
     const program = OpenProgramsTests.started(14);
     program.stdout.resume();
     open.add(program, "codex", []);
+    program.stdout.write("unread");
     program.end(1, null);
     program.stdout.pause();
 
