@@ -40,7 +40,7 @@ export class AnsweredRequest {
       this.isByYou = approval.status !== ApprovalStatus.Cancelled;
       return;
     }
-    const said = Resources.answerLineOutcomes[chosen.outcome][chosen.scope];
+    const said = approval.kind === ApprovalKind.Plan ? Resources.answeredPlans[chosen.outcome] : Resources.answerLineOutcomes[chosen.outcome][chosen.scope];
     this.outcome = (said ?? (chosen.outcome === ApprovalOutcome.Approved ? Resources.answeredAllowed : Resources.answeredDenied)).toLowerCase();
     this.answer = Object.isNull(said) ? Resources.formatAnsweredWith(UnseenCharacters.escape(chosen.label)) : said;
     this.isByYou = !Object.isNull(said);

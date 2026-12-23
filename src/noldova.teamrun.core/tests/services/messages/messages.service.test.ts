@@ -313,8 +313,9 @@ export class MessagesServiceTests {
     const lengths = [12, 12, 40, 12, 12, 12];
     for (const [index, length] of lengths.entries())
       await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, "x".repeat(length * ProtocolResources.messagePageLength), null, "t"),
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(length * MessagesServiceTests.scaledDown(ProtocolResources.messagePageLength)), null, "t"),
         new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
+    using _ = new StatementTrap(host.context.database.connection, t => MessagesServiceTests.withScaledDownBudgets(t));
     const wholeOf = async (before: number): Promise<string> => (await host.messages.pageAsync(new MessagePageParams(chat.id, before, null, 50, true))).messages
       .map(t => `${String(t.sequence)}:${String(t.details.length)}${t.hasEarlierDetails ? "+" : String.empty}`).join(" ");
 
@@ -329,7 +330,8 @@ export class MessagesServiceTests {
     const chat = await host.createChatAsync();
     for (let sequence = 1; sequence <= 5; sequence++)
       await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? Resources.shortenedReadLength : 1), null, "t")]));
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? MessagesServiceTests.scaledDown(Resources.shortenedReadLength) : 1), null, "t")]));
+    await host.context.messageShortening.whenEndedAsync();
     const open = PlanReplies.reply(chat.id, 6, MessageStatus.Running, [new MessageDetail(0, DetailKind.Text, "One.", null, "t")]);
     await host.messages.insertAsync(open);
     await host.messages.updateAsync(open);
@@ -341,7 +343,7 @@ export class MessagesServiceTests {
     using trap = new StatementTrap(host.context.database.connection, t => {
       if (t.text === cancelledIn)
         setImmediate(() => stop.abort());
-      return t;
+      return MessagesServiceTests.withScaledDownBudgets(t);
     });
 
     const last: string[] = [];
@@ -387,12 +389,12 @@ export class MessagesServiceTests {
   public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
     await using host = await CoreHost.createInMemoryAsync();
     const chat = await host.createChatAsync();
-    const threeBytes = String.fromCharCode(0x8a9e);
+    const threeBytes = String.fromCharCode(0x8a9e).repeat(ProtocolResources.messagePageLength);
     await host.context.database.connection.runInTransactionAsync(async transaction => {
       for (const [index, length] of [1, 15, 15, 15, 1].entries()) {
         const reply = PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-          [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
-          new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]);
+          [...Array.from({ length }, (_, sequence) => new MessageDetail(sequence, DetailKind.Command, threeBytes, null, "t")),
+          new MessageDetail(length, DetailKind.Text, "Done.", null, "t")]);
         await host.context.messageTable.insertAsync(reply, JSON.stringify(reply.toJson()), transaction);
       }
     });
@@ -1447,6 +1449,10 @@ export class MessagesServiceTests {
     return `${String(message?.hasEarlierDetails)} [${message?.details.map(t => t.sequence).join(",") ?? String.empty}]`;
   }
 
+  private static longCells(length: number, fill: string): readonly JsonValue[] {
+    return Array.from({ length }, (_, index) => [index, fill.repeat(100)]);
+  }
+
   private static scaledDown(budget: number): number {
     return budget / MessagesServiceTests.budgetScale;
   }
@@ -1597,8 +1603,8 @@ export class MessagesServiceTests {
   public async readsACutArrayOrObjectInRangesOfEntriesUpToTheRangeLengthAndAtLeastOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const cells = Array.from({ length: 300_000 }, (_, index) => index);
-    const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
+    const cells = Array.from({ length: 180_000 }, (_, index) => index);
+    const keys = Object.fromEntries(Array.from({ length: 80_000 }, (_, index) => [`k${String(index)}`, index]));
     const large = ["x".repeat(ProtocolResources.contentRangeLength + 1), "y"];
     await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Command, "$ run", { cells, keys, large }, "t")]));
@@ -1628,8 +1634,8 @@ export class MessagesServiceTests {
   public async readsALongCutToItsEndTakingItFromTheStoredRowOnceAndAgainOnceAMessageIsWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const cells = Array.from({ length: 800_000 }, (_, index) => index);
-    const changed = cells.map(t => -t);
+    const cells = MessagesServiceTests.longCells(60_000, "a");
+    const changed = MessagesServiceTests.longCells(60_000, "b");
     const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
       .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells }, "t")]);
     await host.messages.insertAsync(reply);
@@ -1655,7 +1661,7 @@ export class MessagesServiceTests {
   public async keepsALongCutWhileAShortOneIsReadBetweenItsRanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const cells = Array.from({ length: 800_000 }, (_, index) => index);
+    const cells = MessagesServiceTests.longCells(25_000, "a");
     await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
       .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells, few: [1, 2] }, "t")]));
     using trap = new StatementTrap(host.context.database.connection);

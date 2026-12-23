@@ -92,7 +92,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       UpdateHints.of(path, process.platform, npmPackage, npmCommand, otherwise);
     const fromNpm = (installation: IProviderKindInstallation, displayName: string, packageName: string, major: string | null = null): NpmFoundInstallation =>
       new NpmFoundInstallation(installation, displayName, packageName, process.platform, this.locator.locateNpm.bind(this.locator), runner, this.baseEnvironment,
-        ProviderResources.npmRegistryAddress, ProviderResources.npmUpdateTimeout, Resources.releaseChannelTimeout, major);
+        ProviderResources.npmRegistryAddress, ProviderResources.npmUpdateTimeout, Resources.releaseChannelTimeout, major, log);
     const codexCommand = ProviderKindRegistryFactory.toCommand(this.locator.locateCodex(null));
     const codexServerProgram = new CodexAppServerProgram(runner, versionReader, new CodexAppServerDownload(join(dataDirectory, ...Resources.codexAppServerSegments),
       ProviderResources.codexAppServerReleaseAddress, CodexInstaller.targetOf(process.platform, process.arch), process.platform, this.locator.locateTar(), runner,

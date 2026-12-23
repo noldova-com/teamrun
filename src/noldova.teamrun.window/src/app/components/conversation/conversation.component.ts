@@ -7,8 +7,8 @@
  */
 
 import { NgComponentOutlet } from "@angular/common";
-import { Component, computed, createEnvironmentInjector, DestroyRef, effect, EnvironmentInjector, inject, input, type InputSignal, type Signal, type Type, untracked,
-  viewChild } from "@angular/core";
+import { afterNextRender, Component, computed, createEnvironmentInjector, DestroyRef, effect, ElementRef, EnvironmentInjector, inject, input, type InputSignal, type Signal,
+  type Type, untracked, viewChild } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import type { Chat } from "@noldova/teamrun.protocol";
@@ -17,6 +17,7 @@ import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-hig
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import { BoxAboveWatch } from "../../models/box-above-watch";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
@@ -47,6 +48,8 @@ export class ConversationComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly announcements: ReplyAnnouncements = new ReplyAnnouncements(inject(Announcer),
     t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers()));
+  private readonly composerBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ComposerComponent, ElementRef<HTMLElement>>(ComposerComponent, { read: ElementRef });
+  private readonly historyBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("historyBox");
   private shownTitle: string | null = null;
   private shownPlace: string | null = null;
   private placeMissed: boolean = false;
@@ -63,7 +66,12 @@ export class ConversationComponent {
 
   public constructor() {
     const stopAnnouncing = this.store.onReplyEnded(t => this.announcements.ended(t));
-    inject(DestroyRef).onDestroy(() => {
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      const watch = new BoxAboveWatch(this.composerBox().nativeElement, this.historyBox().nativeElement);
+      destroy.onDestroy(() => watch.stop());
+    });
+    destroy.onDestroy(() => {
       stopAnnouncing();
       this.store.conversationOutOfView(this.instance());
       this.environment.destroy();

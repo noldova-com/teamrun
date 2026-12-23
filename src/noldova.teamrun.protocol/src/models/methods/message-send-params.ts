@@ -25,10 +25,12 @@ export class MessageSendParams {
   public readonly senderToken: string | null;
   public readonly wakeWhenDone: boolean;
   public readonly answeredFlagIds: readonly string[];
+  public readonly urgent: boolean;
 
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments: readonly AttachmentInput[] = [], mentionedTeammateIds: readonly string[] = [], responderTeammateId: string | null = null,
-    senderToken: string | null = null, wakeWhenDone: boolean = false, answeredFlagIds: readonly string[] = []) {
+    senderToken: string | null = null, wakeWhenDone: boolean = false, answeredFlagIds: readonly string[] = [],
+    urgent: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (attachments.length === 0)
       ArgumentException.throwIfNullOrWhitespace(text, Resources.textField);
@@ -48,6 +50,8 @@ export class MessageSendParams {
       ArgumentException.throwIfNullOrWhitespace(id, Resources.answeredFlagIdsField);
     if (answeredFlagIds.length > 0 && !Object.isNull(senderToken))
       throw new ArgumentException(Resources.answersFromPersonOnly, Resources.answeredFlagIdsField);
+    if (urgent && (Object.isNull(senderToken) || String.isNullOrWhitespace(text)))
+      throw new ArgumentException(Resources.urgentFromTokenOnly, Resources.urgentField);
 
     this.chatId = chatId;
     this.text = text;
@@ -59,6 +63,7 @@ export class MessageSendParams {
     this.senderToken = senderToken;
     this.wakeWhenDone = wakeWhenDone;
     this.answeredFlagIds = [...answeredFlagIds];
+    this.urgent = urgent;
   }
 
   public static fromJson(value: unknown, path?: string): MessageSendParams {
@@ -80,7 +85,8 @@ export class MessageSendParams {
       reader.hasField(Resources.responderTeammateIdField) ? reader.readNullableString(Resources.responderTeammateIdField) : null,
       reader.hasField(Resources.senderTokenField) ? reader.readNonBlankString(Resources.senderTokenField) : null,
       reader.hasField(Resources.wakeWhenDoneField) ? reader.readBoolean(Resources.wakeWhenDoneField) : false,
-      reader.hasField(Resources.answeredFlagIdsField) ? reader.readStringArray(Resources.answeredFlagIdsField) : []);
+      reader.hasField(Resources.answeredFlagIdsField) ? reader.readStringArray(Resources.answeredFlagIdsField) : [],
+      reader.hasField(Resources.urgentField) ? reader.readBoolean(Resources.urgentField) : false);
   }
 
   public toJson(): JsonObject {
@@ -94,6 +100,7 @@ export class MessageSendParams {
       ...(Object.isNull(this.senderToken) ? {} : { [Resources.senderTokenField]: this.senderToken }),
       ...(this.wakeWhenDone ? { [Resources.wakeWhenDoneField]: true } : {}),
       ...(this.answeredFlagIds.length === 0 ? {} : { [Resources.answeredFlagIdsField]: [...this.answeredFlagIds] }),
+      ...(this.urgent ? { [Resources.urgentField]: true } : {}),
       ...(this.attachments.length === 0 ? {} : { [Resources.attachmentsField]: this.attachments.map(t => t.toJson()) })
     };
   }

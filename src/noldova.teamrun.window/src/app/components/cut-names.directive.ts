@@ -22,17 +22,20 @@ export class CutNamesDirective implements ICutLine {
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
   public readonly beside: InputSignal<string> = input<string>(String.empty);
+  public readonly hasTime: InputSignal<boolean> = input<boolean>(false);
 
   public constructor() {
     afterRenderEffect({
       write: () => {
         this.texts();
         this.beside();
+        this.hasTime();
         untracked(() => this.writeWhole());
       },
       read: () => {
         this.texts();
         this.beside();
+        this.hasTime();
         untracked(() => this.cut());
       }
     });
@@ -44,25 +47,74 @@ export class CutNamesDirective implements ICutLine {
   }
 
   public writeWhole(): void {
+    if (!this.hasTime())
+      this.putBelow(false);
     const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.removeAttribute(attribute);
     heading?.querySelectorAll<HTMLElement>(Resources.workerWordsSelector).forEach(t => t.style.removeProperty("max-width"));
-    this.texts().slice(0, 1).forEach(t => this.host.textContent = t);
+    this.texts().slice(0, 1).forEach(t => this.writeText(t));
   }
 
   public cut(): void {
+    const width = this.cutAt.width;
+    this.cutWords();
+    if (!this.hasTime())
+      return;
+    if (width > 0 && this.cutAt.width !== width)
+      requestAnimationFrame(() => this.placeStep());
+    else if (this.isTimeCut())
+      this.placeStep();
+  }
+
+  private placeStep(): void {
+    this.putBelow(false);
+    this.writeWhole();
+    this.cutWords();
+    if (!this.hasTime() || !this.isTimeCut())
+      return;
+    this.putBelow(true);
+    this.writeWhole();
+    this.cutWords();
+  }
+
+  private putBelow(isBelow: boolean): void {
+    this.host.closest(Resources.cutNamesRowSelector)?.toggleAttribute(Resources.workBelowAttribute, isBelow);
+  }
+
+  private isTimeCut(): boolean {
+    return [this.host.closest(Resources.headingSelector)].filter(t => !Object.isNull(t))
+      .some(heading => [...heading.querySelectorAll(Resources.timeWordsSelector)]
+        .some(t => CutNamesDirective.isCut(t) || t.getBoundingClientRect().top > heading.getBoundingClientRect().bottom - 1));
+  }
+
+  private cutWords(): void {
     this.cutAt = this.host.closest(Resources.cutNamesRowSelector)?.getBoundingClientRect() ?? this.cutAt;
     for (const text of this.texts().slice(1)) {
       if (!CutNamesDirective.isCut(this.host))
         break;
-      this.host.textContent = text;
+      this.writeText(text);
     }
     const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => CutNamesDirective.isCut(t)));
     const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
     workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
+  }
+
+  private writeText(text: string): void {
+    if (!this.host.classList.contains(Resources.nameTextClass) || !text.includes(Resources.workSeparator)) {
+      this.host.textContent = text;
+      return;
+    }
+    const parts = text.split(Resources.workSeparator);
+    const separators = [...this.host.children];
+    this.host.replaceChildren(...parts.slice(0, 1));
+    for (const [index, part] of parts.slice(1).entries()) {
+      const separator = separators[index] ?? document.createElement("span");
+      separator.textContent = Resources.workSeparator;
+      this.host.append(separator, part);
+    }
   }
 
   private watch(): void {

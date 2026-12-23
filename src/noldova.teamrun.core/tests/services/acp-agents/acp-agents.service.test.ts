@@ -13,7 +13,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AcpAgentOffer, AcpAgentsService, AcpStoredAgent, ChangeEntity, type IAcpAgentCatalog, type IProviderAdapter, Resources } from "@noldova/teamrun.core";
-import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ErrorCode, EventName, ProviderKindParams } from "@noldova/teamrun.protocol";
+import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ErrorCode, EventName, ProviderKindInstallParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -28,10 +28,13 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
   public readonly saves: Map<string, (json: JsonObject) => Promise<void>> = new Map();
   public readonly removed: string[] = [];
   public readonly listed: (readonly AcpStoredAgent[])[] = [];
+  public sweeps: number = 0;
   public refusals: ReadonlyMap<string, unknown> = new Map();
   public installation: FakeProviderKindInstallation | null = null;
   public gate: Promise<void> | null = null;
+  public removalGate: Promise<void> | null = null;
   private opening: (() => void) | null = null;
+  private removal: (() => void) | null = null;
 
   public nextOpening(): Promise<void> {
     return new Promise(resolve => { this.opening = () => resolve(); });
@@ -73,8 +76,18 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
     return json.hasField("secrets") ? json.readStringArray("secrets") : [];
   }
 
-  public removeFilesAsync(stored: AcpStoredAgent): Promise<void> {
+  public async removeFilesAsync(stored: AcpStoredAgent): Promise<void> {
     this.removed.push(stored.kind);
+    this.removal?.();
+    await this.removalGate;
+  }
+
+  public nextRemoval(): Promise<void> {
+    return new Promise(resolve => { this.removal = () => resolve(); });
+  }
+
+  public sweepAsync(): Promise<void> {
+    this.sweeps++;
     return Promise.resolve();
   }
 }
@@ -112,8 +125,10 @@ export class AcpAgentsServiceTests {
       Assert.areEqual(changes + 1, host.listener.count(EventName.ProviderKindsChanged));
 
       host.registry.unregister("droid");
+      const sweeps = catalog.sweeps;
       await service.startAsync();
       Assert.isTrue(host.registry.has("droid"));
+      Assert.areEqual("0,1", [sweeps, catalog.sweeps].join(","));
     });
   }
 
@@ -331,6 +346,52 @@ export class AcpAgentsServiceTests {
   }
 
   @TestMethod
+  public keepsAKindTakenUntilItsFilesAreRemoved(): Promise<void> {
+    return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
+      const local = new AcpLocalCommandAddParams("Mine", "node", [], []);
+      catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
+      await service.addAsync(new AcpAgentIdParams("droid"));
+      await service.addLocalAsync(local);
+      let end = (): void => undefined;
+      catalog.removalGate = new Promise(resolve => { end = () => resolve(); });
+
+      const removal = catalog.nextRemoval();
+      const removing = service.removeAsync(new AcpAgentIdParams("droid"));
+      await removal;
+      const refused = await Assert.throwsAsync(() => service.addAsync(new AcpAgentIdParams("droid")), ServiceException);
+      const localRemoval = catalog.nextRemoval();
+      const removingLocal = service.removeAsync(new AcpAgentIdParams("local-mine"));
+      await localRemoval;
+      const other = await service.addLocalAsync(local);
+      end();
+      await Promise.all([removing, removingLocal]);
+      const kind = await service.addAsync(new AcpAgentIdParams("droid"));
+
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatAcpAgentRemoving("droid")}`, `${refused.info.name} ${refused.message}`);
+      Assert.areEqual("local-mine-2", other.id);
+      Assert.areEqual("droid", kind.id);
+      Assert.isTrue(host.registry.has("droid"));
+    });
+  }
+
+  @TestMethod
+  public refusesASecondRemovalOfAnAgentWhileTheFirstStillRuns(): Promise<void> {
+    return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
+      catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
+      await service.addAsync(new AcpAgentIdParams("droid"));
+      const adapter = catalog.opened.get("droid");
+      Assert.isDefined(adapter);
+
+      const outcomes = await Promise.allSettled([service.removeAsync(new AcpAgentIdParams("droid")), service.removeAsync(new AcpAgentIdParams("droid"))]);
+
+      Assert.areEqual("fulfilled,rejected", outcomes.map(t => t.status).join(","));
+      Assert.areEqual("droid", catalog.removed.join(","));
+      Assert.areEqual(1, adapter.shutdowns);
+      Assert.areEqual(String.empty, await AcpAgentsServiceTests.rowsAsync(host));
+    });
+  }
+
+  @TestMethod
   public removesAnAgentWhoseAdapterIsAlreadyGone(): Promise<void> {
     return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
       catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
@@ -377,7 +438,7 @@ export class AcpAgentsServiceTests {
       }
       await host.createProviderAsync("used");
       Assert.isFalse(host.kinds.isInstalling("busy"));
-      const installing = host.kinds.install(new ProviderKindParams("busy"));
+      const installing = host.kinds.install(new ProviderKindInstallParams("busy"));
       Assert.isTrue(host.kinds.isInstalling("busy"));
       const cases: readonly [string, ErrorCode, string][] = [
         ["missing", ErrorCode.NotFound, Resources.formatAcpAgentNotListed("missing")],

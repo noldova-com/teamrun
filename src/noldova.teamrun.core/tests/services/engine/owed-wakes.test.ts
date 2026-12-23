@@ -22,6 +22,7 @@ export class OwedWakesTests {
     wakes.owe(OwedWakesTests.reply("r1", "c1"), "t2");
 
     Assert.areEqual("true,0", [wakes.owes("r1"), settled.length].join());
+    Assert.areEqual("true,false", [wakes.owesChat("c1"), wakes.owesChat("c2")].join());
   }
 
   @TestMethod

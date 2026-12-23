@@ -42,7 +42,7 @@ export class DepartmentsMigrationTests {
       await legacy.database.connection.executeAsync(new SqlQuery(
         "INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES ('p', 'fixture', ?, 't', 't')", [oldJson]));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     await connection.executeAsync(new SqlQuery("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES ('t1', 'ada', '{}', 't', 't')"));
     await connection.executeAsync(new SqlQuery("INSERT INTO organizations (id, json, createdAt, updatedAt) VALUES ('my-organization', '{}', 't', 't')"));

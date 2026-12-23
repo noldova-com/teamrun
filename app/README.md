@@ -11,6 +11,7 @@ It installs Noldova Desktop's packages, the other modules and `@noldova/desktop.
 It also gives the window the kit's code highlighting worker, from `src/code-highlighting.worker.ts`, which the window app's `tsconfig.app.json` lists beside the entry so the build bundles it.
 `tsconfig-base.json` holds the strict TypeScript options the window app's `tsconfig.json` extends; `@noldova/desktop.build` also hashes it, with `package.json` and `package-lock.json`, which `npm run lock:app` writes, into its build inputs, and fails when one is missing.
 The app's icons, tray icons included, come from the pinned `@noldova/brand`: `desktop.product.icons` names the package and the app, `teamrun`, and Noldova Desktop's build writes them under its own names into the ignored `_build/icons` before it builds, starts or packages the app.
+The window stylesheet `src/noldova.teamrun.window.app/src/brand.css` takes the empty chat page's mask from the same package's `icons/teamrun-glyph-on-light.svg`.
 `assets/dictionaries` holds the spelling dictionaries Electron's spell checker reads: the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` and `HUNSPELL-DICTIONARIES-COPYING.txt` beside it, as the root [README](../README.md#license) says.
 
 ## Starting it in development

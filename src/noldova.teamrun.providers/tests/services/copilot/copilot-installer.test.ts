@@ -33,6 +33,7 @@ import { DownloadProgress } from "../../fixtures/download-progress.fixture.js";
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
 import { FoundAfterInstallCase } from "../../fixtures/found-after-install-case.fixture.js";
 import { InstallCancelCase } from "../../fixtures/install-cancel-case.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
 import { RecordingCommandRunner } from "../../fixtures/recording-command-runner.fixture.js";
@@ -93,9 +94,12 @@ export class CopilotInstallerTests {
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", CopilotInstallerTests.versions(await installer.readVersions(true)));
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal, () => undefined,
+        t => chosen.push(t));
 
+      Assert.areEqual("1.0.103", chosen.join(","));
       const bin = directory.resolve("home", ".local", "bin");
       const last = progress.at(-1);
       Assert.areEqual(process.execPath, path);
@@ -123,6 +127,21 @@ export class CopilotInstallerTests {
 
       Assert.areEqual(".staging-other,copilot", readdirSync(bin).sort().join(","));
       Assert.isTrue(existsSync(join(bin, ".staging-other", "kept")));
+    });
+  }
+
+  @TestMethod
+  public installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return Promise.resolve();
+    return CopilotInstallerTests.withReleases(async (server, directory) => {
+      CopilotInstallerTests.publish(server, "/c", "1.0.103", "linux");
+      await using left = await LeftStagingFolders.leaveAsync(directory.resolve("home", ".local", "bin"));
+
+      const path = await CopilotInstallerTests.installer(server.url("/c"), directory).install(() => undefined, new AbortController().signal);
+
+      Assert.areEqual(process.execPath, path);
+      Assert.areEqual(LeftStagingFolders.held, left.names);
     });
   }
 

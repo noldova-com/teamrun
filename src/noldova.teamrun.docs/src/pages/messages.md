@@ -108,6 +108,8 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 To have someone else answer there, the message addresses them as a hand-off does, at its start or at the start of a line, such as `@Alice and @Bob, please check this.`
 A name in the middle of a sentence only mentions that teammate: it starts no one and adds no one to the chat.
+A message waits for the teammate's running reply to end.
+To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
 Click **›** or press Enter on it to open a list with a row for each message and its time, such as **From Bob** and the reply's first words, and again to fold it.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
@@ -170,6 +172,24 @@ Click **›** or press Enter on one to open or fold it.
 It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
+
+#### Urgent messages
+
+An urgent message goes into the reply that runs there, as one you steer does, so the teammate reads it before it goes on.
+It's only for stopping or correcting work that runs; new work and answers go as ordinary messages.
+It then shows inside that reply, where the teammate read it, with the sender's name and **Urgent**.
+
+![Bob's message with Urgent beside the sender's name, inside Builder's running reply, between what Builder wrote before and after reading it](/screenshots/messages-urgent.png)
+
+Codex, Claude Code, Grok and Pi can take one in.
+On Claude Code, a command or sub-agent that runs then moves to the background, as with a message you steer.
+While another tool runs, such as a web search, the message waits until that tool ends.
+Your own waiting messages always go first, so an urgent message waits while one of them does.
+Urgent messages keep their order too.
+When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates.
+The sending teammate is told which of the two happened.
+If TeamRun can't tell whether the teammate read an urgent message, it doesn't send it again: the message's reply fails with a note, and the sender hears of it.
+Urgent messages count toward the **Teammate hand-offs** limit, so two teammates can't keep each other busy without end.
 
 ### Several messages from other chats
 
@@ -300,6 +320,7 @@ A message that couldn't be sent shows why in its place.
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
 Each has a row at the end of the chat that says it waits, such as **From Mira · waiting · The patch for item 2 is ready**, until its turn comes.
+What's answered or steered before it goes above it, so the chat always reads in the order things happened.
 The rows show while the line or name row they belong to is open.
 While it's closed, it counts them and says whose they are, such as **2 waiting from Mira and Bob**; click the count to show only the waiting ones, and again to hide them.
 In a narrow chat, or with more than two senders, it shows only the number, and pointing at it names the senders.
@@ -331,6 +352,21 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 **Edit** is unavailable so the preview can't replace the full text.
 
 Waiting messages stay through a restart.
+
+### Reminders
+
+A Claude teammate can set itself a reminder, such as to look at a build again in an hour.
+When it's due, the teammate starts a new reply, also after a long pause.
+A reminder that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and tells the teammate the time it was due.
+
+When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
+A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.
+
+![A reply that says 1 reminder on the line under the teammate's name, and a row that says Reminder for 12:08 PM and that its provider is turned off](/screenshots/messages-reminders-closed.png)
+
+Open a row to read the reminder's words.
+
+![A reminder's row that says Reminder for 12:05 PM above the reply it started, and a second row for 12:08 PM that says its provider is turned off, each opened on its own words](/screenshots/messages-reminders-opened.png)
 
 ### A message with a red note
 
@@ -397,9 +433,14 @@ A teammate has at most five open flags, and can take one back once it no longer 
 Replies that wait for their turn keep their place, and the next one starts.
 When a reply ends just as you choose Stop, the one that starts after it runs on.
 A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
+A Claude teammate's [reminders](#reminders) start no reply after you stopped its reply, until its next one.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
-On a reply that waits for its turn, it takes that reply out of the queue, and it stops one that has started in the meantime.
+A reply of a teammate you asked that waits for its turn says **Waiting** after its name.
+**Remove from queue**, the bin at the end of that row, takes it out of the queue, and stops it when it has started in the meantime.
+
+![Lead's running reply with Stop at the end of its name row, and under it Bob's row, which says Waiting and ends with the bin, Remove from queue](/screenshots/messages-waiting-teammate.png)
+
 When a background task starts a reply that joins the one above it, the line right above the new reply says what it does, with the **Stop** that ends it.
 When that reply joins after you chose Stop, choose Stop again to stop it too.
 The name row above keeps how long the ended replies worked.

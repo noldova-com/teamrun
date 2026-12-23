@@ -10,6 +10,7 @@ import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.proto
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
+import { BubbleLook } from "../../../fixtures/bubble-look.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -56,5 +57,19 @@ describe("the buttons of a person's own message", () => {
         expect(TextCover.of(buttons, texts)).toEqual([]);
       });
     });
+  });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark])("stand and look the same under a steered message as under an ordinary one: %s", async mode => {
+    feed = working(new OtherChatsFeed("900px"), short);
+    AppearanceFixture.apply(FixtureTheme.theme, mode);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all("nol-message.nol-message-bubble .nol-markdown-view").length).toBe(2), MarkdownWait.coldImport);
+    await feed.view.settleAsync();
+    const [ordinary, steered] = feed.all("nol-message.nol-message-bubble");
+
+    expect(Required.of(steered).closest(".steered-message")).not.toBeNull();
+    expect(Required.of(ordinary).closest(".steered-message")).toBeNull();
+    expect(Required.of(ordinary).querySelectorAll(".nol-message-footer button").length).toBeGreaterThan(0);
+    expect(BubbleLook.of(Required.of(steered))).toEqual(BubbleLook.of(Required.of(ordinary)));
   });
 });

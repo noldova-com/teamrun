@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { McpServerConfig, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, PermissionMode, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -1246,7 +1246,7 @@ export class ClaudeChatTests {
   @TestMethod
   @TestData("2.1.246", true)
   @TestData("2.2.0", false)
-  public async answersTheFirstMessageAfterARestartInItsReplyAndGivesClaudeCodesOwnTurnForTheCutOneAWakeReply(version: string, says: boolean): Promise<void> {
+  public async answersTheFirstMessageAfterARestartAndGivesClaudeCodesOwnTurnAWakeReplyOnlyWhenItSaysSomething(version: string, says: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const said = SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Two background tasks didn't finish.")], "claude-opus-5");
@@ -1268,13 +1268,99 @@ export class ClaudeChatTests {
 
     try {
       const result = await adapter.runTurn(host.createRequest("TeamRun restarted. Carry on.", null, "s-949"), listener, new AbortController().signal);
-      const ended = await wake;
+      const ended = says ? (await wake).outcome : null;
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Carrying on."], 1, true, TurnOutcome.Completed,
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Carrying on."], says ? [true] : [], says ? TurnOutcome.Completed : null,
         says ? ["Two background tasks didn't finish."] : []]),
-        JSON.stringify([result.outcome, listener.texts, listener.wakes.length, listener.wakes[0]?.precedesReply, ended.outcome, woken.texts]));
+        JSON.stringify([result.outcome, listener.texts, listener.wakes.map(t => t.precedesReply), ended, woken.texts]));
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(2)
+  @TestData(6)
+  public async answersTheFirstMessageAfterARestartThatStoppedCommandsAndOpensNoReplyForTheirNotices(commands: number): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const notices = Array.from({ length: commands }, (_, i) => SdkMessages.taskNotification("s-2029", `command-${i}`, "stopped", "missing.output"));
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      ...notices,
+      SdkMessages.sessionState("s-2029", "running"),
+      new MessageStateStep("queued"),
+      ...notices.flatMap(() => [SdkMessages.init("s-2029", "none", "high", [], "2.1.354"), SdkMessages.success("s-2029", String.empty)]),
+      SdkMessages.init("s-2029", "none", "high", [], "2.1.354"),
+      ...ClaudeChatTests.taken("The answer"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Carry on.", null, "s-2029"), listener, new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null, ["The answer"], 0, commands, 0]),
+        JSON.stringify([result.outcome, result.error, listener.texts, listener.wakes.length, listener.droppedWakes, query.interruptCount]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async leavesTheWaitingMessagesTurnAloneWhenClaudeCodesOwnTurnFailedAtOnceAndItsReplyCannotOpen(isWoken: boolean): Promise<void> {
+    const query = ClaudeChatTests.restarted([
+      SdkMessages.failure("s-1496", "error_during_execution", ["The provider is overloaded"]),
+      ...ClaudeChatTests.taken("The answer")
+    ]);
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, () => Promise.reject(new Error("The masks can't be read")));
+    query.prompt = chat.input;
+    chat.attach(query, "acceptEdits");
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = isWoken ? new WakeTurn({}) : null;
+    const wake = listener.wakeTurn?.follow(new RecordingTurnListener(), new AbortController().signal);
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks);
+
+    await chat.run(turn, SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    const woken = await wake;
+    chat.close();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 0, isWoken ? TurnOutcome.Failed : null]),
+      JSON.stringify([turn.outcome, listener.texts, listener.wakes.length, query.interruptCount, woken?.outcome ?? null]));
+  }
+
+  @TestMethod
+  public async leavesTheWaitingMessagesTurnAloneWhenTheReplyToClaudeCodesFailedOwnTurnIsStoppedWhileItOpens(): Promise<void> {
+    const masks = new GateStep();
+    const query = ClaudeChatTests.restarted([
+      SdkMessages.failure("s-1496", "error_during_execution", ["The provider is overloaded"]),
+      ...ClaudeChatTests.taken("The answer")
+    ]);
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, () => {
+      masks.arrive();
+      return masks.opened;
+    });
+    query.prompt = chat.input;
+    chat.attach(query, "acceptEdits");
+    const listener = new RecordingTurnListener();
+    const follower = new AbortController();
+    listener.wakeTurn = new WakeTurn({});
+    const wake = listener.wakeTurn.follow(new RecordingTurnListener(), follower.signal);
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks);
+
+    const running = chat.run(turn, SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    await masks.reached;
+    follower.abort();
+    masks.open();
+    await running;
+    const woken = await wake;
+    chat.close();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 0, TurnOutcome.Interrupted]),
+      JSON.stringify([turn.outcome, listener.texts, listener.wakes.length, query.interruptCount, woken.outcome]));
   }
 
   @TestMethod
@@ -1294,7 +1380,7 @@ export class ClaudeChatTests {
       gate.open();
     });
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 0]),
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 0, 0]),
       JSON.stringify([result.outcome, listener.texts, listener.wakes.length, interrupts]));
   }
 
@@ -1308,7 +1394,7 @@ export class ClaudeChatTests {
 
     const { result, listener, interrupts } = await ClaudeChatTests.answerAfterRestart(query);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 0]),
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 0, 0]),
       JSON.stringify([result.outcome, listener.texts, listener.wakes.length, interrupts]));
   }
 
@@ -1527,7 +1613,7 @@ export class ClaudeChatTests {
 
     const { result, listener, interrupts } = await ClaudeChatTests.answerAfterRestart(query);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 0]),
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 0, 0]),
       JSON.stringify([result.outcome, listener.texts, listener.wakes.length, interrupts]));
   }
 
@@ -1588,18 +1674,18 @@ export class ClaudeChatTests {
       ended.open();
     }, stop.signal);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, 0, 1]), JSON.stringify([result.outcome, listener.wakes.length, duringItsOwn, interrupts]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 0, 0, 1]), JSON.stringify([result.outcome, listener.wakes.length, duringItsOwn, interrupts]));
   }
 
   @TestMethod
   @TestData(true)
   @TestData(false)
-  public async interruptsNothingWhenAStoppedMessagesFirstFrameIsItsResult(wakesFirst: boolean): Promise<void> {
+  public async interruptsNothingWhenAStoppedMessagesFirstFrameIsItsResult(hasOwnTurn: boolean): Promise<void> {
     const gate = new GateStep();
     const stop = new AbortController();
     const query = ClaudeChatTests.restarted([
       gate,
-      ...wakesFirst ? [SdkMessages.success("s-1496", String.empty)] : [],
+      ...hasOwnTurn ? [SdkMessages.success("s-1496", String.empty)] : [],
       new StampedStep(SdkMessages.failure("s-1496", "error_during_execution", ["Interrupted"]))
     ]);
 
@@ -1609,7 +1695,7 @@ export class ClaudeChatTests {
       gate.open();
     }, stop.signal);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, wakesFirst ? 1 : 0, 0]), JSON.stringify([result.outcome, listener.wakes.length, interrupts]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 0, 0]), JSON.stringify([result.outcome, listener.wakes.length, interrupts]));
   }
 
   @TestMethod
@@ -1901,7 +1987,7 @@ export class ClaudeChatTests {
       stop.abort();
     }, stop.signal);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, 0]), JSON.stringify([result.outcome, listener.wakes.length, interrupts]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 0, 0]), JSON.stringify([result.outcome, listener.wakes.length, interrupts]));
   }
 
   @TestMethod
@@ -2063,6 +2149,33 @@ export class ClaudeChatTests {
       await Wait.until(() => query.closeCount === 1, "The stopped reply's query was not closed.");
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, false]), JSON.stringify(state));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async closesEachKeptClaudeCodeNowAndTheBusyOneAfterItsTurnForAnUpdate(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const idle = new FakeClaudeQuery([SdkMessages.init("s-1112", "none", null, []), SdkMessages.success("s-1112", "Done"), new WaitForCloseStep()]);
+    const busy = new FakeClaudeQuery([SdkMessages.init("s-1113", "none", null, []), gate, SdkMessages.success("s-1113", "Done"), new WaitForCloseStep()]);
+    host.factory.next = idle;
+    host.factory.queued.push(busy);
+    const listener = new RecordingTurnListener();
+
+    try {
+      await adapter.runTurn(host.createRequest("Start"), new RecordingTurnListener(), new AbortController().signal);
+      const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+      await Wait.until(() => listener.starts.length === 1, "The busy turn did not start.");
+
+      await adapter.retireProgramsAsync();
+      const whileBusy = [idle.closeCount, busy.closeCount];
+      gate.open();
+      const result = await running;
+      await Wait.until(() => busy.closeCount === 1, "The busy query was not closed after its turn.");
+
+      Assert.areEqual(JSON.stringify([[1, 0], TurnOutcome.Completed]), JSON.stringify([whileBusy, result.outcome]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -3423,6 +3536,70 @@ export class ClaudeChatTests {
 
     Assert.areEqual(JSON.stringify([["usage", "cost", "stats", "review"], ["usage", "cost", "stats", "deploy"]]),
       JSON.stringify([before, await chat.listedCommands(signal)]));
+  }
+
+  @TestMethod
+  public async endsInTheModeClaudeReportsLastWhenAnOldReportIsReadAfterASwitch(): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+    const asked = new GateStep();
+    const old = new GateStep();
+    const last = new GateStep();
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), asked, SdkMessages.modeStatus("s-1", "default"), old,
+      SdkMessages.modeStatus("s-1", "plan"), SdkMessages.status("s-1", null), last, SdkMessages.success("s-1", "done")]);
+    chat.attach(query, "acceptEdits");
+    const listener = new RecordingTurnListener();
+    const running = chat.run(new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks),
+      SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    const modes: (string | null)[] = [];
+
+    await asked.reached;
+    modes.push(chat.workingMode);
+    await chat.returnToPlan();
+    for (const gate of [asked, old, last]) {
+      await gate.reached;
+      modes.push(chat.workingMode);
+      gate.open();
+    }
+    await running;
+
+    Assert.areEqual(JSON.stringify([["acceptEdits", "plan", "default", "plan"], true]), JSON.stringify([modes, chat.isPlanning]));
+  }
+
+  @TestMethod
+  @TestData("plan", true, null)
+  @TestData("default", true, "Mode refused")
+  @TestData("plan", false, null)
+  @TestData("default", false, "Mode refused")
+  public async runsOnAfterARefusedSwitchOnlyWhenNoModeClaudeReportedAllowsMore(reported: PermissionMode, hangs: boolean,
+    refusal: string | null): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 20, () => undefined, ClaudeChatTests.unrefreshed);
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.modeStatus("s-1", reported), SdkMessages.success("s-1", "done")]);
+    chat.attach(query, "acceptEdits");
+    if (hangs) {
+      query.permissionModeHangs.add("plan");
+      await Assert.throwsAsync(() => chat.returnToPlan(), TimeoutException);
+    }
+    const listener = new RecordingTurnListener();
+    await chat.run(new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks),
+      SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    query.permissionModeFailures.set("acceptEdits", new Error("Mode refused"));
+
+    const given = await chat.ensureMode("acceptEdits", listener);
+
+    Assert.areEqual(JSON.stringify([refusal, hangs ? null : reported]), JSON.stringify([given, chat.workingMode]));
+  }
+
+  @TestMethod
+  public async countsTheModeOfAPlanClaudeLeftByItselfAsUnknownUntilItIsReported(): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+    const query = new FakeClaudeQuery([]);
+    chat.attach(query, "plan");
+    query.permissionModeFailures.set("plan", new Error("Mode refused"));
+
+    const left = await chat.leaveReturnedPlan("plan");
+    const refusal = await chat.ensureMode("plan", new RecordingTurnListener());
+
+    Assert.areEqual(JSON.stringify([null, null, "Mode refused"]), JSON.stringify([left, chat.workingMode, refusal]));
   }
 
   @TestMethod

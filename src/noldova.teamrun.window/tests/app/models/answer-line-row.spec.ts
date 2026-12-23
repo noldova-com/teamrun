@@ -113,6 +113,12 @@ describe("AnswerLineRow", () => {
       .toEqual([null, "Type into a field", false, PermissionRisk.High, true, null]);
   });
 
+  it("names a plan by its title and never lets it be approved unread on the line", () => {
+    const plan = new AnswerLineRow(ask("p", ApprovalKind.Plan, "Move the cache", { plan: "# Move the cache" }), "/w");
+
+    expect([plan.heading, plan.words, plan.isCode, plan.line, plan.canAllow]).toEqual(["Approve the plan", "Move the cache", false, null, false]);
+  });
+
   it("knows how an answered request was answered, and which option was chosen", () => {
     const decided = ["allow", "session", "always", "deny"].map(t => new AnswerLineRow(ask("a", ApprovalKind.Command, "npm test").withDecision(t, later), "/w"));
     const withdrawn = new AnswerLineRow(ask("a", ApprovalKind.Command, "npm test").withCancellation(later), "/w");

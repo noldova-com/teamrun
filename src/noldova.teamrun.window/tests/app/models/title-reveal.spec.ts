@@ -73,6 +73,21 @@ describe("TitleReveal", () => {
     expect(reveal.shownOf("1", "Write: b.ts")).toBe("W");
   });
 
+  it("finishes a title still growing when the reply ends, also one that ends longer, and shows a title that grows after the end whole at once", async () => {
+    reveal.follow(titles(["1", "Read: a.ts"]), new Set(), true, true);
+    reveal.follow(titles(["1", "Read: a.ts and b.ts"]), new Set(), false, true);
+    expect(reveal.shownOf("1", "Read: a.ts and b.ts")).toBe("R");
+
+    reveal.follow(titles(["1", "Read: a.ts and b.ts"]), new Set(), false, true);
+    expect(reveal.shownOf("1", "Read: a.ts and b.ts")).toBe("R");
+    const seen = await grow(reveal, "1", "Read: a.ts and b.ts");
+    expect(isGrowing(seen, "Read: a.ts and b.ts")).toBe(true);
+    expect(seen.at(-1)).toBe("Read: a.ts and b.ts");
+
+    reveal.follow(titles(["1", "Read: a.ts and b.ts, then c.ts"]), new Set(), false, true);
+    expect(reveal.shownOf("1", "Read: a.ts and b.ts, then c.ts")).toBe("Read: a.ts and b.ts, then c.ts");
+  });
+
   it("starts a title that begins with spaces at its first letter", () => {
     reveal.follow(titles(["1", "  ls"]), new Set(), true, true);
 

@@ -297,6 +297,23 @@
       "group": "Teammates and providers"
     },
     {
+      "name": "teamrun.providerUpdates",
+      "title": "Update providers",
+      "description": "Installs a provider's new version once it has been out for a day, and tells you. If an update fails, the version you had stays in use. Ask shows a notification with an Update button instead.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Automatically", "title": "Automatically" },
+          { "value": "Ask", "title": "Ask" }
+        ]
+      },
+      "default": "Automatically",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Teammates and providers"
+    },
+    {
       "name": "teamrun.manageMcpServers",
       "title": "MCP servers",
       "description": "The shared MCP servers you add for your providers and teammates, and the ones each provider's own configuration names, which TeamRun keeps off unless you switch them on for that provider.",
@@ -394,6 +411,7 @@
   "pages": [
     { "name": "teamrun.abilities", "title": "What each provider can do" },
     { "name": "teamrun.apiKeys", "title": "API keys" },
-    { "name": "teamrun.instructions", "title": "Instructions" }
+    { "name": "teamrun.instructions", "title": "Instructions" },
+    { "name": "teamrun.scratchFolders", "title": "Scratch folders" }
   ]
 }

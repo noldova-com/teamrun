@@ -56,6 +56,7 @@ import {
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -66,6 +67,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { MessageTable } from "../messages/message-table.js";
 import { OrganizationService } from "../organization/organization.service.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { ChatFolders } from "./chat-folders.js";
 
@@ -145,7 +147,7 @@ export class ChatsService implements IChatsService {
     const id = Guid.createVersion7().toString();
     const folder = Object.isNull(params.projectId) ? this.context.chatFolders.prepare(id) : null;
     const chat = new Chat(id, params.projectId, title, now, now, false, null, null, false, folder, false, [], false, false, null,
-      organizationChat, params.place);
+      organizationChat, params.place, [], [], [], null, folder);
     const json = JSON.stringify(chat.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.insertChat, [chat.id, chat.projectId, json, now, now]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Insert, json, transaction);
@@ -424,6 +426,7 @@ export class ChatsService implements IChatsService {
       const json = JSON.stringify(moved.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateChatProject, [moved.projectId, json, now, moved.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, moved.id, ChangeOperation.Update, json, transaction);
+      await this.context.owedRemovals.addAsync(OwedRemovalKind.ChatFolder, [moved.id], transaction);
       return moved;
     });
   }
@@ -440,8 +443,8 @@ export class ChatsService implements IChatsService {
       const sent = await this.deleteHoldingAsync(params, chat, roots, expectedFiles, leavingAsync);
       if (Object.isNull(sent))
         continue;
-      this.drafts?.removeChatFiles(params.chatId);
-      this.drafts?.removeSentFiles(params.chatId, sent);
+      await this.drafts?.removeChatFilesAsync(params.chatId);
+      await this.drafts?.removeSentFilesAsync(params.chatId, sent);
       this.context.reclaimSpace();
       return;
     }
@@ -460,9 +463,7 @@ export class ChatsService implements IChatsService {
           if (!await this.isAtAsync(params.chatId, roots, t))
             return null;
           await leavingAsync(await this.requireAsync(params.chatId, t), t);
-          const paths = await this.sentPathsAsync(params.chatId, t);
-          await this.deleteInAsync(params, t, true);
-          return paths;
+          return await this.deleteInAsync(params, t, true);
         });
       }
       finally {
@@ -472,12 +473,16 @@ export class ChatsService implements IChatsService {
     });
   }
 
-  private async deleteInAsync(params: ChatIdParams, transaction: SqlTransaction, waited: boolean): Promise<void> {
+  private async deleteInAsync(params: ChatIdParams, transaction: SqlTransaction, waited: boolean): Promise<readonly string[]> {
     const chat = await this.requireAsync(params.chatId, transaction);
     if (!waited)
       for (const root of await this.rootsOfAsync(chat, transaction))
         this.context.projectActivity.requireNoRewind(root);
     await this.requireNoOpenReplyAsync(chat.id, transaction);
+    const sent = await this.sentPathsAsync(chat.id, transaction);
+    await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, AttachmentNames.ofChat(chat.id, sent), transaction);
+    for (const kind of [OwedRemovalKind.ChatFolder, OwedRemovalKind.Scratch, OwedRemovalKind.Pages])
+      await this.context.owedRemovals.addAsync(kind, [chat.id], transaction);
     for (const member of await this.listMembersAsync(params, transaction))
       await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
     for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectApprovalsByChat, [chat.id], MessageReach.none), transaction))
@@ -490,6 +495,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPosition, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteChatWakes, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessages, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteSessionReminders, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteSustainAttempts, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummaries, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [chat.id]));
@@ -501,6 +507,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
     await this.context.oweReclaimAsync(transaction);
+    return sent;
   }
 
   private async requireFilesAsync(chatId: string, expectedFiles: number | null): Promise<void> {
@@ -603,6 +610,7 @@ export class ChatsService implements IChatsService {
         [params.chatId, params.teammateId, reply]);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.chatId, params.teammateId]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMemberReminders, [params.chatId, params.teammateId]));
     await this.context.recordDeletionAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.chatId, member.teammateId), transaction);
     await this.markEditedAsync(params.chatId, transaction);
   }
@@ -914,7 +922,9 @@ export class ChatsService implements IChatsService {
 
   private read(record: DataRecord): Chat {
     const chat = Chat.fromJson(ChatsService.parse(record));
-    return Object.isNull(chat.projectId)
-      ? chat.withFolder(chat.attachedFolder ?? this.context.chatFolders.pathOf(chat.id)) : chat;
+    if (!Object.isNull(chat.projectId))
+      return chat;
+    const own = this.context.chatFolders.pathOf(chat.id);
+    return chat.withFolder(chat.attachedFolder ?? own).withOwnFolder(own);
   }
 }

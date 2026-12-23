@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { DetailKind, MessageAttachment, MessageDetail, MethodName } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageAttachment, MessageDetail, MethodName, PictureSize, ShownSize } from "@noldova/teamrun.protocol";
 
 import { ImageDimensions } from "../../../../src/app/models/image-dimensions";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
@@ -70,6 +70,41 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
 
     expect(drawnBefore).toBe(0);
     expect(places()).toEqual(before);
+  });
+
+  it("gives an attached, a generated, a linked, a written and a saved picture with a stored size its place before its share is answered, so no row moves once it is drawn", async () => {
+    const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
+    const released = new DeferredResponse();
+    onTestFinished(() => released.resolve(null));
+    const share = async (): Promise<JsonValue> => {
+      await released.promise;
+      return feed.context.share(`data:image/png;base64,${data}`, new ImageDimensions(120, 60));
+    };
+    feed.context.answer(MethodName.AttachmentShare, share).answer(MethodName.WrittenImageShare, share);
+    feed.view.element().style.height = "1600px";
+    feed.ownWith("Draw it like this.", 0, [new MessageAttachment("mine.png", "image/png", 12, "D:\\data\\attachments\\c1\\mine.png", 240, 120, new ShownSize(120, 60))])
+      .replyWith([new MessageDetail(0, DetailKind.Note, "Generated image (completed): D:\\repo\\sun.png",
+        { itemType: "imageGeneration", status: "completed", savedPath: "D:\\repo\\sun.png", storedPath: "D:\\data\\images\\sun.png", shownWidth: 120, shownHeight: 60,
+          imageData: null, mediaType: "image/png" }, SampleData.timestamp), SampleData.detail(1, DetailKind.Text, "That is the sun.")], 1)
+      .own("And these?", 2)
+      .replyWith([new MessageDetail(0, DetailKind.FileChange, "Wrote it", { changes: [{ path: "D:\\repo\\wrote.png", kind: "add" }], status: "completed" },
+        SampleData.timestamp), new MessageDetail(1, DetailKind.Note, "Generated image (completed): D:\\repo\\saved.png",
+        { itemType: "imageGeneration", status: "completed", savedPath: "D:\\repo\\saved.png", imageData: null, mediaType: "image/png" }, SampleData.timestamp),
+      SampleData.detail(2, DetailKind.Text, "The linked one:\n\n![Linked](D:\\repo\\linked.png)\n\nIt is done.")], 3)
+      .sized(["wrote", "saved", "linked"].map(t => new PictureSize(`D:\\repo\\${t}.png`, new ShownSize(120, 60))));
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".nol-teamrun-image-frame")).toHaveLength(5), MarkdownWait.coldImport);
+    await feed.view.settleAsync();
+    const before = places();
+    const drawnBefore = feed.all(".nol-teamrun-image").length;
+
+    released.resolve(null);
+    await Wait.until(() => expect(feed.all(".nol-teamrun-image")).toHaveLength(5));
+    await feed.view.settleAsync();
+
+    expect(drawnBefore).toBe(0);
+    expect(places()).toEqual(before);
+    expect(feed.all(".nol-teamrun-image-frame").map(t => [t.offsetWidth, t.offsetHeight])).toEqual(Array.from({ length: 5 }, () => [120, 60]));
   });
 
   it.each([

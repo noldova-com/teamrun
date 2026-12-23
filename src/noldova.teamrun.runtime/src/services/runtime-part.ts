@@ -31,6 +31,8 @@ import {
   BackgroundTasksService,
   AttachmentStore,
   ChatEngine,
+  ChatScratchService,
+  ScratchRulesService,
   ChatsService,
   ApiKeyStore,
   ApiKeysService,
@@ -55,6 +57,7 @@ import {
   type ProviderKindRegistry,
   AcpAgentsService,
   ProviderKindsService,
+  ProviderUpdates,
   ReadingPositionsService,
   RequestDispatcher,
   Resources as CoreResources,
@@ -99,12 +102,15 @@ import { HostedMigrations } from "./hosted-migrations.js";
 import { InProcessCliContext } from "./in-process-cli-context.js";
 import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
+import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
 import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
+import { ProviderUpdateNotices } from "./provider-update-notices.js";
+import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -117,6 +123,7 @@ import { RuntimeCommandStarter } from "./runtime-command-starter.js";
 import { CommandStartTool } from "./command-start-tool.js";
 import { CommandTools } from "./command-tools.js";
 import { RuntimeRememberedAppGrants } from "./runtime-remembered-app-grants.js";
+import { RuntimeScratchTrash } from "./runtime-scratch-trash.js";
 import { McpHttpEndpoint } from "./mcp-http-endpoint.js";
 import { OutsideConnectionMethod } from "./outside-connection-method.js";
 import { OutsideSessions } from "./outside-sessions.js";
@@ -146,18 +153,21 @@ export class RuntimePart implements IRuntimePart {
   private static readonly WORK: ReadonlyMap<string, string> = new Map([
     [MethodName.ChatRewind, Resources.rewindWork],
     [MethodName.ChatMove, Resources.moveWork],
+    [MethodName.ChatScratchClean, Resources.scratchCleanWork],
+    [MethodName.ScratchRulesRun, Resources.scratchCleanWork],
     [MethodName.ProviderKindInstall, Resources.installWork],
     [MethodName.ProviderSignIn, Resources.signInWork],
     [MethodName.ProviderProfileDiscover, Resources.discoverWork]
   ]);
-  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove]);
+  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun]);
   private static readonly OUTSIDE: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
     MethodName.MessageCommandMove, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
-    MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep]);
+    MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
+    MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
   private readonly registries: IProviderKindRegistryFactory;
@@ -172,11 +182,13 @@ export class RuntimePart implements IRuntimePart {
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
   private registry: ProviderKindRegistry | null = null;
+  private providers: ProvidersService | null = null;
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
   private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
+  private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -213,6 +225,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
       method.close();
@@ -236,6 +249,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.updates?.[Symbol.dispose]();
+    this.updates = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -268,6 +283,7 @@ export class RuntimePart implements IRuntimePart {
           this.database = null;
           this.engine = null;
           this.registry = null;
+          this.providers = null;
           this.awaited = [];
           this.sweepStop = null;
           this.recorder = null;
@@ -297,12 +313,14 @@ export class RuntimePart implements IRuntimePart {
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);
     this.tasks = tasks;
     const providers = new ProvidersService(database, registry, chats, events, undefined, context.log);
+    this.providers = providers;
     const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
-    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log,
+    const updateChecks = new ToolUpdateChecks(context.settings);
+    const kinds = new ProviderKindsService(registry, providers, events, updateChecks, planUsage, teammates, context.log,
       TitleModelSetting.keeperOf(context.settings));
     const accounts = new SharedMcpAccounts(() => context.findService(Resources.gitHubAccessService, SharedMcpAccounts.isGitHubAccess),
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
@@ -316,7 +334,8 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings,
+      TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -353,7 +372,7 @@ export class RuntimePart implements IRuntimePart {
       await chats.moveProviderlessAsync(kind => usual.get(kind) ?? null, transaction);
     });
     await teammates.moveProviderlessDefaultAsync(async (kind, transaction) => (await providers.findUsualAsync(kind, transaction))?.id ?? null);
-    const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats), context.log);
+    const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats, database.owedRemovals), context.log);
     await pages.sweepAsync();
     this.pages = pages;
     await pages.serveAsync(context, new NodeTimer());
@@ -362,7 +381,9 @@ export class RuntimePart implements IRuntimePart {
     const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
-    this.sweeping = Promise.all([engine.sweepFoldersAsync(sweepStop.signal),
+    const scratch = new ChatScratchService(database, chats, messages, engine, new RuntimeScratchTrash(context.trash), context.log);
+    const scratchRules = new ScratchRulesService(database, scratch, context.log);
+    this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
     this.recorder = recorder;
@@ -373,7 +394,8 @@ export class RuntimePart implements IRuntimePart {
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
-      new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events));
+      new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),
+      scratch, scratchRules);
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));
@@ -401,6 +423,10 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
+    const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
+      new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
+    this.updates = updates;
+    await updates.startAsync();
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
@@ -444,6 +470,7 @@ export class RuntimePart implements IRuntimePart {
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
+    tools.register(TeamRunTools.ownSettings, new OwnSettingsTool(context.moduleId, handlerOf(MethodName.RunningSettingsRead), engine));
     tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)

@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import type { TurnDetail } from "@noldova/teamrun.core";
-import { PlanStepStatus } from "@noldova/teamrun.protocol";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { ApprovalAsk, type TurnDetail } from "@noldova/teamrun.core";
+import { ApprovalKind, PlanStepStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudePlanStep } from "../../interfaces/i-claude-plan-step.js";
 import { Resources } from "../../resources.js";
@@ -28,6 +29,18 @@ export class ClaudePlan {
 
   public static tracks(name: string): boolean {
     return ClaudePlan.isPlanTool(name) || name === Resources.claudeExitPlanModeTool;
+  }
+
+  public static askOf(requestId: string, toolName: string, input: JsonValue, further: JsonObject): ApprovalAsk | null {
+    if (toolName !== Resources.claudeExitPlanModeTool || !Object.isObject(input))
+      return null;
+    const plan = ClaudePlan.fieldOf(input, Resources.claudePlanInputField);
+    const shown = PlanDetails.text(plan);
+    if (Object.isNull(shown) || !Object.isString(plan))
+      return null;
+    return new ApprovalAsk(requestId, ApprovalKind.Plan, toolName, shown.text,
+      { [Resources.planField]: plan, ...PlanDetails.further(input, Resources.claudePlanOwnFields), ...further },
+      PlanDetails.decisions(Resources.claudeAllowDecision, Resources.claudeDenyDecision));
   }
 
   public owns(toolUseId: string): boolean {

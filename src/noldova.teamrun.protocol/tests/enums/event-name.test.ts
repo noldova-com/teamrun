@@ -44,6 +44,7 @@ export class EventNameTests {
     Assert.areEqual("ComposerDefaultUpdated", EventName.ComposerDefaultUpdated);
     Assert.areEqual("BackgroundTasksCleared", EventName.BackgroundTasksCleared);
     Assert.areEqual("PlansCleared", EventName.PlansCleared);
+    Assert.areEqual("MessagesMoved", EventName.MessagesMoved);
     Assert.areEqual("PanelRequested", EventName.PanelRequested);
     Assert.areEqual("WindowReloadRequested", EventName.WindowReloadRequested);
     Assert.areEqual("WaitingMessagesChanged", EventName.WaitingMessagesChanged);

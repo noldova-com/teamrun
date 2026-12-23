@@ -53,7 +53,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
   const asked = (): OtherChatsFeed => feed.own("Check the release.", 0)
     .put(1, "m0", [command(0), text(1, "The checks run.")], MessageStatus.Completed, 0);
   const checked = (sequence: number, words: string, status: MessageStatus = MessageStatus.Completed, kind: string = "command"): OtherChatsFeed =>
-    feed.put(sequence, "m1", [woken(`Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
+    feed.put(sequence, "m1", [woken(kind === "reminder" ? at : `Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
   const shown = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
     .filter(t => t.getBoundingClientRect().height > 0).map(t => t.textContent.trim());
   const bright = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
@@ -80,6 +80,15 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       "The release is ready."];
     expect(shown()).toEqual(every);
     expect(named()).toEqual(["Worked for 6s · 2 messages from Ada, Bob · 2 background commands · 1 sub-agent"]);
+    const header = Required.of(feed.all(".name-work")[0]);
+    const time = Required.of(header.closest(".nol-message-header")?.querySelector(".nol-message-time"));
+    const first = Required.of(header.querySelector(".name-text")).getBoundingClientRect().left - time.getBoundingClientRect().right;
+    const separators = header.querySelectorAll(".name-text > span");
+    expect(separators).toHaveLength(3);
+    for (const separator of separators) {
+      expect(separator.textContent).toBe(Resources.workSeparator);
+      expect(separator.getBoundingClientRect().width).toBeCloseTo(first, 1);
+    }
     expect(feed.all("nol-teamrun-work-line .work-open").filter(t => t.getBoundingClientRect().height > 0)).toEqual([]);
 
     await openAsync();
@@ -95,6 +104,14 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       text(1, "The build needs a fix.")], MessageStatus.Completed, 2).openAsync();
 
     expect(named().join()).toContain("2 background commands · 1 sub-agent · 1 failed");
+  });
+
+  it("counts the reminders that started replies apart from the commands", async () => {
+    asked();
+    checked(2, "The runs passed.", MessageStatus.Completed, "reminder");
+    await checked(3, "The tests pass.").openAsync();
+
+    expect(named().join()).toContain("1 background command · 1 reminder");
   });
 
   it("starts a new name row at the person's next message, and keeps every reply's last text under both", async () => {

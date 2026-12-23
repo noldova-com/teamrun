@@ -9,12 +9,12 @@
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, Resources, SharedMcpSelection, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
-import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { ApprovalAsk, Resources, SharedMcpSelection, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, AuthStatus, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
   ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
   Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
-  ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyPlan, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
+  ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyAction, ReplyPlan, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
   SharedMcpServerDefinition, SharedMcpTransport, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -397,7 +397,9 @@ export class ReplyTurnsTests {
     const chat = await host.createChatAsync();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    let selections = 0;
     host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      selections += 1;
       const selected = await select(chosen, teammateId, folder, consent);
       return new SharedMcpSelection(selected.servers, ["One was left out."], selected.values);
     };
@@ -423,6 +425,7 @@ export class ReplyTurnsTests {
     const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
     Assert.areEqual(JSON.stringify([new LaunchSeen("ask", true, false, "")]), JSON.stringify(ReplyTurnsTests.launchesOf(host.adapter.requests)));
     Assert.areEqual(JSON.stringify(["", "", "search", ""]), JSON.stringify(seen));
+    Assert.areEqual(1, selections);
     Assert.areEqual(1, reply.details.filter(t => t.text === "One was left out.").length);
   }
 
@@ -656,6 +659,27 @@ export class ReplyTurnsTests {
     Assert.areEqual("session-1", other.requests[1]?.resumeNativeSessionId);
     Assert.areEqual("fork-1", other.requests[3]?.resumeNativeSessionId);
     Assert.isNull(ReplyTurnsTests.provenanceOf(await ReplyTurnsTests.messageAsync(host, Listed.at(fourth.replies, 0).id)).providerId);
+  }
+
+  @TestMethod
+  @TestData(AuthStatus.LoggedOut, AuthStatus.LoggedOut)
+  @TestData(AuthStatus.LoggedIn, AuthStatus.Expired)
+  public async saysARefusedSignInOnceInItsOwnWordsAndNotesItOnTheProvider(found: AuthStatus, noted: AuthStatus): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.signInCheck = new SignInCheck(found, null, null, null);
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Codex isn't signed in.";
+    host.adapter.action = ReplyAction.SignIn;
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "go", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.waitForIdle();
+    await host.until("the noted sign-in", async () => (await host.providers.findAsync(provider.id))?.authStatus === noted);
+    const errors = (await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id)).details.filter(t => t.kind === DetailKind.Error);
+
+    Assert.areEqual(JSON.stringify([["Codex isn't signed in.", { action: ReplyAction.SignIn }]]), JSON.stringify(errors.map(t => [t.text, t.payload])));
+    Assert.areEqual(1, host.adapter.checkedProviders.length);
   }
 
   @TestMethod

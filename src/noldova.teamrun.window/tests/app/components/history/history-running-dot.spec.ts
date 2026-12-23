@@ -48,11 +48,16 @@ describe("HistoryComponent with the dot of running work", () => {
       await Wait.until(() => expect(dots()).toHaveLength(2), MarkdownWait.coldImport);
       const line = read(".work-dot", "nol-teamrun-line-work .work-words");
       const name = read(".name-work .activity-dot", ".name-work .name-text");
+      const mark = one(".name-work .activity-dot");
+      const time = PartReads.one(Required.of(mark.closest(".nol-message-header")), ".nol-message-time");
+      const before = DotGap.ofRem(time, mark.getBoundingClientRect().left);
       await feed.clickAsync(".work-open");
       const row = read(".work-mark .running-dot", ".work-entry:has(.running-dot) .work-text");
       await feed.clickAsync("button.work-row", feed.all("button.work-row").length - 1);
       const step = [DotGap.ofRem(one(".call-mark"), one(".call-row:has(.call-mark)").getBoundingClientRect().left), DotGap.lookOf(one(".call-mark"))];
 
+      expect(before).toBeCloseTo(DotGap.rems * size / 13, 2);
+      expect(name[0]).toBeCloseTo(before, 2);
       expect(line[0]).toBeCloseTo(DotGap.rems * size / 13, 1);
       for (const shown of [name, row, step]) {
         expect(shown[0]).toBeCloseTo(DotGap.rems * size / 13, 1);
@@ -62,7 +67,8 @@ describe("HistoryComponent with the dot of running work", () => {
 
   it.each([true, false])("takes the place of the dot before the work on a name row, which is back once the work ends, with only the last text shown %s",
     async isLastTextOnly => {
-      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).replyWith(steps, 1, MessageStatus.Running);
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1)
+        .replyWith(isLastTextOnly ? steps : written, 1, MessageStatus.Running);
       await feed.openAsync();
       const row = (): HTMLElement => Required.of(feed.all(".name-work")[0]);
       const read = (): readonly unknown[] => [row().querySelectorAll(".running-dot").length, PartReads.texts(row(), ".name-dot"),
@@ -81,7 +87,8 @@ describe("HistoryComponent with the dot of running work", () => {
     "keeps the words after it on the baseline of the name and the time, running and ended, with only the last text shown %s, at size %i and zoom %f",
     async (isLastTextOnly, size, zoom) => {
       document.documentElement.style.zoom = `${zoom}`;
-      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).replyWith(steps, 1, MessageStatus.Running);
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1)
+        .replyWith(isLastTextOnly ? steps : written, 1, MessageStatus.Running);
       SizedChat.paint(TextSizeCase.default.withMessage(size));
       await feed.openAsync();
       const header = (): HTMLElement => Required.of(feed.all("[data-message-id=m1] .nol-message-header")[0]);

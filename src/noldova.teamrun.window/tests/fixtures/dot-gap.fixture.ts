@@ -9,7 +9,7 @@
 import { Required } from "./required.fixture";
 
 export class DotGap {
-  public static readonly rems: number = 0.3125;
+  public static readonly rems: number = 0.25;
 
   public static textLeftOf(words: HTMLElement): number {
     const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
