@@ -1605,12 +1605,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async stopSubAgentsAsync(): Promise<void> {
-    await this.cancelPendingApprovalsAsync();
     const tasks = [...this.runningTasks.values()].filter(t => !Object.isNull(t.subAgentId));
-    for (const [id, row] of [...this.detailsByItem].filter(t => this.runningSubAgents.has(t[0]) && !tasks.some(u => u.subAgentId === t[0])))
-      await this.onDetailAsync(new TurnDetail(DetailKind.SubAgent, row.text, SubAgent.fromJson(row.payload).with({ status: SubAgentStatus.Stopped }).toJson(), id));
     const refusals: unknown[] = [];
-    await Promise.all(tasks.filter(t => !this.stoppedTasks.has(t.taskId)).map(async t => {
+    const stops = Promise.all(tasks.filter(t => !this.stoppedTasks.has(t.taskId)).map(async t => {
       this.stoppedTasks.add(t.taskId);
       try {
         await t.stop();
@@ -1620,6 +1617,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         refusals.push(error);
       }
     }));
+    try {
+      await this.cancelPendingApprovalsAsync();
+      for (const [id, row] of [...this.detailsByItem].filter(t => this.runningSubAgents.has(t[0]) && !tasks.some(u => u.subAgentId === t[0])))
+        await this.onDetailAsync(new TurnDetail(DetailKind.SubAgent, row.text, SubAgent.fromJson(row.payload).with({ status: SubAgentStatus.Stopped }).toJson(), id));
+    }
+    finally {
+      await stops;
+    }
     if (refusals.length > 0)
       throw new ServiceException(ErrorCode.ProviderError, Resources.formatBackgroundTaskStopFailed(ReplyRun.describe(refusals[0])), [this.message.id]);
   }

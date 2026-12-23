@@ -2646,6 +2646,41 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsTheSubAgentsOfAReplyWhoseTurnEndedThoughItsApprovalsOrTheReplyCannotBeRead(failsApprovals: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const stops: string[] = [];
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
+      new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
+    host.adapter.afterDetails = () => ReplyRunTests.listenerOf(host).onTaskStartedAsync(new TaskStart("a1", "Explore", () => {
+      stops.push("a1");
+      return Promise.resolve();
+    }, "a1"));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listPending = host.approvals.listPendingAsync.bind(host.approvals);
+    const find = host.messages.findAsync.bind(host.messages);
+    const fail = (): Promise<never> => Promise.reject(new RangeError("The disk is full."));
+
+    if (failsApprovals)
+      host.approvals.listPendingAsync = fail;
+    else
+      host.messages.findAsync = fail;
+    const failure = await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(id)), RangeError);
+    const stopped = stops.join();
+    host.approvals.listPendingAsync = listPending;
+    host.messages.findAsync = find;
+    const cancelled = await host.engine.cancelAsync(new MessageIdParams(id));
+
+    Assert.areEqual("The disk is full.", failure.message);
+    Assert.areEqual("a1", stopped);
+    Assert.areEqual(id, cancelled.id);
+  }
+
+  @TestMethod
   public async keepsAReplyWhoseTurnEndedCancellableWhenItsSubAgentsStopIsRefusedAndTriesThatStopAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
