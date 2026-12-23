@@ -157,15 +157,19 @@ for (const load of LOADS)
       let writer = "list";
       const place = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
       const readTop = (): number => Number(place?.get?.call(view));
-      const note = (what: string): number => writes.push(`${what} ${readTop().toFixed(0)} at ${performance.now().toFixed(1)}`);
+      const note = (what: string): void => {
+        writes.push(`${what} ${readTop().toFixed(0)} at ${performance.now().toFixed(1)}`);
+        if (writes.length > keptWrites)
+          writes.shift();
+      };
       Object.defineProperty(view, "scrollTop", { configurable: true, get: readTop, set: (top: number) => {
         const from = readTop();
         place?.set?.call(view, top);
         note(`${writer} from ${from.toFixed(0)} to`);
       } });
       view.addEventListener("scroll", () => note("told"), { capture: true });
-      const write = (top: number): void => {
-        writer = "test";
+      const write = (name: string, top: number): void => {
+        writer = name;
         view.scrollTop = top;
         writer = "list";
       };
@@ -173,15 +177,15 @@ for (const load of LOADS)
         await painted();
         await frame();
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
-        write(view.scrollTop - size);
+        write("test's step", view.scrollTop - size);
       };
       const end = async (): Promise<IListView> => {
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
-        write(view.scrollHeight);
+        write("test's jump", view.scrollHeight);
         await frame();
         let seen = await rest();
         for (let count = 0; count < mostSteps && seen.last !== rowCount - 1 && seen.empty <= seam; count++) {
-          write(view.scrollHeight);
+          write("test's jump", view.scrollHeight);
           await frame();
           seen = await rest();
         }
@@ -203,7 +207,7 @@ for (const load of LOADS)
         if (from > fastStep && view.scrollTop > from) {
           fast.rises++;
           if (fast.rises <= namedRises)
-            fast.writes.push(...writes.slice(-keptWrites), `rose from ${from.toFixed(0)}`);
+            fast.writes.push(...writes, `rose from ${from.toFixed(0)}`);
         }
         if (Number.isNaN(first))
           continue;
