@@ -64,12 +64,14 @@ export class OpenProgramsTests {
   @TestMethod
   public async saysThatAProgramEndedWhenOnlyItsOutputIsStillOpen(): Promise<void> {
     const open = new OpenPrograms(20);
-    const program = OpenProgramsTests.started(14);
-    program.stdout.resume();
+    const program = new StartedProcess();
+    const output = new PassThrough();
+    program.attach(14, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    program.stdout.on("data", () => program.stdout.pause());
     open.add(program, "codex", []);
-    program.stdout.write("unread");
+    output.write("read ");
+    output.write("left");
     program.end(1, null);
-    program.stdout.pause();
 
     const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
 
