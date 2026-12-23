@@ -23,15 +23,19 @@ nol-teamrun-history-message {
 }
 
 nol-virtual-list {
+  --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half)));
   --nol-virtual-list-slot-gap: 0px;
-  --nol-virtual-list-jump-gap: calc(var(--nol-message-block-gap) - var(--nol-space-4) - var(--nol-teamrun-above-message-box));
+  --nol-virtual-list-jump-gap: calc(var(--nol-message-block-gap) - var(--nol-teamrun-box-room) - var(--nol-teamrun-above-message-box));
 
   height: round(down, 100%, 1px);
   isolation: isolate;
 }
 
 nol-virtual-list:has(nol-teamrun-work-line.ends-in-waiting.last-row:last-child) {
-  height: round(down, 100% + (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2 - var(--nol-space-half), 1px);
+  --nol-teamrun-list-over: calc((1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-4) - var(--nol-space-1) - (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2));
+  --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half)) - var(--nol-teamrun-list-over));
+
+  height: round(down, 100% + var(--nol-teamrun-list-over), 1px);
 }
 
 .empty {
@@ -78,15 +82,18 @@ nol-teamrun-history-message.after-work.from-person {
 }
 
 .last-row:last-child {
-  padding-block-end: var(--nol-teamrun-message-end);
+  --nol-teamrun-bubble-room: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-2) - var(--nol-space-half));
+
+  padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * var(--nol-teamrun-message-end)
+    + var(--nol-teamrun-before-bubble, 0) * (var(--nol-teamrun-bubble-room) - (var(--nol-line-label) - 0.727 * var(--nol-text-label)) / 2));
 }
 
 nol-teamrun-work-line.ends-in-waiting.last-row:last-child {
   --nol-teamrun-work-entries-end: 0px;
 
-  padding-block-end: 0;
+  padding-block-end: calc(var(--nol-teamrun-before-bubble, 0) * (var(--nol-teamrun-bubble-room) - (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2));
 }
 
 nol-teamrun-history-message.last-row:last-child {
-  padding-block-end: var(--nol-space-3);
+  padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * var(--nol-space-3));
 }

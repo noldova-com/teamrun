@@ -409,6 +409,10 @@
   list-style: none;
 }
 
+:host(.ends-in-waiting) > .work-heading:empty + .work-entries {
+  margin-block-start: var(--nol-space-1);
+}
+
 .work-entry {
   display: grid;
   grid-column: 1 / -1;

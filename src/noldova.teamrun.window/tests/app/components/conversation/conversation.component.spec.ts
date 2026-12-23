@@ -435,54 +435,98 @@ describe("ConversationComponent", () => {
         expect(card?.width).toBeLessThan(column);
     });
 
-    it.each(WaitingGapCase.all)(
-      "stands $count waiting below $name and above the message box as far as two text rows of a reply stand apart",
-      async ({ count, onlyLast, opened, details, last }) => {
+    describe("a chat whose reply still works", () => {
+      const at = SampleData.timestamp;
+      const waitingNames = (): Element[] => [...element().querySelectorAll(".work-text.waits .work-name")];
+      const viewport = (): Element => Required.of(element().querySelector(".nol-virtual-list-viewport"));
+      const lastOf = (selector: string): Element => Required.of([...element().querySelectorAll(selector)].at(-1));
+      const boxTop = (): number => Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top;
+      const sent = (id: string, sequence: number, text: string, sender: MessageSender | null = null): Message =>
+        new Message(id, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)], null, at, null, at, [], null, null, [],
+          sender);
+      const scrollToEnd = async (): Promise<void> => {
+        viewport().scrollTop = viewport().scrollHeight;
+        await settle();
+      };
+      const press = async (selector: string): Promise<void> => {
+        await Wait.until(() => expect(element().querySelector(selector)).not.toBeNull());
+        Required.of(element().querySelector<HTMLElement>(selector)).click();
+        await settle();
+      };
+      const openSteps = async (): Promise<void> => {
+        await press(".activity-toggle");
+        if (!Object.isNull(element().querySelector(".step-live-toggle")))
+          await press(".step-live-toggle");
+        if (!Object.isNull(element().querySelector(".call-row[aria-expanded=true]")))
+          await press(".call-row[aria-expanded=true]");
+        await Wait.until(() => expect(element().querySelectorAll(".call-title").length).toBeGreaterThan(1));
+        await settle();
+      };
+      const stepDistance = (): number => {
+        const [first, next] = [...element().querySelectorAll(".call-title")].slice(-2).map(t => MessageGlyphs.capsMiddleOf(t));
+        return Required.of(next) - Required.of(first);
+      };
+      const show = async ({ onlyLast, opened, details }: WaitingGapCase, count: number): Promise<void> => {
         AppearanceFixture.apply(undefined, mode);
         context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
-        const at = SampleData.timestamp;
-        const request = Array.from({ length: 12 }, (_, index) => `Check page ${index + 1}.`).join("\n\n");
-        const messages = [new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, request)], null, at, null, at),
-          SampleData.withStatus(answer, MessageStatus.Running, details)];
+        const messages = [sent("m0", 0, "Check the notes."),
+          new Message("r0", "c1", 1, MessageAuthor.Provider, "m0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "The notes are right.")],
+            SampleData.provenance, at, at, at),
+          sent("m1", 2, Array.from({ length: 12 }, (_, index) => `Check page ${index + 1}.`).join("\n\n")),
+          new Message("m2", "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Running, details, SampleData.provenance, at, at, null)];
         for (const name of ["Ada", "Bob"].slice(0, count)) {
-          const id = "from-" + name;
-          messages.push(new Message(id, "c1", messages.length, MessageAuthor.User, null, MessageStatus.Completed,
-            [SampleData.detail(0, DetailKind.Text, "Ready for review.")], null, at, null, at, [], null, null, [], new MessageSender("chat-" + name, name, name)));
-          messages.push(new Message("reply-" + name, "c1", messages.length, MessageAuthor.Provider, id, MessageStatus.Pending, [], SampleData.provenance, at, null, null));
+          messages.push(sent("from-" + name, messages.length, "Ready for review.", new MessageSender("chat-" + name, name, name)));
+          messages.push(new Message("reply-" + name, "c1", messages.length, MessageAuthor.Provider, "from-" + name, MessageStatus.Pending, [], SampleData.provenance, at, null, null));
         }
         context.answer(MethodName.ApprovalList, () => []).answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
         element().style.height = "400px";
         shown.set(true);
-        const click = async (selector: string): Promise<void> => {
-          await Wait.until(() => expect(element().querySelector(selector)).not.toBeNull());
-          Required.of(element().querySelector<HTMLElement>(selector)).click();
-          await settle();
-        };
-        if (opened) {
-          await click(".activity-toggle");
-          await click(".step-live-toggle");
-          await click(".call-row[aria-expanded=true]");
-        } else
-          await click(".line-waiting");
-        const rows = (): Element[] => [...element().querySelectorAll(".work-text.waits .work-name")];
-        await Wait.until(() => expect(rows()).toHaveLength(count));
+        if (opened)
+          await openSteps();
+        else if (count > 0)
+          await press(".line-waiting");
+        await Wait.until(() => expect(waitingNames()).toHaveLength(count));
         await settle();
-        const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport"));
-        viewport.scrollTop = viewport.scrollHeight;
-        await settle();
-        const above = Required.of([...element().querySelectorAll(last)].at(-1));
-        const box = Required.of(element().querySelector(".nol-teamrun-composer-card"));
-        const first = Required.of(rows().at(0));
-        const final = Required.of(rows().at(-1));
-        const gap = AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-half");
-        expect(Math.abs(MessageGlyphs.capsTopOf(first) - MessageGlyphs.capsBottomOf(above) - gap)).toBeLessThan(1);
-        expect(Math.abs(box.getBoundingClientRect().top - MessageGlyphs.capsBottomOf(final) - gap)).toBeLessThan(1.5);
-        expect(Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect().bottom)
-          .toBeGreaterThan(Required.of(final.closest(".work-entry")).getBoundingClientRect().bottom - 1);
-        if (count === 2)
-          AppearanceFixture.expectPixels(Required.of(final.closest(".work-entry")).getBoundingClientRect().top
-            - Required.of(first.closest(".work-entry")).getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-1"));
+        await scrollToEnd();
+      };
+
+      it.each(WaitingGapCase.all)("stands $count waiting below $name as far as its steps stand apart, and the message box as close below", async waiting => {
+        await show(waiting, waiting.count);
+        const first = Required.of(waitingNames().at(0));
+        const final = Required.of(waitingNames().at(-1));
+        const above = MessageGlyphs.capsMiddleOf(first) - MessageGlyphs.capsMiddleOf(lastOf(waiting.last));
+        const between = MessageGlyphs.capsMiddleOf(final) - MessageGlyphs.capsMiddleOf(first);
+        const below = boxTop() - MessageGlyphs.capsBottomOf(final);
+        const cap = MessageGlyphs.capOf(final);
+        expect(viewport().getBoundingClientRect().bottom).toBeGreaterThan(Required.of(final.closest(".work-entry")).getBoundingClientRect().bottom - 1);
+
+        if (!waiting.opened)
+          await openSteps();
+        const distance = stepDistance();
+        expect(Math.abs(above - distance)).toBeLessThan(0.5);
+        expect(Math.abs(between - distance * (waiting.count - 1))).toBeLessThan(0.5);
+        expect(Math.abs(below - (distance - cap))).toBeLessThan(1.5);
       });
+
+      it.each(WaitingGapCase.all.flatMap(t => (t.count === 1 ? [0, 1] : [t.count]).map(count => ({ name: t.name, waiting: t, count }))))(
+        "stands the person's own waiting message below $name and $count waiting as far as a sent message stands below a reply", async ({ waiting, count }) => {
+          await show(waiting, count);
+          context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
+            new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "Check the links too.", SampleData.provenance.requested, "a1"), at)]).toJson());
+          await Wait.until(() => expect(element().querySelector(".nol-teamrun-waiting-bubble .nol-message-content")).not.toBeNull());
+          await settle();
+          await scrollToEnd();
+          const line = waitingNames().at(-1) ?? lastOf(waiting.last);
+          const gap = lastOf(".nol-teamrun-waiting-bubble .nol-message-content").getBoundingClientRect().top - MessageGlyphs.capsBottomOf(line);
+
+          viewport().scrollTop = 0;
+          await settle();
+          await Wait.until(() => expect(element().querySelectorAll(".history .nol-message-bubble .nol-message-content").length).toBeGreaterThan(1));
+          const reply = Required.of([...element().querySelectorAll("nol-teamrun-history-message .nol-markdown-paragraph")].find(t => t.textContent === "The notes are right."));
+          const next = Required.of([...element().querySelectorAll(".history .nol-message-bubble .nol-message-content")].at(1));
+          expect(Math.abs(gap - (next.getBoundingClientRect().top - MessageGlyphs.capsBottomOf(reply)))).toBeLessThan(1.5);
+        });
+    });
 
     it.each([1_400, 700, 560, 544, 543, 478, 400, 320])("ends sent and waiting messages, Waiting and a failed one's menu at the message box's end, and starts a file count at its start, %d px wide",
       async width => {

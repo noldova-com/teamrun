@@ -244,6 +244,10 @@ export class WorkLines {
     return this.isWaitingOpen(run.waiting) || this.isWaitingRevealed(run);
   }
 
+  public showsOnlyWaiting(run: WorkRun): boolean {
+    return this.isQuiet(run) && this.isWaitingShown(run);
+  }
+
   public isLineOpenOver(reply: Message): boolean {
     return [...this.found().followers].some(([run, follower]) => follower.id === reply.id && WorkLines.drawsHead(run) && this.isOpen(run));
   }
@@ -370,7 +374,11 @@ export class WorkLines {
   }
 
   private isAway(run: WorkRun): boolean {
-    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingShown(run);
+    return this.isQuiet(run) && !this.isWaitingShown(run);
+  }
+
+  private isQuiet(run: WorkRun): boolean {
+    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0;
   }
 
   private answersIn(run: WorkRun, workers: readonly Message[]): readonly Message[] {
