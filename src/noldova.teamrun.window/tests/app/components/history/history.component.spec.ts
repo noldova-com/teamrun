@@ -463,9 +463,11 @@ describe("HistoryComponent", () => {
     describe("with only a reply's last text shown", () => {
       const command = (sequence: number, seconds: number): MessageDetail =>
         new MessageDetail(sequence, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, WakeChat.at(seconds));
+      const ran = [new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, WakeChat.at(5)),
+        new MessageDetail(2, DetailKind.Note, "file.txt", { toolUseId: "b1", isError: false }, WakeChat.at(6))];
       const texts = ["First part.", "Yes, short.", "Second part.", "Yes, in blue.", "Last part."];
-      const [first, short, second, blue, last] = [SteeredMessage.text(0, "First part.", 2), SteeredMessage.text(2, "Yes, short.", 16), SteeredMessage.text(4, "Second part.", 24),
-        SteeredMessage.text(5, "Yes, in blue.", 32), SteeredMessage.text(7, "Last part.", 38)];
+      const [first, short, second, blue, last] = [SteeredMessage.text(0, "First part.", 2), SteeredMessage.text(3, "Yes, short.", 16), SteeredMessage.text(5, "Second part.", 24),
+        SteeredMessage.text(6, "Yes, in blue.", 32), SteeredMessage.text(8, "Last part.", 38)];
       const other = SteeredMessage.said("s3", 3, "And in blue?", 28);
       const openNameAsync = async (): Promise<void> => {
         Required.of(feed.element().querySelector<HTMLElement>(".name-work .activity-toggle")).click();
@@ -478,25 +480,25 @@ describe("HistoryComponent", () => {
       });
 
       it("keeps each answer to a person's message under it while the reply runs and after it ends, beside the reply's last text, and folds the rest", async () => {
-        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command]));
+        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, [first, ...ran]));
         await steering.openAsync();
         await steering.updateAsync(SteeredMessage.steer(), EventName.MessageCreated);
         await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
         const before = steering.shownParts(texts);
 
-        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command, short]), EventName.MessageUpdated);
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, ...ran, short]), EventName.MessageUpdated);
         await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short."]));
         const liveSteps = (): readonly string[] => [...feed.element().querySelectorAll(".activity-step-title")].map(t => t.textContent.trim());
         expect([SteeredMessage.isAbove(steering.steered(), steering.partOf("Yes, short.")), liveSteps()]).toEqual([true, []]);
 
-        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command, short, command(3, 20), second]), EventName.MessageUpdated);
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, ...ran, short, command(4, 20), second]), EventName.MessageUpdated);
         await Wait.until(() => expect(liveSteps()).toEqual(["Second part."]));
         await steering.updateAsync(other, EventName.MessageCreated);
-        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command, short, command(3, 20), second, blue, command(6, 34)]),
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, ...ran, short, command(4, 20), second, blue, command(7, 34)]),
           EventName.MessageUpdated);
         await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short.", "Yes, in blue."]));
 
-        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, [first, SteeredMessage.command, short, command(3, 20), second, blue, command(6, 34), last]),
+        await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, [first, ...ran, short, command(4, 20), second, blue, command(7, 34), last]),
           EventName.MessageUpdated);
         await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short.", "Yes, in blue.", "Last part."]));
         expect(before).toEqual([]);
@@ -506,7 +508,7 @@ describe("HistoryComponent", () => {
       });
 
       it("shows an answer once when two messages went in before it or when it's also the reply's last text, after the chat opens again", async () => {
-        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [first, SteeredMessage.command, SteeredMessage.text(2, "Yes, short.", 36)]),
+        arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [first, ...ran, SteeredMessage.text(3, "Yes, short.", 36)]),
           SteeredMessage.steer(), other);
         await steering.openAsync();
 
@@ -516,7 +518,7 @@ describe("HistoryComponent", () => {
 
       it("skips a text that counts as empty for the answer, and keeps no text for another teammate's urgent message", async () => {
         context.changeSetting(Resources.emptyRepliesSetting, ["."]);
-        const details = [first, SteeredMessage.command, SteeredMessage.text(2, ".", 16), command(3, 20), second, blue, command(6, 34), last];
+        const details = [first, ...ran, SteeredMessage.text(3, ".", 16), command(4, 20), second, blue, command(7, 34), last];
         arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, details), SteeredMessage.steer());
         await steering.openAsync();
         await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Second part.", "Last part."]));

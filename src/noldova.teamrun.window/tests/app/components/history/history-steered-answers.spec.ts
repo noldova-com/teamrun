@@ -38,6 +38,6 @@ describe("HistoryComponent with a message sent into the second reply under a nam
 
     await feed.putAsync(2, "m0", [...answered, new MessageDetail(4, DetailKind.Command, "> git status", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(5))],
       MessageStatus.Running, 2);
-    await Wait.until(() => expect([shown(), live()]).toEqual([["Go.", "Done.", "Keep it short.", "Yes, short."], [expect.stringContaining("git status")]]));
+    await Wait.until(() => expect([shown(), live()]).toEqual([["Go.", "Done.", "Keep it short.", "Yes, short."], ["Running a command"]]));
   });
 });
