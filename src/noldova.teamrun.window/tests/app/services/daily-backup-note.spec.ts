@@ -12,6 +12,7 @@ import { DailyBackupNote } from "../../../src/app/services/daily-backup-note";
 import { TimeFormatService } from "../../../src/app/services/time-format.service";
 import { Resources } from "../../../src/resources";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
 
 describe("DailyBackupNote", () => {
   const madeAt = new Date(2026, 11, 22, 17, 20).toISOString();
@@ -23,7 +24,7 @@ describe("DailyBackupNote", () => {
     context = new FakeWindowPartContext().answer(MethodName.DailyBackupRead, () => backup.toJson());
     TimeFormatService.register(context);
     DailyBackupNote.register(context);
-    await vi.waitFor(() => expect(context.settingNotes.has(Resources.dailyBackupSetting)).toBe(true));
+    await Wait.until(() => expect(context.settingNotes.has(Resources.dailyBackupSetting)).toBe(true));
   };
   const note = (): string | null | undefined => context.settingNotes.get(Resources.dailyBackupSetting);
 
@@ -54,16 +55,17 @@ describe("DailyBackupNote", () => {
     await start(none);
     context.answer(MethodName.DailyBackupRead, () => made.toJson());
     context.emit(EventName.DailyBackupChanged, null);
-    await vi.waitFor(() => expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB."));
+    await Wait.until(() => expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB."));
     context.fail(MethodName.DailyBackupRead, "The runtime is gone.");
     DailyBackupNote.reload(context);
-    await vi.waitFor(() => expect(context.count(MethodName.DailyBackupRead)).toBe(3));
+    await Wait.until(() => expect(context.count(MethodName.DailyBackupRead)).toBe(3));
 
     expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.");
   });
 
   it("shows the newest read's answer when an older one comes later", async () => {
     await start(none);
+    const shown = vi.spyOn(context, "setSettingNote");
     let answerOlder = (): void => undefined;
     const older = new Promise<void>(resolve => {
       answerOlder = resolve;
@@ -72,12 +74,12 @@ describe("DailyBackupNote", () => {
     DailyBackupNote.reload(context);
     context.answer(MethodName.DailyBackupRead, () => made.toJson());
     DailyBackupNote.reload(context);
-    await vi.waitFor(() => expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB."));
+    await Wait.until(() => expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB."));
     answerOlder();
-    await older;
-    await new Promise(resolve => setTimeout(resolve));
+    DailyBackupNote.reload(context);
+    await Wait.until(() => expect(shown).toHaveBeenCalledTimes(2));
 
-    expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.");
+    expect(shown.mock.calls.map(t => t[1])).toEqual(["Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.", "Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB."]);
   });
 
   it("writes the time again in the format the person chooses", async () => {
@@ -90,7 +92,7 @@ describe("DailyBackupNote", () => {
   it("shows nothing before the first answer, and listens to nothing once released", async () => {
     context = new FakeWindowPartContext().fail(MethodName.DailyBackupRead, "The runtime is gone.");
     DailyBackupNote.register(context);
-    await vi.waitFor(() => expect(context.count(MethodName.DailyBackupRead)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.DailyBackupRead)).toBe(1));
     context.changeSetting(Resources.dateTimeFormatSetting, "yyyy");
     DailyBackupNote.release(context);
     DailyBackupNote.reload(context);
