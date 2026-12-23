@@ -713,10 +713,12 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly replaceFolderIcon: IconName = "sync_alt";
+  public static readonly showFolderIcon: IconName = "open_in_new";
+  public static readonly folderContentsIcon: IconName = "format_list_bulleted";
   public static readonly addFolderLabel: string = "Add a folder…";
-  public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly mainFolderNote: string = "Main";
   public static readonly ownFolderLabel: string = "TeamRun's own folder for this chat";
-  public static readonly extraFoldersLabel: string = "Extra folders";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
@@ -3996,7 +3998,7 @@ export class Resources {
   }
 
   public static formatRemoveFolderLabel(folder: string): string {
-    return `Remove ${folder} from chat`;
+    return `Remove ${folder}`;
   }
 
   public static formatExtraFoldersRefused(provider: string, reason: string): string {

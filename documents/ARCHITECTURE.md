@@ -1214,20 +1214,24 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply's edits in an extra folder, as the provider reports them and as a command names its write targets, show in its files card and the Edited files panel with their full paths, while the scratch folder's stay out; checkpoints and rewinds cover only the main folder, since a reply takes one checkpoint of one folder, so a rewind leaves an extra folder's files as they are and a command's unnamed writes there get the note that they aren't listed.
   The chat's row menu offers Add a folder…, and the header's one folder button, at its end after Add, shows the attached folder's glyph and name, then how many extra folders there are.
   Its tooltip names the attached folder's path and each extra folder, with the missing ones marked, and it turns to the warning colour while one is missing.
-  Its menu always starts with the caption Main folder and the folder the chat's teammates start in: its name and its path, a missing one dimmed and marked.
-  Every path in the menu, the main folder's, an extra folder's and the scratch folder's, stands on a muted line of its own in the menu's font, cut with an ellipsis.
-  An attached folder has Replace the folder… and Detach the folder under it, a project's folder nothing, since the project decides it, and a chat of an organization with a folder shows that folder; a chat in none of them reads "TeamRun's own folder for this chat", and without a project or an attached folder Attach a folder… stands there.
-  Until the organizations are read, a chat of an organization shows no folder there, only Attach a folder…, and the error when they can't be read.
+  Its menu is one list without lines or headings: the main folder, where the chat's teammates start, with the note Main after its name, then the extra folders, the scratch folder, Attach a folder… for a chat with no project and no attached folder, and Add a folder….
+  Each folder is a row of the kit, `nol-menu-item-row`: its name, its path on a muted line under it, and its actions as icon buttons at its end, each with a tooltip.
+  Every folder ends with Show in Finder, Show in File Explorer or Open containing folder, by system; before it an attached folder has Replace the folder… and Detach the folder, an extra folder Remove with its name, and the scratch folder Show contents…, while a project's folder has none, since the project decides it.
+  Choosing a folder's row shows it in its place, as its last action does, and choosing the scratch folder's row lists its contents.
+  A path inside the person's home folder starts with `~`, the row's tooltip has the whole path, and a name or path too long for the menu ends with an ellipsis before the actions.
+  The window learns the home folder from `DataFolder.homeFolder`, which it asks for when the menu first opens, and shows whole paths until it has it.
+  The scratch folder's row has its size and its number of items instead of a path, counted while the menu is open.
+  A missing folder's row says so after its name and is disabled, as is showing it, while Replace, Detach and Remove stay.
+  A chat of an organization with a folder shows that folder, and a chat in none of them reads "TeamRun's own folder for this chat".
+  Until the organizations are read, a chat of an organization shows no main folder, only Attach a folder…, and the error when they can't be read.
   The menu takes each path only from the field that says whose it is: the chat's `attachedFolder`, the project's root, the organization's `folder` or the chat's `ownFolder`, the folder TeamRun keeps for it, which Core answers with every chat that has no project.
   It never reads `Chat.folder` for this, since Core answers a detach with the folder the chat now works in there, which can be the organization's; a chat whose `ownFolder` the window doesn't have shows no folder.
-  The menu itself has the main folder's name and path as its description, so a screen reader reads a project's folder too, which has no action of its own.
-  After a separator, under Extra folders, it lists each extra folder the same way, with a muted close button at the end of its name line, brighter under the pointer, named `Remove <name> from chat`, which removes the folder and closes the menu.
-  An extra folder's path ends where its name can end, before the close button, so the button stands clear.
-  The menu is at most 32 rem wide, and narrower in a narrow window, so a long path is cut rather than widening it; a cut path shows its whole text in a tooltip.
-  After a separator come Add a folder… and, for the chat's default teammate's and its members' providers that don't take extra folders, a disabled line saying so with the ability's reason, muted and wrapped under Add's label, since a reason is a sentence.
-  The arrow keys move through Replace and Detach, or Attach, each close button and Add a folder… in that order.
-  A folder's line is no menu item: Replace, Detach and Attach name its name and path as their description, and each close button its path, so a screen reader says which folder an action acts on, as two folders of one name, such as `CONTEXT` and `context`, would otherwise read alike.
-  Replace asks first, through `ChatPlacement`, as the chat's own menu does.
+  The menu opens with its end edge at the button's, so it stays over the chat.
+  The menu is at most 32 rem wide, and narrower in a narrow window, so a long path is cut rather than widening it.
+  For the chat's default teammate's and its members' providers that don't take extra folders, the menu ends with a disabled line saying so with the ability's reason, muted and wrapped under Add's label, since a reason is a sentence.
+  Down and Up move through the rows and their actions in order, Right moves from a row into its actions, and Left moves back.
+  Each action has its folder's row as its description, so a screen reader says which folder it acts on, as two folders of one name, such as `CONTEXT` and `context`, would otherwise read alike.
+  Replace, Detach and Remove ask first, through `ChatPlacement`, wherever they are offered; the question names the folder and says that nothing in it is deleted.
 - A chat can have no project: its `projectId` is null, and it works in a folder of its own, `<data folder>/chats/<chat id>`, which Core makes with the chat and again before each send, wake and rewind, so a chat kept over a restart finds it.
   The folder starts with an empty Git root of its own, so a provider's or an agent's walk up from it stops there and never reaches a checkout around the data folder, and the busy check of a reply covers that folder exactly; TeamRun writes nothing in that Git.
   `ChatList` and `ChatListEmpty` with a null `projectId` list these chats, and `ChatFolderCount` counts the files in a chat's folder at any depth, leaving out its `.git`, reading the folder asynchronously so a large tree, such as one with a `node_modules`, doesn't hold up Core's other requests.
@@ -1254,7 +1258,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Every reply keeps the folder it starts in, a wake the provider runs ahead of the running reply too.
   A started reply from before the folder was kept counts as having run in the chat's current folder.
   An attached folder's checkpoints are known by `folder-` and the first 32 hex digits of the SHA-256 of its path, compared without case on Windows, so chats attached to one folder share them, as a project's chats do; a chat's delete, move or sweep removes only its own folder and that folder's checkpoints, never the attached folder or its checkpoints.
-  The chat's menu offers Attach a folder…, then Replace the folder…, which asks first, and Detach the folder; the tab's breadcrumb and the row's tooltip name the attached folder, and deleting such a chat says the folder and its files stay.
+  The chat's menu offers Attach a folder…, then Replace the folder… and Detach the folder, which both ask first; the tab's breadcrumb and the row's tooltip name the attached folder, and deleting such a chat says the folder and its files stay.
   A reply whose attached folder is missing, can't be read or doesn't answer fails before its provider starts, with a note that names the folder and says to restore it, attach another or detach it, or to check its drive or share.
   The migration `20261024190000_ProjectlessConversations` rebuilds `conversations` with a nullable `projectId` in its one transaction under deferred foreign keys, so every message, member, draft and reading position that points at a chat stays.
   The migration `20261025200000_ChatTitles` gives each chat still stored with the earlier default title "New conversation" the default title "New chat", edited or not, since `edited` also marks a chosen responder, a move and a teammate added or removed, in its row and in the change feed's payloads for it, with its update time kept, so it keeps its place and is still named after its first message.

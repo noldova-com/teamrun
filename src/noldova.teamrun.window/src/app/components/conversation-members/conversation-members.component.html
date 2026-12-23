@@ -68,7 +68,7 @@ LICENSE file in the root directory of this source tree.
 <button type="button" nol-icon-button class="nol-teamrun-add-member" [icon]="resources.addIcon" [label]="resources.addMemberLabel" [nolTooltip]="resources.addMemberLabel" [nolMenuTriggerFor]="addMenu"></button>
 <button type="button" class="nol-teamrun-folders" [class.nol-teamrun-folders-missing]="missingFolders().length > 0"
   [attr.aria-label]="foldersLabel()" [nolTooltip]="foldersTooltip()"
-  [nolMenuTriggerFor]="foldersMenu" #foldersTrigger (cdkMenuOpened)="readScratch()" (cdkMenuClosed)="leaveScratch()">
+  [nolMenuTriggerFor]="foldersMenu" [nolMenuAlignment]="end" (cdkMenuOpened)="readFolders()" (cdkMenuClosed)="leaveScratch()">
   <span class="nol-teamrun-folders-glyph material-symbols-rounded" aria-hidden="true">{{ foldersGlyph() }}</span>
   @if (attachedFolder(); as folder) {
     <span class="nol-teamrun-folders-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
@@ -78,70 +78,50 @@ LICENSE file in the root directory of this source tree.
   }
 </button>
 <ng-template #foldersMenu>
-  <nol-menu class="nol-teamrun-folders-menu" [attr.aria-describedby]="mainFolder() === null ? null : mainDescription">
+  <nol-menu class="nol-teamrun-folders-menu">
     @if (conversation(); as chat) {
-      @if (mainFolder() !== null || isFolderUnread(chat)) {
-        <nol-menu-group [label]="resources.mainFolderLabel">
-          @if (mainFolder(); as main) {
-            <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="main.isMissing">
-              <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-              <span class="nol-teamrun-folder-line">
-                <span class="nol-teamrun-folder-name" [id]="mainNameId" aria-hidden="true">{{ resources.formatFolderLine(main.name, main.isMissing) }}</span>
-              </span>
-              <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true" [nolTooltip]="main.path"
-                [nolTooltipTruncated]="true">{{ main.path }}</span>
-            </div>
-          }
-          @else if (organizations.loadError(); as error) {
-            <p class="nol-teamrun-folder-refusal" role="menuitem" aria-disabled="true">{{ error }}</p>
-          }
+      @if (mainFolder(); as main) {
+        <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-main-folder">
+          <button nol-menu-item [id]="mainRowId" [icon]="resources.attachFolderIcon" [label]="resources.formatFolderLine(main.name, main.isMissing)" [note]="resources.mainFolderNote"
+            [description]="shortPath(main.path)" [nolTooltip]="main.path" [disabled]="main.isMissing" (triggered)="showFolder(main.path, main.name)"></button>
           @if (chat.attachedFolder !== null) {
-            <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.attachFolder(chat)"></button>
-            <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.detachFolder(chat)"></button>
+            <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.replaceFolderIcon" [label]="resources.replaceFolderLabel" [nolTooltip]="resources.replaceFolderLabel"
+              [attr.aria-describedby]="mainRowId" (triggered)="placement.attachFolder(chat)"></button>
+            <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.removeGlyph" [label]="resources.detachFolderLabel" [nolTooltip]="resources.detachFolderLabel"
+              [attr.aria-describedby]="mainRowId" (triggered)="placement.detachFolder(chat)"></button>
           }
-          @else if (chat.projectId === null) {
-            <button nol-menu-item [label]="resources.attachFolderLabel" [attr.aria-describedby]="mainFolder() === null ? null : mainDescription"
-              (triggered)="placement.attachFolder(chat)"></button>
-          }
-        </nol-menu-group>
-        <nol-menu-separator />
+          <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.showFolderIcon" [label]="folderShowLabel" [nolTooltip]="folderShowLabel" [disabled]="main.isMissing"
+            [attr.aria-describedby]="mainRowId" (triggered)="showFolder(main.path, main.name)"></button>
+        </nol-menu-item-row>
+      }
+      @else if (folderError(); as error) {
+        <p class="nol-teamrun-folder-refusal" role="menuitem" aria-disabled="true">{{ error }}</p>
+      }
+      @for (folder of extraFolders(); track folder; let index = $index) {
+        <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-extra-folder">
+          <button nol-menu-item [id]="extraRowId(index)" [icon]="resources.attachFolderIcon" [label]="resources.formatFolderLine(folderNameOf(folder), isMissing(folder))"
+            [description]="shortPath(folder)" [nolTooltip]="folder" [disabled]="isMissing(folder)" (triggered)="showFolder(folder, folderNameOf(folder))"></button>
+          <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.removeGlyph" [label]="resources.formatRemoveFolderLabel(folderNameOf(folder))"
+            [nolTooltip]="resources.formatRemoveFolderLabel(folderNameOf(folder))" [attr.aria-describedby]="extraRowId(index)" (triggered)="placement.removeFolder(chat, folder)"></button>
+          <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.showFolderIcon" [label]="folderShowLabel" [nolTooltip]="folderShowLabel" [disabled]="isMissing(folder)"
+            [attr.aria-describedby]="extraRowId(index)" (triggered)="showFolder(folder, folderNameOf(folder))"></button>
+        </nol-menu-item-row>
       }
     }
-    @if (extraFolders().length > 0 && conversation(); as chat) {
-      <nol-menu-group [label]="resources.extraFoldersLabel">
-        @for (folder of extraFolders(); track folder; let index = $index) {
-          <div class="nol-teamrun-folder nol-teamrun-extra-folder" [class.nol-teamrun-missing-folder]="isMissing(folder)">
-            <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-            <span class="nol-teamrun-folder-line">
-              <span class="nol-teamrun-folder-name" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMissing(folder)) }}</span>
-              <button type="button" nol-icon-button nolMenuGroupAction class="nol-teamrun-folder-remove" [icon]="resources.removeGlyph"
-                [label]="resources.formatRemoveFolderLabel(folderNameOf(folder))" [nolTooltip]="resources.formatRemoveFolderLabel(folderNameOf(folder))"
-                [attr.aria-describedby]="extraPathId(index)" (triggered)="removeFolder(chat, folder)"></button>
-            </span>
-            <span class="nol-teamrun-folder-path" [id]="extraPathId(index)" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
-          </div>
-        }
-      </nol-menu-group>
-      <nol-menu-separator />
+    <nol-menu-item-row class="nol-teamrun-folder nol-teamrun-scratch-folder">
+      <button nol-menu-item [id]="scratchRowId" [icon]="resources.attachFolderIcon" [label]="resources.scratchFolderTitle" [description]="scratchLine()"
+        [nolTooltip]="scratchPath()" (triggered)="showScratch()"></button>
+      <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.folderContentsIcon" [label]="resources.scratchShowContentsLabel" [nolTooltip]="resources.scratchShowContentsLabel"
+        [attr.aria-describedby]="scratchRowId" (triggered)="showScratch()"></button>
+      <button type="button" nol-icon-button nolMenuItemAction [icon]="resources.showFolderIcon" [label]="folderShowLabel" [nolTooltip]="folderShowLabel" [disabled]="!hasScratch()"
+        [attr.aria-describedby]="scratchRowId" (triggered)="showFolder(scratchPath(), resources.scratchFolderTitle)"></button>
+    </nol-menu-item-row>
+    @if (attachableChat(); as chat) {
+      <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.attachFolderLabel" (triggered)="placement.attachFolder(chat)"></button>
     }
-    <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
-    <nol-menu-separator />
-    <nol-menu-group [label]="resources.scratchFolderTitle">
-      <div class="nol-teamrun-folder nol-teamrun-scratch-folder">
-        <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-        <span class="nol-teamrun-folder-line">
-          <span class="nol-teamrun-folder-name" [id]="scratchNameId" aria-hidden="true">{{ scratchLine() }}</span>
-        </span>
-        <span class="nol-teamrun-folder-path" [id]="scratchPathId" aria-hidden="true" [nolTooltip]="scratchPath()" [nolTooltipTruncated]="true">{{ scratchPath() }}</span>
-      </div>
-      <button nol-menu-item [label]="resources.scratchShowContentsLabel" [attr.aria-describedby]="scratchDescription" (triggered)="showScratch()"></button>
-      <button nol-menu-item [label]="folderShowLabel" [disabled]="!hasScratch()" [attr.aria-describedby]="scratchDescription" (triggered)="showScratchInFolder()"></button>
-    </nol-menu-group>
-    @if (refusals().length > 0) {
-      <nol-menu-separator />
-      @for (refusal of refusals(); track refusal) {
-        <p class="nol-teamrun-folder-refusal" role="menuitem" aria-disabled="true">{{ refusal }}</p>
-      }
+    <button nol-menu-item [icon]="resources.addIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
+    @for (refusal of refusals(); track refusal) {
+      <p class="nol-teamrun-folder-refusal" role="menuitem" aria-disabled="true">{{ refusal }}</p>
     }
   </nol-menu>
 </ng-template>

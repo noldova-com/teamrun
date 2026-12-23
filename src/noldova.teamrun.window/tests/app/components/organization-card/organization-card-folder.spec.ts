@@ -117,13 +117,13 @@ describe("OrganizationCardComponent's folder", () => {
     menuItem(Resources.detachFolderLabel).click();
     await ConfirmDialogPart.openedAsync();
     await ConfirmDialogPart.answerAsync(false);
-    const kept = context.count(MethodName.ChatFolderDetach);
+    const detached = context.count(MethodName.ChatFolderDetach);
     await choose(Resources.detachFolderLabel);
     await ConfirmDialogPart.openedAsync();
     await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(placeOf()?.attachedFolder).toBeNull());
 
-    expect(kept).toBe(0);
+    expect(detached).toBe(0);
     expect([before, after, opened]).toEqual([
       ["Alice works in its own folder", [Resources.moveToProjectLabel, Resources.attachFolderLabel]],
       ["Alice works in site", [Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel]],

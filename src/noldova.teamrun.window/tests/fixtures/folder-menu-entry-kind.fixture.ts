@@ -9,9 +9,7 @@
 import "@noldova/context.core";
 
 export enum FolderMenuEntryKind {
-  Caption = "Caption",
   Folder = "Folder",
-  Remove = "Remove",
-  Item = "Item",
-  Separator = "Separator"
+  Action = "Action",
+  Item = "Item"
 }
