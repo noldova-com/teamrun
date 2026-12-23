@@ -17,6 +17,13 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("HistoryComponent with an answered request", () => {
   let feed: OtherChatsFeed;
 
+  const openLineAsync = async (): Promise<void> => {
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".work-open")).toHaveLength(1));
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all(".nol-teamrun-answered")).toHaveLength(1));
+  };
+
   afterEach(() => feed.release());
 
   it.each([["30rem", ["npm test", "· in trails", "· Allowed once by you"]], ["29.9rem", ["npm test", "· Allowed once"]]])(
@@ -25,8 +32,7 @@ describe("HistoryComponent with an answered request", () => {
         ApprovalStatus.Pending, null, SampleData.timestamp, null).withDecision("yes", SampleData.timestamp);
       feed = new OtherChatsFeed(width).own("Build it.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });
       feed.context.answer(MethodName.ApprovalList, () => [answered.toJson()]);
-      await feed.openAsync();
-      await Wait.until(() => expect(feed.all(".nol-teamrun-answered")).toHaveLength(1));
+      await openLineAsync();
       const parts = [".nol-teamrun-answer-words", ".nol-teamrun-answer-where", ".nol-teamrun-answer-outcome"].map(t => Required.of(feed.all(t)[0]));
 
       expect(parts.filter(t => t.checkVisibility()).map(t => t.innerText.trim())).toEqual(shown);
@@ -51,14 +57,13 @@ describe("HistoryComponent with an answered request", () => {
       : pending.withRefusal(reason === ApprovalRefusal.Restricted ? "no" : null, SampleData.timestamp, reason);
     feed = new OtherChatsFeed("42rem").own("Check the tests.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });
     feed.context.answer(MethodName.ApprovalList, () => [answered.toJson()]);
-    await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".nol-teamrun-answered")).toHaveLength(1));
+    await openLineAsync();
     const outcome = Required.of(feed.all(".nol-teamrun-answer-outcome")[0]);
     expect(outcome.innerText.trim()).toBe(`· ${label}`);
     expect(outcome.scrollWidth).toBeLessThanOrEqual(outcome.clientWidth);
     Required.of(feed.all(".nol-teamrun-answered .nol-teamrun-answer-toggle")[0]).click();
-    await Wait.until(() => expect(feed.all(".nol-teamrun-answer-card")).toHaveLength(1));
-    const card = Required.of(feed.all(".nol-teamrun-answer-card")[0]);
+    await Wait.until(() => expect(feed.all("nol-teamrun-request-card")).toHaveLength(1));
+    const card = Required.of(feed.all("nol-teamrun-request-card")[0]);
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
     expect(card.innerText).toContain(explanation);
     expect(card.querySelector(".nol-permission-card-outcome-label")?.textContent?.trim()).toBe(label.split(" by ")[0]);

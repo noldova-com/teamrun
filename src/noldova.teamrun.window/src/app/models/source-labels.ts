@@ -24,7 +24,6 @@ export class SourceLabels {
     if (Object.isNull(chat))
       return Resources.sentChatGone;
     const ids = this.store.teammates().filter(t => t.name === name).map(t => t.id);
-    const place = OrganizationPlace.of(chat, ids, this.organizations.organizations());
-    return Object.isNull(place) ? Resources.formatSentChat(chat.title) : Resources.formatOrganizationPlace(place);
+    return OrganizationPlace.labelOf(chat, ids, this.organizations.organizations(), t => Resources.formatSentChat(t));
   }
 }

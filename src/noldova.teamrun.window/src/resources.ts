@@ -1497,6 +1497,8 @@ export class Resources {
   public static readonly answerLineFolderGlyph: IconName = "folder";
   public static readonly answerLineFolder: string = "Folder";
   public static readonly answerLineRunSuffix: string = "-run";
+  public static readonly waitingNoteAttribute: string = "data-nol-teamrun-note";
+  public static readonly focusedRequestLineSelector: string = `[${Resources.waitingNoteAttribute}]:focus-within`;
   public static readonly answeredRunAttribute: string = "data-nol-teamrun-run";
   public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
@@ -1518,6 +1520,7 @@ export class Resources {
   public static readonly answeredAllowed: string = "Allowed";
   public static readonly answeredDenied: string = "Denied";
   public static readonly answeredRequest: string = "request";
+  public static readonly tallyDeniedByTeamRun: string = "denied by TeamRun";
   public static readonly answeredNouns: Readonly<Record<ApprovalKind, string>> = {
     [ApprovalKind.Command]: "command",
     [ApprovalKind.FileChange]: "file change",
@@ -3448,6 +3451,10 @@ export class Resources {
     const counted = `${count} ${noun}s`;
     const [only, ...others] = outcomes.keys();
     return others.length === 0 ? `${counted} ${only}` : `${counted}: ${[...outcomes].map(([outcome, times]) => `${times} ${outcome}`).join(", ")}`;
+  }
+
+  public static formatRequestTally(answers: ReadonlyMap<string, number>): string {
+    return [...answers].map(([answer, count], index) => index > 0 ? `${count} ${answer}` : `${count} ${Resources.answeredRequest}${count === 1 ? String.empty : "s"} ${answer}`).join(", ");
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
