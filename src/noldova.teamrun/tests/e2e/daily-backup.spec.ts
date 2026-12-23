@@ -89,6 +89,7 @@ test("the daily backup shows when it was made, and restores the chats when the d
   await dialog.getByRole("button", { name: "Restore", exact: true }).click();
 
   await expect(card).toHaveCount(0, { timeout: 120_000 });
+  await damaged.getByRole("tree", { name: "Chats" }).getByRole("treeitem").click();
   await expect(damaged.getByText("Kept in the backup").first()).toBeVisible({ timeout: 60_000 });
   expect(countAnswered()).toBe(2);
   await shootAsync(damaged, "restored", "light");

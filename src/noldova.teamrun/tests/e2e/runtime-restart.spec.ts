@@ -33,7 +33,7 @@ test("a message that came while the runtime was gone shows in the window that st
   }, { held, sent });
   await expect.poll(() => existsSync(held), TeamRunApp.pollOf(10_000)).toBe(true);
   TeamRunApp.stopAlive(app.runtimeProcesses());
-  const answer = app.run(["teamrun", "send", chatId, `${CodexDouble.REPLY_PREFIX}Sent meanwhile`]);
+  const answer = app.run(["teamrun", "send", chatId, "--teammate", "Codex", `${CodexDouble.REPLY_PREFIX}Sent meanwhile`]);
   writeFileSync(sent, "");
   await holding;
 
