@@ -61,7 +61,7 @@
 @container nol-teamrun-work (width >= 60rem) {
   :host {
     align-items: center;
-    min-height: 1.5rem;
+    min-height: var(--nol-row-height);
   }
 
   .icon {

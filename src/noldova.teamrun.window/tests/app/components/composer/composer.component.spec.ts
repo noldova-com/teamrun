@@ -10820,7 +10820,7 @@ describe("ComposerComponent", () => {
         expect(getComputedStyle(glyph()).color).toBe(colorBefore);
     });
 
-    it("outlines the permission button in the border color, with its glyph and label muted, a quarter step by half a step inside", async () => {
+    it("outlines the permission button in the border color, with its glyph and label muted, at the kit's button height and padding", async () => {
       withModes();
       await show();
       const access = part(".nol-teamrun-composer-access");
@@ -10830,7 +10830,7 @@ describe("ComposerComponent", () => {
       expect(style.borderTopStyle).toBe("solid");
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), border());
       AppearanceFixture.expectPixels(glyph.left - box(access).left, border() + AppearanceFixture.measureLook("button-padding"));
-      AppearanceFixture.expectPixels(Number.parseFloat(style.paddingTop), space(1));
+      AppearanceFixture.expectPixels(box(access).height, AppearanceFixture.measureLook("button-height"));
       if (forcedColors !== "active") {
         expect(style.borderTopColor).toBe(colorOf("border"));
         expect(style.color).toBe(colorOf("text-muted"));

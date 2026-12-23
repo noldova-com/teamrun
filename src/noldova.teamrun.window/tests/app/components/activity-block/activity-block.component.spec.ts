@@ -26,6 +26,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
@@ -1016,7 +1017,7 @@ describe("ActivityBlockComponent", () => {
       AppearanceFixture.expectPixels(box(rows[2]!).height, box(rows[1]!).height);
     });
 
-    it("stacks the compact rows space-1 apart with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the label type and commands in code type", async () => {
+    it("stacks the compact rows at the kit's row height and gap with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the label type and commands in code type", async () => {
       const fixture = render(new ReplyExpansion(), steps, true);
       await fixture.whenStable();
       const element = fixture.nativeElement as HTMLElement;
@@ -1025,7 +1026,7 @@ describe("ActivityBlockComponent", () => {
       for (const [index, row] of rows.entries()) {
         const [glyph, title] = [row.querySelector(".step-glyph")!, row.querySelector(".step-title")!];
         const [line, icon] = [AppearanceFixture.measureLook("line-label"), AppearanceFixture.measureLook("icon")];
-        AppearanceFixture.expectPixels(box(row).height, Math.max(line, icon));
+        RowSize.expectHeight(row);
         AppearanceFixture.expectPixels(box(title).height, line);
         AppearanceFixture.expectPixels(box(glyph).width, icon);
         AppearanceFixture.expectPixels(box(glyph).left, box(element.querySelector(".summary")!).left);
@@ -1034,7 +1035,7 @@ describe("ActivityBlockComponent", () => {
         expect(getComputedStyle(row).borderTopWidth).toBe("0px");
         expect(getComputedStyle(row).borderBottomWidth).toBe("0px");
         if (index > 0)
-          AppearanceFixture.expectPixels(box(row).top - box(rows[index - 1]!).bottom, space(1));
+          RowSize.expectGap(rows[index - 1]!, row);
       }
       AppearanceFixture.expectPixels(box(element.querySelector(".summary")!).top - box(element).top, space(2));
       AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2));

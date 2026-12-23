@@ -15,6 +15,7 @@ import { FileSaveOutcome, WindowPartTokens } from "@noldova/desktop.window";
 import { PageAuthor, PageRequest, type PageView } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { PageDocumentComponent } from "../../../../../src/app/components/pages/page-document/page-document.component";
@@ -24,6 +25,7 @@ import { EmulatedMediaFixture } from "../../../../fixtures/emulated-media.fixtur
 import { PagesWindow, PagesWindowContext } from "../../../../fixtures/pages-window.fixture";
 import type { RecordingWebView } from "../../../../fixtures/recording-web-view.fixture";
 import { Required } from "../../../../fixtures/required.fixture";
+import { RowSize } from "../../../../fixtures/row-size.fixture";
 import { Wait } from "../../../../fixtures/wait.fixture";
 
 describe("PageDocumentComponent", () => {
@@ -105,6 +107,16 @@ describe("PageDocumentComponent", () => {
       last === undefined || toolbar === undefined ? null : toolbar.right - last.right]).toEqual([2.5 * rem(), 0.375 * rem(), 0.375 * rem()]);
     expect(opened.host).toBe(element().querySelector(".nol-teamrun-page-view"));
     expect(opened.bounds).toEqual({ x: 0, y: Math.round(2.5 * rem()), width: Math.round(40 * rem()), height: Math.round(27.5 * rem()) });
+  });
+
+  it("draws the page's title in the toolbar at the kit's row height with the row's corners", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await openAsync();
+    const title = Required.of(element().querySelector(".nol-teamrun-page-title"));
+
+    RowSize.expectHeight(title);
+    RowSize.expectCorners(title);
   });
 
   it("says the page couldn't be opened when it went elsewhere and can't be taken back", async () => {
@@ -880,7 +892,7 @@ describe("PageDocumentComponent", () => {
       const authorsText = element().querySelector<HTMLElement>(".nol-teamrun-page-authors");
       const isCut = (text: HTMLElement | null): boolean => text !== null && text.scrollWidth > text.clientWidth;
 
-      AppearanceFixture.expectPixels(field.height, 1.875 * rem());
+      AppearanceFixture.expectPixels(field.height, AppearanceFixture.measureLook("row-height"));
       AppearanceFixture.expectPixels(field.top + field.height / 2, box(".nol-teamrun-page-toolbar").top + 1.25 * rem());
       AppearanceFixture.expectPixels(name.top + name.height / 2, field.top + field.height / 2);
       AppearanceFixture.expectPixels(authors.top + authors.height / 2, field.top + field.height / 2);
@@ -889,7 +901,7 @@ describe("PageDocumentComponent", () => {
       AppearanceFixture.expectPixels(field.left - box("button[data-action=reload]").right, 0.375 * rem() + 0.125 * rem());
       expect(authors.right).toBeLessThanOrEqual(field.right - 0.625 * rem() + 1);
       expect([isCut(nameText), isCut(authorsText) ? nameText?.clientWidth : 0]).toEqual([width === 16, 0]);
-      expect(getComputedStyle(element().querySelector(".nol-teamrun-page-title") ?? element()).borderRadius).toBe(`${token("radius-small")}px`);
+      expect(getComputedStyle(element().querySelector(".nol-teamrun-page-title") ?? element()).borderRadius).toBe(`${AppearanceFixture.measureLook("row-radius")}px`);
       if (forcedColors === "none")
         expect(getComputedStyle(element().querySelector(".nol-teamrun-page-title") ?? element()).backgroundColor)
           .toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "window"));
