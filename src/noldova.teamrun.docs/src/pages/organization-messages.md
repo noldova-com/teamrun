@@ -107,6 +107,8 @@ Once every request is answered, or withdrawn, the line's hand turns into an info
 
 ![A line in the manager's chat with Bob, the time and the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
 
+![Bob’s npm test request marked Denied by TeamRun, with the card explaining that the permission mode does not allow the command](/screenshots/organization-denied.png)
+
 ![Two answered requests to send keys under a line that counts them, which say Keys hidden: an allowed one names the terminal Build, and a denied one says a terminal](/screenshots/organization-keys-hidden.png)
 
 ## Organization chats
