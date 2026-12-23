@@ -23,6 +23,13 @@ describe("WorkRun", () => {
   const said = new WorkEntry("m1:1", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty, "Check the links.");
   const followed = new WorkEntry("m2:0", WorkEntryKind.From, follower, SampleData.timestamp, "1 message from Bob", String.empty, "The links work.");
 
+  it("opens the entry with the word rather than a longer word that contains it", () => {
+    const earlier = new WorkEntry("m1:2", WorkEntryKind.From, asked, SampleData.timestamp, "Bob", String.empty, "Other");
+    const run = new WorkRun(asked, [asked], [earlier, said]);
+
+    expect(run.entryHolding(["m1"], null, " the ")?.key).toBe("m1:1");
+  });
+
   it("sorts a line's entries into messages from other chats, sent messages, commands, empty replies, notes and notices", () => {
     expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Empty", "Note", "Notice"]);
   });

@@ -11,22 +11,35 @@ import { lstat, opendir } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
+import { ErrorCode } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
+import type { ITimer } from "../../interfaces/i-timer.js";
 import { Resources } from "../../resources.js";
+import { NodeTimer } from "../node-timer.js";
 
 export class ScratchMeter {
+  private readonly timer: ITimer;
   private last: Promise<void> = Promise.resolve();
+  private reads: number = 0;
+
+  public constructor(timer: ITimer = new NodeTimer()) {
+    this.timer = timer;
+  }
 
   public async measureAsync(path: string, signal?: AbortSignal): Promise<number> {
     const { promise, resolve } = Promise.withResolvers<void>();
     const before = this.last;
     this.last = promise;
     await before;
+    const ended = new AbortController();
+    const stop = Object.isUndefined(signal) ? ended.signal : AbortSignal.any([signal, ended.signal]);
     try {
-      signal?.throwIfAborted();
-      return await ScratchMeter.countAsync(path, signal);
+      stop.throwIfAborted();
+      return await Promise.race([this.countAsync(path, stop), this.failOnceStuckAsync(stop)]);
     }
     finally {
+      ended.abort();
       resolve();
     }
   }
@@ -72,7 +85,16 @@ export class ScratchMeter {
       await takeAsync(names);
   }
 
-  private static async countAsync(path: string, signal: AbortSignal | undefined): Promise<number> {
+  private async failOnceStuckAsync(signal: AbortSignal): Promise<never> {
+    let before: number;
+    do {
+      before = this.reads;
+      await this.timer.delayAsync(Resources.scratchStuckTime, signal);
+    } while (this.reads !== before);
+    throw new ServiceException(ErrorCode.Unavailable, Resources.scratchCountStuck, []);
+  }
+
+  private async countAsync(path: string, signal: AbortSignal): Promise<number> {
     const root = await ScratchMeter.statAsync(path);
     if (Object.isNull(root))
       return 0;
@@ -83,7 +105,8 @@ export class ScratchMeter {
     for (let folder = folders.pop(); !Object.isUndefined(folder); folder = folders.pop()) {
       const current = folder;
       await ScratchMeter.readNamesAsync(current, async names => {
-        signal?.throwIfAborted();
+        signal.throwIfAborted();
+        this.reads++;
         await Promise.all(names.map(async name => {
           const item = join(current, name);
           const stats = await ScratchMeter.statAsync(item);

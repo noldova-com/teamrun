@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
     @if (scratch(); as folder) {
       <div class="nol-teamrun-scratch-place">
         <span class="nol-teamrun-scratch-path" [nolTooltip]="folder.path" [nolTooltipTruncated]="true">{{ folder.path }}</span>
-        <button type="button" nol-button class="nol-teamrun-scratch-show" [variant]="secondary" [disabled]="!folder.exists" (click)="show(folder.path)">{{ showLabel }}</button>
+        <button type="button" nol-button class="nol-teamrun-scratch-show" [variant]="text" [disabled]="!folder.exists" (click)="show(folder.path)">{{ showLabel }}</button>
       </div>
     }
     @if (runningNote(); as message) {

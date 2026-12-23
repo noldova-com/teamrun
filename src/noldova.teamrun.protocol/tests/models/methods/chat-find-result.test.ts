@@ -31,10 +31,10 @@ export class ChatFindResultTests {
   }
 
   @TestMethod
-  public trimsTheQueryKeepsABlankOneAndRoundTripsTheParams(): void {
+  public keepsOuterSpacesAndRoundTripsAllBlankTextAsEmpty(): void {
     const params = ChatFindParams.fromJson({ query: "  term ", limit: 5 });
 
-    Assert.areEqual(JSON.stringify({ query: "term", limit: 5 }), JSON.stringify(params.toJson()));
+    Assert.areEqual(JSON.stringify({ query: "  term ", limit: 5 }), JSON.stringify(params.toJson()));
     Assert.areEqual("", new ChatFindParams(" ", 1).query);
   }
 

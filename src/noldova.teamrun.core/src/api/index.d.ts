@@ -32,6 +32,7 @@ import type {
   ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
+  ApprovalRefusal,
   ApprovalOption,
   HiddenRequest,
   ApprovalQuestion,
@@ -1781,6 +1782,20 @@ export interface IProjectsService {
   readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
 
   /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+
+  /**
    * Finds a project by id.
    * @param projectId The project id.
    * @param transaction The transaction to read in, or none.
@@ -2266,16 +2281,18 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds chats for the window's search: with a blank text the latest updated, else those whose title contains it
    * (case-insensitively for ASCII), the latest updated first, each with its teammates' names, and how many match in all.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    */
-  searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -3283,7 +3300,7 @@ export interface IChatEngine {
    * draw, link, save or store the path, no folder has a file at it, naming every path tried,
    * or `ProjectImageReader` refuses the file, such as a missing file or one whose bytes aren't an
    * image, read within the project folder or, for a stored copy, within the `images` folder; `ErrorCode.TooLarge` above
-   * `maximumAttachmentReadBytes`.
+   * `maximumAttachmentReadBytes`; `ErrorCode.Unavailable`, naming the file, when its folder's drive doesn't answer in time.
    */
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
 
@@ -5689,28 +5706,28 @@ export declare class Resources {
   /** The log line for a reclaim that made the search index again. */
   public static readonly messageTextRemade: string;
   /**
-   * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
+   * Reads the next batch below an exclusive rowid. Returns its oldest rowid as `id`, rows read as `position`,
+   * matching rowids as `foundRows` and their number as `count`. Takes a GLOB pattern, rowid and batch size.
    */
-  public static readonly selectMessagesMatching: string;
+  public static readonly selectSearchStep: string;
   /**
-   * Counts the messages whose text matches an FTS5 phrase, at most a limit, as `count`.
+   * Reads the matching messages and chats for a JSON array of rowids, newest first, up to the remaining result limit.
    */
-  public static readonly countMessagesMatching: string;
+  public static readonly selectSearchHits: string;
   /**
-   * Selects, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, each with its chat's
-   * JSON as `chat`, the last saved first by the index's rowid, at most a limit; for a text shorter than a trigram, which the index
-   * can't match.
+   * Number of rows in the first batch of a search.
    */
-  public static readonly selectMessagesContaining: string;
+  public static readonly firstSearchStepRows: number;
   /**
-   * Counts, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, at most a limit, as
-   * `count`.
+   * Maximum rows per batch as the search adapts to the time each read takes.
    */
-  public static readonly countMessagesContaining: string;
-  /**
-   * Counts the last saved index rows, at most a limit, as `count`.
-   */
-  public static readonly countLatestIndexed: string;
+  public static readonly maximumSearchStepRows: number;
+  /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
+  public static readonly selectEdgeStep: string;
+  /** Reads a batch of phrase rowids below a cursor, newest first. */
+  public static readonly selectPhraseStep: string;
+  /** Returns 1 as count when an older index row remains, otherwise 0. */
+  public static readonly hasEarlierIndexRow: string;
   /**
    * Selects the latest updated chats, at most a limit.
    */
@@ -5719,14 +5736,8 @@ export declare class Resources {
    * Counts every chat, as `count`.
    */
   public static readonly countChats: string;
-  /**
-   * Selects the chats whose title matches a LIKE pattern, the latest updated first, at most a limit.
-   */
-  public static readonly selectChatsByTitleLimited: string;
-  /**
-   * Counts the chats whose title matches a LIKE pattern, as `count`.
-   */
-  public static readonly countChatsByTitle: string;
+  /** Reads a batch of chats below a rowid, with their rowid as id and 1 as count when the title matches. */
+  public static readonly selectTitleStep: string;
   /**
    * Selects the names of a chat's teammates, in the order they joined.
    */
@@ -5736,6 +5747,8 @@ export declare class Resources {
    * index's text.
    */
   public static readonly trigramLength: number;
+  /** Maximum UTF-8 bytes in a search pattern accepted by SQLite GLOB. */
+  public static readonly maximumSearchPatternBytes: number;
   /**
    * The most index rows a text shorter than a trigram reads, the last saved: 2,000, so its answer stays in the tens of
    * milliseconds whatever the history's size; past them its result is `capped`.
@@ -6525,7 +6538,7 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title matches a LIKE pattern, the latest first.
+   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
    */
   public static readonly selectChatsByTitle: string;
   /**
@@ -6543,21 +6556,9 @@ export declare class Resources {
   public static readonly foundRowsColumn: string;
   /**
    * Selects the message updated last in a chat, among the found rowids, that has a `Text` detail matching a GLOB pattern on its own: the
-   * chat's id, the rowids as a JSON array, and the pattern.
+   * chat's id, the rowids as a JSON array, and the pattern. Each detail is padded with a space at each end.
    */
   public static readonly selectLatestHolding: string;
-  /**
-   * The characters a LIKE pattern escapes: the backslash, the percent sign, the underscore.
-   */
-  public static readonly likeEscapePattern: RegExp;
-  /**
-   * The LIKE escape character: a backslash.
-   */
-  public static readonly likeEscapePrefix: string;
-  /**
-   * The LIKE wildcard: a percent sign.
-   */
-  public static readonly likeWildcard: string;
   /**
    * The GLOB wildcard: an asterisk.
    */
@@ -7112,13 +7113,21 @@ export declare class Resources {
    */
   public static readonly scratchNameInvalid: string;
   /**
-   * How many items of a scratch folder are read at a time: 8.
+   * How many items of a scratch folder are read at a time: 256.
    */
   public static readonly scratchReadsAtOnce: number;
   /**
    * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
    */
   public static readonly scratchSizeKeptTime: number;
+  /**
+   * How long a count waits for a disk that answers nothing before it fails, in milliseconds: 30,000.
+   */
+  public static readonly scratchStuckTime: number;
+  /**
+   * The failure of a count whose disk answered nothing for that long.
+   */
+  public static readonly scratchCountStuck: string;
   /**
    * The preference that keeps the cleanup rules: `scratchRules`.
    */
@@ -8874,6 +8883,11 @@ export declare class Resources {
   public static formatPictureSizesNotKept(chatId: string, failureKind: string): string;
 
   /**
+   * Composes the refusal of a reply's image whose folder's drive didn't answer in time.
+   */
+  public static formatWrittenImageUnanswered(path: string): string;
+
+  /**
    * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
    * @param chatId The chat.
    * @param failureKind The kind of the failure.
@@ -9425,12 +9439,6 @@ export declare class Resources {
    */
   public static formatChangesNotCompared(replyId: string, failureKind: string): string;
 
-  /**
-   * Renders a query as a case-insensitive LIKE pattern with its wildcards escaped.
-   * @param query The text to find.
-   * @returns The pattern.
-   */
-  public static formatLikePattern(query: string): string;
 
   /**
    * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
@@ -9521,7 +9529,7 @@ export declare class Resources {
 
   /**
    * Renders a text as a GLOB pattern that finds it anywhere, each character that folds with others as a bracket of its fold class,
-   * and each GLOB special in brackets, so it matches case-insensitively as the trigram index does.
+   * and each GLOB special in brackets. An outer space matches a space, CR or LF, including padding at the ends of the text.
    * @param query The text to find.
    * @returns The pattern.
    */
@@ -12670,6 +12678,41 @@ export declare class FolderProbe {
    * @throws Error what the read throws that is no file system error, such as a fault in the reader.
    */
   public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+}
+
+/**
+ * Counts the steps a file read has ended, so its reader's caller can tell a slow drive from one that doesn't answer.
+ */
+export declare class ReadProgress {
+  /**
+   * How many steps have ended.
+   */
+  public get steps(): number;
+  /**
+   * Counts one more ended step.
+   */
+  public advance(): void;
+  /**
+   * Waits for a step and counts it once it ends well.
+   * @param step The step.
+   * @returns What the step gave.
+   * @throws Error what the step throws, as it is and uncounted.
+   */
+  public afterAsync<T>(step: Promise<T>): Promise<T>;
 }
 
 /**
@@ -12709,10 +12752,11 @@ export declare class FileWithin {
    * folder, and at most `Resources.maximumLinkHops` of them.
    * @param root The folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended; nobody is told by default.
    * @returns The file's real path, or `null` when the path leads outside, to anything but a regular file, or can't be read.
    * @throws Error what a file call throws that is no file system error.
    */
-  public static findAsync(root: string, path: string): Promise<string | null>;
+  public static findAsync(root: string, path: string, progress?: ReadProgress): Promise<string | null>;
   /**
    * Tells whether a path lies in a folder by the two paths alone.
    * @param folder The folder.
@@ -12952,6 +12996,20 @@ export declare class ProjectsService implements IProjectsService {
    * @throws Error what the read throws that is no file system error.
    */
   public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
 
   /**
    * Finds a project by id.
@@ -13288,8 +13346,8 @@ export declare class ChatsService implements IChatsService {
   public setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Finds the conversations whose title contains a text, with SQLite's `LIKE`, or whose messages do, through the `messageText` index as
-   * `searchMessagesAsync` reads it, a text of fewer than 3 characters in the last 2,000 index rows only: one hit per conversation, the title
+   * Finds the conversations whose title or messages contain the text. An outer space matches a space, a line break or a text edge.
+   * Even a short query looks through the entire index, with one hit per conversation, the title
    * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
    * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
@@ -13299,28 +13357,31 @@ export declare class ChatsService implements IChatsService {
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
   /**
-   * Finds chats for the window's search through SQLite's `LIKE` over each chat's title: with a blank text the latest updated
+   * Finds chats for the window's search by matching a GLOB against each padded title: with a blank text the latest updated
    * chats, else those whose title contains it, the latest updated first, at most the limit, each with the names of its
    * teammates in the order they joined, and a count of every chat that matches.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
-   * which indexes spaces as it does other characters, as one quoted phrase, so a
-   * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
+   * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
+   * Each batch reads the index in its own
+   * transaction and releases the connection between batches. An older row can change before its batch is read.
+   * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
-  public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -17135,7 +17196,7 @@ export declare class RequestDispatcher {
 }
 
 /**
- * Reads an image file inside a project folder, for a reply's written images.
+ * Reads an image file inside a project folder, for a reply's written images, off the caller's thread.
  */
 export declare class ProjectImageReader {
   /**
@@ -17143,25 +17204,27 @@ export declare class ProjectImageReader {
    * The file is opened without blocking, read whole, and judged by its content; a file that changes while it is read is refused.
    * @param rootPath The project folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended, the bytes at most 1 MiB a call; nobody is told by default.
    * @returns The file's name, media type, size and base64 bytes.
    * @throws ServiceException `ErrorCode.NotFound` for a relative path, a path or link that leads outside the folder, a file that is gone,
    * changed or not a regular file, or one that is not a PNG, JPEG, GIF or WebP image; `ErrorCode.TooLarge` above `maximumAttachmentReadBytes`;
    * any error a file call raises that is not the file system's, as it is.
    */
-  public static read(rootPath: string, path: string): AttachmentContent;
+  public static readAsync(rootPath: string, path: string, progress?: ReadProgress): Promise<AttachmentContent>;
   /**
-   * Reads an image file as `read` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
+   * Reads an image file as `readAsync` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
    * @param rootPath The folder the file must lie inside.
    * @param path The file's absolute path.
    * @param copies Where a copy of the checked bytes is kept and shared, or `null` to share the file itself, for a file already in the data folder.
+   * @param progress Counts each file call that ended, as `readAsync` does.
    * @returns The file's name, media type and size, and the path to share: the copy's, or the file's real path.
-   * @throws ServiceException as `read` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
+   * @throws ServiceException as `readAsync` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
    */
-  public static share(rootPath: string, path: string, copies: SharedImages | null): MessageAttachment;
+  public static shareAsync(rootPath: string, path: string, copies: SharedImages | null, progress?: ReadProgress): Promise<MessageAttachment>;
 }
 
 /**
- * Keeps the copies of written images that `ProjectImageReader.share` shares with a window's page, in one folder of the data folder.
+ * Keeps the copies of written images that `ProjectImageReader.shareAsync` shares with a window's page, in one folder of the data folder.
  * Each copy is named by the SHA-256 of its bytes and its kind's extension, so two different images never share a name, and an image shared
  * again reuses its copy. A copy is in use until a share's lifetime after it was written or last shared, and is never removed while in use.
  */
@@ -19877,7 +19940,12 @@ export declare class ScratchActivity {
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */
 export declare class ScratchMeter {
-  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  /** Creates a meter that waits by a timer, Node's own unless another is given. */
+  public constructor(timer?: ITimer);
+  /**
+   * Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing.
+   * A count whose disk answers nothing for 30 seconds fails with `Unavailable`, and the next one starts.
+   */
   public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
   /** Reads what is at a path, a link itself, or `null` when it can't be read. */
   public static statAsync(path: string): Promise<Stats | null>;
@@ -20953,6 +21021,10 @@ export declare class ModeGate {
  */
 export declare class ModeGateVerdict {
   /**
+   * The reason to record when this verdict refuses an approval.
+   */
+  public readonly refusalReason: ApprovalRefusal;
+  /**
    * The refusal, or `null` when the item passes.
    */
   public readonly refusal: string | null;
@@ -20970,8 +21042,9 @@ export declare class ModeGateVerdict {
    * @param refusal The refusal, or `null` when the item passes.
    * @param stops Whether the refusal stops the run.
    * @param generation The generation the check read, or empty when nothing was checked.
+   * @param refusalReason The reason to record for a refusal, by default a mode change.
    */
-  public constructor(refusal: string | null, stops: boolean, generation?: string);
+  public constructor(refusal: string | null, stops: boolean, generation?: string, refusalReason?: ApprovalRefusal);
 }
 
 /**

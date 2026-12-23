@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type ApprovalQuestion, ApprovalStatus, ErrorCode, Event, EventName, type Message,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type ApprovalQuestion, type ApprovalRefusal, ApprovalStatus, ErrorCode, Event, EventName, type Message,
   MessageSendParams,
   PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, type ProviderMode, type QuestionAnswer } from "@noldova/teamrun.protocol";
 
@@ -106,13 +106,13 @@ export class PermissionAsks {
       return approval;
     while (PermissionAsks.hasMoved(reply, verdict))
       verdict = await judgeAsync();
-    const refused = !Object.isNull(verdict) && !Object.isNull(verdict.refusal);
-    const decided = refused && approval.status === ApprovalStatus.Approved ? PermissionAsks.refusedOf(approval) : approval;
+    const reason = Object.isNull(verdict) || Object.isNull(verdict.refusal) ? null : verdict.refusalReason;
+    const decided = !Object.isNull(reason) && approval.status === ApprovalStatus.Approved ? PermissionAsks.refusedOf(approval, reason) : approval;
     if (decided !== approval)
       await this.approvals.updateAsync(decided);
     this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
     const run = this.state.runs.get(decided.messageId);
-    const delivered = refused ? PermissionAsks.denialOf(decided) : asked;
+    const delivered = Object.isNull(reason) ? asked : PermissionAsks.denialOf(decided);
     if (Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id)) {
       if (Object.isNull(delivered))
         run.withdraw(decided.id);
@@ -139,7 +139,7 @@ export class PermissionAsks {
       const refused = !Object.isNull(verdict) && !Object.isNull(verdict.refusal);
       const waits = approval.status === ApprovalStatus.Pending;
       if (refused && !(waits && this.state.runs.get(approval.messageId)?.hasDecision(approval.id) === true))
-        return new DecidedApproval(waits ? PermissionAsks.refusedOf(approval) : approval, null, true);
+        return new DecidedApproval(waits ? PermissionAsks.refusedOf(approval, verdict.refusalReason) : approval, null, true);
       if (!waits)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalNotPending(approval.id), [approval.id]);
       if (!approval.options.some(t => t.id === params.optionId))
@@ -152,7 +152,7 @@ export class PermissionAsks {
       this.requireDecision(approval);
       if (PermissionAsks.hasMoved(reply, verdict))
         return null;
-      const decision = refused ? PermissionAsks.refusedOf(approval)
+      const decision = refused ? PermissionAsks.refusedOf(approval, verdict.refusalReason)
         : approval.withDecision(params.optionId, new Date().toISOString(), PermissionAsks.keptAnswers(approval, params));
       await this.approvals.updateAsync(decision, transaction);
       return new DecidedApproval(decision, null);
@@ -347,10 +347,9 @@ export class PermissionAsks {
     return !Object.isUndefined(reply) && !Object.isNull(verdict) && Object.isNull(verdict.refusal) && reply.modeGeneration !== verdict.generation;
   }
 
-  private static refusedOf(approval: Approval): Approval {
+  private static refusedOf(approval: Approval, reason: ApprovalRefusal): Approval {
     const denial = PermissionAsks.denialOf(approval);
-    const now = new Date().toISOString();
-    return Object.isNull(denial) ? approval.withCancellation(now) : approval.withDecision(denial.optionId, now);
+    return approval.withRefusal(denial?.optionId ?? null, new Date().toISOString(), reason);
   }
 
   private static denialOf(approval: Approval): ApprovalDecideParams | null {
