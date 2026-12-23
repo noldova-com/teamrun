@@ -53,7 +53,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
   const asked = (): OtherChatsFeed => feed.own("Check the release.", 0)
     .put(1, "m0", [command(0), text(1, "The checks run.")], MessageStatus.Completed, 0);
   const checked = (sequence: number, words: string, status: MessageStatus = MessageStatus.Completed, kind: string = "command"): OtherChatsFeed =>
-    feed.put(sequence, "m1", [woken(`Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
+    feed.put(sequence, "m1", [woken(kind === "reminder" ? at : `Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
   const shown = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
     .filter(t => t.getBoundingClientRect().height > 0).map(t => t.textContent.trim());
   const bright = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
@@ -95,6 +95,14 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       text(1, "The build needs a fix.")], MessageStatus.Completed, 2).openAsync();
 
     expect(named().join()).toContain("2 background commands · 1 sub-agent · 1 failed");
+  });
+
+  it("counts the reminders that started replies apart from the commands", async () => {
+    asked();
+    checked(2, "The runs passed.", MessageStatus.Completed, "reminder");
+    await checked(3, "The tests pass.").openAsync();
+
+    expect(named().join()).toContain("1 background command · 1 reminder");
   });
 
   it("starts a new name row at the person's next message, and keeps every reply's last text under both", async () => {

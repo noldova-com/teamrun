@@ -8,8 +8,9 @@
 
 
 import "@noldova/context.core";
-import { type ApprovalAsk, type ITurnListener, type MovableCommand, type QuestionAsk, type SharedMcpFailure, type SteerOutcome, type TaskEnd, type TaskStart,
-  type TurnDetail, type TurnResult, type TurnRetry, type TurnStart, type TurnSteer, type TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
+import { type ApprovalAsk, type ITurnListener, type MovableCommand, type QuestionAsk, type ReminderReport, type SharedMcpFailure, type SteerOutcome,
+  type TaskEnd, type TaskStart, type TurnDetail, type TurnResult, type TurnRetry, type TurnStart, type TurnSteer, type TurnTools, type TurnWake,
+  WakeTurn } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
 import type { ClaudeDiagnostics } from "./claude-diagnostics.js";
@@ -98,6 +99,10 @@ export class ClaudeHiddenWake extends WakeTurn {
   public override onPlanReturned(): void {
     if (!Object.isUndefined(this.#hidden.onPlanReturned))
       this.#hidden.onPlanReturned();
+  }
+
+  public override async onRemindersAsync(report: ReminderReport): Promise<void> {
+    await this.#hidden.onRemindersAsync?.(report);
   }
 
   public override onWorkingMode(mode: string): void {
