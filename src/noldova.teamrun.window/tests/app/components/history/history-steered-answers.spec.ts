@@ -68,7 +68,7 @@ describe("HistoryComponent with a message sent into the second reply under a nam
       const answer = boxOf(".nol-markdown-view", "Yes, short.");
       const first = boxOf(".nol-markdown-paragraph", "First part.");
       const second = boxOf(".nol-markdown-paragraph", "Second part.");
-      expect(first.top - answer.top).toBeCloseTo(second.bottom - first.bottom, 0);
+      expect(first.top - answer.bottom).toBeCloseTo(second.bottom - first.top - 2 * answer.height, 0);
     });
   });
 });
