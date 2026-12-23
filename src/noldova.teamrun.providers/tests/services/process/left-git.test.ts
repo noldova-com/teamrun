@@ -154,7 +154,7 @@ export class LeftGitTests {
 
   @TestMethod
   public async asksThroughTheSystemWhenGivenNoOtherWay(): Promise<void> {
-    const git = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], { stdio: "ignore" });
+    const git = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 60000)"], { stdio: "ignore", windowsHide: true });
     try {
       await once(git, "spawn");
       const exited = once(git, "exit");
