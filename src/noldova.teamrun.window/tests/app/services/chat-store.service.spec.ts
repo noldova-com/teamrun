@@ -2060,7 +2060,55 @@ describe("ChatStoreService", () => {
     expect(store.historyOf("c2")).toBeNull();
   });
 
-  it("lets go of a chat that is closed before it has loaded", async () => {
+  it("keeps a closed chat's messages while another place shows it, and reads them for a tab opened again right after", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    const tab = store.showConversation("c1");
+    const beside = store.showConversation("c1");
+    await store.conversationInView("c1");
+    const shown = store.historyOf("c1");
+    const pages = context.count(MethodName.MessagePage);
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    tab();
+    context.emit(EventName.MessageCreated, new Message("m5", "c1", 5, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+      SampleData.timestamp).toJson());
+    expect([store.historyOf("c1") === shown, heldOf("c1").at(-1)?.id, context.count(MethodName.MessagePage)]).toEqual([true, "m5", pages]);
+
+    beside();
+    expect(store.historyOf("c1")).toBeNull();
+    const again = store.showConversation("c1");
+    await store.conversationInView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+    expect([heldOf("c1").at(-1)?.id, context.count(MethodName.MessagePage)]).toEqual(["m4", pages + 1]);
+    again();
+  });
+
+  it("keeps the reading place and the opened steps of a closed chat for its next tab", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    const tab = store.showConversation("c1");
+    await store.conversationInView("c1");
+    const controls = new MessageControlState();
+    controls.chooseStep(0, true);
+    store.rememberMessageControls("m4", controls);
+    store.rememberPosition("c1", new ReadingPosition("m1", 1, 40));
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    tab();
+    expect(store.historyOf("c1")).toBeNull();
+    const again = store.showConversation("c1");
+    await store.conversationInView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+
+    expect(store.pendingPositionOf("c1")).toEqual(new ReadingPosition("m1", 1, 40));
+    expect(store.messageControlsOf("c1", "m4")).toBe(controls);
+    again();
+  });
+
+  it("lets go of a chat that is closed before it has loaded, and stores neither its late answer nor a later message", async () => {
     await store.initialize();
     const page = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => page.promise);
@@ -2072,8 +2120,9 @@ describe("ChatStoreService", () => {
     store.conversationOutOfView("c1");
     page.resolve(SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
     await opening;
+    context.emit(EventName.MessageCreated, SampleData.userMessage.toJson());
 
-    expect(store.historyOf("c1")).toBeNull();
+    expect([store.historyOf("c1"), heldOf("c1")]).toEqual([null, []]);
     expect(context.noticeText()).toBeNull();
   });
 
