@@ -1186,6 +1186,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (!Object.isNull(evidence.refusal))
       return await this.notComparedAsync(evidence.refusal);
+    if (evidence.foundFiles > 0)
+      this.log?.write(Resources.formatChangesFound(this.message.id, evidence.foundFiles, evidence.isWatched));
     if (!evidence.isComplete)
       await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
     if (!evidence.isIgnoreChecked)

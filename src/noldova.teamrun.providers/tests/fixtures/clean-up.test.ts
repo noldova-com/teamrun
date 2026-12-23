@@ -127,6 +127,31 @@ export class CleanUpTests {
   }
 
   @TestMethod
+  public async namesBothStopsOfOneBatchThatFailed(): Promise<void> {
+    const failures = [new Error("Codex still runs."), new Error("The client still runs.")];
+
+    const thrown = await Assert.throwsAsync(() => new OpenPrograms(20).stoppedAsync(CleanUp.stops([Promise.reject(failures[0])],
+      [Promise.reject(failures[1])])), AggregateError);
+
+    Assert.areEqual("Error: The stop of adapter 1 failed: Error: Codex still runs.\nError: The stop of client 1 failed: Error: The client still runs.",
+      thrown.message);
+    CleanUpTests.assertCauses(failures, thrown.errors);
+  }
+
+  @TestMethod
+  public async namesBothStopsThatFailedAndBothThatHang(): Promise<void> {
+    const failures = [new Error("Codex still runs."), new Error("The client still runs.")];
+    const held = Promise.withResolvers<void>().promise;
+
+    const thrown = await Assert.throwsAsync(() => new OpenPrograms(20).stoppedAsync(CleanUp.stops([held, Promise.reject(failures[0])],
+      [Promise.reject(failures[1]), held])), AggregateError);
+
+    Assert.areEqual("Error: The stop of adapter 2 failed: Error: Codex still runs.\nError: The stop of client 1 failed: Error: The client still runs.\n"
+      + "Error: The stop of adapter 1, client 2 didn't end within 20 ms; open programs: none", thrown.message);
+    CleanUpTests.assertCauses(failures, thrown.errors.slice(0, 2));
+  }
+
+  @TestMethod
   public async closesAWaitingCodexsServerAndFolderWhenItsReleaseFailsAndItsStopDoesNotEnd(): Promise<void> {
     const codex = await WaitingCodex.startAsync(false);
     const { address } = codex.model;
@@ -142,6 +167,14 @@ export class CleanUpTests {
     Assert.areEqual("Error: The release failed.\nError: The stop of adapter 1 didn't end within 20 ms; open programs: none", thrown.message);
     await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
     Assert.isFalse(existsSync(codex.host.directory.path));
+  }
+
+  private static assertCauses(causes: readonly Error[], errors: readonly unknown[]): void {
+    Assert.areEqual(causes.length, errors.length);
+    for (const [index, error] of errors.entries()) {
+      Assert.isInstanceOf(error, Error);
+      Assert.isTrue(error.cause === causes[index]);
+    }
   }
 
   private static neverClosed(): () => Promise<void> {

@@ -10,6 +10,7 @@ import { EventEmitter, once } from "node:events";
 import { PassThrough, type Readable, type Writable } from "node:stream";
 
 import "@noldova/context.core";
+import { ProgramOutput } from "@noldova/teamrun.core";
 
 import { Resources } from "../../resources.js";
 
@@ -17,9 +18,11 @@ export class StartedProcess extends EventEmitter {
   private stopper: (() => Promise<void>) | null = null;
   private pendingStop: PromiseWithResolvers<void> | null = null;
   private readonly stops: Promise<void>[] = [];
+  private readonly sources: Map<PassThrough, Readable> = new Map();
   private processId: number | undefined = undefined;
   private code: number | null = null;
   private signal: NodeJS.Signals | null = null;
+  private holdsOutput: boolean = false;
   private wasKilled: boolean = false;
   private ended: boolean = false;
 
@@ -48,6 +51,10 @@ export class StartedProcess extends EventEmitter {
     return this.wasKilled;
   }
 
+  public get isOutputHeld(): boolean {
+    return this.holdsOutput;
+  }
+
   public get hasExited(): boolean {
     return this.ended;
   }
@@ -58,6 +65,8 @@ export class StartedProcess extends EventEmitter {
   }
 
   public listen(output: Readable, errors: Readable): void {
+    this.sources.set(this.stdout, output);
+    this.sources.set(this.stderr, errors);
     output.pipe(this.stdout);
     errors.pipe(this.stderr);
   }
@@ -91,7 +100,7 @@ export class StartedProcess extends EventEmitter {
       this.stderr.end();
     }
     this.emit(Resources.exitEvent, code, signal);
-    void Promise.allSettled([...this.stops, ...[this.stdout, this.stderr].map(t => StartedProcess.drainAsync(t))])
+    void Promise.allSettled([...this.stops, ...[this.stdout, this.stderr].map(t => this.drainAsync(t))])
       .then(() => this.emit(Resources.closeEvent, code, signal));
   }
 
@@ -114,10 +123,28 @@ export class StartedProcess extends EventEmitter {
     return this.pendingStop.promise;
   }
 
-  private static async drainAsync(stream: PassThrough): Promise<void> {
+  private async drainAsync(stream: PassThrough): Promise<void> {
     if (stream.readableEnded || stream.readableFlowing !== true)
       return;
 
-    await once(stream, Resources.endEvent);
+    const ended = once(stream, Resources.endEvent);
+    const source = this.sources.get(stream);
+    if (!Object.isUndefined(source) && !source.readableEnded)
+      await this.finishAsync(source, stream);
+    await ended;
+  }
+
+  private async finishAsync(source: Readable, stream: PassThrough): Promise<void> {
+    const pass = (chunk: Buffer): void => {
+      stream.write(chunk);
+    };
+    source.unpipe(stream);
+    source.on(Resources.dataEvent, pass);
+    source.resume();
+    await ProgramOutput.readRestAsync(source);
+    this.holdsOutput ||= !source.readableEnded && !source.destroyed;
+    source.off(Resources.dataEvent, pass);
+    source.resume();
+    stream.end();
   }
 }
