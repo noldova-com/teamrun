@@ -43,6 +43,7 @@ import { ShortChat } from "../../../fixtures/short-chat.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 
 describe("OrganizationChatComponent", () => {
   const design = new Department("d1", "Design", "department", OrganizationParent.person, "alice", 0, "c", "u");
@@ -188,6 +189,23 @@ describe("OrganizationChatComponent", () => {
 
     await Wait.until(() => AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .flags").left,
       edges("nol-teamrun-history-message .nol-message-content").left));
+  });
+
+  it.each(["22rem", "40rem", "58rem", "90rem"])("ends the messages at the message box's right edge, %s wide", async width => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    kept = [chatOf("alice")];
+    pages = new Map([["org-alice", [SampleData.userMessage, reply("org-alice", MessageStatus.Completed)]]]);
+    await create(OrganizationTarget.teammate("alice"));
+    element().style.width = width;
+    const ends = (selector: string): number[] => WaitingListEdges.endsOf(element(), selector);
+
+    await Wait.until(() => expect(ends(".history .nol-message-bubble .nol-message-content")).toHaveLength(1), MarkdownWait.coldImport);
+    await Wait.until(() => {
+      const card = Required.of(ends(".nol-teamrun-composer-card")[0]);
+      for (const end of [...ends(".history .nol-message-bubble .nol-message-content"), WaitingListEdges.replyColumnEndOf(element())])
+        AppearanceFixture.expectPixels(end, card);
+    });
   });
 
   it("keeps the message box and Send inside a short panel while the chat's flags give way", async () => {

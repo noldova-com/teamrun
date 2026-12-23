@@ -165,7 +165,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     await feed.clickAsync(".work-open");
     const seen = new Set<string>();
     const wrong: string[] = [];
-    for (let width = 900; width >= 300; width -= 4) {
+    for (let width = 900; width >= 260; width -= 4) {
       feed.view.element().style.width = `${String(width)}px`;
       await feed.view.settleAsync();
       const text = Required.of(Required.of(feed.all(".work-waits")[0]).closest<HTMLElement>(".work-text"));
@@ -194,7 +194,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const wrong: string[] = [];
-    for (let width = 900; width >= 280; width -= 4) {
+    for (let width = 900; width >= 240; width -= 4) {
       feed.view.element().style.width = `${String(width)}px`;
       await feed.view.settleAsync();
       const time = Required.of(feed.all(".work-last .work-fixed")[0]);

@@ -45,7 +45,7 @@ describe("HistoryComponent with the work of other chats' messages on one closed 
     expect(lines()).toEqual(["5 messages from Alice · 12:01–12:05 PM"]);
   });
 
-  it.each(["32rem", "26rem"])("drops a long line's time first, then shortens its names, and keeps its count whole in a chat %s wide", async width => {
+  it.each(["29.5rem", "23.5rem"])("drops a long line's time first, then shortens its names, and keeps its count whole in a chat %s wide", async width => {
     feed.view.element().style.width = width;
     for (const [minute, name] of ["Bartholomew Featherstonehaugh", "Alexandria of the second team", "Maximilian Montgomery-Wolfe", "Bob", "Alice"].entries())
       feed.from(name, "Hello.", minute + 1);

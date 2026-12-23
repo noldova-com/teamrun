@@ -122,6 +122,7 @@ describe("HistoryComponent offering to open a step only when there's more to rea
     const isButton = (): boolean => !Object.isNull(text().closest("button"));
     const boundaryAsync = async (): Promise<number> => {
       await openAsync();
+      feed.view.element().style.setProperty("--nol-teamrun-panel-side", "3.25rem");
       await Wait.until(() => expect(feed.all(words)).toHaveLength(1));
       await sizedAsync(1000);
       const own = text();
