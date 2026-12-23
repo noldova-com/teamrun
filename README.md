@@ -137,7 +137,7 @@ A list still of only those is taken as not yet loaded, so TeamRun marks nothing,
 On Windows, Codex CLI before 0.163.0 can fail every command in its elevated sandbox with "setup refresh had errors" while the Codex app holds one of its runtime files open.
 TeamRun stops such a turn at the first command that fails to start with that error, and says to close the Codex app, and to update Codex CLI when it is older than 0.163.0 or of an unknown version.
 Before a turn, model listing, sign-in check, sign-in or fork on a profile's running app-server, TeamRun reads the Codex executable's path, size and modification time, which starts no program, and runs `codex --version` only when they changed since the app-server started or was last checked, or the last run failed at least the version timeout (20 seconds) ago.
-When Codex CLI was updated since the app-server started, TeamRun starts a new app-server, and the old one stops once the turns and background commands running on it end.
+When Codex CLI was updated since the app-server started, TeamRun starts a new app-server, and the old one stops once the turns and background tasks running on it end.
 When TeamRun runs Codex through a launcher on the PATH rather than the executable in Codex's npm package, such as a Volta, pnpm or bun shim, an update may leave the launcher unchanged, and TeamRun keeps its app-servers until it restarts.
 An update made while Codex is in use can leave Codex CLI half-installed on Windows, its package of the new version and its executable of the old one; Codex then refuses to start with "the CLI package version does not match its executable", and TeamRun fails the work saying to quit TeamRun and every other app using Codex, reinstall Codex CLI, then retry.
 
@@ -222,7 +222,7 @@ The models are those of the provider the person's fx uses, such as Vercel AI Gat
 An API key is off: TeamRun leaves `AI_GATEWAY_API_KEY`, `VERCEL_` and `FX_` variables out of fx's processes, and never reads, stores or passes an fx credential.
 When fx lists `/compact`, TeamRun can ask it to compact its context.
 fx reports the result in its reply.
-fx can't fork, report plan usage, show sub-agents or stop a background command in TeamRun, since its ACP server offers none of them.
+fx can't fork, report plan usage, show sub-agents or stop a background task in TeamRun, since its ACP server offers none of them.
 
 ### Muse Code
 
@@ -234,7 +234,7 @@ A Muse Code provider's profile is a config folder, `~/.config` by default; the p
 TeamRun names any other folder to Muse Code with `XDG_CONFIG_HOME`, which moves the configuration of every program Muse Code runs that reads that variable too, such as `gh`.
 On macOS, Muse Code keeps its sign-in in the login keychain, which every Muse Code profile on the Mac shares, the person's own Muse Code too, so TeamRun takes one Muse Code provider per Mac and refuses a second with that reason; its Sign out also signs the person's own Muse Code out.
 The provider's Sign in runs `muse login` in a terminal, and Sign out runs `muse logout` there; TeamRun never reads what `muse login` keeps.
-Muse Code's ACP server has no fork, sub-agents or background commands, as a live check found, and ACP carries no plan usage, so TeamRun offers none of them for it, and each shows off.
+Muse Code's ACP server has no fork, sub-agents or background tasks, as a live check found, and ACP carries no plan usage, so TeamRun offers none of them for it, and each shows off.
 Muse Code's ACP guide also lists read-only and plan modes, closing or deleting a session from the editor, audio prompts and ACP versions other than 1 as missing.
 
 ### Pi
@@ -256,7 +256,7 @@ The models are the ones Pi's `get_available_models` lists, named `<provider>/<mo
 Pi brings back a session's last model and thinking level when it resumes it, so a kept or resumed chat set to Default gets the model and level a new Pi starts on, which TeamRun reads once from the first new Pi, or from one with no session when it has none.
 Each reply reports Pi's tokens and cost, and the context Pi's `get_session_stats` reports; Compact runs Pi's `compact`, and images go to Pi with the message.
 Approvals go through a small TeamRun extension, which TeamRun writes to its data folder and passes with `--extension`: in Ask first it asks before each tool but `read`, `grep`, `find` and `ls`, in Read only it refuses those other tools, and in Allow all it asks nothing.
-Pi can't report plan usage, show sub-agents or run background commands in TeamRun, since Pi has none of them; each shows off with that reason.
+Pi can't report plan usage, show sub-agents or run background tasks in TeamRun, since Pi has none of them; each shows off with that reason.
 Pi's own MCP servers run as the person set them up in Pi, and TeamRun can't switch them; Ask asks before each of their tools, and Read only refuses them.
 A team's MCP servers stay off in Pi chats: a Pi extension could add one for a chat, and TeamRun doesn't offer that yet; each shows off with that reason.
 
@@ -314,7 +314,7 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `search <text…> [--limit <count>]` | Lists the chats whose title or messages hold the text, ignoring case, 20 at most by default and 100 at most, the latest active first, each with where the text is: in the title, or a message's number and the text around it. |
 | `list-messages <chatId> [--before <sequence>] [--limit <count>]` | Lists a chat's latest messages, 20 by default, or those before a sequence number. Your own messages are by `User`; a message a teammate sent from another chat names the teammate and that chat. |
 | `send <chatId> <text…> [--teammate <name>] [--kind <kind>] [--model <id>] [--effort <level>] [--provider <id>]` | Sends a message as the app does, with `@` mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. With no teammate named and no `--kind`, the default teammate set in Settings answers, not the responder chosen in the chat's composer, with `--model`, `--effort` and `--provider` in place of its own; with no default set, or a default with no provider and no `--provider`, it refuses. `--kind` needs a `--provider` of that kind, except in a teammate's own send. `--model` without `--effort` answers at the model's own default effort. `--effort` for a kind whose ability row says it can't choose an effort is refused with that row's reason, before anything is sent. A `--provider` of another kind answers with its own model and effort, and one of the default's kind keeps the default's model and effort only where that provider's models list them. With `-` alone for the text, it reads the message from standard input, and refuses when that is a terminal. Run by a teammate in a chat, it sends as that teammate, as the next section says. |
-| `cancel <chatId>` | Stops the chat's working replies, a hand-off's among them, and names the ones it stopped. |
+| `cancel <chatId>` | Stops the chat's working replies, a hand-off's among them, and the helpers that work on after an ended reply, and names what it stopped, or says that none was working. A background command works on. |
 | `rewind <chatId> <messageId> [--restore-files]` | Removes a message and every message after it, and says whether the provider's session continues from there or the next reply starts a fresh one; with `--restore-files`, it also puts back the files the removed replies changed, where their checkpoints allow, and says why when it can't. |
 | `flag-for-person <line…> [--answer <text>]` | In a teammate's running turn, puts one line in front of the person, for something to decide or look at that can wait, with the answer it suggests, if any, and prints the flag's id. |
 | `remove-flag <flagId>` | In a teammate's running turn, removes one of its own flags. |
@@ -859,15 +859,16 @@ A row that names a call after the file, as "`file`, only `call`", lets that file
 
 | Test file | Why it pauses |
 |---|---|
+| `src/noldova.teamrun.core/tests/services/programs/program-output.test.ts`, only `setTimeout(() => flood.end(), 1)` | The timer is what the test checks: it must run while a flood of output goes on, and it ends the flood. |
 | `src/noldova.teamrun.providers/tests/fixtures/fake-claude.fixture.ts` | When a test tells it to hang, the fake Claude Code stays alive for at most a minute, so the test can time out against it. |
-| `src/noldova.teamrun.providers/tests/fixtures/fake-codex-app-server.fixture.ts` | When a test tells it to, the fake app-server stays alive for at most a minute after its input closes, so the test reaches the stop grace; or it answers a turn's start late, so the test can interrupt first; or it holds a `--version` read until the test releases it, for at most a minute; or it holds `initialize` unanswered, for at most a minute, until the adapter stops it; or it ends a background command 20 ms after listing it, so the command outlives its turn. |
+| `src/noldova.teamrun.providers/tests/fixtures/fake-codex-app-server.fixture.ts` | When a test tells it to, the fake app-server stays alive for at most a minute after its input closes, so the test reaches the stop grace; or it answers a turn's start late, so the test can interrupt first; or it holds a `--version` read until the test releases it, for at most a minute; or it holds `initialize` unanswered, for at most a minute, until the adapter stops it; or it ends a background task 20 ms after listing it, so the command outlives its turn. |
 | `src/noldova.teamrun.providers/tests/fixtures/wait.fixture.ts` | Between bounded checks of a condition, and in `delay`, which the delta stream test uses to show that a flushed stream reports nothing more, the Copilot adapter test to show that an unanswered session delete logs nothing before its grace elapses on its timer, the Pi auth file test to show that a change waits while Pi's lock is held, and the Pi API keys test to show that closing waits for a release and a drop under way. |
 | `src/noldova.teamrun.providers/tests/services/claude/agent-sdk-query-factory.test.ts` | Aborts the real query after 10 seconds if it hasn't failed by then. |
 | `src/noldova.teamrun.providers/tests/services/process/abort-timer.test.ts` | Past the timers' 10 ms, to show that disposed timers never fire. |
 | `src/noldova.teamrun.providers/tests/services/process/process-terminator.test.ts` | Gives a terminated process at most 5 seconds to exit. |
 | `src/noldova.teamrun.runtime/tests/fixtures/updates/sample-clock.fixture.ts`, only `setTimeout(resolve, milliseconds)` | The update test waits for a sample's chats to settle until 20 seconds after the test started; if their work never ends, this timer ends the wait, so the test names the release and the chat before the runner's limit. Its own test steps a clock instead. |
 | `src/noldova.teamrun.runtime/tests/services/mcp-http-endpoint.test.ts` | Gives a tool call at most 5 seconds to be aborted after its connection drops, so the test fails with that reason rather than at the runner's timeout. |
-| `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background command's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
+| `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background task's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 
 The check reads each test file with the TypeScript parser and treats these as fixed pauses, never text in strings or comments:
 
@@ -876,6 +877,12 @@ The check reads each test file with the TypeScript parser and treats these as fi
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
 
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
+Its limit, a second unless the test sets another, counts only the time in which the page runs: a gap between two timer turns counts for 20 ms at most, so a task that holds the page doesn't use the wait up (#2252).
+The time of the wait's own checks counts in full.
+After a gap over 50 ms, the page also gets a frame and a turn before the wait may give up, so what the page does right after the hold still passes.
+A wait that fails says in its message how long the page was held, so a real freeze still shows.
+It ends after 10 seconds at the latest, or 2 seconds past a limit over 8 seconds, so with the limits up to 10 seconds it always ends before a test's default 15 seconds.
+A test that measures how fast something appears reads the clock itself and never takes `Wait.until`'s limit for it.
 One test waits its whole second on purpose: the history spec's "waits out a chat's late measurements frame by frame…" expects a `Wait.until` to give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late; nothing else changes the rows while they are held, so load doesn't change its outcome.
 The check doesn't count that wait as a fixed pause, so the table above doesn't list the file.
 `Wait.changed`, from the same fixture, checks again on each change in the document instead, and fails with the check's own error after 10 seconds; the composer spec waits with it for a picked image, whose `FileReader` the browser doesn't order against timers.

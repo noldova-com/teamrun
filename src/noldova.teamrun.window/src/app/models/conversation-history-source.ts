@@ -15,6 +15,7 @@ import { VirtualListSource } from "@noldova/ui.components.angular";
 import { Resources } from "../../resources";
 import { HistoryReadException } from "../exceptions/history-read.exception";
 import { EarlierPageRead } from "./earlier-page-read";
+import { HistoryView } from "./history-view";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
@@ -29,7 +30,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private landedStart: number = 0;
   private landedEnd: number = 0;
   private asked: number = -1;
-  private readonly views: Set<() => readonly number[]> = new Set();
+  private readonly views: Set<HistoryView> = new Set();
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
   private laterRead: Promise<void> | null = null;
@@ -57,9 +58,18 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return this.rows.get(sequence) ?? null;
   }
 
-  public keepAround(drawn: () => readonly number[]): () => void {
-    this.views.add(drawn);
-    return () => void this.views.delete(drawn);
+  public keepAround(drawn: () => readonly number[], hasSelection: () => boolean = () => false): () => void {
+    const view = new HistoryView(drawn, hasSelection);
+    this.views.add(view);
+    return () => void this.views.delete(view);
+  }
+
+  public drawnRows(): readonly number[] {
+    return [...this.views].flatMap(t => t.drawn());
+  }
+
+  public hasSelection(): boolean {
+    return [...this.views].some(t => t.hasSelection());
   }
 
   public ask(sequence: number): void {
@@ -147,6 +157,17 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       this.reportUpdated(message.sequence, 1);
     if (isNew)
       this.forget(this.landedStart, this.landedEnd);
+  }
+
+  public swap(messages: readonly Message[]): void {
+    const held = messages.filter(t => this.rows.get(t.sequence)?.id === t.id);
+    if (held.length === 0)
+      return;
+    for (const message of held)
+      this.rows.set(message.sequence, message);
+    this.revisionSignal.update(t => t + 1);
+    for (const message of held)
+      this.reportSwapped(message.sequence, message);
   }
 
   public place(messages: readonly Message[]): void {
@@ -278,7 +299,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     if (this.rows.size <= Resources.historyHeldRows)
       return;
     const newest = this.length() - Resources.messagePageSize;
-    const drawn = [...this.views].flatMap(t => t());
+    const drawn = this.drawnRows();
     for (const sequence of [...this.rows.keys()])
       if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows

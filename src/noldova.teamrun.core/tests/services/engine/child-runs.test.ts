@@ -54,6 +54,7 @@ import {
   ChatMemberModeParams,
   ChatMemberParams,
   ChatPlanFirstParams,
+  type ChatStoppedReply,
   DetailKind,
   ErrorCode,
   EventName,
@@ -673,7 +674,7 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const refusals: ServiceException[] = [];
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     const findAsync = host.chats.findAsync.bind(host.chats);
     host.adapter.holdTurn = async request => {
       const token = ChildRunsTests.tokenOf(request);
@@ -701,7 +702,7 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const refusals: ServiceException[] = [];
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     const startAsync = host.tasks.startAsync.bind(host.tasks);
     host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
       stops.push(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
@@ -1259,7 +1260,7 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const refusals: ServiceException[] = [];
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     const findAsync = host.chats.findAsync.bind(host.chats);
     host.adapter.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment);

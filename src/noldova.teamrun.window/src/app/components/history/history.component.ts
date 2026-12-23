@@ -162,7 +162,7 @@ export class HistoryComponent implements IRowReveal {
       const history = this.store.historyOf(this.chatId());
       if (Object.isNull(history))
         return;
-      onCleanup(history.keepAround(() => this.drawnRows()));
+      onCleanup(history.keepAround(() => this.drawnRows(), () => this.hasSelection()));
       untracked(() => this.start(history));
     });
     effect(() => {
@@ -250,6 +250,14 @@ export class HistoryComponent implements IRowReveal {
   protected isAfterWork(item: Message, rows: SourceRows): boolean {
     const before = rows.work.isAfterRun(item) ? rows.source.heldAt(item.sequence - 1) : null;
     return !Object.isNull(before) && this.nameFolds()?.hides(before) !== true;
+  }
+
+  protected isBeforeBox(item: Message, rows: SourceRows): boolean {
+    rows.source.revision();
+    let next = rows.source.heldAt(item.sequence + 1);
+    while (!Object.isNull(next) && this.isRowHidden(next))
+      next = rows.source.heldAt(next.sequence + 1);
+    return !Object.isNull(next) && MessageHeaders.isOwnWords(next);
   }
 
   protected runBelow(item: Message, rows: SourceRows): WorkRun | null {
@@ -394,6 +402,11 @@ export class HistoryComponent implements IRowReveal {
       .map(t => Number(t.getAttribute(Resources.listRowAttribute)));
   }
 
+  private hasSelection(): boolean {
+    const selection = this.host.ownerDocument.getSelection();
+    return !Object.isNull(selection) && !selection.isCollapsed && selection.containsNode(this.host, true);
+  }
+
   private start(source: ConversationHistorySource): void {
     this.isOpening = true;
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
@@ -409,7 +422,7 @@ export class HistoryComponent implements IRowReveal {
     const headers = new MessageHeaders(this.store, this.formatter, this.tasks);
     const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
       || !Object.isNull(this.replyBefore(t)),
-      (before, t) => rows.leavesLine(t) || headers.keepsName(before, t), t => rows.work.isOnReplyAbove(t));
+      (before, t, beforeSteer) => rows.leavesLine(t) || headers.keepsName(before, t, beforeSteer), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);
     const headerGroups = new HeaderGroups(rows, groups, headers, this.formatter, this.isHidden);
     this.headerGroups.set(headerGroups);

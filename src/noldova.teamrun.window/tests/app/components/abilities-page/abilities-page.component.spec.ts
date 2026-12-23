@@ -71,10 +71,10 @@ describe("AbilitiesPageComponent", () => {
     await fixture.whenStable();
   };
 
-  it("groups every ability of the first provider with a table under Chats, Choices, Modes and approvals, In a reply, Sub-agents and commands, MCP servers, Sign-in and install and / commands, the commands last in their own order", async () => {
+  it("groups every ability of the first provider with a table under Chats, Choices, Modes and approvals, In a reply, Sub-agents and tasks, MCP servers, Sign-in and install and / commands, the commands last in their own order", async () => {
     await create([untabled, cursor, pi]);
 
-    await Wait.until(() => expect(texts(".nol-settings-group-title")).toEqual(["Chats", "Choices", "Modes and approvals", "In a reply", "Sub-agents and commands", "MCP servers", "Sign-in and install", "/ commands"]));
+    await Wait.until(() => expect(texts(".nol-settings-group-title")).toEqual(["Chats", "Choices", "Modes and approvals", "In a reply", "Sub-agents and tasks", "MCP servers", "Sign-in and install", "/ commands"]));
     expect(element().querySelectorAll(".nol-teamrun-ability")).toHaveLength(Object.values(ProviderAbility).length);
     expect(texts(".nol-teamrun-ability-group:last-of-type .nol-setting-row-title"))
       .toEqual(["/compact", "Commands the provider lists", "Other built-in commands",

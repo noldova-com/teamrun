@@ -268,18 +268,18 @@ describe("Resources", () => {
   });
 
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
-    expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 background tasks ended", "3 background tasks ended · 2 failed"]);
+    expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 tasks finished", "3 tasks finished · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
-      .toEqual(["Sub-agent \"Search\"", "Background command \"Search\""]);
+      .toEqual(["Sub-agent \"Search\"", "Background task \"Search\""]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", null)))
-      .toEqual(["Sub-agent \"Search\" · Didn't come back", "Background command \"Search\" · Stopped"]);
+      .toEqual(["Sub-agent \"Search\" · Didn't come back", "Background task \"Search\" · Stopped"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, null, null)))
-      .toEqual(["A sub-agent of this chat · Didn't come back", "A background command of this chat · Stopped"]);
+      .toEqual(["A sub-agent of this chat · Didn't come back", "A background task of this chat · Stopped"]);
     expect(["exited with code 0", "exited with code 1", "exited with code -2", "was ended by SIGTERM", "couldn't run: spawn npm ENOENT", "ended as failed",
       "timed out"].map(t => Resources.formatTaskWakeLabel("command", "Build", t)))
-      .toEqual(["Background command \"Build\"", "Background command \"Build\" · Failed (exit code 1)",
-        "Background command \"Build\" · Failed (exit code -2)", "Background command \"Build\" · Stopped (SIGTERM)",
-        "Background command \"Build\" · Failed: spawn npm ENOENT", "Background command \"Build\" · Failed", "Background command \"Build\" · Timed out"]);
+      .toEqual(["Background task \"Build\"", "Background task \"Build\" · Failed (exit code 1)",
+        "Background task \"Build\" · Failed (exit code -2)", "Background task \"Build\" · Stopped (SIGTERM)",
+        "Background task \"Build\" · Failed: spawn npm ENOENT", "Background task \"Build\" · Failed", "Background task \"Build\" · Timed out"]);
   });
 
   it("words a reply's activity for one and for many", () => {

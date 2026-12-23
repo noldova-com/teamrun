@@ -310,6 +310,10 @@ export class FormatterService {
     return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
   }
 
+  public static isPersonsSteer(steer: Message): boolean {
+    return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -349,7 +353,7 @@ export class FormatterService {
 
   private isNoteAlone(detail: MessageDetail): boolean {
     return detail.kind === DetailKind.Note && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
-      && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
+      && Object.isNull(FormatterService.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }
 
   public changesNotesOf(message: Message): readonly string[] {
@@ -409,8 +413,8 @@ export class FormatterService {
     return message.details.some(t => this.isWrittenNote(t));
   }
 
-  public planOf(message: Message): ReplyPlan | null {
-    return this.planAsShown(ReplyPlan.ofDetails(message.details), this.isActive(message));
+  public planOf(message: Message, source: Message = message): ReplyPlan | null {
+    return this.planAsShown(ReplyPlan.ofDetails(message.details), this.isActive(source));
   }
 
   public checklistOf(plan: ReplyPlan | null): Plan | null {
@@ -976,12 +980,12 @@ export class FormatterService {
   }
 
   private answerCall(detail: MessageDetail, activities: readonly ActivityEntry[][], steps: ActivityEntry[]): boolean {
-    const id = Object.isNull(this.toolName(detail)) ? this.toolUseIdOf(detail) : null;
+    const id = Object.isNull(this.toolName(detail)) ? FormatterService.toolUseIdOf(detail) : null;
     if (Object.isNull(id))
       return false;
     for (let index = activities.length; index >= 0; index--) {
       const entries = activities[index] ?? steps;
-      const answered = entries.findLastIndex(t => Object.isNull(t.result) && this.toolUseIdOf(t.detail) === id);
+      const answered = entries.findLastIndex(t => Object.isNull(t.result) && FormatterService.toolUseIdOf(t.detail) === id);
       const entry = entries[answered];
       if (!Object.isUndefined(entry)) {
         entries[answered] = new ActivityEntry(entry.detail, detail);
@@ -992,7 +996,7 @@ export class FormatterService {
   }
 
   private isTracked(detail: MessageDetail): boolean {
-    return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
+    return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(FormatterService.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
   }
 
   private ownToolTitleOf(entry: ActivityEntry, status: ToolCallStatus, roster: StepRoster): string | null {
@@ -1078,7 +1082,7 @@ export class FormatterService {
     return Object.isString(status) ? status : null;
   }
 
-  private toolUseIdOf(detail: MessageDetail): string | null {
+  public static toolUseIdOf(detail: MessageDetail): string | null {
     const id = FormatterService.payloadOf(detail)?.[Resources.toolUseIdField];
     return Object.isString(id) ? id : null;
   }
@@ -1271,9 +1275,18 @@ export class FormatterService {
     return Object.values<JsonValue | undefined>(MessageStatus).includes(value);
   }
 
-  public endedTaskOf(message: Message): string | null {
-    const named = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
-    return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  public endedTaskOf(message: Message): WakeTask | null {
+    const name = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    if (Object.isNull(name) && Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)))
+      return null;
+    const kind = this.wakeTextOf(message, ProtocolResources.kindField) === ProtocolResources.wakeSubAgentTask
+      ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask;
+    return new WakeTask(kind, Object.isNull(name) ? null : FormatterService.firstLineOf(name.trim()), Resources.finishedTasksTitle, null);
+  }
+
+  public providerWakeOf(message: Message): WakeReceived | null {
+    const task = this.endedTaskOf(message);
+    return Object.isNull(task) || Object.isNull(task.name) ? null : new WakeReceived(null, [], null, task);
   }
 
   private wakeTextOf(message: Message, field: string): string | null {
@@ -1303,12 +1316,15 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
+  public foldOf(message: Message, segments: readonly ReplySegment[], steers: readonly Message[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
-    const answer = this.isActive(message) ? null : result ?? null;
+    const said = texts.filter(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const steered = steers.filter(t => FormatterService.isPersonsSteer(t)).map(t => FormatterService.steeredAtOf(t))
+      .flatMap(at => said.filter(t => Date.parse(t.requiredDetail.createdAt) > at).slice(0, 1));
+    const given = said.filter(t => FormatterService.payloadOf(t.requiredDetail)?.[ProtocolResources.answersPersonField] === true);
+    const answers = new Set([...steered, ...given, ...this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
     const isLastTextOnly = ChatDetails.lastTextOnly();
 
-    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.map(t => t.key).filter(t => !answers.has(t)) : []), answers);
   }
 }

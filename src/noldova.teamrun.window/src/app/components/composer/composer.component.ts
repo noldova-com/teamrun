@@ -114,9 +114,11 @@ import { UnaskedLevel } from "../../models/unasked-level";
 import { RefusedMode } from "../../models/refused-mode";
 import type { RewoundDraft } from "../../models/rewound-draft";
 import { SavedAttachment } from "../../models/saved-attachment";
+import { SendTarget } from "../../models/send-target";
 import { TeammateModelSettings } from "../../models/teammate-model-settings";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ComposerChoicesService } from "../../services/composer-choices.service";
 import { ComposerDefaultService } from "../../services/composer-default.service";
@@ -197,8 +199,6 @@ export class ComposerComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly fitObserver: ResizeObserver = new ResizeObserver(() => this.refold());
-  private wideInset: number = 0;
-  private tightInset: number = 0;
   private accessMinimum: number = 0;
   private accessNeeds: AccessWidths = new AccessWidths(0, 0, 0);
   private readonly frameTooltips: Signal<readonly TooltipDirective[]> = viewChildren("frame", { read: TooltipDirective });
@@ -219,6 +219,7 @@ export class ComposerComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly viewer: ImageViewerService = inject(ImageViewerService);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly clock: ClockService = inject(ClockService);
   private readonly ownChoice: Signal<ComposerSettings | null>;
   private readonly keptChoice: Signal<ChatResponder | null | undefined>;
   private readonly resynced: WritableSignal<number> = signal(0);
@@ -379,7 +380,7 @@ export class ComposerComponent {
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
-    this.canStop = computed(() => this.fanOut()?.running() ?? store.runningRepliesOf(this.conversationId()).length > 0);
+    this.canStop = computed(() => this.fanOut()?.running() ?? store.canStop(this.conversationId()));
     this.activeResponderId = computed(() => {
       const id = this.responderId();
       return Object.isNull(id) || Object.isNull(store.teammate(id)) ? null : id;
@@ -524,7 +525,7 @@ export class ComposerComponent {
         .set(SendHold.Preparing, this.preparing())
         .set(SendHold.ReadsDraft, this.restoring())
         .set(SendHold.ReadsChat, store.isLoadingChat(this.conversationId()))
-        .set(SendHold.Acting, store.isActing())
+        .set(SendHold.Acting, this.fanOut()?.stopping() === true || store.isActingIn(this.conversationId()))
         .set(SendHold.NoKind, Object.isNull(this.kind()))
         .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
         .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
@@ -535,7 +536,8 @@ export class ComposerComponent {
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
-    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
+    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t)
+      || (t === SendHold.Acting && this.isReading() && store.isOnlyStoppingIn(this.conversationId()))));
     this.startsUnprovided = computed(() => this.hasNoProvider() && Object.isNull(this.kind()) && Object.isNullOrUndefined(this.keptChoice()));
     this.unavailableReason = computed(() => {
       if (this.hasNoProvider())
@@ -1432,10 +1434,6 @@ export class ComposerComponent {
     const picker = this.pickerButton().nativeElement;
     const style = getComputedStyle(form);
     const inset = (Number.parseFloat(style.paddingInlineStart) || 0) + (Number.parseFloat(style.paddingInlineEnd) || 0);
-    if (this.fold() >= ComposerBar.tight)
-      this.tightInset = inset;
-    else
-      this.wideInset = inset;
     const width = (element: Element): number => element.getBoundingClientRect().width;
     const natural = (element: Element): number => {
       const text = document.createRange();
@@ -1461,7 +1459,7 @@ export class ComposerComponent {
     const stop = this.stopButton()?.nativeElement;
     const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement)
       + (Object.isUndefined(stop) ? 0 : width(stop) + length(stop, t => t.marginInlineEnd) + gap);
-    const fold = new ComposerBar(width(this.host), new FoldWidths(this.wideInset, this.tightInset), length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
+    const fold = new ComposerBar(width(this.host), inset, length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
       gap, ends, this.accessNeeds,
       Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.textWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),
@@ -1512,6 +1510,8 @@ export class ComposerComponent {
     this.close();
     this.shownConversationId = conversationId;
     this.draft = this.drafts.open(conversationId, this.draftView);
+    this.preparing.set(false);
+    this.sending = null;
     this.isArriving = this.draft.isReading;
     if (this.isArriving)
       this.flags.startReading(conversationId);
@@ -1632,9 +1632,11 @@ export class ComposerComponent {
     draft.startSending();
   }
 
-  private endSending(draft: IComposerDraft, isSent: boolean): void {
-    this.preparing.set(false);
-    this.sending = null;
+  private endSending(draft: IComposerDraft, isSent: boolean, shown: IComposerDraft = draft): void {
+    if (this.sending === shown) {
+      this.preparing.set(false);
+      this.sending = null;
+    }
     draft.endSending(isSent);
     this.showArrived();
   }
@@ -1710,6 +1712,7 @@ export class ComposerComponent {
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
     const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    const shown = this.draft;
     let isSent = false;
     this.startSending(draft);
     if (Object.isNull(editing))
@@ -1721,6 +1724,8 @@ export class ComposerComponent {
         return;
       }
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
+      const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut(), editing, shown,
+        new ComposerDraft(conversationId, this.value(), []));
       const mentions = MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
         await draft.flush();
@@ -1730,8 +1735,8 @@ export class ComposerComponent {
         prepared.push(saved);
         attachments.push(new AttachmentInput(saved.name, saved.mediaType, null, saved.path));
       }
-      if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery, editing, answered)) {
-        if (!this.isFanOut()) {
+      if (await this.deliver(target, text, settings, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered)) {
+        if (Object.isNull(target.fanOut)) {
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
           this.choices.remember(conversationId, settings);
           this.defaults.remember(settings);
@@ -1754,7 +1759,7 @@ export class ComposerComponent {
     finally {
       if (!isSent)
         this.flags.answerAgain(conversationId, answered);
-      this.endSending(draft, isSent);
+      this.endSending(draft, isSent, shown);
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
@@ -1889,25 +1894,33 @@ export class ComposerComponent {
     return this.several() ? [...this.recipientModes()].filter(([, mode]) => mode.unrestricted).map(([id]) => id) : this.warns() ? [this.who()] : [];
   }
 
-  private deliver(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[], sources: readonly string[],
-    mentioned: readonly string[], delivery: MessageDelivery | null, editing: WaitingMessage | null, answered: readonly string[]): Promise<boolean> {
-    const fanOut = this.fanOut();
+  private deliver(target: SendTarget, text: string, settings: ComposerSettings, attachments: readonly AttachmentInput[], sources: readonly string[],
+    mentioned: readonly string[], answered: readonly string[]): Promise<boolean> {
+    const { conversationId, responderId, delivery, fanOut, editing } = target;
     if (!Object.isNull(fanOut))
       return fanOut.send(text, settings, attachments, sources);
     if (!Object.isNull(editing))
-      return this.saveEdit(editing, text, conversationId, mentioned, answered);
-    if (Object.isNull(this.runningReply()))
-      return this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId(), answered);
-    return this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId(),
-      answered);
+      return this.saveEdit(editing, target, text, mentioned, answered);
+    return this.watchSend(conversationId, Object.isNull(this.store.runningReplyOf(conversationId))
+      ? this.store.send(text, settings, conversationId, attachments, mentioned, responderId, answered)
+      : this.store.addWaiting(text, settings, conversationId, delivery, attachments, mentioned, responderId, answered));
   }
 
-  private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[],
+  private async watchSend(conversationId: string, sending: Promise<boolean>): Promise<boolean> {
+    const unwatch = this.clock.after(Resources.slowSendMilliseconds, () => this.store.markSlowSend(conversationId));
+    try {
+      return await sending;
+    }
+    finally {
+      unwatch();
+      this.store.clearSlowSend(conversationId);
+    }
+  }
+
+  private async saveEdit(editing: WaitingMessage, { typed, draft }: SendTarget, text: string, mentioned: readonly string[],
     answered: readonly string[]): Promise<boolean> {
-    const draft = this.draft;
-    const edited = new ComposerDraft(conversationId, this.value(), []);
     const saving = this.store.editWaiting(editing, text, editing.message.attachments, mentioned, answered);
-    this.chatDrafts.watchEdit(edited, saving, () => draft !== this.draft);
+    this.chatDrafts.watchEdit(typed, saving, () => draft !== this.draft);
     const saved = await saving;
     if (saved && this.editingSignal() === editing)
       this.editingSignal.set(null);

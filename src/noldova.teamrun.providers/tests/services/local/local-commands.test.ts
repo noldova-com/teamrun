@@ -792,9 +792,11 @@ export class LocalCommandsTests {
     await Wait.until(() => !Object.isUndefined(shell?.pid), "The shell didn't start.", LocalCommandsTests.PATIENCE);
     const started = Date.now();
     await Wait.until(() => Date.now() > started, "The clock stood still.");
+    const ending = exited ? shell?.stopAsync() : null;
     if (exited)
-      shell?.emit(Resources.exitEvent, 0, null);
+      shell?.end(0, null);
     await chat.listener.taskStarts[0]?.stop();
+    await ending;
 
     Assert.areEqual(JSON.stringify([...exited ? [] : ["endOwnTree"], "endLeftovers"]), JSON.stringify(tree.asked));
     Assert.isTrue(tree.startedBy.every(t => t <= started));

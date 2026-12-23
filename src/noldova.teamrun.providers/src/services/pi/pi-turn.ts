@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, Resources as CoreResources, TurnDetail,
-  TurnOutcome } from "@noldova/teamrun.core";
+  TurnOutcome, type TurnSteer } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, JsonDepth, type QuestionAnswer, QuestionOption,
   HiddenRequest, ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -40,6 +40,8 @@ export class PiTurn {
   private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly approvals: Map<string, AbortController> = new Map();
   private readonly toolCalls: Map<string, TypedCall> = new Map();
+  private readonly steers: Map<TurnSteer, PromiseWithResolvers<void>> = new Map();
+  private isPromptRead: boolean = false;
   private messages: number = 0;
   private inputTokens: number = 0;
   private outputTokens: number = 0;
@@ -113,6 +115,16 @@ export class PiTurn {
     return this.queue(() => this.handleAsync(event));
   }
 
+  public queueSteer(steer: TurnSteer): void {
+    const read = Promise.withResolvers<void>();
+    this.steers.set(steer, read);
+    this.listener.onSteerQueued?.(steer, read.promise);
+  }
+
+  public dropSteer(steer: TurnSteer): void {
+    this.steers.delete(steer);
+  }
+
   private queue(work: () => Promise<void>): Promise<void> {
     const done = this.work.then(work);
     this.work = done.catch(() => undefined);
@@ -154,6 +166,7 @@ export class PiTurn {
     switch (PiTurn.field(event, Resources.typeField)) {
       case Resources.piMessageStartEvent:
         this.messages += 1;
+        this.handleMessageStart(event.readObject(Resources.messageField));
         break;
       case Resources.piMessageUpdateEvent:
         this.handleUpdate(event.readObject(Resources.piAssistantMessageEventField));
@@ -188,6 +201,18 @@ export class PiTurn {
           : Object.isNull(this.currentError) ? TurnOutcome.Completed : TurnOutcome.Failed, this.currentError);
         break;
     }
+  }
+
+  private handleMessageStart(message: JsonReader): void {
+    if (PiTurn.field(message, Resources.roleField) !== Resources.piUserRole)
+      return;
+    const [oldest] = this.steers;
+    if (this.isPromptRead && !Object.isUndefined(oldest)) {
+      const [steer, read] = oldest;
+      this.steers.delete(steer);
+      read.resolve();
+    }
+    this.isPromptRead = true;
   }
 
   private handleUpdate(update: JsonReader): void {

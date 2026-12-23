@@ -595,11 +595,15 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly noticesField: string = "notices";
+  public static readonly isSendingField: string = "isSending";
+  public static readonly unsentOnlyField: string = "unsentOnly";
+  public static readonly helpersOnlyField: string = "helpersOnly";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";
   public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly answersPersonField: string = "answersPerson";
   public static readonly readByField: string = "readBy";
   public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -744,6 +748,9 @@ export class Resources {
   public static readonly maximumListedCommand: number = 4096;
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
+  public static readonly wholeStepFields: readonly string[] = [Resources.titleField, Resources.commandField, Resources.shellCommandField, Resources.dataField,
+    Resources.pathField, Resources.kindField, Resources.filePathField, Resources.notebookPathField, Resources.scratchRootField, Resources.toolUseIdField];
+  public static readonly ownToolPrefix: string = "teamrun_";
   public static readonly commandCutField: string = "commandCut";
   public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";
@@ -846,7 +853,7 @@ export class Resources {
   public static readonly abilitySubAgentRowsName: string = "Rows for the provider's own sub-agents";
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
-  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background tasks";
   public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";

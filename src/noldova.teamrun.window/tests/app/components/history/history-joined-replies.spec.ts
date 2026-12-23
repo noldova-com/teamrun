@@ -521,7 +521,8 @@ describe("HistoryComponent with replies joined under one header", () => {
       MessageStatus.Completed, 2);
     await feed.clickAsync("nol-teamrun-work-line .work-open");
 
-    await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:ended']").map(t => t.textContent.trim())).toEqual(["npm run build"]));
+    await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:ended']").map(t => t.textContent.trim()))
+      .toEqual(["npm run build · Finished"]));
   });
 
   it.each([

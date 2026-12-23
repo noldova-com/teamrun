@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ReplyEndedException, ReplyStop } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ErrorCode, QuestionAnswer } from "@noldova/teamrun.protocol";
 
@@ -120,7 +120,7 @@ export class ActiveRunTests {
     run.keepOpen(() => {
       stops.push("stop");
       return stops.length === 1 ? Promise.reject(new Error("refused")) : Promise.resolve();
-    });
+    }, () => true);
     run.close();
     const waiting = ActiveRunTests.rejection(run.awaitDecision("late"));
 
@@ -194,15 +194,18 @@ export class ActiveRunTests {
   @TestMethod
   public async keepsItsDecisionsOpenPastTheTurnsCloseUntilReleased(): Promise<void> {
     const run = new ActiveRun("msg-1");
+    Assert.isFalse(run.hasHelpers);
     const waiting = run.awaitDecision("during");
     let released = false;
     void run.released.then(() => { released = true; });
 
-    run.keepOpen(ActiveRunTests.stopNothing);
+    run.keepOpen(ActiveRunTests.stopNothing, () => true);
     run.close();
     const late = run.awaitDecision("late");
     Assert.isTrue(run.signal.aborted);
     Assert.isTrue(run.isOpen);
+    Assert.isTrue(run.isKept);
+    Assert.isTrue(run.hasHelpers);
     Assert.isTrue(run.decide(new ApprovalDecideParams("late", "accept")));
     Assert.areEqual("accept", (await late).optionId);
     const rejected = ActiveRunTests.rejection(waiting);
@@ -212,6 +215,8 @@ export class ActiveRunTests {
 
     Assert.areEqual(ErrorCode.Conflict, (await rejected).info.name);
     Assert.isFalse(run.isOpen);
+    Assert.isFalse(run.isKept);
+    Assert.isFalse(run.hasHelpers);
     Assert.isTrue(released);
     Assert.areEqual(ErrorCode.Conflict, (await ActiveRunTests.rejection(run.awaitDecision("after"))).info.name);
     Assert.isFalse(run.isCancelled);
@@ -220,18 +225,55 @@ export class ActiveRunTests {
   @TestMethod
   public async closesItsDecisionsOnACancelEvenWhenKeptOpenAndKeepsNoneOpenOnceCancelled(): Promise<void> {
     const kept = new ActiveRun("msg-1");
-    kept.keepOpen(ActiveRunTests.stopNothing);
+    kept.keepOpen(ActiveRunTests.stopNothing, () => true);
     kept.close();
     const waiting = ActiveRunTests.rejection(kept.awaitDecision("late"));
     kept.cancel();
     const cancelled = new ActiveRun("msg-2");
     cancelled.cancel();
-    cancelled.keepOpen(ActiveRunTests.stopNothing);
+    cancelled.keepOpen(ActiveRunTests.stopNothing, () => true);
     cancelled.close();
 
     Assert.areEqual(ErrorCode.Conflict, (await waiting).info.name);
     Assert.areEqual("false,false", [kept.isOpen, cancelled.isOpen].join(","));
     await Promise.all([kept.released, cancelled.released]);
+  }
+
+  @TestMethod
+  @TestData(false, false, "accept")
+  @TestData(false, true, "refused")
+  @TestData(true, false, "refused")
+  public async opensAgainForLateWorkWithANewReleaseAndTakesDecisionsUnlessItWasCancelled(byCancel: boolean, afterTurn: boolean, answer: string): Promise<void> {
+    const run = new ActiveRun("msg-1");
+    const stops: string[] = [];
+    run.keepOpen(ActiveRunTests.stopNothing, () => true);
+    run.close();
+    if (afterTurn)
+      await run.cancelAfterTurn();
+    if (byCancel)
+      run.cancel();
+    run.release();
+    const first = run.released;
+
+    run.reopen(() => {
+      stops.push("late");
+      return Promise.resolve();
+    }, () => true);
+    let released = false;
+    void run.released.then(() => { released = true; });
+    const asked = run.awaitDecision("late").then(t => t.optionId, () => "refused");
+    run.decide(new ApprovalDecideParams("late", "accept"));
+    const answered = await asked;
+    const open = [run.isOpen, run.isKept, run.hasHelpers, released].join();
+    await run.cancelAfterTurn();
+    run.release();
+    await run.released;
+
+    Assert.areEqual(answer, answered);
+    Assert.areEqual("true,true,true,false", open);
+    Assert.areEqual("late", stops.join());
+    Assert.isFalse(run.isOpen);
+    Assert.isFalse(first === run.released);
   }
 
   private static stopNothing(): Promise<void> {

@@ -257,21 +257,19 @@ export class DatabaseContextTests {
     await DatabaseContextTests.keepPagesAsync(connection, Resources.vacuumStepPages * 8);
     await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 3);
     const free = await DatabaseContextTests.countFreeAsync(connection);
-    const query = connection.queryAsync.bind(connection);
-    const deletes: string[] = [];
-    const steps = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
-      if (statement.text.startsWith(DatabaseContextTests.VACUUM_STEP) && deletes.length === 0) {
-        deletes.push(statement.text);
-        await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 6);
-      }
-      return query(statement);
+    const deletes: Promise<void>[] = [];
+    const steps = new StatementTrap(connection, t => {
+      if (t.text.startsWith(DatabaseContextTests.VACUUM_STEP) && deletes.length === 0)
+        deletes.push(DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 6));
+      return t;
     });
 
     await DatabaseContextTests.oweBothAsync(context);
     context.reclaimSpace();
     await context.whenReclaimedAsync();
-    const vacuums = steps.mock.calls.map(t => t.arguments[0].text).filter(t => t.includes("incremental_vacuum"));
-    steps.mock.restore();
+    await Promise.all(deletes);
+    steps[Symbol.dispose]();
+    const vacuums = steps.statements.filter(t => t.includes("incremental_vacuum"));
     const pages = vacuums.map(t => Number(t.slice(DatabaseContextTests.VACUUM_STEP.length, -1)));
 
     Assert.areEqual(vacuums.join("|"), pages.map(t => Resources.formatVacuumStep(t)).join("|"));
@@ -739,17 +737,16 @@ export class DatabaseContextTests {
       const connection = context.database.connection;
       await DatabaseContextTests.freePagesAsync(connection, 8);
       await connection.executeAsync(new SqlQuery(Resources.oweReclaim, [Resources.vacuumWork]));
-      const query = connection.queryAsync.bind(connection);
-      let deletes = 0;
-      const deleting = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
-        if (statement.text.startsWith(DatabaseContextTests.VACUUM_STEP) && deletes++ === 0)
-          await DatabaseContextTests.oweBothAsync(context);
-        return query(statement);
+      const deletes: Promise<void>[] = [];
+      using _ = new StatementTrap(connection, t => {
+        if (t.text.startsWith(DatabaseContextTests.VACUUM_STEP) && deletes.length === 0)
+          deletes.push(DatabaseContextTests.oweBothAsync(context));
+        return t;
       });
       context.reclaimSpace();
       await context.whenReclaimedAsync();
-      deleting.mock.restore();
-      Assert.areEqual(1, deletes);
+      await Promise.all(deletes);
+      Assert.areEqual(1, deletes.length);
     }
     await using reopened = await DatabaseContext.openAsync(directory.path, null, new RecordedRests());
     const owed = await DatabaseContextTests.owedAsync(reopened.database.connection);

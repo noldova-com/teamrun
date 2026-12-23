@@ -62,7 +62,7 @@ The tables below have every ability: read down your provider's column.
 | Rows for the provider's own sub-agents | Works | Works | Works | Works | Can't | Not built yet | Can't | Works | Can't | Can't | Can't |
 | A background sub-agent outlives its turn | Works | Works | Works | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
 | Stop one sub-agent | Can't | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
-| Follow and stop background commands | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works |
+| Follow and stop background tasks | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works |
 | Move a running command to the background | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | TeamRun's explorer sub-agent | Can't | Works | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works | Can't | Not built yet |
 | Generated images in the reply | Works | Can't | Works | Can't | Not checked yet | Works | Can't | Works | Can't | Not checked yet | Works |
@@ -105,7 +105,7 @@ Commands you type in the composer starting with `/`.
 
 **GitHub Copilot**
 
-- No rewind, no questions to you, no stopping one sub-agent or a background command, and no generated images: Copilot's connection with TeamRun doesn't offer them.
+- No rewind, no questions to you, no stopping one sub-agent or a background task, and no generated images: Copilot's connection with TeamRun doesn't offer them.
 - A background sub-agent doesn't outlive its turn: Copilot holds the turn open until each sub-agent ends.
 - Shared MCP servers that run on your computer: Copilot refuses each one.
 - Context size: Copilot offers a longer context only for some models, for the whole program, and TeamRun hasn't been able to check one yet.
@@ -127,7 +127,7 @@ Commands you type in the composer starting with `/`.
 
 **fx**
 
-- No rewind, no plan-limit meters, no rows for its sub-agents and no stopping a background command: fx's connection offers none of them.
+- No rewind, no plan-limit meters, no rows for its sub-agents and no stopping a background task: fx's connection offers none of them.
 - It compacts on its own when a request reaches 80% of the context, and `/compact` compacts at once, with fx saying so in its reply.
 - No read-only mode: every fx mode keeps every tool.
 - It can't ask you questions: fx runs a TeamRun turn as not interactive.
@@ -165,7 +165,7 @@ Commands you type in the composer starting with `/`.
 
 - Most answers are **Not checked yet**: TeamRun reaches Muse Code, but hasn't seen it answer a turn yet.
 - No plan or read-only mode: Muse Code's own guide lists them as missing.
-- No sub-agents and no background commands: it offers neither.
+- No sub-agents and no background tasks: it offers neither.
 - One account on macOS: it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac.
 - No extra folders: its sandbox writes only in the working folder and its temporary folder.
 

@@ -117,7 +117,7 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
       feed.put(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1).taskWake("The tests pass.", 2, "m1", work === "an agent" ? [agent(SubAgentStatus.Running)] : []);
       const endAsync = work === "an agent" ? (): Promise<void> => feed.appendAsync(3, agent(SubAgentStatus.Completed)) : endCommandAsync;
 
-      const woken = isLastTextOnly ? `${Resources.workSeparator}1 background command` : String.empty;
+      const woken = isLastTextOnly ? `${Resources.workSeparator}1 task finished` : String.empty;
 
       expect(await namesAsync([endAsync])).toEqual(["Working for 1m 30s", "Working for 2m 30s", "Worked for 2s"].map(t => `${t}${woken}`));
     });

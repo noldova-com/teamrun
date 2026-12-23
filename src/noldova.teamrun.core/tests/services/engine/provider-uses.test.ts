@@ -9,10 +9,11 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type ITurnListener, Resources, SignInCheck, TaskEnd, TaskStart, TurnOutcome, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
-import { AuthStatus, BackgroundTaskStatus, DetailKind, Harness, MessageIdParams, MessageSendParams, MessageStatus, ObservedSettings, ProviderIdParams, SenderEnvironment, SubAgentStartParams, SubAgentStatus, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AuthStatus, BackgroundTaskStatus, DetailEventPayload, DetailKind, EventName, Harness, MessageIdParams, MessageSendParams, MessageStatus, ObservedSettings, ProviderIdParams, SenderEnvironment, SubAgentStartParams, SubAgentStatus, TeammateCreateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { HeldFlush } from "../../fixtures/held-flush.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 
 const note = "Fake provider is being updated, so this reply starts when the update is done.";
@@ -113,8 +114,14 @@ export class ProviderUsesTests {
         return;
       }
       const hold = host.registry.uses.hold("fake");
+      using flush = new HeldFlush(host.messages, t => t.details.some(u => u.text === note));
+      const shown = (): number => host.listener.events.filter(t => t.name === EventName.DetailAppended && DetailEventPayload.fromJson(t.payload).detail.text === note).length;
       const started = await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
       await host.until("the sub-agent's note", async () => (await Promise.all(replies.map(t => host.messages.findAsync(t)))).some(t => t?.details.some(u => u.text === note) === true));
+      await flush.reached.promise;
+      states.push(String(shown()));
+      flush.release();
+      await host.until("the note in the windows", () => shown() === 1);
       states.push(`${host.adapter.requests.length} ${started.status}`);
       hold[Symbol.dispose]();
       await host.adapter.requested(2);
@@ -129,7 +136,7 @@ export class ProviderUsesTests {
     await listener.onTaskEndedAsync(new TaskEnd("late", BackgroundTaskStatus.Completed, 0));
     await host.until("the late use to end", () => !host.registry.uses.isUsed("fake"));
 
-    Assert.areEqual(`1 ${SubAgentStatus.Running},true`, states.join(","));
+    Assert.areEqual(`0,1 ${SubAgentStatus.Running},true`, states.join(","));
   }
 
   private static async requestAsync(host: CoreHost): Promise<MessageSendParams> {
