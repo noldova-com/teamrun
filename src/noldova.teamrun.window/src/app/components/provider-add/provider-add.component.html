@@ -73,7 +73,7 @@ LICENSE file in the root directory of this source tree.
   @if (error(); as message) {
     <nol-field-message class="nol-teamrun-add-error">{{ message }}</nol-field-message>
   }
-  <div class="nol-teamrun-add-foot">
+  <div class="nol-teamrun-add-foot" #foot>
     <button type="button" nol-button class="nol-teamrun-add-cancel" [variant]="text" [disabled]="saving()" (click)="close()">{{ resources.cancelAddLabel }}</button>
     @if (busy()) {
       <nol-spinner class="nol-teamrun-add-busy" [label]="resources.workingLabel" [isDelayed]="false" />

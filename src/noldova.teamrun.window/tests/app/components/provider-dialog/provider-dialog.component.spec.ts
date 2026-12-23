@@ -827,6 +827,21 @@ describe("ProviderDialogComponent", () => {
     expect(Listed.at(store.providers().filter(t => t.id === "c1"), 0).apiKeyId).toBe("k1");
   });
 
+  it("names Signs in with in Codex's server address hint only where the dialog shows it, in an edit", async () => {
+    const start = "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. ";
+    const codex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
+      false, true, true, false, [ApiKeyVendor.OpenAI], true);
+    const provider = new Provider("c1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
+    const shown = (): unknown[] => [element().querySelector(".nol-teamrun-provider-api-key") !== null,
+      field(".nol-teamrun-server-address-hint").textContent.trim()];
+    await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.ApiKeyList, () => []));
+    expect(shown()).toEqual([false, `${start}Leave it empty to use your Codex sign-in.`]);
+
+    fixture.componentRef.setInput("provider", provider);
+    await settle();
+    expect(shown()).toEqual([true, `${start}Leave it empty to use your Codex sign-in or the API key under Signs in with.`]);
+  });
+
   it("offers the keys of each vendor a provider's tool takes, naming each key's vendor", async () => {
     const pi = new ProviderKind("pi", "Pi", true, false, null, null, false, null, false, null, false, null, null, false, false,
       { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false,

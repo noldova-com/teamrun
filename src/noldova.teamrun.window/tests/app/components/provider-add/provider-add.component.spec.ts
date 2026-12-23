@@ -119,7 +119,32 @@ describe("ProviderAddComponent", () => {
     part.card("Claude Code").click();
     await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-hint")).toBe(Resources.serverAddressHints.get("claude")));
     part.card("Codex").click();
-    await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-hint")).toBe(Resources.serverAddressHints.get("codex")));
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-hint")).toBe("A model server without a key that speaks OpenAI's Responses API, such as "
+      + "Ollama or LM Studio. Leave it empty to use your Codex sign-in."));
+  });
+
+  it("brings a chosen card's form into view with the focus in its name, also for the card already chosen, where the panel starts below the visible part", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()]));
+    const root = part.root;
+    root.style.display = "block";
+    root.style.boxSizing = "border-box";
+    root.style.blockSize = "20rem";
+    root.style.overflowY = "auto";
+    root.style.paddingBlockStart = "20rem";
+    const shown = (selector: string): boolean => {
+      const [box, view] = [part.box(selector), root.getBoundingClientRect()];
+      return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+    };
+    const parts = (): boolean[] => [shown(".nol-teamrun-add-name"), shown(".nol-teamrun-add-save")];
+
+    for (const name of ["Local models", "Codex", "Codex"]) {
+      root.scrollTop = 0;
+      part.card(name).focus({ preventScroll: true });
+      expect(parts()).toEqual([false, false]);
+      part.card(name).click();
+      await Wait.until(() => expect(document.activeElement).toBe(part.nameField));
+      expect([part.pressed, parts()]).toEqual([[name], [true, true]]);
+    }
   });
 
   it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {

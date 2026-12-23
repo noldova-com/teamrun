@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   type InputSignal,
   linkedSignal,
@@ -127,7 +129,7 @@ export class ProviderAddComponent {
   protected readonly serverHintId: string = "nol-teamrun-add-server-address-hint";
   protected readonly serverAddress: WritableSignal<string> = signal(String.empty);
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
-  protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind()));
+  protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind(), false));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
   protected readonly addressMessage: Signal<string | null> = computed(() => ServerAddressCheck.messageOf(this.serverAddress()));
   protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
@@ -142,6 +144,8 @@ export class ProviderAddComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly showError: (message: string) => void = message => this.error.set(message);
   private readonly hiddenSessions: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly injector: Injector = inject(Injector);
+  private readonly foot: Signal<ElementRef<HTMLElement>> = viewChild.required("foot", { read: ElementRef });
   private readonly labelField: Signal<ElementRef<HTMLInputElement>> = viewChild.required("labelField", { read: ElementRef });
   private dropped: boolean = false;
   private readonly toolTerminal: Signal<string | undefined> = computed(() => {
@@ -179,7 +183,7 @@ export class ProviderAddComponent {
   protected choose(card: ProviderKindCard): void {
     this.error.set(null);
     if (card.id !== Resources.acpRowKind) {
-      this.kind.set(card.id);
+      this.show(card.id);
       return;
     }
     const store = this.store();
@@ -188,8 +192,8 @@ export class ProviderAddComponent {
     const list = browser.componentInstance;
     browser.closed.subscribe(() => void list?.settled().then(() => {
       const added = store.kinds().findLast(t => !earlier.has(t.id));
-      if (!Object.isUndefined(added))
-        this.kind.set(added.id);
+      if (!Object.isUndefined(added) && !this.dropped)
+        this.show(added.id);
     }));
   }
 
@@ -253,6 +257,16 @@ export class ProviderAddComponent {
       return;
     this.dropped = true;
     this.closed.emit();
+  }
+
+  private show(kind: string): void {
+    this.kind.set(kind);
+    afterNextRender(() => {
+      const name = this.labelField().nativeElement;
+      name.focus({ preventScroll: true });
+      this.foot().nativeElement.scrollIntoView({ block: Resources.providerFormScrollBlock });
+      name.scrollIntoView({ block: Resources.providerFormScrollBlock });
+    }, { injector: this.injector });
   }
 
   private async install(kind: string): Promise<void> {
