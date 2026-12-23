@@ -86,7 +86,7 @@ export class CodexTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await CleanUp.runAsync(() => this.programs.stoppedAsync(Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())])),
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(CleanUp.allAsync([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())])),
       () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }

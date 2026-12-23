@@ -16,6 +16,15 @@ export class CleanUp {
       catch (error) {
         failures.push(error);
       }
+    CleanUp.report(failures);
+  }
+
+  public static async allAsync(works: readonly Promise<unknown>[]): Promise<void> {
+    const outcomes = await Promise.allSettled(works);
+    CleanUp.report(outcomes.filter(t => t.status === "rejected").map((t): unknown => t.reason));
+  }
+
+  private static report(failures: readonly unknown[]): void {
     if (failures.length > 1)
       throw new AggregateError(failures, failures.map(String).join("\n"));
     if (failures.length === 1)

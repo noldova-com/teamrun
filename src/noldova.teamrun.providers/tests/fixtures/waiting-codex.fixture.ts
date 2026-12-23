@@ -23,12 +23,12 @@ export class WaitingCodex implements AsyncDisposable {
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
   public readonly follower: RecordingTurnListener = new RecordingTurnListener();
   public readonly woken: Promise<TurnResult>;
+  public readonly host: CodexTestHost = new CodexTestHost();
+  public readonly model: ScriptedResponsesServer;
+  public readonly adapter: CodexAdapter;
   public firstAnswer: Promise<void> = Promise.resolve();
-  private readonly host: CodexTestHost = new CodexTestHost();
-  private readonly model: ScriptedResponsesServer;
   private readonly isPolled: boolean;
   private readonly provider: Provider;
-  private readonly adapter: CodexAdapter;
 
   private constructor(model: ScriptedResponsesServer, isPolled: boolean) {
     this.model = model;
@@ -83,8 +83,7 @@ export class WaitingCodex implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    this.endCommand();
-    await CleanUp.runAsync(() => this.adapter.shutdown(), () => this.model[Symbol.asyncDispose](), () => this.host[Symbol.asyncDispose]());
+    await CleanUp.runAsync(() => this.endCommand(), () => this.host[Symbol.asyncDispose](), () => this.model[Symbol.asyncDispose]());
   }
 
   private async answerAsync(conversation: string): Promise<readonly Record<string, unknown>[]> {

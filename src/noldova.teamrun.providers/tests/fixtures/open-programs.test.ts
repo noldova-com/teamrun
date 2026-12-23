@@ -12,6 +12,7 @@ import { PassThrough } from "node:stream";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { NodeProcessStarter, ProcessCommand, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { OpenPrograms } from "./open-programs.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
@@ -50,13 +51,12 @@ export class OpenProgramsTests {
     program.stderr.resume();
     const [holder] = await once(program.stdout, "data");
     const processId = Number(program.pid);
-    await Wait.until(() => !OpenProgramsTests.isRunning(processId), "The program didn't end.");
 
-    const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
-    process.kill(Number(String(holder)), "SIGKILL");
-    await closed;
-
-    Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended, its output is still open)`, error.message);
+    await CleanUp.runAsync(async () => {
+      await Wait.until(() => !OpenProgramsTests.isRunning(processId), "The program didn't end.");
+      const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
+      Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended, its output is still open)`, error.message);
+    }, () => process.kill(Number(String(holder)), "SIGKILL"), () => Wait.within(closed, 5_000, () => "The program's output didn't close."));
   }
 
   @TestMethod
