@@ -39,6 +39,7 @@ import {
   ErrorCode,
   DefaultTeammate,
   DefaultTeammateSetParams,
+  DiscoveredProfile,
   EventName,
   Harness,
   Message,
@@ -60,10 +61,13 @@ import {
   ProviderAbility,
   ProviderIdParams,
   ProviderKind,
+  ProviderKindInstallation,
+  ProviderKindInstallState,
   ProviderListModelsParams,
   ProviderMode,
   ProviderModel,
   ProviderProfile,
+  ProviderProfileDiscovery,
   ProviderSpeed,
   ProviderTool,
   ReplyUsage,
@@ -144,6 +148,7 @@ import { StoredDrafts } from "../../../fixtures/stored-drafts.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThemeLook } from "../../../fixtures/theme-look.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WidthBand } from "../../../fixtures/width-band.fixture";
 
@@ -8922,7 +8927,8 @@ describe("ComposerComponent", () => {
   });
 
   describe("when no reply can start", () => {
-    const hint = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
+    const quiet = (): HTMLElement | null => root().querySelector<HTMLElement>(".nol-teamrun-composer-unavailable .nol-teamrun-composer-note");
+    const hint = (): string | undefined => (quiet() ?? root().querySelector(".nol-teamrun-composer-unavailable nol-field-message"))?.textContent?.trim();
     const hinted = (): Element | null => root().querySelector(".nol-teamrun-composer-unavailable");
     const grok = new ProviderKind("grok", "Grok", false);
     const loggedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
@@ -8959,14 +8965,14 @@ describe("ComposerComponent", () => {
     });
 
     it.each([{ title: "shows nothing after it when there is one", providers: [SampleData.provider], notice: undefined },
-      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatProviderNeeded("Codex") }])(
+      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatNoProviderYet([]) }])(
       "asks for no provider while the providers load, with Send off, and $title", async ({ providers, notice }) => {
         const answer = new DeferredResponse();
         context.answer(MethodName.ProviderList, () => answer.promise).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
         configure();
         const store = ChatStoreService.of(context);
         await render();
-        await Wait.until(() => expect(holds()).toContain(SendHold.NeedsProvider));
+        await Wait.until(() => expect(holds()).toContain(SendHold.NoKind));
 
         expect([store.loaded(), hint()]).toEqual([false, undefined]);
 
@@ -8976,9 +8982,28 @@ describe("ComposerComponent", () => {
         expect(hint()).toBe(notice);
       });
 
-    it("asks for a provider, with Send off and no model list asked for, while the chat's kind has none, and offers Add provider in its place", async () => {
-      context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+    it("asks for no provider while the providers load in a chat whose kind is chosen, and for one of that kind once they show it has none", async () => {
+      const answer = new DeferredResponse();
+      context.answer(MethodName.ProviderList, () => answer.promise).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+      configure();
+      const store = ChatStoreService.of(context);
+      remember(new ComposerSettings("codex", null, null, null));
+      await render();
+      await Wait.until(() => expect(holds()).toContain(SendHold.NeedsProvider));
+
+      expect([store.loaded(), hint()]).toEqual([false, undefined]);
+
+      answer.resolve([providerOf("claude").toJson()]);
+      await Wait.until(() => expect(store.loaded()).toBe(true));
+      await ready();
+      expect(hint()).toBe(Resources.formatProviderNeeded("Codex"));
+    });
+
+    it("asks for a provider, with Send off and no model list asked for, while the chat's chosen kind has none, and offers Add provider in its place", async () => {
+      context.answer(MethodName.ProviderList, () => [providerOf("claude").toJson()]).answer(MethodName.TeammateList, () => [])
+        .answer(MethodName.DefaultTeammateRead, () => null);
       await prepare();
+      remember(new ComposerSettings("codex", null, null, null));
       await render();
       await ready();
       await type("hello");
@@ -9025,6 +9050,187 @@ describe("ComposerComponent", () => {
         await ready();
         expect(hinted()).toBeNull();
       });
+
+    describe("with no provider added", () => {
+      const gone = new ComposerSettings("codex", "gpt-5", null, "gone");
+
+      afterEach(() => AppearanceFixture.reset());
+
+      const start = async (installed: readonly string[], found: readonly string[]): Promise<void> => {
+        context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+          .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+          .answer(MethodName.ProviderKindInstallationList, () => ["codex", "claude", "grok"].map(t =>
+            new ProviderKindInstallation(t, installed.includes(t) ? ProviderKindInstallState.Installed : ProviderKindInstallState.NotInstalled).toJson()))
+          .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery(found.map(t =>
+            new DiscoveredProfile(t, `/home/me/.${t}`, t, true, AuthStatus.Unknown))).toJson());
+        await prepare();
+        await render();
+        await ready();
+      };
+
+      it.each([
+        { title: "nothing is found", installed: [], found: [], text: "A chat needs a provider to answer. Add one on the Providers page." },
+        { title: "only Grok is found", installed: ["grok"], found: [],
+          text: "A chat needs a provider to answer. Found on this computer: Grok. Add one on the Providers page." },
+        { title: "Claude Code and Grok are found", installed: ["grok"], found: ["claude", "grok"],
+          text: "A chat needs a provider to answer. Found on this computer: Claude Code and Grok. Add one on the Providers page." }
+      ])("chooses none for the person and says a provider is needed when $title", async ({ installed, found, text }) => {
+        AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+        await start(installed, found);
+        await type("hello");
+
+        await Wait.until(() => expect(hint()).toBe(text));
+        expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NoKind]);
+        expect(quiet()?.getAttribute("role")).toBe("status");
+        expect(root().querySelector("nol-field-message")).toBeNull();
+        expect(getComputedStyle(Required.of(quiet())).color).toBe(TokenColor.read("--nol-text-muted", root()));
+        expect(root().textContent).not.toContain("Codex");
+        expect(summary()).toBe("Model and effort: No provider");
+        expect([picker().textContent?.includes("No provider"), picker().disabled]).toEqual([true, true]);
+        expect([choice(), context.count(MethodName.ChatResponderSet)]).toEqual([null, 0]);
+        expect(context.parametersOf(MethodName.ProviderProfileDiscover)).toEqual({ kinds: ["codex", "claude", "grok"], checksSignIns: false });
+        await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-add-provider")));
+        expect(context.openedDocuments.map(t => t.name)).toEqual([Resources.providersDocumentName]);
+      });
+
+      it("starts the open chat with the first provider added", async () => {
+        await start(["grok"], []);
+
+        context.emit(EventName.ProviderUpdated, providerOf("grok").toJson());
+        await Wait.until(() => expect(hinted()).toBeNull());
+        await ready();
+
+        expect(summary()).toContain("Grok");
+        expect(ChatResponderParams.fromJson(context.parametersOf(MethodName.ChatResponderSet)).responder?.providerId).toBe("grok-1");
+      });
+
+      it.each([{ title: "another account of the same kind", kind: "codex", id: "codex-2" }, { title: "a provider of another kind", kind: "grok", id: "grok-1" }])(
+        "leaves out the last-used provider once it's deleted, and starts the open chat with $title that replaces it", async ({ kind, id }) => {
+          context.answer(MethodName.ComposerDefaultRead, () => gone.toJson());
+          await start([], []);
+          expect([summary(), holds(), hint()]).toEqual(["Model and effort: No provider", expect.stringContaining(SendHold.NoKind), Resources.formatNoProviderYet([])]);
+          expect([Object.isNull(quiet()), context.count(MethodName.ChatResponderSet)]).toEqual([false, 0]);
+
+          context.emit(EventName.ProviderUpdated, providerOf(kind, id).toJson());
+          await Wait.until(() => expect(hinted()).toBeNull());
+          await ready();
+
+          const written = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
+            .map(t => ChatResponderParams.fromJson(t.parameters).responder?.providerId);
+          expect(new Set(written)).toEqual(new Set([id]));
+        });
+
+      it("waits for the providers before it takes the last-used one, and leaves it out once they show it's deleted", async () => {
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ComposerDefaultRead, () => gone.toJson()).answer(MethodName.ProviderList, () => answer.promise)
+          .answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+        configure();
+        const store = ChatStoreService.of(context);
+        await render();
+        await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.providerId).toBe("gone"));
+        await Wait.until(() => expect(store.kinds().length).toBeGreaterThan(0));
+        await fixture.whenStable();
+        expect([store.loaded(), holds()]).toEqual([false, expect.stringContaining(SendHold.NoKind)]);
+
+        const disabled = new Provider("claude-1", "claude", "Work", "/profiles/claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
+        answer.resolve([disabled.toJson()]);
+        await Wait.until(() => expect(store.loaded()).toBe(true));
+        await ready();
+        expect(hint()).toBe(Resources.formatProviderNeeded("Claude Code"));
+        expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
+          .map(t => ChatResponderParams.fromJson(t.parameters).responder?.providerId)).not.toContain("gone");
+      });
+
+      it("carries no deleted provider from the chat shown before into a new one", async () => {
+        context.answer(MethodName.ChatCreate, () => new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).toJson())
+          .answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+          .answer(MethodName.ChatListMembers, () => []);
+        const store = await prepare();
+        remember(gone);
+        await render();
+        await ready();
+        expect([summary()?.includes("Codex"), quiet()]).toEqual([true, null]);
+
+        expect((await store.createConversation(null, "p1"))?.id).toBe("c2");
+        fixture.componentRef.setInput("conversationId", "c2");
+        await fixture.whenStable();
+        await ready();
+
+        expect(summary()).toBe("Model and effort: No provider");
+        expect([Object.isNull(quiet()), choice("c2")]).toEqual([false, null]);
+      });
+
+      it("names only the installed kinds once a later search of this computer fails", async () => {
+        await start(["grok"], ["claude"]);
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"])));
+
+        context.fail(MethodName.ProviderProfileDiscover, "The folder can't be read.");
+        await ChatStoreService.of(context).searchFoundKinds();
+        await fixture.whenStable();
+
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"]));
+      });
+
+      it("keeps the newest search's kinds when an older search ends after it", async () => {
+        await start([], []);
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(1));
+        const [older, newer] = [new DeferredResponse(), new DeferredResponse()];
+        const store = ChatStoreService.of(context);
+        context.answer(MethodName.ProviderProfileDiscover, () => older.promise);
+        const first = store.searchFoundKinds();
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(2));
+        context.answer(MethodName.ProviderProfileDiscover, () => newer.promise);
+        const second = store.searchFoundKinds();
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(3));
+
+        newer.resolve(new ProviderProfileDiscovery([]).toJson());
+        await second;
+        older.resolve(new ProviderProfileDiscovery([new DiscoveredProfile("claude", "/home/me/.claude", "claude", true, AuthStatus.Unknown)]).toJson());
+        await first;
+        await fixture.whenStable();
+
+        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+      });
+
+      it("still says a provider is needed when the search of this computer fails", async () => {
+        context.fail(MethodName.ProviderProfileDiscover, "The folder can't be read.");
+        context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+        await prepare();
+        await render();
+        await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(1));
+        await ready();
+
+        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+      });
+
+      it("names no provider for a chat's teammate whose provider is gone, and the teammate again once it's back", async () => {
+        const alice = new TeammateFixture(context).alice;
+        context.answer(MethodName.ProviderList, () => [])
+          .answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("alice")).toJson()]);
+        await prepare();
+        await render();
+        await ready();
+
+        expect(summary()).toBe("Model and effort: No provider");
+        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(quiet()).toBeNull();
+
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(summary()).toContain(alice.name));
+        expect(hinted()).toBeNull();
+      });
+    });
+
+    it("asks for the kind of the person's own provider, not for Codex, while their only provider is disabled", async () => {
+      const disabled = new Provider("claude-1", "claude", "Work", "/profiles/claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
+      context.answer(MethodName.ProviderList, () => [disabled.toJson()]).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+      await prepare();
+      await render();
+      await ready();
+
+      expect(hint()).toBe(Resources.formatProviderNeeded("Claude Code"));
+      expect(summary()).not.toContain("Codex");
+    });
 
     it("offers Add a provider instead of Providers when no provider is added yet, which opens the Providers tab with no dialog", async () => {
       context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)

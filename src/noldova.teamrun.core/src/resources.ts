@@ -15,6 +15,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalS
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
+import { SessionOpening } from "./enums/session-opening.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
@@ -1262,6 +1263,43 @@ export class Resources {
   public static readonly selectWaitingMessages: string = "SELECT id, json FROM waitingMessages WHERE chatId = ? ORDER BY CASE WHEN json_valid(json) THEN json_extract(json, '$.createdAt') END, rowid";
   public static readonly selectWaitingChatIds: string = "SELECT DISTINCT chatId AS id FROM waitingMessages ORDER BY chatId";
   public static readonly deleteWaitingMessages: string = "DELETE FROM waitingMessages WHERE chatId = ?";
+  public static readonly sessionRemindersMigrationId: string = "20261222210000_SessionReminders";
+  public static readonly sessionRemindersTable: string = "sessionReminders";
+  public static readonly insertSessionReminder: string = "INSERT INTO sessionReminders (id, chatId, teammateId, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
+  public static readonly updateSessionReminder: string = "UPDATE sessionReminders SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly selectSessionReminders: string = "SELECT id, json FROM sessionReminders ORDER BY id";
+  public static readonly selectChatReminders: string = "SELECT id, json FROM sessionReminders WHERE chatId = ? AND teammateId IS ? ORDER BY id";
+  public static readonly deleteSessionReminder: string = "DELETE FROM sessionReminders WHERE id = ?";
+  public static readonly deleteMemberReminders: string = "DELETE FROM sessionReminders WHERE chatId = ? AND teammateId IS ?";
+  public static readonly deleteSessionReminders: string = "DELETE FROM sessionReminders WHERE chatId = ?";
+  public static readonly teammateIdField: string = "teammateId";
+  public static readonly sessionIdField: string = "sessionId";
+  public static readonly reportedAtField: string = "reportedAt";
+  public static readonly reminderIdField: string = "reminderId";
+  public static readonly setByMessageIdField: string = "setByMessageId";
+  public static readonly scheduleField: string = "schedule";
+  public static readonly repeatsField: string = "repeats";
+  public static readonly restoredField: string = "restored";
+  public static readonly dueAtField: string = "dueAt";
+  public static readonly lifetimeField: string = "lifetime";
+  public static readonly missedField: string = "missed";
+  public static readonly heldField: string = "held";
+  public static readonly reminderCheckInterval: number = 30_000;
+  public static readonly reminderLead: number = 180_000;
+  public static readonly reminderEarliness: number = 120_000;
+  public static readonly reminderLateness: number = 60_000;
+  public static readonly reminderLateAfter: number = 120_000;
+  public static readonly reminderRunWait: number = 120_000;
+  public static readonly reminderRunGrace: number = 2_100_000;
+  public static readonly reminderChatWait: number = 600_000;
+  public static readonly reminderNote: string = "Started by a reminder.";
+  public static readonly reminderReplyStopped: string = "its last reply was stopped";
+  public static readonly reminderProviderOff: string = "its provider is turned off";
+  public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
+    [SessionOpening.Ended, "it ended before the reminder's turn"],
+    [SessionOpening.FolderMissing, "the chat's folder isn't there"],
+    [SessionOpening.Refused, "it may not start with its present settings"]
+  ]);
   public static readonly runOutputsMigrationId: string = "20261107000000_RunOutputs";
   public static readonly runOutputsTable: string = "runOutputs";
   public static readonly messageTextMigrationId: string = "20261108000000_MessageText";
@@ -3437,6 +3475,30 @@ export class Resources {
   public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>): string {
     return `${Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
       [Resources.commandIdVariable, taskId], [Resources.endingVariable, Resources.stoppedTaskEnding]]))}.`;
+  }
+
+  public static formatReminderWake(dueAt: number, prompt: string, now: Date): string {
+    return `The reminder that you set for ${Resources.formatReminderTime(dueAt, now)} is due.${Resources.transcriptSeparator}${prompt}`;
+  }
+
+  public static formatReminderShown(dueAt: number, prompt: string, reason: string, now: Date): string {
+    return `The reminder set for ${Resources.formatReminderTime(dueAt, now)} didn't start a reply, because ${reason}.${Resources.transcriptSeparator}${prompt}`;
+  }
+
+  public static formatReminderSessionNotOpened(chatId: string, reason: string): string {
+    return `The session of a reminder in chat ${chatId} wasn't opened: ${reason}`;
+  }
+
+  public static formatReminderSkipped(id: string, reason: string): string {
+    return `Reminder ${id} wasn't read and is left out: ${reason}`;
+  }
+
+  public static formatRemindersNotChecked(reason: string): string {
+    return `The waiting reminders weren't checked: ${reason}`;
+  }
+
+  public static formatReminderTime(dueAt: number, now: Date): string {
+    return Resources.formatSustainResetTime(new Date(dueAt).toISOString(), now).replace(/^(?:at|on) /u, String.empty);
   }
 
   public static formatWakeReceived(title: string | null): string {
