@@ -398,14 +398,14 @@ describe("HistoryComponent with the work of replies to other chats on their line
   it.each([
     ...[0, 1].flatMap(cut => [
       new EarlierPageCase(`running, right after its start, cut ${cut}`, false, cut, String.empty, MessageStatus.Running,
-        running(["2 commands · 12:03 PM"]), running([...started, "2 commands · 12:03 PM"], true)),
+        running(["1 task finished · 12:03 PM"]), running([...started, "1 task finished · 12:03 PM"], true)),
       new EarlierPageCase(`ended, right after its start, cut ${cut}`, false, cut, "Passed.", MessageStatus.Completed,
         ended([passed]), ended([...started, "no name | no time | Passed."], true))
     ]),
     new EarlierPageCase("running, after another group, cut 0", true, 0, String.empty, MessageStatus.Running,
-      running(["3 commands · 12:02–12:03 PM"]), running([...started, working], true)),
+      running(["1 task finished · 12:02–12:03 PM"]), running([...started, working], true)),
     new EarlierPageCase("running, after another group, cut 1", true, 1, String.empty, MessageStatus.Running,
-      running(["2 commands · 12:03 PM"]), running([...started, working], true)),
+      running(["1 task finished · 12:03 PM"]), running([...started, working], true)),
     new EarlierPageCase("ended, after another group, cut 0", true, 0, "Passed.", MessageStatus.Completed,
       ended(["Worked for 1s · 12:02 PM", passed]), ended([...started, worked, passed], true)),
     new EarlierPageCase("ended, after another group, cut 1", true, 1, "Passed.", MessageStatus.Completed,

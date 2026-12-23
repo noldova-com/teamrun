@@ -7,7 +7,7 @@
  */
 
 import { Exception } from "@noldova/context.exceptions";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AppServerException, JsonRpcError } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -23,5 +23,14 @@ export class AppServerExceptionTests {
     Assert.areEqual("turn/start: denied (code -32000)", exception.message);
     Assert.areEqual("turn/start", exception.method);
     Assert.areEqual(error, exception.error);
+  }
+
+  @TestMethod
+  @TestData(-32601, "unknown method", true)
+  @TestData(-32600, "Invalid request: unknown variant `turn/start`, expected one of `initialize`", true)
+  @TestData(-32600, "Invalid request: unknown variant `fast`, expected `slow`", false)
+  @TestData(-32603, "Invalid request: unknown variant `turn/start`", false)
+  public tellsAMethodTheServerDoesntKnowFromAnotherRefusal(code: number, message: string, expected: boolean): void {
+    Assert.areEqual(expected, new AppServerException("turn/start", new JsonRpcError(code, message, null)).isUnknownMethod);
   }
 }

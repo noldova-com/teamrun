@@ -215,7 +215,7 @@ TeamRun takes one fx provider per computer, since it uses your own fx and its si
 Signed out, fx refuses to start a session.
 Choose **Sign in** on its row, which runs `fx login`.
 
-fx can't keep its session through a rewind, report plan usage, show sub-agents or stop a background command in TeamRun.
+fx can't keep its session through a rewind, report plan usage, show sub-agents or stop a background task in TeamRun.
 A rewind still works: the next reply starts a fresh session that is told what was said before.
 
 ## Pi
@@ -232,7 +232,7 @@ Choose one in Pi itself, then refresh the provider.
 **Sign in** opens Pi in a terminal: type `/login`, then `/quit`.
 TeamRun checks the sign-in when Pi quits.
 
-Pi can't report plan usage, show sub-agents or run background commands in TeamRun.
+Pi can't report plan usage, show sub-agents or run background tasks in TeamRun.
 Servers you share with Pi take their values only from Pi's environment, so a saved secret or a sign-in doesn't reach it.
 
 ## Still stuck?

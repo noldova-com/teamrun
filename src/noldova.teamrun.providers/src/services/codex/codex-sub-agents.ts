@@ -429,7 +429,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     if (this.tasks.delete(entry.itemId))
       await this.listener.onTaskEndedAsync(new TaskEnd(entry.itemId, Resources.subAgentTaskStatuses[status]));
     if (!this.stopped && status !== SubAgentStatus.Stopped)
-      await this.woken(new TurnWake(entry.itemId, entry.agent.description, false, null, false, true), Resources.formatCodexSubAgentResult(entry.agent.description, status,
+      await this.woken(TurnWake.subAgent(entry.itemId, entry.agent.description, true), Resources.formatCodexSubAgentResult(entry.agent.description, status,
         changes.summary ?? this.results.get(entry.itemId) ?? null));
     this.settleIfIdle();
   }

@@ -1161,9 +1161,9 @@ export declare enum MethodName {
   ChatFolderAttach = "ChatFolderAttach",
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from
-   * the next turn. Refused with `Conflict` while a reply runs in the chat or its background commands, helpers or a teammate's background
-   * work still run, naming them, `NotFound` for an unknown chat. Parameters: `ChatIdParams`.
-   * Result: the `Chat`.
+   * the next turn. Refused with `Conflict` when another folder is attached than the one the parameters name, or while a reply runs in the
+   * chat or its background commands, helpers or a teammate's background work still run, naming them, `NotFound` for an unknown chat.
+   * Parameters: `ChatFolderAttachParams`, whose folder is the attached one. Result: the `Chat`.
    */
   ChatFolderDetach = "ChatFolderDetach",
   /**
@@ -4253,7 +4253,7 @@ export declare class Resources {
   public static readonly abilityBackgroundSubAgentsName: string;
   /** An ability's name, as the table and the Settings page show it: `Stop one sub-agent`. */
   public static readonly abilityStopSubAgentName: string;
-  /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
+  /** An ability's name, as the table and the Settings page show it: `Follow and stop background tasks`. */
   public static readonly abilityBackgroundCommandsName: string;
   /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
   public static readonly abilityMoveCommandName: string;
@@ -8603,7 +8603,7 @@ export declare enum ProviderAbility {
   BackgroundSubAgents = "BackgroundSubAgents",
   /** Stop one sub-agent. */
   StopSubAgent = "StopSubAgent",
-  /** Follow and stop background commands. */
+  /** Follow and stop background tasks. */
   BackgroundCommands = "BackgroundCommands",
   /** Move a running foreground command to the background, from its step or by a manager's tool. */
   MoveCommand = "MoveCommand",
@@ -11154,7 +11154,8 @@ export declare class ChatMoveParams {
 }
 
 /**
- * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on.
+ * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on. `ChatFolderDetach` takes them with the
+ * attached folder it detaches.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -15778,7 +15779,7 @@ export declare class AttachmentShare {
 
 /**
  * Where TeamRun keeps its data on this computer: its folder in the data directory, which the window and the command-line
- * client share, and its database there.
+ * client share, and its database there, with the person's home folder, which the window shortens paths with.
  */
 export declare class DataFolder {
   /**
@@ -15790,15 +15791,20 @@ export declare class DataFolder {
    */
   public readonly databaseFile: string;
   /**
+   * The absolute path of the person's home folder.
+   */
+  public readonly homeFolder: string;
+  /**
    * Initializes the data folder.
    * @param path Nonblank folder path.
    * @param databaseFile Nonblank database file path.
+   * @param homeFolder Nonblank home folder path.
    * @throws ArgumentException when a path is blank.
    */
-  public constructor(path: string, databaseFile: string);
+  public constructor(path: string, databaseFile: string, homeFolder: string);
   /**
    * Decodes a data folder.
-   * @param value Object with path and databaseFile.
+   * @param value Object with path, databaseFile and homeFolder.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The data folder; does not access the filesystem.
    * @throws JsonException for missing, blank or incorrectly typed fields.
@@ -15806,7 +15812,7 @@ export declare class DataFolder {
   public static fromJson(value: unknown, path?: string): DataFolder;
   /**
    * Encodes the data folder.
-   * @returns The path and databaseFile wire fields.
+   * @returns The path, databaseFile and homeFolder wire fields.
    */
   public toJson(): JsonObject;
 }

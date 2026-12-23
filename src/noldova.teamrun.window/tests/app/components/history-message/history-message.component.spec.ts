@@ -4748,7 +4748,7 @@ describe("HistoryMessageComponent", () => {
     fixture.detectChanges();
     expect([texts()[0], texts()[2], element().querySelectorAll(".image-outside").length]).toEqual(["far", "scratch", 0]);
 
-    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite", "C:\\Users\\ada").toJson());
     await store().learnDataFolder();
     await store().learnDataFolder();
     fixture.detectChanges();
@@ -4786,7 +4786,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2), MarkdownWait.coldImport);
     const before = Required.of([...element().querySelectorAll("p")].at(-1)).getBoundingClientRect().top;
 
-    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite", "C:\\Users\\ada").toJson());
     await store().learnDataFolder();
     fixture.detectChanges();
 
@@ -4798,7 +4798,7 @@ describe("HistoryMessageComponent", () => {
 
   it("wraps the line for a picture outside the chat's folders within the reply however long its file's name is, and keeps its description for a screen reader alone", async () => {
     const name = `${"a-very-long-picture-name-".repeat(12)}end.png`;
-    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite", "C:\\Users\\ada").toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
       [detail(0, DetailKind.Text, `See ![The visitors by day, with one bar for each](C:/temp/${name}) and ![](C:/temp/b.png).`)]));
@@ -6875,7 +6875,7 @@ describe("HistoryMessageComponent", () => {
 
     it.each([
       new WakeCase("subAgent", "x".repeat(200), "ended as completed", "Found 3 files.", "The sub-agent's summary"),
-      new WakeCase("command", "Run the tests", "exited with code 1", "1 failed\n2 passed", "The command's last lines")
+      new WakeCase("command", "Run the tests", "exited with code 1", "1 failed\n2 passed", "The task's last lines")
     ])("shows a $kind's wake as a closed row at the top of the reply it started, within the answer's width, opening to its text in a region named for it", async ({ kind, name, ending, text, label }) => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Woken when a sub-agent or background command of this chat ended.", { source: "wakeReceived", wakeTask: { kind, name, ending, text } }),

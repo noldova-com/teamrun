@@ -2191,18 +2191,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
    * next turn, and its replies keep no checkpoint, as with an attach; a chat with none attached comes back as it is.
    * Like an attach, it waits for a rewind of the chat's folders to end and holds them until the chat is updated, and other chats' turns
-   * there don't refuse it.
-   * @param params The chat id.
+   * there don't refuse it. A folder attached since, which the parameters don't name, stays.
+   * @param params The chat id and the attached folder to detach.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
    * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
    *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
    *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
    *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
-   * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` when another folder is attached than
+   * the named one, while a reply runs in the chat, while a rewind of one of its folders is held only for its late restore, or as
+   * `guardAsync` refuses.
    */
-  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -7891,10 +7892,12 @@ export declare class Resources {
   /**
    * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
    * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * A sub-agent's note says that a sub-agent ended without naming a task.
    * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
+   * @param isSubAgent Whether the turn started because a sub-agent ended.
    */
-  public static formatWakeNote(description: string | null, command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent?: boolean): string;
 
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
@@ -8128,8 +8131,8 @@ export declare class Resources {
   public static formatLastingHeldWake(teammate: string, folder: string): string;
 
   /**
-   * What a command's wake waits for.
-   * @param name The command's description.
+   * What a background task's wake waits for.
+   * @param name The background task's description.
    * @returns The text.
    */
   public static formatWatchedCommand(name: string): string;
@@ -9352,6 +9355,11 @@ export declare class Resources {
    * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
    */
   public static formatFolderNotAdded(path: string): string;
+
+  /**
+   * Composes the refusal of a detach that names another folder than the one the chat has attached by then.
+   */
+  public static formatFolderNotDetached(named: string, attached: string): string;
 
   /**
    * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
@@ -11886,9 +11894,26 @@ export declare class TurnWake {
    * answered first.
    */
   public readonly followsStop: boolean;
+  /**
+   * The IDs in endedTaskIds that belong to sub-agents.
+   */
+  public readonly endedSubAgentIds: readonly string[];
+  /**
+   * The description or command for each task in a batch, keyed by task ID, or null when the provider supplied neither.
+   */
+  public readonly endedTaskNames: ReadonlyMap<string, string | null>;
+  /**
+   * Whether only sub-agents ended to start this turn.
+   */
+  public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[],
+    endedTaskNames?: ReadonlyMap<string, string | null>);
+  /**
+   * Starts a turn for a provider sub-agent that ended.
+   */
+  public static subAgent(taskId: string, description: string, waitsItsTurn?: boolean): TurnWake;
 }
 
 /**
@@ -13379,7 +13404,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  public detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc

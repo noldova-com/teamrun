@@ -18,7 +18,7 @@ export class WorkEntry {
     public readonly isWhole: boolean = false,
     public readonly files: readonly (FileEdit | FileChangeSummary)[] = [], public readonly runningCall: number | null = null,
     public readonly sourceKey: string = key, public readonly loneStep: number | null = null,
-    public readonly sentStep: number | null = null, public readonly isSubAgent: boolean = false, public readonly isFailedTask: boolean = false) {
+    public readonly sentStep: number | null = null, public readonly wakeKind: string | null = null, public readonly isFailedTask: boolean = false) {
   }
 
   public get step(): number | null {

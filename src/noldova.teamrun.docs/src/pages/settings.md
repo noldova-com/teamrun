@@ -50,7 +50,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 
 - **Show only a reply's last text**, on by default, shows one answer under each name: the last text of each finished reply, with their steps and earlier texts folded under the name row.
   The answer to a message you sent into a running reply also stays, under that message.
-  The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
+  The row says what it holds, such as **Worked for 21s · 8 tasks finished**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
   The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
   Off, its texts and steps stay in their place, and nothing opens from **Worked for**.
@@ -73,7 +73,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   When it ran steps but wrote nothing else, only its steps and its name row show.
   With that setting off, a reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
-  On a line of several messages, or of a finished sub-agent or background command, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
+  On a line of several messages, or of a finished sub-agent or background task, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
   The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
@@ -234,7 +234,7 @@ The page counts one folder at a time, and shows a total under the table.
 - **Clean automatically** follows the chosen rules once a day while TeamRun is open.
   Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
 
-A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
+A chat whose reply, helper or background task may still use its folder is never cleaned, and neither is one used between the question and its turn.
 
 ## What each provider can do
 

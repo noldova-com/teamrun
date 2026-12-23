@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Message } from "@noldova/teamrun.protocol";
+import { type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { WorkEntryKind } from "../enums/work-entry-kind";
@@ -29,7 +29,8 @@ export class WaitingEntry {
     if (entries.length === 1)
       return this.entry.lead;
     if (entries.every(t => t.kind === WorkEntryKind.Command))
-      return Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length);
+      return Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length,
+        entries.filter(t => t.wakeKind === ProtocolResources.wakeSubAgentTask).length);
     return `${Resources.formatGroupedCount(entries.length)}${Resources.groupedFrom}${Resources.formatNames([...new Set(entries.flatMap(t => t.names))])}`;
   }
 

@@ -14,7 +14,7 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 describe("WaitingEntry", () => {
   const reply = SampleData.wake("m1", "c1", 1, "Woken.");
   const task = (name: string, hasFailed: boolean = false): WorkEntry => new WorkEntry(`task-${name}`, WorkEntryKind.Command, reply, SampleData.timestamp, name, String.empty,
-    null, null, [], [], false, false, [], null, `task-${name}`, null, null, false, hasFailed);
+    null, null, [], [], false, false, [], null, `task-${name}`, null, null, "command", hasFailed);
   const from = (name: string, text: string | null): WorkEntry => new WorkEntry(`from-${name}`, WorkEntryKind.From, reply, SampleData.timestamp, `Reply from ${name}`,
     String.empty, text, null, [], [name]);
   const leadOf = (entries: readonly WorkEntry[]): string => {
@@ -24,8 +24,8 @@ describe("WaitingEntry", () => {
 
   it.each([
     ["one task", [task("Build")], "Build"],
-    ["tasks", [task("Build"), task("Test")], "2 background tasks ended"],
-    ["tasks with a failure", [task("Build"), task("Test", true), task("Lint")], "3 background tasks ended · 1 failed"],
+    ["tasks", [task("Build"), task("Test")], "2 tasks finished"],
+    ["tasks with a failure", [task("Build"), task("Test", true), task("Lint")], "3 tasks finished · 1 failed"],
     ["one reply", [from("Bob", "Done.")], "Reply from Bob"],
     ["quoted replies", [from("Bob", "Done."), from("Carol", "Fixed.")], "2 messages from Bob and Carol"],
     ["replies without text", [from("Bob", null), from("Carol", null), from("Dan", null)], "3 messages from Bob, Carol and Dan"],

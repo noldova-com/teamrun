@@ -573,7 +573,7 @@ export class Resources {
     [InstructionKey.Messages]: "Who wrote a listed message",
     [InstructionKey.SendTools]: "Sending to other chats",
     [InstructionKey.Organization]: "Organizations",
-    [InstructionKey.Background]: "Background commands",
+    [InstructionKey.Background]: "Background tasks",
     [InstructionKey.Flags]: "Flags for the person",
     [InstructionKey.Pages]: "Showing a page",
     [InstructionKey.PagesLimit]: "Showing a page, its limit",
@@ -603,7 +603,7 @@ export class Resources {
     [InstructionKey.Title]: "Chat title",
     [InstructionKey.SubAgentsAcp]: "Background sub-agents, ACP agents",
     [InstructionKey.SubAgentsCopilot]: "Background sub-agents, Copilot",
-    [InstructionKey.CodexWake]: "A Codex sub-agent or background command ended",
+    [InstructionKey.CodexWake]: "A Codex sub-agent or background task ended",
     [InstructionKey.CodexMove]: "A Codex command moved to the background",
     [InstructionKey.ClaudeTaskEnded]: "A Claude background task ended",
     [InstructionKey.RolePrompt]: "Role inside the message",
@@ -617,13 +617,13 @@ export class Resources {
     [InstructionKey.WakeReadWhole]: "Reading a message whole",
     [InstructionKey.WakeChatDeletedSince]: "A chat deleted after its work ended",
     [InstructionKey.WakeSubAgent]: "A sub-agent ended",
-    [InstructionKey.WakeCommand]: "A background command ended",
+    [InstructionKey.WakeCommand]: "A background task ended",
     [InstructionKey.WakeLost]: "Work lost to a restart",
     [InstructionKey.WakeLostMany]: "Several pieces of work lost to a restart",
     [InstructionKey.WakeChatDeleted]: "Work lost with a deleted chat",
     [InstructionKey.WakeChatDeletedMany]: "Several pieces of work lost with a deleted chat",
     [InstructionKey.WakesLost]: "Work lost in several chats",
-    [InstructionKey.WakeCommandLost]: "A background command lost to a restart",
+    [InstructionKey.WakeCommandLost]: "A background task lost to a restart",
     [InstructionKey.WakeSubAgentLost]: "A sub-agent lost to a restart",
     [InstructionKey.HandoverSummary]: "The session's own summary",
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
@@ -640,8 +640,8 @@ export class Resources {
     [InstructionKey.Resumed]: "A chat without its session",
     [InstructionKey.ResumedPerson]: "The person's message after the transcript",
     [InstructionKey.ResumedChat]: "A message from another chat after the transcript",
-    [InstructionKey.Stopped]: "A stopped background command",
-    [InstructionKey.StoppedMany]: "Stopped background commands",
+    [InstructionKey.Stopped]: "A stopped background task",
+    [InstructionKey.StoppedMany]: "Stopped background tasks",
     [InstructionKey.Attachments]: "Attached files",
     [InstructionKey.ImagesLeftOut]: "Images left out",
     [InstructionKey.DefaultSender]: "A message from another chat's default teammate",
@@ -668,8 +668,8 @@ export class Resources {
     [InstructionKey.ExplorerUnavailable]: "An explorer on a provider that can't run one",
     [InstructionKey.ExplorerDenied]: "An explorer changing something",
     [InstructionKey.SubAgentLimit]: "Too many sub-agents",
-    [InstructionKey.CommandsUnavailable]: "Background commands can't run",
-    [InstructionKey.CommandLimit]: "Too many background commands",
+    [InstructionKey.CommandsUnavailable]: "Background tasks can't run",
+    [InstructionKey.CommandLimit]: "Too many background tasks",
     [InstructionKey.OpenFlags]: "Open flags for the person"
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
@@ -727,13 +727,13 @@ export class Resources {
     [InstructionKey.WakeReadWhole]: "When work sent with wake_when_done ends",
     [InstructionKey.WakeChatDeletedSince]: "When the chat was deleted before the wake came",
     [InstructionKey.WakeSubAgent]: "When a teammate's sub-agent ends",
-    [InstructionKey.WakeCommand]: "When a teammate's background command ends",
+    [InstructionKey.WakeCommand]: "When a teammate's background task ends",
     [InstructionKey.WakeLost]: "When TeamRun restarted before work sent to another chat ended",
     [InstructionKey.WakeLostMany]: "When TeamRun restarted before several pieces of work sent to another chat ended",
     [InstructionKey.WakeChatDeleted]: "When a chat that work was sent to is deleted",
     [InstructionKey.WakeChatDeletedMany]: "When a chat that several pieces of work were sent to is deleted",
     [InstructionKey.WakesLost]: "When work sent to several chats was lost",
-    [InstructionKey.WakeCommandLost]: "When TeamRun restarted before a background command ended",
+    [InstructionKey.WakeCommandLost]: "When TeamRun restarted before a background task ended",
     [InstructionKey.WakeSubAgentLost]: "When TeamRun restarted before a sub-agent ended",
     [InstructionKey.HandoverSummary]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
@@ -750,8 +750,8 @@ export class Resources {
     [InstructionKey.Resumed]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.ResumedPerson]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.ResumedChat]: "When a session is no longer available and the transcript stands in",
-    [InstructionKey.Stopped]: "When the person stopped a teammate's background command",
-    [InstructionKey.StoppedMany]: "When the person stopped several of a teammate's background commands",
+    [InstructionKey.Stopped]: "When the person stopped a teammate's background task",
+    [InstructionKey.StoppedMany]: "When the person stopped several of a teammate's background tasks",
     [InstructionKey.Attachments]: "When a message has attached files",
     [InstructionKey.ImagesLeftOut]: "When a model that takes no images gets a message with images",
     [InstructionKey.DefaultSender]: "Before a message another chat's default teammate sent",
@@ -778,8 +778,8 @@ export class Resources {
     [InstructionKey.ExplorerUnavailable]: "When a teammate starts an explorer on a provider without an enforced read-only mode",
     [InstructionKey.ExplorerDenied]: "When an explorer tries to change something",
     [InstructionKey.SubAgentLimit]: "When a reply starts more sub-agents than the limit",
-    [InstructionKey.CommandsUnavailable]: "When a teammate starts a background command where TeamRun can't start one",
-    [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit",
+    [InstructionKey.CommandsUnavailable]: "When a teammate starts a background task where TeamRun can't start one",
+    [InstructionKey.CommandLimit]: "When a chat starts more background tasks than the limit",
     [InstructionKey.OpenFlags]: "After a person's message, when the teammate has open flags in the chat"
   };
   public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
@@ -3526,7 +3526,7 @@ export class Resources {
   }
 
   public static formatWatchedCommand(name: string): string {
-    return `the command ${name}`;
+    return `the background task ${name}`;
   }
 
   public static formatWatchedSubAgent(name: string): string {
@@ -3566,7 +3566,9 @@ export class Resources {
     return Resources.transcriptSeparator + Resources.formatInstruction(InstructionKey.SubAgentResultCut, edits, new Map([[Resources.countVariable, `${left}`]]));
   }
 
-  public static formatWakeNote(description: string | null, command: string | null): string {
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent: boolean = false): string {
+    if (isSubAgent)
+      return "Started when a sub-agent ended.";
     if (!Object.isNull(description) && !String.isNullOrWhitespace(description))
       return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
     if (Object.isNull(command) || String.isNullOrWhitespace(command))
@@ -4048,6 +4050,10 @@ export class Resources {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
   }
 
+  public static formatFolderNotDetached(named: string, attached: string): string {
+    return `This chat no longer works in the folder "${named}" but in "${attached}", so no folder was detached.`;
+  }
+
   public static formatFolderNotAbsolute(path: string): string {
     return `The folder "${path}" is not an absolute path.`;
   }
@@ -4060,7 +4066,7 @@ export class Resources {
   }
 
   public static formatRunningCommand(command: string): string {
-    return `the background command "${command}"`;
+    return `the background task "${command}"`;
   }
 
   public static formatRunningHelper(description: string): string {

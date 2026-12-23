@@ -15,7 +15,9 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 
 A layout you changed stays as you left it.
-**Reset the layout**, in the base app, puts every tab back where it started.
+The **View** menu lists every dock and panel, with a check on each open one.
+On Windows and Linux, the **Layout** button in the top bar lists them too.
+**Reset the layout**, in the same menus, puts every tab back where it started.
 
 ## The Explorer
 

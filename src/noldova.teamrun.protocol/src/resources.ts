@@ -327,6 +327,7 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly clickedField: string = "clicked";
   public static readonly databaseFileField: string = "databaseFile";
+  public static readonly homeFolderField: string = "homeFolder";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";
   public static readonly attachmentImageSizeInvalid: string = "An image's width and height are both positive whole numbers, or both unknown.";
@@ -846,7 +847,7 @@ export class Resources {
   public static readonly abilitySubAgentRowsName: string = "Rows for the provider's own sub-agents";
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
-  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background tasks";
   public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";

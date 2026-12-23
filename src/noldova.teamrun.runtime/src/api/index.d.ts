@@ -1677,7 +1677,7 @@ export declare class Resources {
   public static readonly lastingWorkEvents: ReadonlySet<string>;
   /** The events after which what waits for the person's answer is read again: an approval's start or change, and a deleted chat. */
   public static readonly waitingAnswerEvents: ReadonlySet<string>;
-  /** How the tray's menu counts the commands that run in the background. */
+  /** How the tray's menu counts running background tasks. */
   public static readonly commandKind: WorkKind;
   /** How the tray's menu counts sub-agents. */
   public static readonly subAgentKind: WorkKind;
