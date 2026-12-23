@@ -8,6 +8,8 @@
 
 import { writeFileSync } from "node:fs";
 
+import { noteStart } from "../probe/signal-probe.ts";
+
 import "@noldova/context.core";
 import {
   type DiscoveredTestClass, type DiscoveredTestMethod, type ITestProgressListener, TestClassResult, type TestMethodResult, TestTimeoutException
@@ -43,6 +45,7 @@ export class PackageTestProgress implements ITestProgressListener {
       this.methodResults = [];
     }
     this.running = `${testClass.className}.${method.displayName}`;
+    noteStart(this.running);
     this.record(true);
     this.listener.onMethodStarted?.(testClass, method);
   }

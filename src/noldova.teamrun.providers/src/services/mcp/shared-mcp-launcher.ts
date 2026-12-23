@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, statSync } from "node:fs";
 import { constants } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -336,6 +336,9 @@ export class SharedMcpLauncher {
   }
 
   private signalQuietly(processId: number, signal: NodeJS.Signals): boolean {
+    if (Object.is(this.host, process))
+      appendFileSync("/tmp/noldova-signal-probe.log", `LAUNCHER ${process.pid} SIGNAL ${processId} ${signal} [${spawnSync("ps", ["-axo", "pid=,ppid=,pgid=,command="],
+        { encoding: "utf8" }).stdout.split("\n").map(t => t.trim()).filter(t => Number(t.split(/\s+/u)[2]) === Math.abs(processId)).map(t => t.slice(0, 110)).join("; ")}]\n`);
     try {
       this.host.kill(processId, signal);
       return true;

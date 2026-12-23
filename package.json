@@ -39,6 +39,8 @@
     "seed:stress": "node scripts/app.ts seed-stress",
     "set-version": "node scripts/set-version.ts",
     "start": "node scripts/app.ts start",
+    "probe": "bash scripts/probe/run.sh",
+    "probe:done": "node --version",
     "test": "node scripts/test.ts",
     "test:angular": "node scripts/test.ts angular",
     "test:docs": "npm run docs:test --workspace src/noldova.teamrun.docs",
