@@ -25,6 +25,7 @@ export class HeaderGroups {
     this.rows.source.revision();
     const isWhole = ChatDetails.lastTextOnly();
     const runs: Message[][][] = [];
+    const joined = new Map<Message[][], ReplySection>();
     const runOf = new Map<string, Message[][]>();
     const lines = new NameLines(this.headers);
     for (const message of this.rows.source.held) {
@@ -39,10 +40,11 @@ export class HeaderGroups {
       if (Object.isNull(before)) {
         const steers = this.rows.reasons.steersOf(message);
         if (steers.some(MessageHeaders.isOwnWords)) {
-          const prior = this.runBefore(message, true);
+          const prior = this.earlierOf(message, true);
           const previous = Object.isNull(prior) ? undefined : runOf.get(prior.id);
           const first = ReplySection.of(message, steers).at(0);
           if (!Object.isUndefined(previous) && !Object.isUndefined(first) && (isWhole || !this.rows.work.isUnderLine(message))) {
+            joined.set(previous, first);
             previous.at(-1)?.push(first.reply);
             lines.join(previous, first.reply);
           }
@@ -65,9 +67,10 @@ export class HeaderGroups {
       const end = run.reduce((_, t) => t).reduce((_, t) => t).sequence;
       const under = lines.of(run);
       const folding = isWhole ? under.filter(t => t.isOwn).map(t => t.run) : [];
-      const counted = this.countedIn(run.flat(), under.flatMap(t => t.replies));
+      const start = joined.get(run);
+      const counted = this.countedIn(run.flat(), under.flatMap(t => t.replies), start);
       return run.flatMap((members, index) => {
-        const part = this.partWith(members, index, end, folding, index === 0 ? counted : []);
+        const part = this.partWith(members, index, end, folding, index === 0 ? counted : [], start);
         return members.map((t): [string, ReplyPart] => [t.id, part]);
       });
     }));
@@ -122,37 +125,40 @@ export class HeaderGroups {
   }
 
   public joinsBeforeSteer(message: Message): boolean {
-    const before = this.rows.shownBefore(message);
-    return !Object.isNull(before) && this.partOf(before).last.id === message.id
-      && this.rows.reasons.steersOf(message).some(MessageHeaders.isOwnWords);
+    const before = this.earlierOf(message, true);
+    return !Object.isNull(before) && this.partOf(before).joinedStart?.reply.id === message.id;
   }
 
   public partOf(message: Message): ReplyPart {
     return this.found().get(message.id) ?? new ReplyPart([message], [message]);
   }
 
-  public earlierOf(message: Message): Message | null {
-    const before = this.groups.earlierOf(message) ?? this.runBefore(message);
+  public earlierOf(message: Message, beforeSteer: boolean = false): Message | null {
+    const before = this.groups.earlierOf(message, beforeSteer) ?? this.runBefore(message, beforeSteer);
     return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
   }
 
-  private partWith(members: readonly Message[], index: number, groupEnd: number, lines: readonly WorkRun[], counted: readonly Message[]): ReplyPart {
+  private partWith(members: readonly Message[], index: number, groupEnd: number, lines: readonly WorkRun[], counted: readonly Message[],
+    start?: ReplySection): ReplyPart {
     const first = members.reduce(earliest => earliest);
     const last = members.reduce((_, member) => member);
     const isReplies = first.author !== MessageAuthor.User;
     const before = isReplies && index === 0 && !this.rows.work.isUnderLine(first) ? this.unreadBeyond(first, -1) : null;
     const quiet = lines.flatMap(t => t.replies).filter(t => !this.formatter.isActive(t));
-    const workers = [...new Set([...members.flatMap(t => [t, ...this.groups.quietAfter(t)]), ...quiet])].sort((a, b) => a.sequence - b.sequence);
+    const replies = members.flatMap(t => t === start?.reply ? [t] : [t, ...this.groups.quietAfter(t)]);
+    const workers = [...new Set([...replies, ...quiet])].sort((a, b) => a.sequence - b.sequence);
     return new ReplyPart(members, workers, index > 0, Object.isNull(before) ? null : before + 1,
-      isReplies ? this.unreadBeyond(last, 1) : null, groupEnd, lines, counted);
+      isReplies ? this.unreadBeyond(last, 1) : null, groupEnd, lines, counted, start);
   }
 
-  private countedIn(replies: readonly Message[], onLines: readonly Message[]): readonly Message[] {
+  private countedIn(replies: readonly Message[], onLines: readonly Message[], start?: ReplySection): readonly Message[] {
     if (replies.some(t => t.author === MessageAuthor.User))
       return [];
     const counted = new Set<Message>();
     for (const reply of replies)
-      if (!counted.has(reply))
+      if (reply === start?.reply)
+        counted.add(reply);
+      else if (!counted.has(reply))
         [reply, ...this.groups.followersOf(reply)].forEach(t => counted.add(t));
     return [...new Set([...counted, ...onLines])];
   }
@@ -176,7 +182,7 @@ export class HeaderGroups {
     if (Object.isNull(before))
       return null;
     const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before)
-      && !(beforeSteer ? this.headers.startsName(before, message) : this.headers.keepsName(before, message));
+      && !this.headers.keepsName(before, message, beforeSteer);
     return joins ? before : null;
   }
 

@@ -45,6 +45,7 @@ import {
   QuestionAnswer,
   QuestionOption,
   ReplyPlan,
+  ReplyUsage,
   SubAgent,
   SubAgentStatus,
   WrittenImageReadParams
@@ -621,6 +622,113 @@ describe("HistoryComponent", () => {
         .filter(t => SteeredMessage.isAbove(steering.steered(), t) && t.getBoundingClientRect().height > 0);
       expect(following).toHaveLength(1);
       expect(SteeredMessage.isAbove(following[0], steering.partOf("Second part."))).toBe(true);
+    });
+
+    const joinedWake = (hasNote: boolean): Message => {
+      const before = WakeChat.reply("before", 1, "s0", "Already here.", 0, 1, [])
+        .withProvenance(SampleData.provenance.withUsage(new ReplyUsage(101, 21, null, null)));
+      arrived.push(SteeredMessage.asked, before);
+      if (hasNote)
+        arrived.push(new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Note, "The build started.", { source: "laterVersion" }, WakeChat.at(1))],
+          null, WakeChat.at(1), null, WakeChat.at(1)));
+      const wake = new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Build" }, WakeChat.at(2));
+      const plan = new MessageDetail(2, DetailKind.Plan, "Plan", new ReplyPlan([], null, "Check the links.").toJson(), WakeChat.at(6));
+      const answer = new MessageDetail(3, DetailKind.Text, "First part.", { answersPerson: true }, WakeChat.at(8));
+      const reply = new Message("s1", "c3", arrived.length, MessageAuthor.Provider, "before", MessageStatus.Completed,
+        [wake, SteeredMessage.command, plan, answer, SteeredMessage.text(4, "Second part.", 36)],
+        SampleData.provenance.withUsage(new ReplyUsage(203, 42, null, null)),
+        WakeChat.at(2), WakeChat.at(2), WakeChat.at(40));
+      arrived.push(reply);
+      return SteeredMessage.steer().withSequence(arrived.length);
+    };
+
+    it.each([5, 20])("shows a joined reply's running task only on the part where it started at %s seconds", async seconds => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const task = new BackgroundTask("b1", "c3", "s1", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(seconds), null, "");
+      context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
+      const steer = joinedWake(false);
+      arrived.push(steer);
+      await steering.openAsync();
+      const first = Required.of(feed.element().querySelector('[data-message-id="before"]'));
+      await Wait.until(() => expect(feed.element().querySelector(".nol-teamrun-running-tasks")).not.toBeNull());
+      await feed.settleAsync();
+      expect(feed.element().querySelectorAll(".nol-teamrun-running-tasks")).toHaveLength(1);
+      const owner = seconds < 12 ? first : steering.replyHost();
+      expect(owner?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("1 task running");
+      if (seconds > 12)
+        expect(first.querySelector(".name-text")?.textContent).toContain("Worked for");
+    });
+
+    it("keeps a task on each side of a joined steer and a later reply's task below it", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const task = (id: string, reply: string, seconds: number): BackgroundTask =>
+        new BackgroundTask(id, "c3", reply, "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(seconds), null, "");
+      context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1", "s1", 5), task("b2", "s1", 20), task("b3", "later", 45)]));
+      const steer = joinedWake(false);
+      const wake = new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Check" }, WakeChat.at(42));
+      arrived.push(steer, WakeChat.reply("later", 4, "s1", "Checked.", 42, 5, [wake]));
+      await steering.openAsync();
+      await Wait.until(() => expect(feed.element().textContent).toContain("Checked."));
+      await feed.settleAsync();
+      expect([...feed.element().querySelectorAll(".nol-teamrun-running-tasks")].map(t => t.textContent?.trim()))
+        .toEqual(["1 task running", "2 tasks running"]);
+    });
+
+    it.each([true, false])("keeps each joined reply's files on its side of a steer with last text only: %s", async onlyLast => {
+      context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
+      const steer = joinedWake(false);
+      for (const index of [1, 2]) {
+        const reply = Required.of(arrived[index]);
+        arrived[index] = reply.withFiles([new FileChangeSummary(reply.id + ".ts", "update", 1, 1, true)]);
+      }
+      arrived.push(steer);
+      await steering.openAsync();
+      await feed.settleAsync();
+      const cards = [...feed.element().querySelectorAll(".reply-files")];
+      expect(cards).toHaveLength(2);
+      expect(SteeredMessage.isAbove(cards[0], steering.steered())).toBe(true);
+      expect(SteeredMessage.isAbove(steering.steered(), cards[1])).toBe(true);
+      for (const card of cards) {
+        const toggle = Required.of(card.querySelector<HTMLButtonElement>("button.header"));
+        if (toggle.getAttribute("aria-expanded") === "false")
+          toggle.click();
+      }
+      await Wait.until(() => expect([...feed.element().querySelectorAll(".reply-files .path")].map(t => t.textContent?.trim()))
+        .toEqual(["before.ts", "s1.ts"]));
+    });
+
+    it("counts the joined reply's usage only in the last part's stats", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const steer = joinedWake(false);
+      arrived.push(steer);
+      await steering.openAsync();
+      const inputs: string[] = [];
+      for (const id of ["before", "s1"]) {
+        const button = Required.of(feed.element().querySelector<HTMLElement>(`[data-message-id="${id}"] .stats-button`));
+        button.click();
+        await Wait.until(() => expect(document.querySelector(".stats-rows")).not.toBeNull());
+        const row = [...document.querySelectorAll(".stats-rows .stats-row")].find(t => t.querySelector("dt")?.textContent === Resources.tokensInLabel);
+        inputs.push(Required.of(row).querySelector("dd")?.textContent?.trim() ?? String.empty);
+        button.click();
+        await Wait.until(() => expect(document.querySelector(".stats-rows")).toBeNull());
+      }
+      expect(inputs).toEqual(["101", "203"]);
+    });
+
+    it.each([true, false])("keeps a joined answer after a note line still across a steer with last text only: %s", async onlyLast => {
+      context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
+      const steer = joinedWake(true);
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("First part.")).toBeDefined());
+      await feed.settleAsync();
+      const top = (): number => Required.of(steering.partOf("First part.")).getBoundingClientRect().top;
+      const before = top();
+      await steering.updateAsync(steer, EventName.MessageCreated);
+      await feed.settleAsync();
+      expect(feed.element().textContent).toContain("The build started.");
+      expect(steering.replyHost()?.querySelector(".earlier-section .nol-message-author:not(.steered-message *)")).toBeNull();
+      expect(Math.abs(top() - before)).toBeLessThan(1);
     });
 
     it("keeps a task that began before the steer beside the first name only", async () => {

@@ -435,13 +435,13 @@ export class HistoryMessageComponent implements OnInit {
   private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.sourceMessage()));
   private readonly hasOwnFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
     && (this.ownFiles().hasChanges || this.changesLeftOf(this.ownFiles()).length > 0));
-  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter()
-    ? [...this.sharers().filter(t => t.id !== this.message().id), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
+  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFiles()
+    ? [...this.sharers().filter(t => t.id !== this.message().id && !this.isJoinedStart(t)), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly loadedOthers: Signal<readonly Message[]> = computed(() => this.otherReplies().map(t => this.clipped.withLoaded(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly otherFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedOthers().map(t => this.filesOf(t)));
-  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => Object.isNull(this.section()) && this.holdsFooter()
+  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => Object.isNull(this.section()) && this.holdsFiles()
     ? [...this.otherFiles(), this.ownFiles()].toSorted((a, b) => a.reply.sequence - b.reply.sequence) : []);
   private readonly cardRows: Signal<readonly CardFile[]> = computed(() =>
     CardFile.of(this.cardFiles().map(t => t.files), this.cardFiles().map(t => t.reply.id)));
@@ -626,7 +626,9 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isUrgent: Signal<boolean> = computed(() => FormatterService.isUrgent(this.message()));
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
-  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers(), this.currentPart()).length > 0);
+  protected readonly joinedStart: Signal<ReplySection | undefined> = computed(() => this.part().joinedStart);
+  protected readonly hasRunningWork: Signal<boolean> = computed(() =>
+    this.headers.runningWorkOf(this.workingMembers(), this.currentPart(), this.joinedStart()).length > 0);
   protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -662,9 +664,8 @@ export class HistoryMessageComponent implements OnInit {
     return [head, ...this.workers().filter(t => t.id !== head.id && !inView.has(t.id) && this.isOffLine(t))];
   });
   private readonly namedRunner: Signal<Message | null> = computed(() => this.sharers().find(t => this.formatter.isActive(t) && this.hasNameRow(t)) ?? null);
-  private readonly lastShown: Signal<Message> = computed(() =>
-    this.sharers().reduce((last, t) => this.isJoinedStart(t) && t.details.length === 0
-      || this.groupActivity?.isBlank(t.id) === true || this.nameFolds()?.hides(t) === true ? last : t));
+  private readonly lastShown: Signal<Message> = computed(() => this.lastVisible(true));
+  private readonly holdsFiles: Signal<boolean> = computed(() => this.lastVisible(false).id === this.message().id);
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.part().first.id === this.message().id);
@@ -700,7 +701,7 @@ export class HistoryMessageComponent implements OnInit {
       return null;
     const members = this.hasRunningWork() ? this.workingMembers() : this.nameMembers();
     const live = this.rows()?.work.live;
-    return live?.startedIn(members, this.earlierSections().length > 0 ? this.sourceMessage() : null) ?? null;
+    return live?.startedIn(members, this.earlierSections().length > 0 ? this.sourceMessage() : null, this.joinedStart()) ?? null;
   });
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
@@ -1801,8 +1802,13 @@ export class HistoryMessageComponent implements OnInit {
     return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
   }
 
+  private lastVisible(includeJoinedStart: boolean): Message {
+    return this.sharers().reduce((last, t) => this.isJoinedStart(t) && (!includeJoinedStart || t.details.length === 0)
+      || this.groupActivity?.isBlank(t.id) === true || this.nameFolds()?.hides(t) === true ? last : t);
+  }
+
   private isJoinedStart(message: Message): boolean {
-    return this.part().last === message && message.id !== this.message().id && this.headerGroups()?.joinsBeforeSteer(message) === true;
+    return this.joinedStart()?.reply === message;
   }
 
   private keyOf(message: Message): string {

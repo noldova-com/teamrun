@@ -39,8 +39,8 @@ export class MessageHeaders {
     return showsOwnReason ? null : Resources.messageStatusLabels[message.status];
   }
 
-  public keepsName(before: Message, message: Message): boolean {
-    return this.store.steersOf(message.id).some(MessageHeaders.isOwnWords) || this.startsName(before, message);
+  public keepsName(before: Message, message: Message, beforeSteer: boolean = false): boolean {
+    return !beforeSteer && this.store.steersOf(message.id).some(MessageHeaders.isOwnWords) || this.startsName(before, message);
   }
 
   public startsName(before: Message, message: Message): boolean {
@@ -52,10 +52,13 @@ export class MessageHeaders {
     return this.authorOf(before).id === this.authorOf(message).id;
   }
 
-  public runningWorkOf(members: readonly Message[], section?: ReplySection): readonly RunningWork[] {
-    const tasks = members.reduce((sum, t) => sum + (section?.reply.id === t.id
-      ? this.tasks.runningOf(t.chatId).filter(task => task.messageId === t.id && section.containsTime(Date.parse(task.startedAt))).length
-      : this.tasks.runningCountOf(t.chatId, t.id)), 0);
+  public runningWorkOf(members: readonly Message[], current?: ReplySection, joinedStart?: ReplySection): readonly RunningWork[] {
+    const tasks = members.reduce((sum, t) => {
+      const section = joinedStart?.reply === t ? joinedStart : current;
+      return sum + (section?.reply.id === t.id
+        ? this.tasks.runningOf(t.chatId).filter(task => task.messageId === t.id && section.containsTime(Date.parse(task.startedAt))).length
+        : this.tasks.runningCountOf(t.chatId, t.id));
+    }, 0);
     const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
     const running = Resources.formatRunningTasks(tasks);
     const runningAgents = Resources.formatRunningAgents(agents);

@@ -49,7 +49,8 @@ export class ReplyTools {
     const part = this.part();
     if (Object.isNull(part) || part.first.author === MessageAuthor.User || this.isActive())
       return null;
-    const { first, workers } = part;
+    const { first } = part;
+    const workers = part.workers.filter(t => t !== part.joinedStart?.reply);
     const unreadNote = this.unreadNote();
     const backgroundWork = this.backgroundWorkOf(workers);
     return workers.length > 1 || !Object.isNull(unreadNote) ? this.usage.groupStatsOf(workers, workers.map(t => this.modelOf(t)), new Set(), unreadNote, backgroundWork)

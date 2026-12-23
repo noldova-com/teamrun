@@ -31,13 +31,14 @@ export class RunningWorkComponent {
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly headers: MessageHeaders = new MessageHeaders(inject(ChatStoreService), inject(FormatterService), this.tasks);
 
+  public readonly joinedStart: InputSignal<ReplySection | undefined> = input<ReplySection>();
   public readonly section: InputSignal<ReplySection | undefined> = input<ReplySection>();
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly kind: ChipKind = ChipKind.Status;
   protected readonly below: OverlaySide = OverlaySide.below;
-  protected readonly works: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.replies(), this.section()));
+  protected readonly works: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.replies(), this.section(), this.joinedStart()));
 
   protected open(work: RunningWork): void {
     const replies = this.replies();
