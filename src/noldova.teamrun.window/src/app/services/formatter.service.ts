@@ -411,8 +411,8 @@ export class FormatterService {
     return message.details.some(t => this.isWrittenNote(t));
   }
 
-  public planOf(message: Message): ReplyPlan | null {
-    return this.planAsShown(ReplyPlan.ofDetails(message.details), this.isActive(message));
+  public planOf(message: Message, source: Message = message): ReplyPlan | null {
+    return this.planAsShown(ReplyPlan.ofDetails(message.details), this.isActive(source));
   }
 
   public checklistOf(plan: ReplyPlan | null): Plan | null {

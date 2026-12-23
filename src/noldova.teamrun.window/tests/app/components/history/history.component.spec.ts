@@ -41,6 +41,7 @@ import {
   PlanStep,
   PlanStepStatus,
   Provenance,
+  ProviderKind,
   QuestionAnswer,
   QuestionOption,
   ReplyPlan,
@@ -481,6 +482,135 @@ describe("HistoryComponent", () => {
       expect(feed.element().querySelectorAll('[data-message-id="s3"] .nol-message-author')).toHaveLength(0);
     });
 
+    it("stops the working reply that joined the last part of a finished steered reply", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const wake = new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Build" }, WakeChat.at(43));
+      const plan = new MessageDetail(1, DetailKind.Plan, "Plan", new ReplyPlan([], null, "Check the links.").toJson(), WakeChat.at(44));
+      const follow = new Message("s3", "c3", 3, MessageAuthor.Provider, "s1", MessageStatus.Running, [wake, plan],
+        SampleData.provenance, WakeChat.at(43), WakeChat.at(43), null);
+      arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.steer(), follow);
+      context.answer(MethodName.MessageCancel, () => follow.withStatus(MessageStatus.Cancelled, WakeChat.at(45)).toJson());
+      await steering.openAsync();
+      const host = Required.of(steering.replyHost());
+      await Wait.until(() => expect(host.querySelector(".cancel")).not.toBeNull());
+      expect(feed.element().querySelectorAll(".cancel")).toHaveLength(1);
+      expect(host.querySelector(".earlier-section .cancel")).toBeNull();
+      Required.of(host.querySelector<HTMLElement>(".cancel")).click();
+      await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(follow.id).toJson()));
+    });
+
+    it("places an urgent teammate message after the last detail without starting another part", async () => {
+      arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.urgent("s1", 38));
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
+      expect(SteeredMessage.isAbove(steering.partOf("Second part."), steering.steered())).toBe(true);
+      expect(steering.replyHost()?.querySelector(".earlier-section")).toBeNull();
+    });
+
+    it.each([true, false])("keeps the joined group above the steer with last text only: %s", async isLastTextOnly => {
+      context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
+      const before = WakeChat.reply("before", 1, "s0", "Already here.", 0, 1, []);
+      const wake = new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Build" }, WakeChat.at(1));
+      const plan = new MessageDetail(2, DetailKind.Plan, "Plan", new ReplyPlan([], null, "Check the links.").toJson(), WakeChat.at(6));
+      const answer = new MessageDetail(3, DetailKind.Text, "First part.", { answersPerson: true }, WakeChat.at(8));
+      const details = [wake, SteeredMessage.command, plan, answer];
+      const reply = (status: MessageStatus): Message => new Message("s1", "c3", 2, MessageAuthor.Provider, "before", status, [...details],
+        SampleData.provenance, WakeChat.at(1), WakeChat.at(1), status === MessageStatus.Running ? null : WakeChat.at(40));
+      arrived.push(SteeredMessage.asked, before, reply(MessageStatus.Running));
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("First part.")).toBeDefined());
+      await feed.settleAsync();
+      const position = (): DOMRect => Required.of(steering.partOf("First part.")).getBoundingClientRect();
+      const names = (): Element[] => [...feed.element().querySelectorAll(".nol-message-author:not(.steered-message *)")]
+        .filter(t => t.getBoundingClientRect().height > 0 && SteeredMessage.isAbove(t, steering.partOf("First part.")));
+      const initial = position();
+      const stops = (): Element[] => [...feed.element().querySelectorAll(".cancel")].filter(t => t.getBoundingClientRect().width > 0);
+      expect(stops()).toHaveLength(1);
+      const count = names().length;
+      const first = Required.of(feed.element().querySelector('[data-message-id="before"]'));
+      const time = first.querySelector(".nol-message-time")?.textContent;
+      if (isLastTextOnly)
+        expect(first.querySelector(".name-text")?.textContent).toContain("1 background task");
+      await steering.updateAsync(SteeredMessage.steer().withSequence(3), EventName.MessageCreated);
+      await feed.settleAsync();
+      expect(names()).toHaveLength(count);
+      expect(stops()).toHaveLength(1);
+      expect(steering.replyHost()?.querySelector(".cancel")).toBe(stops()[0]);
+      expect(first.querySelector(".nol-message-time")?.textContent).toBe(time);
+      expect(Math.abs(position().top - initial.top)).toBeLessThan(1);
+      expect(Math.abs(position().left - initial.left)).toBeLessThan(1);
+      details.push(SteeredMessage.text(4, "Second part.", 36));
+      await steering.updateAsync(reply(MessageStatus.Completed), EventName.MessageUpdated);
+      await feed.settleAsync();
+      if (isLastTextOnly) {
+        expect(first.querySelector(".name-text")?.textContent).toContain("1 background task");
+        Required.of(first.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
+        await Wait.until(() => expect(steering.replyHost()?.querySelector(".earlier-section .run-toggle")).not.toBeNull());
+      }
+      const written = vi.spyOn(TestBed.inject(ClipboardWriter), "writeTextAsync").mockResolvedValue(true);
+      Required.of(first.querySelector<HTMLElement>(".nol-message-copy")).click();
+      await Wait.until(() => expect(written.mock.calls[0]?.[0]).toBe("Already here.\n\nFirst part."));
+    });
+
+    it("leaves a joined reply's visible answer out of the live step above it", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const before = WakeChat.reply("before", 1, "s0", "Already here.", 0, 1, [SteeredMessage.text(0, "Looking.", 0)]);
+      const command = new MessageDetail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "list" }, WakeChat.at(3));
+      const result = new MessageDetail(1, DetailKind.Note, "file.txt", { toolUseId: "list", isError: false }, WakeChat.at(4));
+      const answer = new MessageDetail(2, DetailKind.Text, "First part.", { answersPerson: true }, WakeChat.at(8));
+      arrived.push(SteeredMessage.asked, before, new Message("s1", "c3", 2, MessageAuthor.Provider, "before", MessageStatus.Running,
+        [command, result, answer], SampleData.provenance, WakeChat.at(1), WakeChat.at(1), null));
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("First part.")).toBeDefined());
+      await feed.settleAsync();
+      expect(feed.element().querySelectorAll(".activity-step-title")).toHaveLength(0);
+      expect(feed.element().textContent?.split("First part.")).toHaveLength(2);
+    });
+
+    it("turns the last live sentence into an answer in one frame without moving the joined row above it", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const before = WakeChat.reply("before", 1, "s0", "Already here.", 0, 1, []);
+      const wake = new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Build" }, WakeChat.at(1));
+      const plan = new MessageDetail(2, DetailKind.Plan, "Plan", new ReplyPlan([], null, "Check the links.").toJson(), WakeChat.at(6));
+      const sentence = "I found two broken links.";
+      arrived.push(SteeredMessage.asked, before, new Message("s1", "c3", 2, MessageAuthor.Provider, "before", MessageStatus.Running,
+        [wake, SteeredMessage.command, plan, SteeredMessage.text(3, sentence, 8)], SampleData.provenance, WakeChat.at(1), WakeChat.at(1), null));
+      await steering.openAsync();
+      const live = (): HTMLElement | null => steering.replyHost()?.querySelector<HTMLElement>(".activity-step-title") ?? null;
+      await Wait.until(() => expect(live()?.textContent).toContain(sentence));
+      await feed.settleAsync();
+      const places = new Set<string>();
+      const heights: number[] = [];
+      const centers: number[] = [];
+      const states: string[] = [];
+      const observe = (): Element | null => {
+        const first = feed.element().querySelector('[data-message-id="before"]');
+        const answer = steering.partOf(sentence);
+        const step = live();
+        const line = answer?.querySelector<HTMLElement>(".nol-markdown-paragraph") ?? step;
+        const state = [step?.textContent?.trim(), answer?.textContent?.trim(), steering.steered()?.textContent?.includes("Keep it short.")].join("|");
+        if (states.at(-1) !== state)
+          states.push(state);
+        const fixed = first?.querySelectorAll(".nol-message-author, .nol-markdown-view, .name-text");
+        places.add([...fixed ?? []].map(t => {
+          const box = t.getBoundingClientRect();
+          return [box.left, box.top].join();
+        }).join());
+        const edges = VisibleText.edgesOf(Required.of(line));
+        heights.push(edges.baseline - edges.capitals);
+        centers.push((edges.baseline + edges.capitals) / 2);
+        return first;
+      };
+      await feed.paintedAsync(async () => {
+        await steering.updateAsync(SteeredMessage.steer().withSequence(3), EventName.MessageCreated);
+        await feed.settleAsync();
+      }, observe);
+      expect(states).toEqual([sentence + "||", "|" + sentence + "|true"]);
+      expect(places.size).toBe(1);
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+    });
+
     it("keeps the continuation visible when the steered reply itself joined an earlier one", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const before = WakeChat.reply("before", 1, "s0", "Already here.", 0, 1, []);
@@ -535,6 +665,7 @@ describe("HistoryComponent", () => {
       await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
       await Wait.until(() => expect(command()?.querySelector(".running-dot")).toBeNull());
       checkAgent();
+      expect(host.querySelector(":scope > nol-message .name-text")?.textContent).toContain("Working for");
       expect(command()).not.toBeNull();
       expect(earlier.textContent).not.toContain("Stopped");
       const cancel = vi.spyOn(feed.store(), "cancel").mockResolvedValue(true);
@@ -771,6 +902,111 @@ describe("HistoryComponent", () => {
       const ids = (part: Element): (string | null)[] => [...part.querySelectorAll("[data-nol-teamrun-approval]")].map(t => t.getAttribute("data-nol-teamrun-approval"));
       await Wait.until(() => expect(ids(host)).toEqual(["q1", "q2", "p1"]));
       expect([...host.querySelectorAll(".earlier-section")].map(ids)).toEqual([["q1"], ["q2"]]);
+    });
+
+    it("keeps Show stats on the final part after the panel opens", async () => {
+      arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.steer());
+      await steering.openAsync();
+      const host = Required.of(steering.replyHost());
+      Required.of(host.querySelector<HTMLElement>(".stats-button")).click();
+      await Wait.until(() => expect(document.querySelectorAll("nol-teamrun-reply-stats")).toHaveLength(1));
+      await feed.settleAsync();
+      expect(host.querySelector(".earlier-section .stats-button")).toBeNull();
+      expect(host.querySelectorAll(".stats-button")).toHaveLength(1);
+      expect(document.querySelectorAll("nol-teamrun-reply-stats")).toHaveLength(1);
+    });
+
+    it.each(["switching chats", "scrolling away"])("restores each part's opened commands and question draft after %s", async action => {
+      context.changeSetting(Resources.showLastTextOnlySetting, false);
+      const question = (id: string, seconds: number): Approval => new Approval(id, "s1", ApprovalKind.Question, "AskUserQuestion", "Which name?", null,
+        SampleData.approval.options, ApprovalStatus.Pending, null, WakeChat.at(seconds), null,
+        [new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
+      context.answer(MethodName.ApprovalList, () => [question("q1", 6), question("q2", 24)].map(t => t.toJson()));
+      const count = action === "scrolling away" ? 80 : 0;
+      for (let index = 0; index < count; index++)
+        arrived.push(WakeChat.asked("earlier-" + index, index, "Earlier message " + index, index - count));
+      arrived.push(SteeredMessage.asked.withSequence(count), SteeredMessage.reply(MessageStatus.Running, [SteeredMessage.command,
+        new MessageDetail(2, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, WakeChat.at(20)), SteeredMessage.text(3, "Done.", 36)]).withSequence(count + 1),
+        SteeredMessage.steer().withSequence(count + 2));
+      await steering.openAsync();
+      const host = Required.of(steering.replyHost());
+      const runs = (): HTMLElement[] => [...Required.of(steering.replyHost()).querySelectorAll<HTMLElement>(".run-toggle")];
+      const drafts = (): HTMLInputElement[] => [...Required.of(steering.replyHost()).querySelectorAll<HTMLInputElement>(".nol-teamrun-question-other")];
+      await Wait.until(() => expect(drafts()).toHaveLength(2));
+      expect(runs()).toHaveLength(2);
+      for (const run of runs())
+        run.click();
+      for (const [index, field] of drafts().entries())
+        Object.assign(field, { value: index === 0 ? "Atlas" : "Orion" }).dispatchEvent(new Event("input"));
+      await feed.settleAsync();
+      expect(runs().map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+      if (action === "scrolling away") {
+        feed.list().reveal(0, VirtualListAlign.Start);
+        await Wait.until(() => expect(host.isConnected).toBe(false), { timeout: HistoryView.revealLimit });
+        feed.list().reveal(count + 1, VirtualListAlign.Start);
+        await Wait.until(() => expect(steering.replyHost()).not.toBeNull(), { timeout: HistoryView.revealLimit });
+      }
+      else {
+        await feed.showAsync("c2");
+        await Wait.until(() => expect(host.isConnected).toBe(false));
+        await steering.openAsync();
+      }
+      await Wait.until(() => expect(drafts().map(t => t.value)).toEqual(["Atlas", "Orion"]));
+      expect(runs().map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+    });
+
+    it("still offers to move a live command above a steer to the background", async () => {
+      const provider = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      context.answer(MethodName.ProviderKindList, () => [provider.toJson()]);
+      context.changeSetting(Resources.showLastTextOnlySetting, false);
+      const build = new MessageDetail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true }, WakeChat.at(2));
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, [build, SteeredMessage.text(1, "Checking.", 16)]), SteeredMessage.steer());
+      await steering.openAsync();
+      context.emit(EventName.ProviderKindsChanged, null);
+      const first = Required.of(steering.replyHost()?.querySelector(".earlier-section"));
+      const toggle = first.querySelector<HTMLElement>(".run-toggle");
+      if (toggle?.getAttribute("aria-expanded") === "false")
+        toggle.click();
+      await Wait.until(() => expect(first.querySelector(".step-move")).not.toBeNull());
+    });
+
+    it("waits for the whole reply to end before marking an unanswered send above the steer as unsent", async () => {
+      const details = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c9", text: "@Bob check the release" }, WakeChat.at(3)),
+        SteeredMessage.text(1, "Checking.", 16)];
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, details), SteeredMessage.steer());
+      await steering.openAsync();
+      await feed.settleAsync();
+      const errors = (): NodeListOf<Element> => Required.of(steering.replyHost()).querySelectorAll(".earlier-section .reply-error-text");
+      expect(errors()).toHaveLength(0);
+      await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
+      await Wait.until(() => expect(errors()).toHaveLength(1));
+    });
+
+    it("keeps the current checklist step above the steer until the reply ends", async () => {
+      const plan = new ReplyPlan([new PlanStep("Read the code", PlanStepStatus.InProgress, "Reading the code")], null);
+      const details = [new MessageDetail(0, DetailKind.Plan, "Plan", plan.toJson(), WakeChat.at(4)), SteeredMessage.text(1, "Checking.", 16)];
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, details), SteeredMessage.steer());
+      await steering.openAsync();
+      const earlier = Required.of(steering.replyHost()?.querySelector(".earlier-section"));
+      Required.of(earlier.querySelector<HTMLElement>(".reply-plan .header")).click();
+      await Wait.until(() => expect(earlier.querySelector(".nol-plan-spinner")).not.toBeNull());
+      await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
+      await Wait.until(() => expect(earlier.querySelector(".nol-plan-spinner")).toBeNull());
+      expect(earlier.textContent).toContain("Read the code");
+    });
+
+    it.each([true, false])("flashes only the part holding the linked plan, before the steer: %s", async isEarlier => {
+      const plan = new ReplyPlan([new PlanStep("Read the code", PlanStepStatus.Completed, null)], null);
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [SteeredMessage.text(0, "First.", 2),
+        new MessageDetail(1, DetailKind.Plan, "Plan", plan.toJson(), WakeChat.at(isEarlier ? 4 : 20)), SteeredMessage.text(2, "Last.", 36)]), SteeredMessage.steer());
+      await steering.openAsync();
+      const host = Required.of(steering.replyHost());
+      await Wait.until(() => expect(host.querySelector(".reply-plan")).not.toBeNull());
+      feed.store().showPlan(new MessageFocus("c3", "s1", 1, true));
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(feed.flashing()).toEqual([host.querySelector(isEarlier ? ".earlier-section > nol-message" : ":scope > nol-message")]);
+      });
     });
 
     it.each(["step", "text"])("opens and flashes only the earlier part for a %s hit", async kind => {

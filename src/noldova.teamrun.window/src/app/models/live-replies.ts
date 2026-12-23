@@ -20,8 +20,9 @@ export class LiveReplies {
     return replies.filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
   }
 
-  public startedIn(replies: readonly Message[]): number | null {
+  public startedIn(replies: readonly Message[], source: Message | null = null): number | null {
     const starts = replies.map(t => t.startedAt).filter(t => !Object.isNull(t));
-    return starts.length === 0 || this.workingIn(replies).length === 0 ? null : Math.min(...starts.map(t => Date.parse(t)));
+    const whole = Object.isNull(source) ? replies : replies.map(t => t.id === source.id ? source : t);
+    return starts.length === 0 || this.workingIn(whole).length === 0 ? null : Math.min(...starts.map(t => Date.parse(t)));
   }
 }

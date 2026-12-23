@@ -16,6 +16,7 @@ import { MessageHeaders } from "./message-headers";
 import { NameLines } from "./name-lines";
 import type { ReplyGroups } from "./reply-groups";
 import { ReplyPart } from "./reply-part";
+import { ReplySection } from "./reply-section";
 import type { SourceRows } from "./source-rows";
 import type { WorkRun } from "./work-run";
 
@@ -35,6 +36,18 @@ export class HeaderGroups {
       if (MessageHeaders.isOwnWords(message) || this.isPassed(message))
         continue;
       const before = this.earlierOf(message);
+      if (Object.isNull(before)) {
+        const steers = this.rows.reasons.steersOf(message);
+        if (steers.some(MessageHeaders.isOwnWords)) {
+          const prior = this.runBefore(message, true);
+          const previous = Object.isNull(prior) ? undefined : runOf.get(prior.id);
+          const first = ReplySection.of(message, steers).at(0);
+          if (!Object.isUndefined(previous) && !Object.isUndefined(first) && (isWhole || !this.rows.work.isUnderLine(message))) {
+            previous.at(-1)?.push(first.reply);
+            lines.join(previous, first.reply);
+          }
+        }
+      }
       const known = Object.isNull(before) ? undefined : runOf.get(before.id);
       const run = known ?? [];
       const part = run.at(-1);
@@ -108,6 +121,12 @@ export class HeaderGroups {
     return part.isNamedBy(message) && (this.found().has(message.id) || !this.isCounted(message)) ? part.counted : [];
   }
 
+  public joinsBeforeSteer(message: Message): boolean {
+    const before = this.rows.shownBefore(message);
+    return !Object.isNull(before) && this.partOf(before).last.id === message.id
+      && this.rows.reasons.steersOf(message).some(MessageHeaders.isOwnWords);
+  }
+
   public partOf(message: Message): ReplyPart {
     return this.found().get(message.id) ?? new ReplyPart([message], [message]);
   }
@@ -152,11 +171,12 @@ export class HeaderGroups {
     return this.rows.isWork(row) || this.isHidden(row) || this.rows.isEmptyReply(row) || this.rows.isSource(row);
   }
 
-  private runBefore(message: Message): Message | null {
+  private runBefore(message: Message, beforeSteer: boolean = false): Message | null {
     const before = this.rows.shownBefore(message);
     if (Object.isNull(before))
       return null;
-    const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before) && !this.headers.keepsName(before, message);
+    const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before)
+      && !(beforeSteer ? this.headers.startsName(before, message) : this.headers.keepsName(before, message));
     return joins ? before : null;
   }
 

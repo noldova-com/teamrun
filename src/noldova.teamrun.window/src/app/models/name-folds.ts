@@ -36,7 +36,7 @@ export class NameFolds {
 
   public isOpen(message: Message): boolean {
     const names = this.choices.names();
-    return this.groups.partOf(message).members.some(t => names.has(this.keyOf(t)));
+    return this.keysOf(message).some(t => names.has(t));
   }
 
   public isRowOpen(reply: Message): boolean {
@@ -48,7 +48,7 @@ export class NameFolds {
   }
 
   public setOpen(message: Message, isOpen: boolean): void {
-    this.chooseSections(this.groups.partOf(message).members.map(t => this.keyOf(t)), isOpen);
+    this.chooseSections(this.keysOf(message), isOpen);
   }
 
   public isSectionOpen(key: string): boolean {
@@ -104,6 +104,11 @@ export class NameFolds {
 
   public repliesInView(message: Message): readonly Message[] {
     return this.groups.partOf(message).lines.filter(t => this.staysInView(t)).flatMap(t => t.replies);
+  }
+
+  private keysOf(message: Message): readonly string[] {
+    const part = this.groups.partOf(message);
+    return part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id);
   }
 
   private keyOf(message: Message): string {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { ReplySection } from "../../../src/app/models/reply-section";
 import { SteeredMessage } from "../../fixtures/steered-message.fixture";
@@ -27,6 +27,14 @@ describe("ReplySection", () => {
     const parts = ReplySection.of(reply, [SteeredMessage.steer(), SteeredMessage.said("s4", 4, "Wait.", 5)]);
     expect(parts.map(t => t.reply.details.map(d => d.sequence))).toEqual([[0, 1], [], [2]]);
     expect(parts.map(t => t.key)).toEqual(["s1", "s4", "s2"]);
+  });
+
+  it("uses the creation time until the reply starts and keeps empty parts after the last detail", () => {
+    const reply = new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", MessageStatus.Completed, [], SteeredMessage.ended.provenance, WakeChat.at(1), null, WakeChat.at(40));
+    const parts = ReplySection.of(reply, [SteeredMessage.steer(), SteeredMessage.said("s4", 4, "Wait.", 25)]);
+    expect(parts.map(t => t.reply.createdAt)).toEqual([WakeChat.at(1), WakeChat.at(12), WakeChat.at(25)]);
+    expect(parts.map(t => t.reply.startedAt)).toEqual([null, WakeChat.at(12), WakeChat.at(25)]);
+    expect(parts.map(t => t.reply.details)).toEqual([[], [], []]);
   });
 
   it("places each approval only where it was asked, including one simultaneous with the steer", () => {
