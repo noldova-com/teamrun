@@ -426,6 +426,60 @@ describe("HistoryComponent", () => {
       }
     });
 
+    it("dates each answer from its own steer when a later joined reply is compacting", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const at = (minute: number): string => WakeChat.at(minute * 60);
+      const steer = (id: string, sequence: number, target: string, minute: number, words: string): Message =>
+        new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Text, words, { steeredInto: target }, at(minute))], null, at(minute), null, at(minute));
+      const answer = (sequence: number, minute: number, words: string): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.Text, words, { answersPerson: true }, WakeChat.at(minute * 60 + 20));
+      const command = (sequence: number, minute: number): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.Command, "> pwd\n/work", { tool: "Bash" }, WakeChat.at(minute * 60 + 10));
+      const first = steer("s2", 2, "s1", 14, "Check the build.");
+      const second = steer("s4", 4, "s3", 23, "Check the links.");
+      arrived.push(SteeredMessage.asked, new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", MessageStatus.Completed,
+        [command(0, 13), command(1, 14), answer(2, 14, "The build passed.")], SampleData.provenance, at(13), at(13), at(15)), first,
+      new Message("s3", "c3", 3, MessageAuthor.Provider, "s1", MessageStatus.Running, [
+        new MessageDetail(0, DetailKind.Note, "Finished.", { source: "wake", command: "Build" }, at(16)),
+        command(1, 16), command(2, 23), answer(3, 23, "The links work.")
+      ], SampleData.provenance, at(16), at(16), null), second,
+      new Message("s5", "c3", 5, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Review the guide.", 24 * 60)],
+        null, at(24), null, at(24), [], null, null, [], new MessageSender("c2", "bob", "Bob")),
+      new Message("s6", "c3", 6, MessageAuthor.Provider, "s5", MessageStatus.Pending, [], SampleData.provenance, at(24), null, null));
+      await steering.openAsync();
+      context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("s3").toJson());
+      const root = feed.element();
+      await Wait.until(() => expect(root.innerText).toContain(Resources.compactingLabel));
+      await Wait.until(() => expect(root.innerText).toContain("The links work."));
+      expect([...root.querySelectorAll(".nol-message-author:not(.steered-message *)")].filter(t => t.getBoundingClientRect().height > 0)).toHaveLength(3);
+      const arrows: HTMLElement[] = [];
+      for (const [id, sent, words] of [["s1", first, "The build passed."], ["s3", second, "The links work."]] as const) {
+        const host = Required.of(root.querySelector(`[data-message-id="${id}"]`));
+        const row = Required.of(host.querySelector(":scope > nol-message"));
+        const author = Required.of(row.querySelector(".nol-message-author"));
+        const avatar = Required.of(row.querySelector(".nol-avatar"));
+        const time = Required.of(row.querySelector(".nol-message-time"));
+        const prompt = Required.of(host.querySelector(".steered-message"));
+        const text = Required.of([...row.querySelectorAll(".nol-markdown-view")].find(t => t.textContent?.trim() === words));
+        expect(time.getAttribute("datetime")).toBe(sent.createdAt);
+        expect(time.textContent).toBe(prompt.querySelector(".nol-message-time")?.textContent);
+        for (const part of [author, avatar, time]) {
+          expect(part.getBoundingClientRect().height).toBeGreaterThan(0);
+          expect(SteeredMessage.isAbove(prompt, part) && SteeredMessage.isAbove(part, text)).toBe(true);
+        }
+        arrows.push(Required.of(row.querySelector<HTMLElement>(".name-work .activity-toggle")));
+      }
+      const states = (): boolean[] => arrows.map(t => t.getAttribute("aria-expanded") === "true");
+      expect(states()).toEqual([false, false]);
+      for (const arrow of arrows) {
+        arrow.click();
+        await Wait.until(() => expect(states()).toEqual(arrows.map(t => t === arrow)));
+        arrow.click();
+        await Wait.until(() => expect(states()).toEqual([false, false]));
+      }
+    });
+
     it("shows the last text of a text-only part and opens the earlier text above the steer", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [
