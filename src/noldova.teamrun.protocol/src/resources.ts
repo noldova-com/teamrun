@@ -93,9 +93,12 @@ export class Resources {
   public static readonly answeredFlagIdsField: string = "answeredFlagIds";
   public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
+  public static readonly urgentField: string = "urgent";
+  public static readonly urgentFromTokenOnly: string = "Only a teammate's turn, by its sender token, sends an urgent message, and only with text; the person's goes in by itself.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
+  public static readonly movedMessagesInvalid: string = "A chat's moved messages are at least one, in the order of their places without a gap.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
   public static readonly flagsField: string = "flags";
@@ -173,6 +176,8 @@ export class Resources {
   public static readonly shownWidthField: string = "shownWidth";
   public static readonly shownHeightField: string = "shownHeight";
   public static readonly shownLengthLimit: number = 65_535;
+  public static readonly pictureSizesField: string = "pictureSizes";
+  public static readonly maximumPictureSizes: number = 32;
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
@@ -229,6 +234,7 @@ export class Resources {
   public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
+  public static readonly wakeReminderTask: string = "reminder";
   public static readonly endingField: string = "ending";
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";
@@ -236,6 +242,7 @@ export class Resources {
   public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
+  public static readonly wakeNotStartedEnd: string = "notStarted";
   public static readonly wakeLostOpening: string = "TeamRun restarted before the work you sent to chat ";
   public static readonly wakeChatDeletedOpening: string = "The chat ";
   public static readonly wakeCommandLostOpening: string = "TeamRun restarted before your background command ";
@@ -429,6 +436,8 @@ export class Resources {
   public static readonly foundPathField: string = "foundPath";
   public static readonly updateHintField: string = "updateHint";
   public static readonly noticeField: string = "notice";
+  public static readonly waitsField: string = "waits";
+  public static readonly updatedVersionField: string = "updatedVersion";
   public static readonly isBareField: string = "isBare";
   public static readonly labelField: string = "label";
   public static readonly valueField: string = "value";
@@ -506,6 +515,8 @@ export class Resources {
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";
+  public static readonly providerField: string = "provider";
+  public static readonly ranField: string = "ran";
   public static readonly effortField: string = "effort";
   public static readonly nativeSessionIdField: string = "nativeSessionId";
   public static readonly resumedNativeSessionField: string = "resumedNativeSession";
@@ -519,6 +530,7 @@ export class Resources {
   public static readonly decidedAtField: string = "decidedAt";
   public static readonly nativeKindField: string = "nativeKind";
   public static readonly optionsField: string = "options";
+  public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
   public static readonly scopeField: string = "scope";
@@ -586,6 +598,8 @@ export class Resources {
   public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly readByField: string = "readBy";
+  public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
   public static readonly countField: string = "count";
@@ -732,6 +746,7 @@ export class Resources {
   public static readonly messageStartMismatch: string = "Only a provider's reply has a start time: none while it waits, one while it runs or awaits approval.";
   public static readonly resumedWithoutSession: string = "A turn that resumed a native session names that session.";
   public static readonly sessionProviderWithoutSession: string = "A member's session account belongs to a native session.";
+  public static readonly approvalRefusalMismatch: string = "Only a denied or cancelled approval can have a refusal reason.";
   public static readonly approvalDecisionMismatch: string = "A pending approval has no decision time and a decided approval has one.";
   public static readonly approvalWithoutOptions: string = "An approval offers at least one option, each with a distinct id.";
   public static readonly nestedTextDetail: string = "A sub-agent's detail is never the reply's text.";

@@ -9,5 +9,6 @@
 export enum ReplyAction {
   ChooseModel = "ChooseModel",
   NewSession = "NewSession",
-  RaiseStepLimit = "RaiseStepLimit"
+  RaiseStepLimit = "RaiseStepLimit",
+  SignIn = "SignIn"
 }

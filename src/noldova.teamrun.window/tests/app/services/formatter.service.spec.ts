@@ -72,6 +72,12 @@ describe("FormatterService", () => {
     new Message("m3", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, SampleData.timestamp, null, SampleData.timestamp, [],
       teammateId, teammateName);
 
+  it("reveals the step with the requested word boundary even after earlier partial matches", () => {
+    const message = reply([detail(0, DetailKind.Text, "main AI!"), detail(1, DetailKind.Text, "main\r\nAI")]);
+
+    expect(formatter().textStepOf(message, " AI ")).toBe(1);
+  });
+
   it("reads Markdown as plain text: headings, quotes, list and task marks, emphasis, links and code marks go, and the words and lines stay", () => {
     const text = "## **Development**\n- [x] Read [the plan](PLAN.md)\n> Ran `npm test`, *twice*\n2. Done\nKeeps 3 * 4 and a_b_c";
 
@@ -1890,6 +1896,18 @@ describe("FormatterService", () => {
 
     expect([message(MessageAuthor.TeamRun, [note]), message(MessageAuthor.TeamRun, [note, text]), message(MessageAuthor.TeamRun, []), message(MessageAuthor.User, [note])]
       .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
+  });
+
+  it("knows an urgent message, when the running reply read it, and the reply that waited for it", () => {
+    const sent = "2026-07-15T12:00:00.000Z";
+    const read = "2026-07-15T12:00:30.000Z";
+    const message = (author: MessageAuthor, payload: JsonObject | null): Message => new Message("n1", "c1", 0, author, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Stop the run.", payload, read)], author === MessageAuthor.Provider ? SampleData.provenance : null, sent, null, sent);
+
+    expect([null, { urgent: false }, { urgent: true }].map(t => FormatterService.isUrgent(message(MessageAuthor.User, t)))).toEqual([false, false, true]);
+    expect([null, { steeredInto: "r1" }].map(t => FormatterService.steeredAtOf(message(MessageAuthor.User, t)))).toEqual([Date.parse(sent), Date.parse(read)]);
+    expect([message(MessageAuthor.Provider, null), message(MessageAuthor.Provider, { readBy: "r1" }), message(MessageAuthor.User, { readBy: "r1" })]
+      .map(t => t.isReadElsewhere)).toEqual([false, true, false]);
   });
 
   it("names the ended task that woke a reply by its description, else its command, else as a background command, and none without a task", () => {

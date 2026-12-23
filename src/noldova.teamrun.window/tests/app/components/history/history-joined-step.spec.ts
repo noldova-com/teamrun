@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 import { ChatSearchHit, DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import type {} from "@vitest/browser-playwright";
+import { cdp } from "vitest/browser";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
@@ -57,6 +59,10 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     viewport.scrollTop = top;
     viewport.dispatchEvent(new Event("scroll"));
   };
+  const scrollBy = (viewport: HTMLElement, distance: number): void => {
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop += distance;
+  };
   const inGapAsync = async (act: () => void): Promise<void> => {
     const gap = new MutationObserver(() => {
       gap.disconnect();
@@ -64,6 +70,19 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     });
     gap.observe(Required.of(feed.all(".work-body").at(-1)), { childList: true, subtree: true });
     await joinAsync(command, ...second);
+  };
+  const joinAfterScrollAsync = async (first: readonly MessageDetail[], place: number, frames: number): Promise<void> => {
+    const viewport = Required.of(feed.view.viewport());
+    const scrolled = new Promise<void>(resolve => {
+      viewport.addEventListener("scroll", () => resolve(), { once: true });
+    });
+    const joinInAsync = (left: number): Promise<void> => left === 0 ? joinAsync(first, ...second)
+      : new Promise((resolve, reject) => {
+        requestAnimationFrame(() => void joinInAsync(left - 1).then(resolve, reject));
+      });
+    scrollBy(viewport, textTop("All 12 pass.") - viewTop() - place);
+    await Wait.settled(scrolled, "The scroll");
+    await joinInAsync(frames);
   };
   const openAsync = async (first: readonly MessageDetail[], before: number, after: number, isFollowed: boolean = false): Promise<void> => {
     for (let index = 0; index < before; index++)
@@ -172,6 +191,69 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     expect(sidesMoved(start, readBox())).toBeLessThan(1);
   });
 
+  it.each([
+    { name: "a command's output", first: command },
+    { name: "a thought", first: thought }
+  ].flatMap(t => [500, 300, -300, -500].map(distance => ({ ...t, distance }))))("keeps $name where a scroll by $distance px brought it as a step joins", async ({ first, distance }) => {
+    await openAsync(first, 16, 8);
+    for (let round = 0; round < 2; round++)
+      await feed.scrollByAsync(textTop("All 12 pass.") - viewTop() - 300 - distance);
+    await joinAfterScrollAsync(first, 300, 0);
+
+    expect(Math.abs(textTop("All 12 pass.") - viewTop() - 300)).toBeLessThan(1);
+  });
+
+  describe("on a slowed page", () => {
+    afterEach(async () => {
+      await cdp().send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    });
+
+    it.each([
+      { name: "a command's output", first: command },
+      { name: "a thought", first: thought }
+    ].flatMap(t => [1, 2].map(frames => ({ ...t, frames }))))("keeps $name in place as a step joins in animation frame $frames after a scroll", async ({ first, frames }) => {
+      await openAsync(first, 8, 8);
+      await cdp().send("Emulation.setCPUThrottlingRate", { rate: 8 });
+      await joinAfterScrollAsync(first, 200, frames);
+
+      expect(Math.abs(textTop("All 12 pass.") - viewTop() - 200)).toBeLessThan(1);
+    });
+  });
+
+  it("keeps the words of a step opened in the render that closed one of the same height as another step joins it", async () => {
+    await openAsync(later(command), 8, 8);
+    const rowOf = (title: string): HTMLElement => Required.of(feed.all("button.work-row").find(t => t.textContent.includes(title)));
+    const heightOf = (): number => Required.of(feed.all(".work-entries").at(-1)).getBoundingClientRect().height;
+    rowOf("Run the tests").click();
+    await feed.view.settleAsync();
+    rowOf("Read the list").click();
+    await feed.view.settleAsync();
+    await feed.scrollByAsync(rowOf("Run the tests").getBoundingClientRect().top - viewTop() - 200);
+    const height = heightOf();
+    rowOf("Read the list").click();
+    rowOf("Run the tests").click();
+    await feed.view.settleAsync();
+    const swapped = heightOf();
+    const before = textTop("All 12 pass.");
+    await joinAsync(later(command), ...second);
+
+    expect(feed.shownTexts(".call-title")).toContain("Merge it");
+    expect(swapped).toBe(height);
+    expect(Math.abs(textTop("All 12 pass.") - before)).toBeLessThan(1);
+  });
+
+  it("lets go of an opened step's elements once its line closes", async () => {
+    await openAsync(longCommand, 8, 8);
+    const body = new WeakRef(Required.of(feed.all(".work-body").at(-1)));
+    await feed.clickAsync(".work-open");
+
+    expect(feed.all(".work-body")).toHaveLength(0);
+    await expect.poll(async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return Object.isUndefined(body.deref());
+    }, { message: "whether the closed step's elements are gone from memory", timeout: 5_000 }).toBe(true);
+  });
+
   it("leaves a scroll the reader makes just after a step joins where it went", async () => {
     await openAsync(command, 8, 8);
     await feed.scrollByAsync(textTop("All 12 pass.") - viewTop() - 200);
@@ -252,9 +334,9 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
     expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(1);
   });
 
-  it("keeps the words below in place when the open step is above the view", async () => {
+  it.each([2, 40])("keeps the words below in place when the open step is %s px above the view", async distance => {
     await openAsync(command, 8, 8);
-    await feed.scrollByAsync(Required.of(feed.all(".work-body").at(-1)).getBoundingClientRect().bottom - viewTop() + 2);
+    await feed.scrollByAsync(Required.of(feed.all(".work-body").at(-1)).getBoundingClientRect().bottom - viewTop() + distance);
     const before = textTop("Later question 0.");
     await joinAsync(command, ...second);
 

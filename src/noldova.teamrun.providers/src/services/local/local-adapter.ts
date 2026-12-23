@@ -17,7 +17,9 @@ import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, ty
 import { AuthStatus, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
   type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
+import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
+import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
 import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
@@ -25,6 +27,7 @@ import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
+import { LocalCommands } from "./local-commands.js";
 import { LocalMcpLaunch } from "./local-mcp-launch.js";
 import { LocalMcpServers } from "./local-mcp-servers.js";
 import type { LocalModel } from "./local-model.js";
@@ -50,6 +53,7 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean = true;
   private readonly sources: LocalSources;
   private readonly shared: LocalMcpServers;
+  private readonly commands: LocalCommands;
   private readonly turns: Map<string, LocalTurn> = new Map<string, LocalTurn>();
   private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
   private readonly fileThinkings: Map<string, LocalThinking> = new Map<string, LocalThinking>();
@@ -61,9 +65,10 @@ export class LocalAdapter implements IProviderAdapter {
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform: string = process.platform,
     serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout,
     commandTimeout: number = LocalResources.commandTimeout, connectTimeout: number = LocalResources.mcpConnectTimeout,
-    timer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit) {
-    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout, timer);
+    timer: ITimer = new NodeTimer(), idleLimit: number = Resources.idleLimit, tree: (IProcessTree & ILeftoverSweep) | null = null) {
+    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout, timer, tree);
     this.shared = new LocalMcpServers(this.sources, clientInfo, connectTimeout, timer, idleLimit);
+    this.commands = new LocalCommands(this.sources, this.runTurn.bind(this));
     process.once("exit", () => {
       void this.stopServerAsync();
     });
@@ -106,6 +111,7 @@ export class LocalAdapter implements IProviderAdapter {
     finally {
       this.running.delete(sessionId);
       this.turns.delete(sessionId);
+      this.commands.endTurn(sessionId, signal.aborted);
     }
   }
 
@@ -140,9 +146,12 @@ export class LocalAdapter implements IProviderAdapter {
       }
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
+      const commands = this.commands.beginTurn(sessionId, request, listener);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
         thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
-        async stop => await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop));
+        async stop => {
+          return await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop);
+        }, commands);
       this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
@@ -193,12 +202,12 @@ export class LocalAdapter implements IProviderAdapter {
     return null;
   }
 
-  public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
-    return this.shared.closeAsync(nativeSessionIds);
+  public async closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
+    await Promise.all([this.shared.closeAsync(nativeSessionIds), this.commands.closeAsync(nativeSessionIds)]);
   }
 
   public async shutdown(): Promise<void> {
-    await Promise.all([this.stopServerAsync(), this.shared.closeAllAsync()]);
+    await Promise.all([this.stopServerAsync(), this.shared.closeAllAsync(), this.commands.closeAllAsync()]);
   }
 
   private stopServerAsync(): Promise<void> {

@@ -122,7 +122,8 @@ export class ComposerDraftService implements IComposerDrafts {
     const found = this.drafts.get(conversationId);
     if (!Object.isUndefined(found))
       return found;
-    const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, () => void this.drafts.delete(conversationId));
+    const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, () => this.context.registerUnsavedText(),
+      () => void this.drafts.delete(conversationId));
     this.drafts.set(conversationId, draft);
     return draft;
   }

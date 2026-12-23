@@ -486,7 +486,7 @@ export class ReplyOrderTests {
     Assert.areEqual("session-1,session-1", [mine, one].map(t => t?.resumeNativeSessionId).join());
     for (const prompt of [mine?.prompt, mine?.freshPrompt]) {
       Assert.isFalse(prompt?.includes("#one") ?? true, prompt ?? "no prompt");
-      Assert.isTrue(prompt?.includes("#forBob") ?? false, prompt ?? "no prompt");
+      Assert.isFalse(prompt?.includes("#forBob") ?? true, prompt ?? "no prompt");
     }
     for (const prompt of [one?.prompt, one?.freshPrompt])
       Assert.isTrue(prompt?.includes('in chat "Other"') === true && prompt.endsWith("@Ada #one"), prompt ?? "no prompt");

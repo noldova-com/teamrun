@@ -11,5 +11,6 @@ import type { TeamRunApp } from "../fixtures/teamrun-app.fixture.ts";
 export interface ITeamRunFixtures {
   app: TeamRunApp;
   isAppTraced: boolean;
+  runtimeLimit: number;
   startedTest: void;
 }

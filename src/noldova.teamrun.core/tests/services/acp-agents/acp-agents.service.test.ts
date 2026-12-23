@@ -13,7 +13,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AcpAgentOffer, AcpAgentsService, AcpStoredAgent, ChangeEntity, type IAcpAgentCatalog, type IProviderAdapter, Resources } from "@noldova/teamrun.core";
-import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ErrorCode, EventName, ProviderKindParams } from "@noldova/teamrun.protocol";
+import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ErrorCode, EventName, ProviderKindInstallParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -438,7 +438,7 @@ export class AcpAgentsServiceTests {
       }
       await host.createProviderAsync("used");
       Assert.isFalse(host.kinds.isInstalling("busy"));
-      const installing = host.kinds.install(new ProviderKindParams("busy"));
+      const installing = host.kinds.install(new ProviderKindInstallParams("busy"));
       Assert.isTrue(host.kinds.isInstalling("busy"));
       const cases: readonly [string, ErrorCode, string][] = [
         ["missing", ErrorCode.NotFound, Resources.formatAcpAgentNotListed("missing")],

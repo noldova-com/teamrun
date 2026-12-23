@@ -11,6 +11,7 @@ import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHol
 import type { ApprovalAsk } from "../models/approval-ask.js";
 import type { MovableCommand } from "../models/movable-command.js";
 import type { QuestionAsk } from "../models/question-ask.js";
+import type { ReminderReport } from "../models/reminder-report.js";
 import type { SharedMcpFailure } from "../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../models/task-end.js";
 import type { TaskStart } from "../models/task-start.js";
@@ -35,9 +36,11 @@ export interface ITurnListener {
   onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
   onPlanLeftAsync(mode: string): Promise<void>;
   onPlanReturned?(): void;
+  onWorkingMode?(mode: string): void;
   onTaskStartedAsync(start: TaskStart): Promise<void>;
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  onRemindersAsync?(report: ReminderReport): Promise<void>;
   onWakeOwed?(taskId: string | null): void;
   onWakeDropped?(taskId: string | null): void;
   onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;

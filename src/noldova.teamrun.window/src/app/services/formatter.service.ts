@@ -27,6 +27,7 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
+import { SearchMatch } from "../models/search-match";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
@@ -136,11 +137,10 @@ export class FormatterService {
   }
 
   public textStepOf(message: Message, phrase: string | null): number | null {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-    if (wanted.length === 0)
+    if (String.isNullOrWhitespace(phrase))
       return null;
-    const text = message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted));
-    return (text ?? this.sentOf(message, this.activity(message)).find(t => t.text.toLowerCase().includes(wanted)))?.sequence ?? null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && !Object.isNull(SearchMatch.rangeOf(t.text, phrase)));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => !Object.isNull(SearchMatch.rangeOf(t.text, phrase))))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {
@@ -300,6 +300,14 @@ export class FormatterService {
     return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
+  public static isUrgent(message: Message): boolean {
+    return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.urgentField] === true);
+  }
+
+  public static steeredAtOf(message: Message): number {
+    return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -352,6 +360,10 @@ export class FormatterService {
 
   public offersNewSession(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  public offersSignIn(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.SignIn);
   }
 
   public failedSessionOf(detail: MessageDetail): string | null {
@@ -428,7 +440,7 @@ export class FormatterService {
       return ViewedImage.stored(message.chatId, message.id, stored, savedPath, ShownSize.ofPayload(detail.payload));
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null, message.pictureSizeOf(path));
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)

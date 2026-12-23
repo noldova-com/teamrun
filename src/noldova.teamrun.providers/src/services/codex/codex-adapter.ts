@@ -254,9 +254,12 @@ export class CodexAdapter implements IProviderAdapter {
       return this.checkServer(provider.serverAddress);
     try {
       return await this.useClient(provider, async client => {
-        const codexAccount = await this.readAccount(client);
-        if (Object.isNull(codexAccount))
-          return new SignInCheck(AuthStatus.LoggedOut, null, client.version, null);
+        const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
+        const codexAccount = CodexAccount.fromJson(response, Resources.resultPath);
+        if (Object.isNull(codexAccount)) {
+          const needsSignIn = CodexAdapter.needsSignIn(response);
+          return new SignInCheck(needsSignIn ? AuthStatus.LoggedOut : AuthStatus.LoggedIn, null, client.version, null, !needsSignIn);
+        }
 
         return new SignInCheck(AuthStatus.LoggedIn, codexAccount.toIdentity(), client.version, null);
       });
@@ -737,7 +740,9 @@ export class CodexAdapter implements IProviderAdapter {
     await listener.onObservedAsync(observed);
     await client.runInOrderAsync(() => statuses.followAsync(started.threadId));
 
-    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel);
+    const serverAddress = request.provider?.serverAddress ?? null;
+    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel,
+      serverAddress, started.modelProvider);
     resumes = started.threadId === request.resumeNativeSessionId;
     this.stopsAfterTrial.delete(turn.threadId);
     const sender = resumes ? resumed?.sender ?? null : null;
@@ -1075,6 +1080,8 @@ export class CodexAdapter implements IProviderAdapter {
       usageNotifications[Symbol.dispose]();
       this.router.unregister(turn);
     }
+    if (turn.isModelProviderRefused)
+      await CodexAdapter.waitUnlessAborted(this.nameRefusalAsync(client, turn), signal);
     for (const decide of this.turnEnds.get(turn) ?? [])
       failures.push(...await CodexAdapter.failuresOfAsync(() => decide(signal.aborted)));
     this.turnEnds.delete(turn);
@@ -1240,6 +1247,16 @@ export class CodexAdapter implements IProviderAdapter {
     this.kept.delete(idle);
   }
 
+  public async retireProgramsAsync(): Promise<void> {
+    for (const idle of [...this.kept.keys()])
+      this.endKept(idle);
+    await Promise.all([...this.releases].map(t => t.done.promise));
+    const starting = [...this.clients.values()];
+    this.clients.clear();
+    await Promise.all(starting.map(t => this.retireStartedAsync(t)));
+    await this.joinStopsAsync(null);
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const [idle] of [...this.kept].filter(([, t]) => nativeSessionIds.includes(t.threadId)))
       this.endKept(idle);
@@ -1351,7 +1368,7 @@ export class CodexAdapter implements IProviderAdapter {
       if (Object.isNull(edits))
         return;
       const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval),
-        parent.keyLabel);
+        parent.keyLabel, parent.serverAddress, parent.modelProvider);
       target.end(await this.runTurnOnThread(client, turn, target,
         [CodexAdapter.textInputOf(Resources.formatCodexWakePrompt(CoreResources.formatInstruction(InstructionKey.CodexWake, edits), held.results))],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
@@ -1642,7 +1659,11 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isUndefined(moved))
       return;
     this.clients.delete(current);
-    void moved.then(client => this.retire(client), () => undefined);
+    void this.retireStartedAsync(moved);
+  }
+
+  private retireStartedAsync(starting: Promise<AppServerClient>): Promise<void> {
+    return starting.then(client => this.retire(client), () => undefined);
   }
 
   private retire(client: AppServerClient): void {
@@ -2156,11 +2177,25 @@ export class CodexAdapter implements IProviderAdapter {
       const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
       if (!Object.isNull(CodexAccount.fromJson(response, Resources.resultPath)))
         return true;
-      return JsonReader.fromValue(response, Resources.resultPath).toJson()[Resources.requiresOpenaiAuthField] === false ? null : false;
+      return CodexAdapter.needsSignIn(response) ? false : null;
     }
     catch {
       return null;
     }
+  }
+
+  private async nameRefusalAsync(client: AppServerClient, turn: CodexTurn): Promise<void> {
+    try {
+      if (CodexAdapter.needsSignIn(await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.accountTimeout)))
+        turn.offerSignIn();
+    }
+    catch (error) {
+      this.log?.write(FailureDescriber.describe(error));
+    }
+  }
+
+  private static needsSignIn(response: unknown): boolean {
+    return JsonReader.fromValue(response, Resources.resultPath).toJson()[Resources.requiresOpenaiAuthField] !== false;
   }
 
   private async readAccount(client: AppServerClient): Promise<CodexAccount | null> {

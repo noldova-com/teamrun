@@ -20,12 +20,12 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
-import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
-  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
-  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
-  SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
+  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PictureSize,
+  PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage,
+  RequestedSettings, SenderEnvironment, ShownSize, SteerHold, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
+  SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -196,6 +196,7 @@ export class ReplyRunTests {
     const texts = (await host.messages.findAsync(approval.messageId))?.details.map(t => t.text) ?? [];
 
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
+    Assert.areEqual(ApprovalRefusal.ModeChanged, saved?.refusal);
     Assert.isTrue(active.isCancelled);
     Assert.isTrue(texts.some(t => t.includes(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
     await Assert.throwsAsync(() => run.requireSendAsync("other"), ServiceException);
@@ -226,6 +227,7 @@ export class ReplyRunTests {
     updating.mock.restore();
     const saved = await host.approvals.findAsync(approval.id);
 
+    Assert.areEqual(ApprovalRefusal.Stopped, saved?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
     Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
   }
@@ -929,7 +931,9 @@ export class ReplyRunTests {
     const failure = await Assert.throwsAsync(() => withdrawn, ServiceException);
     Assert.areEqual(ErrorCode.Conflict, failure.info.name);
     Assert.areEqual(first.id, failure.info.arguments[0]);
-    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(first.id))?.status);
+    const saved = await host.approvals.findAsync(first.id);
+    Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+    Assert.areEqual(ApprovalRefusal.Withdrawn, saved?.refusal);
     Assert.areEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(second.id))?.status);
     Assert.areEqual([first.id].join(","), ReplyRunTests.updatedApprovals(host).join(","));
     Assert.areEqual(MessageStatus.AwaitingApproval, (await host.messages.findAsync(reply.id))?.status);
@@ -1789,6 +1793,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async keepsThePictureSizesSavedAfterALateNoteReadItsReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const held = Promise.withResolvers<boolean>();
+    run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+    const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    await run.endStoppedAsync();
+    const sizes = [new PictureSize("/work/sun.png", new ShownSize(120, 60))];
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = async (id, transaction) => {
+      const found = await find(id, transaction);
+      Assert.isTrue(await host.messages.addPictureSizesAsync(id, sizes));
+      return found;
+    };
+
+    held.resolve(true);
+    const moved = await moving;
+    host.messages.findAsync = find;
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([["tu1"], []]), JSON.stringify([moved.moved, moved.unrecorded]));
+    Assert.areEqual(Resources.formatCommandMoved(null), String(stored?.details.at(-1)?.text));
+    Assert.areEqual(JSON.stringify(sizes), JSON.stringify(stored?.pictureSizes));
+  }
+
+  @TestMethod
   public async reportsACommandThatWentToTheBackgroundWithAnotherAsSkipped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2522,11 +2556,13 @@ export class ReplyRunTests {
     const { reply, active, listener, executed } = await ReplyRunTests.hold(host);
     await listener.onDetailAsync(new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", null, "Explore", null, SubAgentStatus.Running, true).toJson(), "a1"));
     const asked = listener.onApprovalRequested(ReplyRunTests.ask("asked"));
+    const pending = await ReplyRunTests.pendingAsync(host, reply.id, "asked");
 
     active.cancel();
     await executed;
 
     await Assert.throwsAsync(() => asked, ServiceException);
+    Assert.areEqual(ApprovalRefusal.Stopped, (await host.approvals.findAsync(pending.id))?.refusal);
     Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
     Assert.isFalse(active.isOpen);
     await Assert.throwsAsync(() => listener.onApprovalRequested(ReplyRunTests.ask("late")), ServiceException);
@@ -2751,17 +2787,25 @@ export class ReplyRunTests {
       const failed = await run.steer(steer);
       run.onSteerable(() => Promise.resolve(false));
       const refused = await run.steer(steer);
+      run.onSteerable(t => {
+        seen.push(t.text);
+        return Promise.resolve(true);
+      });
+      let isAllowed = true;
+      const asked = run.steer(steer, () => isAllowed);
+      isAllowed = false;
+      const raised = await asked;
       run.onSteerable(null);
       const withdrawn = run.isSteerable;
       run.onSteerable(() => Promise.resolve(true));
-      seen.push([before, taken, offered, failed, refused, withdrawn, run.isSteerable].join("|"));
+      seen.push([before, taken, offered, failed, refused, raised, withdrawn, run.isSteerable].join("|"));
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const ended = run.isSteerable;
     run.onSteerable(() => Promise.resolve(true));
 
-    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
+    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
     Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
     Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
   }

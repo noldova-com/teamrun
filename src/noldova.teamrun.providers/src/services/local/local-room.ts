@@ -67,8 +67,8 @@ export class LocalRoom {
     this.countedMessages = 0;
   }
 
-  public fit(output: string, history: readonly LocalChatMessage[], turnId: string): string {
-    return Object.isNull(this.window) ? output : LocalResources.shorten(output, this.charactersFor(history, turnId));
+  public limitOf(length: number): number {
+    return Object.isNull(this.window) ? Number.POSITIVE_INFINITY : length;
   }
 
   public charactersFor(history: readonly LocalChatMessage[], turnId: string): number {

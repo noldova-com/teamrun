@@ -13,6 +13,7 @@ import {
   ChatIdParams,
   ChatListParams,
   ChatMember,
+  ChatReplySettings,
   Message,
   MethodName,
   Organization,
@@ -39,6 +40,10 @@ export class TeammatesCommand extends TeamRunCommand {
     super(client);
   }
 
+  private static chosenIn(settings: ChatReplySettings): JsonObject {
+    return Object.fromEntries(Object.entries(settings.requested.toJson()).filter(t => settings.isChosen(t[0])));
+  }
+
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const caller = values.readOptionalText(Resources.callerValue);
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
@@ -48,12 +53,16 @@ export class TeammatesCommand extends TeamRunCommand {
       .map(async t => catalogs.set(t.id, await this.client.findModelsAsync(t, signal))));
     const chats: TeammateChat[] = [];
     const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
-    for (const projectId of [...projects.map(t => t.id), null])
-      for (const chat of await this.client.listAsync(MethodName.ChatList, new ChatListParams(projectId).toJson(), signal, t => Chat.fromJson(t))) {
+    const settings: ChatReplySettings[] = [];
+    for (const projectId of [...projects.map(t => t.id), null]) {
+      const params = new ChatListParams(projectId).toJson();
+      settings.push(...await this.client.listAsync(MethodName.ChatReplySettingsList, params, signal, t => ChatReplySettings.fromJson(t)));
+      for (const chat of await this.client.listAsync(MethodName.ChatList, params, signal, t => Chat.fromJson(t))) {
         const members = await this.client.listAsync(MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson(), signal,
           t => ChatMember.fromJson(t));
         chats.push(new TeammateChat(chat, members.map(t => t.teammateId)));
       }
+    }
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
     const usage = await this.client.listAsync(MethodName.TeammateUsageList, null, signal, t => TeammateUsage.fromJson(t));
     const plans = await this.client.listAsync(MethodName.PlanUsageList, null, signal, t => PlanUsage.fromJson(t));
@@ -65,6 +74,7 @@ export class TeammatesCommand extends TeamRunCommand {
     for (const teammate of teammates) {
       const provider = providers.find(t => t.id === teammate.providerId) ?? null;
       const joined = chats.filter(t => t.members.includes(teammate.id)).map(t => t.chat);
+      const set = settings.filter(t => t.teammateId === teammate.id && t.chosen.length > 0);
       const answering = open.some(t => t.teammateId === teammate.id);
       const used = usage.filter(t => t.teammateId === teammate.id);
       const pool = kinds.find(t => t.id === provider?.kind)?.limitPoolOf(teammate.model) ?? null;
@@ -76,7 +86,7 @@ export class TeammatesCommand extends TeamRunCommand {
       rows.push({
         [Resources.idField]: teammate.id,
         [Resources.nameField]: teammate.name,
-        [Resources.roleField]: teammate.role,
+        [Resources.roleField]: Resources.publicRoleOf(teammate),
         [Resources.harnessField]: teammate.harness,
         [Resources.providerField]: Object.isNull(provider) ? null : TeammatesCommand.reported({
           [Resources.idField]: provider.id, [Resources.kindField]: provider.kind, [Resources.labelField]: provider.label,
@@ -86,9 +96,12 @@ export class TeammatesCommand extends TeamRunCommand {
         }),
         [Resources.modelField]: teammate.model,
         [Resources.effortField]: teammate.effort,
+        [Resources.speedField]: teammate.speed,
+        [Resources.modeField]: teammate.mode,
         [Resources.chosenContextWindowField]: teammate.contextWindow,
         [Resources.contextWindowsField]: bounds?.toJson() ?? null,
         [Resources.chatsField]: joined.map(t => ({ [Resources.idField]: t.id, [Resources.titleField]: t.title })),
+        [Resources.chatSettingsField]: set.map(t => ({ [Resources.chatIdField]: t.chatId, ...TeammatesCommand.chosenIn(t) })),
         [Resources.answeringField]: answering,
         [Resources.usageField]: used.map(t => TeammatesCommand.reported({
           [Resources.chatIdField]: t.chatId, [Resources.inputTokensField]: t.usage.inputTokens, [Resources.outputTokensField]: t.usage.outputTokens,
@@ -111,6 +124,8 @@ export class TeammatesCommand extends TeamRunCommand {
       const window = Resources.formatContextWindow(teammate.contextWindow, bounds);
       if (!Object.isNull(window))
         lines.push(window);
+      for (const chat of joined)
+        lines.push(...set.filter(t => t.chatId === chat.id).map(t => Resources.formatChatSettings(chat.title, t)));
       for (const reply of used) {
         const line = Resources.formatTeammateUsage(joined.find(t => t.id === reply.chatId)?.title ?? null, reply);
         if (!Object.isNull(line))

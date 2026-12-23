@@ -68,6 +68,19 @@ describe("ActivityViewComponent", () => {
       .toEqual([Resources.activityTitle, null]);
   });
 
+  it("shows a finished thought whole in the first frame that has more than its first line, with the system's motion on", async () => {
+    const root = PartReads.elementOf(fixture.nativeElement);
+    await Wait.until(() => expect(root.querySelector("nol-teamrun-activity-block button.step")).not.toBeNull());
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => seen.push(...PartReads.texts(root, ".step-thought").map(t => t.replaceAll("*", String.empty))));
+    observer.observe(root, { childList: true, characterData: true, subtree: true });
+    PartReads.elementOf(root.querySelector("nol-teamrun-activity-block button.step")).click();
+
+    await Wait.until(() => expect(root.querySelector(".step-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
+    observer.disconnect();
+    expect(new Set(seen.filter(t => t !== String.empty))).toEqual(new Set(["It follows the architecture."]));
+  });
+
   it("gives the activity its own Markdown environment and closes it when it closes", async () => {
     await Wait.until(() => expect(fixture.debugElement.query(By.directive(ReplyHistoryComponent))).not.toBeNull());
     const environment = fixture.debugElement.query(By.directive(ReplyHistoryComponent)).injector.get(EnvironmentInjector);

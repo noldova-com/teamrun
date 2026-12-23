@@ -48,6 +48,10 @@ export class ProviderModelList {
     this.partial = partial;
   }
 
+  public get saysSignedOut(): boolean {
+    return this.signedIn === false || (Object.isNull(this.signedIn) && this.empty);
+  }
+
   public static fromJson(value: unknown, path?: string): ProviderModelList {
     const reader = JsonReader.fromValue(value, path);
     return new ProviderModelList(reader.readObjectArray(Resources.modelsField).map(t => ProviderModel.fromReader(t)),

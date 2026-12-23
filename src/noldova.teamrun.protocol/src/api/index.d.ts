@@ -261,6 +261,32 @@ export declare enum ApprovalScope {
 }
 
 /**
+ * Why a request ended without a person's decision.
+ */
+export declare enum ApprovalRefusal {
+  /**
+   * The permission mode changed while the request was waiting.
+   */
+  ModeChanged = "ModeChanged",
+  /**
+   * The permission mode already prevented the grant.
+   */
+  Restricted = "Restricted",
+  /**
+   * Nobody answered before the deadline.
+   */
+  Expired = "Expired",
+  /**
+   * The reply stopped while the request was waiting.
+   */
+  Stopped = "Stopped",
+  /**
+   * The request was withdrawn. A module request does not identify who withdrew it.
+   */
+  Withdrawn = "Withdrawn"
+}
+
+/**
  * Where an approval request stands.
  */
 export declare enum ApprovalStatus {
@@ -273,7 +299,7 @@ export declare enum ApprovalStatus {
    */
   Approved = "Approved",
   /**
-   * The user refused it.
+   * The request was denied.
    */
   Denied = "Denied",
   /**
@@ -384,6 +410,33 @@ export declare enum SteerHold {
    * The provider's version takes none during a reply, so it goes once the reply ends.
    */
   ReplyEnd = "ReplyEnd"
+}
+
+/**
+ * Where a teammate's urgent message went when it was sent. It says nothing about whether it was read.
+ */
+export declare enum UrgentDelivery {
+  /**
+   * It is being handed to the reply its teammate is writing, now or as soon as that reply takes one.
+   */
+  Handing = "Handing",
+  /**
+   * The running reply takes no message now, so it waits before the other teammates' messages; it still goes in when that changes.
+   */
+  Waiting = "Waiting",
+  /**
+   * Its teammate writes no reply in that chat, so it starts one, before the other teammates' messages when others wait.
+   */
+  NoRunningReply = "NoRunningReply",
+  /**
+   * Its teammate may do more than the sender without asking, so the person is asked before a reply of its own reads it, and it waits
+   * before the other teammates' messages.
+   */
+  NeedsPermission = "NeedsPermission",
+  /**
+   * It addresses more than one teammate, so each reads it in a reply of its own, before the other teammates' messages.
+   */
+  SeveralTeammates = "SeveralTeammates"
 }
 
 /**
@@ -1542,7 +1595,18 @@ export declare enum MethodName {
    * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
    * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
    */
-  TeammateChatSettingsList = "TeammateChatSettingsList"
+  TeammateChatSettingsList = "TeammateChatSettingsList",
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, with the provider a limit moves it to. Parameters: `ChatListParams`.
+   * Result: an array of `ChatReplySettings`: one for each teammate in a chat whose provider can run, and one for a chat's default teammate once it
+   * was chosen there.
+   */
+  ChatReplySettingsList = "ChatReplySettingsList",
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees. Parameters: `RunningSettingsParams`. Result: `RunningSettings`.
+   * Fails with `Unauthorized` for a token of no running turn.
+   */
+  RunningSettingsRead = "RunningSettingsRead"
 }
 
 /**
@@ -1567,6 +1631,12 @@ export declare enum EventName {
    * A message's status, provenance, or end time changed. Payload: `Message`.
    */
   MessageUpdated = "MessageUpdated",
+  /**
+   * Messages of a chat took new sequences, because something was written before replies that still wait, or a waiting reply
+   * started before others. It names every message from the first changed place to the chat's end, also a new one, whose
+   * `MessageCreated` follows. Payload: `MessagesMovedPayload`.
+   */
+  MessagesMoved = "MessagesMoved",
   /**
    * A detail was added to a message. Payload: `DetailEventPayload`.
    */
@@ -1984,6 +2054,10 @@ export declare class Resources {
   /** The refusal of a send by a teammate's turn that answers flags. */
   public static readonly answersFromPersonOnly: string;
   public static readonly wakeFromTokenOnly: string;
+  /** Name of the field that says a teammate's message is urgent: `urgent`. */
+  public static readonly urgentField: string;
+  /** The refusal of an urgent send that comes from no teammate's turn or has no text. */
+  public static readonly urgentFromTokenOnly: string;
   public static readonly deliveryField: string;
   /** The refusal of a waiting message with a teammate's sender token. */
   public static readonly waitingFromPersonOnly: string;
@@ -2167,6 +2241,14 @@ export declare class Resources {
    */
   public static readonly maximumAttachmentReadBytes: number;
   /**
+   * The message JSON property holding the sizes its linked and written pictures show at.
+   */
+  public static readonly pictureSizesField: string;
+  /**
+   * The most picture sizes a message keeps.
+   */
+  public static readonly maximumPictureSizes: number;
+  /**
    * How long a file share TeamRun asks Noldova Desktop for lives, ten minutes, the longest it allows; a copy shared for WrittenImageShare stays
    * at least that long after its last share.
    */
@@ -2253,6 +2335,14 @@ export declare class Resources {
    */
   public static readonly steeredIntoField: string;
   /**
+   * The payload field of the note on a waiting reply that never ran, because a running reply read its message, that names that reply: `readBy`.
+   */
+  public static readonly readByField: string;
+  /**
+   * Name of a send result's field that says where an urgent message went: `urgentDelivery`.
+   */
+  public static readonly urgentDeliveryField: string;
+  /**
    * The wakeSourceMessageField protocol value: the payload field of a message a chat's wake posts that names the message the wake was asked for by.
    */
   public static readonly wakeSourceMessageField: string;
@@ -2337,6 +2427,8 @@ export declare class Resources {
   /**
    * Name of the field carrying, for a sub-agent's or background command's wake, what the person sees of it: its `kind`, `subAgent` or
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
+   * A reminder's wake has the `kind` `reminder`, the time it was due as its `name`, why it started no reply, or null, as its `ending`,
+   * and the reminder itself as its `text`.
    */
   public static readonly wakeTaskField: string;
   public static readonly wakeTasksField: string;
@@ -2353,6 +2445,10 @@ export declare class Resources {
    * The `kind` of a background command's wake in `wakeTask`: `command`.
    */
   public static readonly wakeCommandTask: string;
+  /**
+   * The `kind` of the wake of a reminder a teammate set for itself in `wakeTask`: `reminder`.
+   */
+  public static readonly wakeReminderTask: string;
   /**
    * Name of the field carrying how a sub-agent or background command ended, in words: `ending`.
    */
@@ -2381,6 +2477,10 @@ export declare class Resources {
    * The `wakeEnd` of a wake whose chat was deleted before the work sent there ended: `chatDeleted`.
    */
   public static readonly wakeChatDeletedEnd: string;
+  /**
+   * The `wakeEnd` of a reminder that is shown in its chat without starting a reply: `notStarted`.
+   */
+  public static readonly wakeNotStartedEnd: string;
   /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */
@@ -3235,6 +3335,8 @@ export declare class Resources {
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
   public static readonly noticeField: string;
+  public static readonly waitsField: string;
+  public static readonly updatedVersionField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
    */
@@ -3438,6 +3540,10 @@ export declare class Resources {
    */
   public static readonly providerIdField: string;
   /**
+   * Name of a provider field, by which a chat's reply settings mark a provider set in that chat: `provider`.
+   */
+  public static readonly providerField: string;
+  /**
    * Name of the field saying whether a provider is enabled: `enabled`.
    */
   public static readonly enabledField: string;
@@ -3555,6 +3661,10 @@ export declare class Resources {
    * Name of an approval's decision field: `decision`.
    */
   public static readonly decisionField: string;
+  /**
+   * Optional reason for an automatic refusal.
+   */
+  public static readonly refusalField: string;
   /**
    * Name of an approval option's outcome field: `outcome`.
    */
@@ -3980,6 +4090,10 @@ export declare class Resources {
    * Message for an approval whose decision timestamp contradicts its status.
    */
   public static readonly approvalDecisionMismatch: string;
+  /**
+   * Message for a refusal reason on a pending or approved request.
+   */
+  public static readonly approvalRefusalMismatch: string;
   /**
    * Message for an approval with no options or with duplicate option ids.
    */
@@ -4900,6 +5014,10 @@ export declare class Approval {
    */
   public readonly hidden: HiddenRequest | null;
   /**
+   * Reason for an automatic refusal, or `null` for other requests and older records.
+   */
+  public readonly refusal: ApprovalRefusal | null;
+  /**
    * The strings cut to a preview on the way to a window, each with its path in the approval and its full length; empty when nothing
    * was cut. The engine keeps the whole request, and the tool gets all of it.
    */
@@ -4936,6 +5054,7 @@ export declare class Approval {
    * @param clips The strings cut to a preview; empty by default; copied.
    * @param cuts The arrays and objects cut from their ends; empty by default; copied.
    * @param hidden What replaces the summary and the payload once the request has ended, without the clips and cuts; `null`, the default, when nothing does.
+   * @param refusal Why the request was denied or cancelled automatically, or `null` by default.
    * @throws ArgumentException when a request that isn't pending has a hidden version; when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
@@ -4961,7 +5080,8 @@ export declare class Approval {
     isSummaryWhole?: boolean,
     clips?: readonly ContentClip[],
     cuts?: readonly ContentClip[],
-    hidden?: HiddenRequest | null);
+    hidden?: HiddenRequest | null,
+    refusal?: ApprovalRefusal | null);
 
   /**
    * Whether anything of the request was clipped to a preview or cut from its end on the way to a window.
@@ -5002,6 +5122,16 @@ export declare class Approval {
    * don't fit the approval's questions.
    */
   public withDecision(optionId: string, decidedAt: string, answers?: readonly QuestionAnswer[] | null): Approval;
+
+  /**
+   * Records an automatic refusal, removing hidden typed text as for a personal decision.
+   * @param optionId The denial option delivered to the provider, or `null` for cancellation.
+   * @param decidedAt ISO 8601 timestamp of the refusal.
+   * @param refusal Why the request ended.
+   * @returns The ended copy.
+   * @throws ArgumentException when the option is not a denial.
+   */
+  public withRefusal(optionId: string | null, decidedAt: string, refusal: ApprovalRefusal): Approval;
 
   /**
    * Returns a cancelled copy, with the hidden version's summary and payload when it has one, for a request whose reply ended first.
@@ -6119,6 +6249,11 @@ export declare class Message {
   /** Resolved mentions of a user message or a teammate's reply, with their historical names. */
   public readonly mentions: readonly TeammateMention[];
   /**
+   * Whether this is a reply that never ran, because the teammate's running reply read the urgent message it waited for. A list of a
+   * chat's messages leaves it out.
+   */
+  public get isReadElsewhere(): boolean;
+  /**
    * The teammate and chat that sent a user message with `teamrun send` from inside a chat; `null` for one the person sent.
    * Omitted from JSON when `null`.
    */
@@ -6143,6 +6278,11 @@ export declare class Message {
    * before this was kept.
    */
   public readonly isChatStarted: boolean;
+  /**
+   * The sizes the pictures the reply links or wrote show at, which Core adds after the reply ended; empty when unknown and then omitted from
+   * JSON. Every copy of the message keeps them. An entry that can't be used is left out when the message is read.
+   */
+  public readonly pictureSizes: readonly PictureSize[];
   /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
@@ -6214,6 +6354,7 @@ export declare class Message {
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @param isAwaited Whether another chat waits for this reply's answer; false by default.
    * @param isChatStarted Whether another chat's message started this reply; false by default.
+   * @param pictureSizes The sizes the reply's linked and written pictures show at, copied; none by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -6243,7 +6384,8 @@ export declare class Message {
     hasEarlierDetails?: boolean,
     files?: readonly FileChangeSummary[] | null,
     isAwaited?: boolean,
-    isChatStarted?: boolean);
+    isChatStarted?: boolean,
+    pictureSizes?: readonly PictureSize[]);
 
   /**
    * Reads a message from untrusted JSON.
@@ -6317,6 +6459,14 @@ export declare class Message {
   public withFiles(files: readonly FileChangeSummary[] | null): Message;
 
   /**
+   * Returns the message at another place in its chat.
+   * @param sequence The place's sequence; must not be negative.
+   * @returns A copy at that place, or this message when it's there already.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative.
+   */
+  public withSequence(sequence: number): Message;
+
+  /**
    * A copy that says another chat waits for this reply's answer.
    * @returns The copy.
    */
@@ -6335,6 +6485,20 @@ export declare class Message {
    * @returns The copy.
    */
   public withMentions(mentions: readonly TeammateMention[]): Message;
+
+  /**
+   * Returns a copy with other picture sizes.
+   * @param pictureSizes The sizes, copied; empty for none.
+   * @returns The new message.
+   */
+  public withPictureSizes(pictureSizes: readonly PictureSize[]): Message;
+
+  /**
+   * Finds the size a picture of the reply shows at.
+   * @param path The picture's path, as `WrittenImageReader` gives it.
+   * @returns The size, or `null` when it isn't known.
+   */
+  public pictureSizeOf(path: string): ShownSize | null;
 
   /**
    * Tells whether this reply ended a plan-first turn with a plan that waits for the person's approval: it completed, its plan text is
@@ -11223,7 +11387,7 @@ export declare class ChatSearchResult {
  */
 export declare class ChatFindParams {
   /**
-   * The text to find, trimmed; blank for the latest chats.
+   * The text as typed, or empty for the latest chats.
    */
   public readonly query: string;
   /**
@@ -11233,7 +11397,7 @@ export declare class ChatFindParams {
 
   /**
    * Initializes the parameters.
-   * @param query The text to find, which is trimmed; blank for the latest chats.
+   * @param query The text as typed. Whitespace alone asks for the latest chats.
    * @param limit How many chats at most; an integer from 1 to 100.
    * @throws ArgumentException when the limit is outside 1–100.
    */
@@ -12099,6 +12263,51 @@ export declare class ChatRewoundPayload {
    * path.
    */
   public static fromJson(value: unknown, path?: string): ChatRewoundPayload;
+
+  /**
+   * Renders the payload.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Payload of `MessagesMoved`: a chat's last messages, as they stand after the move.
+ *
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessagesMovedPayload {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The sequence of the first message.
+   */
+  public readonly fromSequence: number;
+  /**
+   * Every message from the first changed place to the chat's end, in sequence order without a gap.
+   */
+  public readonly messages: readonly Message[];
+
+  /**
+   * Initializes the payload.
+   * @param chatId The `Chat` id.
+   * @param messages The messages, copied on construction; at least one, in sequence order without a gap.
+   * @throws ArgumentException when `chatId` is blank, or `messages` is empty or has a gap.
+   */
+  public constructor(chatId: string, messages: readonly Message[]);
+
+  /**
+   * Reads the payload from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `messages`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The payload.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): MessagesMovedPayload;
 
   /**
    * Renders the payload.
@@ -13370,6 +13579,11 @@ export declare class MessageSendParams {
    */
   public readonly answeredFlagIds: readonly string[];
   /**
+   * Whether a teammate's message goes into the reply its receiver is writing, as the person's steered message does, instead of
+   * waiting for that reply's end. Only a send with `senderToken` may ask; omitted from JSON when `false`.
+   */
+  public readonly urgent: boolean;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -13387,9 +13601,10 @@ export declare class MessageSendParams {
    * @param senderToken The token of the sending teammate's turn, or `null` for the person; defaults to `null`.
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
+   * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
-   * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
+   * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
    * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
@@ -13398,7 +13613,8 @@ export declare class MessageSendParams {
     responderTeammateId?: string | null,
     senderToken?: string | null,
     wakeWhenDone?: boolean,
-    answeredFlagIds?: readonly string[]);
+    answeredFlagIds?: readonly string[],
+    urgent?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -13446,6 +13662,10 @@ export declare class MessageSendResult {
    * `null` for a person's or an outside agent's message and for a result from before this field. Omitted from JSON when `null`.
    */
   public readonly addressedTeammateIds: readonly string[] | null;
+  /**
+   * Where an urgent message went, or `null` for one that isn't urgent or starts no reply. Omitted from JSON when `null`.
+   */
+  public readonly urgentDelivery: UrgentDelivery | null;
 
   /**
    * Initializes the result.
@@ -13453,9 +13673,11 @@ export declare class MessageSendResult {
    * @param replies The pending replies in responder order, empty when all responders are unavailable.
    * @param wakeId The recorded wake's id, or `null`; defaults to `null`.
    * @param addressedTeammateIds The teammates a teammate's message addresses, or `null`; defaults to `null`.
+   * @param urgentDelivery Where an urgent message went, or `null`; defaults to `null`.
    * @throws ArgumentException when `wakeId` is present but blank.
    */
-  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null);
+  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null,
+    urgentDelivery?: UrgentDelivery | null);
 
   /**
    * Reads the result from untrusted JSON.
@@ -13783,7 +14005,42 @@ export declare class ProviderUpdateParams {
 }
 
 /**
- * Parameters of `ProviderKindInstall` and `ProviderKindInstallCancel`: the provider to install.
+ * Parameters of `ProviderKindInstall`: the provider to install, and the one version to install, if only that one will do.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ProviderKindInstallParams {
+  /**
+   * The id of the registered kind.
+   */
+  public readonly kind: string;
+
+  /**
+   * The version TeamRun offered, which is installed or nothing is, or `null` for the newest.
+   */
+  public readonly version: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @throws ArgumentException when `kind` is blank.
+   */
+  public constructor(kind: string, version?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON carrying `kind` and, for one version alone, `version`.
+   * @throws JsonException when a field is invalid or `kind` is missing; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ProviderKindInstallParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts, without `version` when it is `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ProviderKindInstallCancel`: the provider whose install to stop.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -13899,17 +14156,31 @@ export declare class ProviderKindInstallation {
    * What the person should know about how TeamRun runs the kind while `Installed`, such as a failed check for updates; `null` otherwise.
    */
   public readonly notice: string | null;
+  /**
+   * Whether an update waits, while `Installing`, until nothing uses the program.
+   */
+  public readonly waits: boolean;
+  /**
+   * The version TeamRun last updated the kind to on this computer, while `Installed`; `null` otherwise, or when it never did.
+   */
+  public readonly updatedVersion: string | null;
+  /**
+   * When TeamRun last updated it, as an ISO 8601 time; `null` when `updatedVersion` is.
+   */
+  public readonly updatedAt: string | null;
 
   /**
    * Initializes the installation.
    * @throws ArgumentException when `kind` is blank.
    */
   public constructor(kind: string, state: ProviderKindInstallState, reason?: string | null, received?: number, total?: number, version?: string | null,
-    update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null);
+    update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null, waits?: boolean,
+    updatedVersion?: string | null, updatedAt?: string | null);
 
   /**
    * Reads the installation from untrusted JSON carrying `kind`, `state`, the nullable `reason`, `received`, `total`, the nullable `version` and
-   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath` and `notice`; a missing one, as from a sender before it, reads as `null`.
+   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion` and `updatedAt`; a missing one, as from
+   * a sender before it, reads as `null`, and a missing `waits` as `false`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderKindInstallation;
@@ -15191,6 +15462,38 @@ export declare class ShownSize {
 }
 
 /**
+ * The size one of a reply's pictures shows at, for a picture the reply links in its text or wrote in one of the chat's folders.
+ */
+export declare class PictureSize {
+  /**
+   * The picture's path, as `WrittenImageReader` gives it for the reply.
+   */
+  public readonly path: string;
+  /**
+   * The size it shows at.
+   */
+  public readonly size: ShownSize;
+  /**
+   * Initializes the entry.
+   * @param path Nonblank path.
+   * @param size The size.
+   * @throws ArgumentException when the path is blank.
+   */
+  public constructor(path: string, size: ShownSize);
+  /**
+   * Reads a message's stored list.
+   * @param value The stored value, of any shape.
+   * @returns The entries that can be used, in order, and none when the value isn't a list; never throws.
+   */
+  public static readAll(value: JsonValue): readonly PictureSize[];
+  /**
+   * Encodes the entry.
+   * @returns The path, shownWidth and shownHeight wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The grant of an attachment AttachmentShare shared with a window's page, which the window part turns into the file's address with
  * Noldova Desktop's `fileAddressOf`.
  */
@@ -15859,6 +16162,12 @@ export declare class ProviderModelList {
    */
   public constructor(models: readonly ProviderModel[], signedIn: boolean | null, empty?: boolean, planName?: string | null, awaitsTurn?: boolean,
     modes?: readonly ProviderMode[], defaultMode?: string | null, defaultTakesListedEfforts?: boolean, planMode?: string | null, partial?: boolean);
+
+  /**
+   * Whether the answer says no model can reply before a sign-in: the provider says it is signed out, or it doesn't tell and offers none of the models
+   * it lists by their sign-ins, as Pi does. False when the answer leaves it open.
+   */
+  public get saysSignedOut(): boolean;
 
   /**
    * Decodes the list.
@@ -18194,7 +18503,11 @@ export declare enum ReplyAction {
    * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
    * error detail's text says so itself.
    */
-  RaiseStepLimit = "RaiseStepLimit"
+  RaiseStepLimit = "RaiseStepLimit",
+  /**
+   * The provider isn't signed in, or its service refused the sign-in: sign in on the Providers page. The error detail's text says so itself.
+   */
+  SignIn = "SignIn"
 }
 
 /**
@@ -18259,6 +18572,187 @@ export declare class ContextUsage {
    * @throws ArgumentException when the count isn't a non-negative safe integer.
    */
   public static throwIfNotCount(value: number, name: string): void;
+}
+
+/**
+ * What a teammate's next reply in one chat will use, as `ChatReplySettingsList` returns it.
+ */
+export declare class ChatReplySettings {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * The `Teammate` id, or null for the chat's default teammate.
+   */
+  public readonly teammateId: string | null;
+  /**
+   * The id of the provider the reply will run on, or null for the usual account of its kind.
+   */
+  public readonly providerId: string | null;
+  /**
+   * The settings the reply will ask its provider for.
+   */
+  public readonly requested: RequestedSettings;
+  /**
+   * The names of the fields of `requested` that are set in this chat; the others come from the teammate, or from the fallback a limit moves it to.
+   */
+  public readonly chosen: readonly string[];
+  /**
+   * Whether the provider's last read list of models no longer has the model.
+   */
+  public readonly unavailableModel: boolean;
+  /**
+   * The model and effort the running reply runs with, or else the last one ran with, when they differ from the next reply's; null when they are the
+   * same or unknown.
+   */
+  public readonly ran: ChatMemberSettings | null;
+
+  /**
+   * Initializes what the teammate's next reply in the chat will use.
+   * @throws ArgumentException when the chat's id or a given id is blank.
+   */
+  public constructor(chatId: string, teammateId: string | null, providerId: string | null, requested: RequestedSettings, chosen: readonly string[],
+    unavailableModel?: boolean, ran?: ChatMemberSettings | null);
+
+  /**
+   * Reads what the teammate's next reply in the chat will use from untrusted JSON.
+   * @param value The untrusted value, as `toJson` writes it.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or has another type.
+   */
+  public static fromJson(value: unknown, path?: string): ChatReplySettings;
+
+  /**
+   * Whether a field of `requested` is set in this chat.
+   * @param field The field's name, such as `model`.
+   */
+  public isChosen(field: string): boolean;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The names a person sees for the models of one provider, with their efforts and speeds.
+ */
+export declare class ModelNames {
+  /**
+   * Initializes the names.
+   * @param models The provider's models.
+   */
+  public constructor(models: readonly ProviderModel[]);
+
+  /**
+   * The name of an effort or speed no model names: its id with a capital first letter.
+   */
+  public static levelName(level: string): string;
+
+  /**
+   * Finds a model, or the one that lists the given id among its efforts; the provider's default for null.
+   */
+  public modelOf(model: string | null): ProviderModel | undefined;
+
+  /**
+   * Finds the model that lists the given id among its efforts, when no model has that id.
+   */
+  public familyOf(model: string | null): ProviderModel | undefined;
+
+  /**
+   * The effort a model runs with when none is chosen: the one the provider is configured with, or else the model's default; null when it isn't known.
+   */
+  public selectedEffortOf(model: string | null): string | null;
+
+  /**
+   * A model's name, or its id when no model has it; null for a provider's default that isn't known.
+   */
+  public modelName(model: string | null): string | null;
+
+  /**
+   * The name of an effort of a model; for null, that of the one the model then runs with, or null when it isn't known.
+   */
+  public effortName(model: string | null, effort: string | null): string | null;
+
+  /**
+   * The name of a speed of a model.
+   */
+  public speedName(model: string | null, speed: string): string;
+}
+
+/**
+ * What a running reply runs with, as the names a person sees, as `RunningSettingsRead` returns it.
+ */
+export declare class RunningSettings {
+  /**
+   * The provider's name.
+   */
+  public readonly provider: string;
+  /**
+   * The model's name, or null when the provider hasn't said which one it is.
+   */
+  public readonly model: string | null;
+  /**
+   * The effort's name, or null when the model has none or the provider hasn't said.
+   */
+  public readonly effort: string | null;
+  /**
+   * The speed's name, or null when none is chosen.
+   */
+  public readonly speed: string | null;
+  /**
+   * The permission mode's name, or null when the provider has none.
+   */
+  public readonly mode: string | null;
+
+  /**
+   * Initializes what the reply runs with.
+   * @throws ArgumentException when the provider's name is blank.
+   */
+  public constructor(provider: string, model: string | null, effort: string | null, speed: string | null, mode: string | null);
+
+  /**
+   * Reads what the reply runs with from untrusted JSON.
+   * @param value The untrusted value; a field that isn't set is left out.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field has another type.
+   */
+  public static fromJson(value: unknown, path?: string): RunningSettings;
+
+  /**
+   * Returns the JSON form, without the fields that are null.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `RunningSettingsRead`.
+ */
+export declare class RunningSettingsParams {
+  /**
+   * The running turn's sender token.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * Initializes the parameters.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `senderToken`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when the token is missing or blank.
+   */
+  public static fromJson(value: unknown, path?: string): RunningSettingsParams;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
