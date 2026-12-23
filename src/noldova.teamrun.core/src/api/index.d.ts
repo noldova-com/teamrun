@@ -7843,7 +7843,7 @@ export declare class Resources {
    * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
    */
-  public static formatWakeNote(description: string | null, command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent?: boolean): string;
 
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
@@ -11829,9 +11829,17 @@ export declare class TurnWake {
    * answered first.
    */
   public readonly followsStop: boolean;
+  /**
+   * Whether the provider started this turn because a sub-agent ended.
+   */
+  public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, isSubAgent?: boolean);
+  /**
+   * Starts a turn for a provider sub-agent that ended.
+   */
+  public static subAgent(taskId: string, description: string, waitsItsTurn?: boolean): TurnWake;
 }
 
 /**

@@ -14,7 +14,7 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 describe("WaitingEntry", () => {
   const reply = SampleData.wake("m1", "c1", 1, "Woken.");
   const task = (name: string, hasFailed: boolean = false): WorkEntry => new WorkEntry(`task-${name}`, WorkEntryKind.Command, reply, SampleData.timestamp, name, String.empty,
-    null, null, [], [], false, false, [], null, `task-${name}`, null, null, false, hasFailed);
+    null, null, [], [], false, false, [], null, `task-${name}`, null, null, "command", hasFailed);
   const from = (name: string, text: string | null): WorkEntry => new WorkEntry(`from-${name}`, WorkEntryKind.From, reply, SampleData.timestamp, `Reply from ${name}`,
     String.empty, text, null, [], [name]);
   const leadOf = (entries: readonly WorkEntry[]): string => {

@@ -188,10 +188,11 @@ export class WakeTurns {
       ...wake.compaction ? { [Resources.idleCompactionField]: true } : {},
       ...Object.isNull(wake.taskId) ? {} : { [ProtocolResources.taskIdField]: wake.taskId },
       ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
+      ...wake.isSubAgent ? { [ProtocolResources.kindField]: ProtocolResources.wakeSubAgentTask } : {},
       ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description }
     };
     const text = wake.compaction ? Resources.idleCompactionNote : !Object.isNull(reminder) ? Resources.reminderNote
-      : Resources.formatWakeNote(wake.description, wake.command);
+      : Resources.formatWakeNote(wake.description, wake.command, wake.isSubAgent);
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
@@ -350,11 +351,11 @@ export class WakeTurns {
       const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         for (const taskId of taskIds) {
-          const kept = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
+          const kept = new ChatWake(Guid.createVersion7().toString(), wake.isSubAgent ? ChatWakeKind.SubAgent : ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
           await this.wakes.addAsync(kept, transaction);
           await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits, ending), step.hop, step.turns,
-            ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
+            ChatWakes.taskViewOf(wake.isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
         }
       });
       await this.sendWakesAsync(source.chatId);

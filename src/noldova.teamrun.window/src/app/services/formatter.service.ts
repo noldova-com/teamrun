@@ -1269,20 +1269,18 @@ export class FormatterService {
     return Object.values<JsonValue | undefined>(MessageStatus).includes(value);
   }
 
-  public endedTaskOf(message: Message): string | null {
-    return this.endedTaskNameOf(message) ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  public endedTaskOf(message: Message): WakeTask | null {
+    const name = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    if (Object.isNull(name) && Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)))
+      return null;
+    const kind = this.wakeTextOf(message, ProtocolResources.kindField) === ProtocolResources.wakeSubAgentTask
+      ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask;
+    return new WakeTask(kind, Object.isNull(name) ? null : FormatterService.firstLineOf(name.trim()), Resources.finishedTasksTitle, null);
   }
 
   public providerWakeOf(message: Message): WakeReceived | null {
-    const name = this.endedTaskNameOf(message);
-    if (Object.isNull(name))
-      return null;
-    const task = new WakeTask(ProtocolResources.wakeCommandTask, FormatterService.firstLineOf(name.trim()), Resources.finishedTasksTitle, null);
-    return new WakeReceived(null, [], null, task);
-  }
-
-  private endedTaskNameOf(message: Message): string | null {
-    return this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    const task = this.endedTaskOf(message);
+    return Object.isNull(task) || Object.isNull(task.name) ? null : new WakeReceived(null, [], null, task);
   }
 
   private wakeTextOf(message: Message, field: string): string | null {

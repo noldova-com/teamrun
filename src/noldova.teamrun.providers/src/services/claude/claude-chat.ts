@@ -749,7 +749,7 @@ export class ClaudeChat {
         return;
       const subAgent = await this.subAgents.handleNotificationAsync(message);
       const call = this.tasks.callOf(message.task_id);
-      const wake = Object.isNull(subAgent) ? await this.tasks.handleNotificationAsync(message) : new TurnWake(message.task_id, subAgent);
+      const wake = Object.isNull(subAgent) ? await this.tasks.handleNotificationAsync(message) : TurnWake.subAgent(message.task_id, subAgent);
       if (!Object.isNull(call))
         await (this.waking ? this.waker?.turn : this.pending?.turn)?.endMovedAsync(call);
       this.ended.push(new EndedClaudeTask(wake, message));
@@ -947,7 +947,7 @@ export class ClaudeChat {
   private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
-      cause.endedTaskIds, this.hasStopped);
+      cause.endedTaskIds, this.hasStopped, cause.isSubAgent);
     const isCutFirst = reason.precedesReply && reason.followsStop;
     if (isCutFirst)
       this.interruptOwnTurn(hasEnded);

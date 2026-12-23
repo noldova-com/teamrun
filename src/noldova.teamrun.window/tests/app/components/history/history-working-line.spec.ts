@@ -309,7 +309,21 @@ describe("HistoryComponent's line of a group of replies", () => {
     it("counts an ended task beside a reminder separately", async () => {
       await feed.taskEnded("command", 1, "m0", []).reminded(2, 2, "Check the links.", []).openAsync();
 
-      expect(feed.shownTexts(".work-open .work-fixed")).toEqual(["1 task finished · 1 reminder"]);
+      expect(feed.shownTexts(".work-open .work-count .work-fixed")).toEqual(["1 task finished · 1 reminder"]);
+    });
+
+    it("calls a lone foreground step without output a command", async () => {
+      await feed.put(1, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 1).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 command");
+    });
+
+    it("counts a provider sub-agent apart from the provider task on a work line", async () => {
+      const task = new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake", taskId: "t1", command: "Build" }, OtherChatsFeed.at(1));
+      const agent = new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake", taskId: "t2", command: "Search", kind: "subAgent" }, OtherChatsFeed.at(2));
+      await feed.put(1, "m0", [task], running, 1).put(2, "m0", [agent], running, 2).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 task finished · 1 sub-agent");
     });
 
     it("does not count a lone foreground step without output as another finished task", async () => {

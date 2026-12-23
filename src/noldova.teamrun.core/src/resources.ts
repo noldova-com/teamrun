@@ -3539,7 +3539,9 @@ export class Resources {
     return Resources.transcriptSeparator + Resources.formatInstruction(InstructionKey.SubAgentResultCut, edits, new Map([[Resources.countVariable, `${left}`]]));
   }
 
-  public static formatWakeNote(description: string | null, command: string | null): string {
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent: boolean = false): string {
+    if (isSubAgent)
+      return "Started when a sub-agent ended.";
     if (!Object.isNull(description) && !String.isNullOrWhitespace(description))
       return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
     if (Object.isNull(command) || String.isNullOrWhitespace(command))
@@ -4033,7 +4035,7 @@ export class Resources {
   }
 
   public static formatRunningCommand(command: string): string {
-    return `the background command "${command}"`;
+    return `the background task "${command}"`;
   }
 
   public static formatRunningHelper(description: string): string {

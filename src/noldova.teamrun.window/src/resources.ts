@@ -1139,7 +1139,7 @@ export class Resources {
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
   public static readonly wakeTasksLabel: string = "The background work that ended";
-  public static readonly wakeCommandOutputLabel: string = "The command's last lines";
+  public static readonly wakeCommandOutputLabel: string = "The task's last lines";
   public static readonly wakeSubAgentResultLabel: string = "The sub-agent's summary";
   public static readonly wakeReminderLabel: string = "The reminder";
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";

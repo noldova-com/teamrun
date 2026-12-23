@@ -6764,7 +6764,7 @@ describe("HistoryMessageComponent", () => {
 
     it.each([
       new WakeCase("subAgent", "x".repeat(200), "ended as completed", "Found 3 files.", "The sub-agent's summary"),
-      new WakeCase("command", "Run the tests", "exited with code 1", "1 failed\n2 passed", "The command's last lines")
+      new WakeCase("command", "Run the tests", "exited with code 1", "1 failed\n2 passed", "The task's last lines")
     ])("shows a $kind's wake as a closed row at the top of the reply it started, within the answer's width, opening to its text in a region named for it", async ({ kind, name, ending, text, label }) => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Woken when a sub-agent or background command of this chat ended.", { source: "wakeReceived", wakeTask: { kind, name, ending, text } }),

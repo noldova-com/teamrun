@@ -15,10 +15,11 @@ export class TurnWake {
   public readonly waitsItsTurn: boolean;
   public readonly endedTaskIds: readonly string[];
   public readonly followsStop: boolean;
+  public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction: boolean = false, description: string | null = null,
     precedesReply: boolean = false, waitsItsTurn: boolean = false,
-    endedTaskIds: readonly string[] = Object.isNull(taskId) ? [] : [taskId], followsStop: boolean = false) {
+    endedTaskIds: readonly string[] = Object.isNull(taskId) ? [] : [taskId], followsStop: boolean = false, isSubAgent: boolean = false) {
     this.taskId = taskId;
     this.command = command;
     this.compaction = compaction;
@@ -27,5 +28,10 @@ export class TurnWake {
     this.waitsItsTurn = waitsItsTurn;
     this.endedTaskIds = [...endedTaskIds];
     this.followsStop = followsStop;
+    this.isSubAgent = isSubAgent;
+  }
+
+  public static subAgent(taskId: string, description: string, waitsItsTurn: boolean = false): TurnWake {
+    return new TurnWake(taskId, description, false, null, false, waitsItsTurn, [taskId], false, true);
   }
 }
