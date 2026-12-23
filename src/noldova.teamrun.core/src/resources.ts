@@ -2905,6 +2905,11 @@ export class Resources {
     return `The checkpoints module took no checkpoint before the reply ending in "${replyId.slice(-Resources.loggedIdLength)}": ${failureKind}.`;
   }
 
+  public static formatChangesFound(replyId: string, files: number, isWatched: boolean): string {
+    return `The checkpoints module found ${files} changed ${files === 1 ? "file" : "files"} for the reply ending in "${replyId.slice(-Resources.loggedIdLength)}", `
+      + `${isWatched ? "from Git's watch of the folder" : "by reading the whole folder"}.`;
+  }
+
   public static formatChangesNotCompared(replyId: string, failureKind: string): string {
     return `The checkpoints module couldn't compare the files the reply ending in "${replyId.slice(-Resources.loggedIdLength)}" changed: ${failureKind}.`;
   }

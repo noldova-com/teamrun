@@ -3442,11 +3442,12 @@ export class RuntimePartTests {
     const reply = await chat.sendAsync("Build", { "base.txt": "built\n", "kept.log": "new\n", "_build/out.json": "{}\n", "_build/deep/map.js": "x\n",
       "debug.log": "y\n" });
     const evidence = reply.details.find(t => t.kind === DetailKind.FileChange);
-    Assert.isDefined(evidence, "The reply had no file change.");
+    Assert.isDefined(evidence, `The reply had no file change.\n${chat.describe(reply)}`);
     const changes = JsonReader.fromValue(evidence.payload).readObjectArray("changes");
     const listed = changes.map(t => relative(chat.folder, t.readString("path")).split(sep).join("/")).sort();
 
-    Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","));
+    Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","),
+      `The reply listed ${listed.join(",")}.\n${chat.describe(reply)}`);
     Assert.isTrue(changes.every(t => !Object.isNull(t.readNullableString("diff"))));
     Assert.isFalse(reply.details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
   }
@@ -4260,6 +4261,11 @@ class TeamRunChat implements AsyncDisposable {
     if (Object.isUndefined(reply))
       throw new Error("The chat has no reply.");
     return reply;
+  }
+
+  public describe(reply: Message): string {
+    return ["Details:", ...reply.details.map(t => `${t.kind} ${t.text}`), "TeamRun's log:", ...this.context.lines, "Checkpoints log:",
+      ...this.checkpoints.context.lines].join("\n");
   }
 
   public async rewindAsync(messageId: string | null, restoreFiles: boolean): Promise<ChatRewindResult> {
