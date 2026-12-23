@@ -8970,6 +8970,24 @@ describe("ComposerComponent", () => {
       expect([held, back, sent()[0]?.text]).toEqual([[SendHold.SignedOut, true, "hello", 0], ["", false, "hello"], "hello"]);
     });
 
+    it("gives a message sent during the models' read back when the read says the provider is signed out, and says why", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+        .answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await type("hello");
+      await key("Enter");
+      const during = [box().readOnly, sent().length];
+
+      reading.resolve(SampleData.catalog(gpt, false));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([during, box().value, sent().length, holds(), context.shownNotices(Resources.messageNotSentNotice).map(t => t.text)])
+        .toEqual([[true, 0], "hello", 0, SendHold.SignedOut, [Resources.formatProviderNotSignedIn("Codex")]]);
+    });
+
     it("holds a message that names a signed-out teammate alone, and sends one that also names a teammate who can reply", async () => {
       const bob = new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t");
       const zoe = new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t");
