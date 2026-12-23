@@ -64,14 +64,17 @@ describe("DailyBackupNote", () => {
 
   it("shows the newest read's answer when an older one comes later", async () => {
     await start(none);
-    const older = Promise.withResolvers<null>();
-    context.answer(MethodName.DailyBackupRead, () => older.promise.then(() => none.toJson()));
+    let answerOlder = (): void => undefined;
+    const older = new Promise<void>(resolve => {
+      answerOlder = resolve;
+    });
+    context.answer(MethodName.DailyBackupRead, () => older.then(() => none.toJson()));
     DailyBackupNote.reload(context);
     context.answer(MethodName.DailyBackupRead, () => made.toJson());
     DailyBackupNote.reload(context);
     await vi.waitFor(() => expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB."));
-    older.resolve(null);
-    await older.promise;
+    answerOlder();
+    await older;
     await new Promise(resolve => setTimeout(resolve));
 
     expect(note()).toBe("Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.");

@@ -127,6 +127,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("appWindows");
   }
 
+  public get dailyBackup(): IRuntimePartContext["dailyBackup"] {
+    return CheckpointsPartContext.unused("dailyBackup");
+  }
+
   public get updates(): IRuntimePartContext["updates"] {
     return CheckpointsPartContext.unused("updates");
   }
