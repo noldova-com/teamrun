@@ -50,7 +50,7 @@ export class McpToolCalls {
   }
 
   public async stopSessionAsync(session: string, reason: string): Promise<void> {
-    const open = this.sessions.find(t => t.session.id === session);
+    const open = this.sessions.find(t => t.session.isSession(session));
     if (Object.isUndefined(open))
       return;
     open.stopped = true;
