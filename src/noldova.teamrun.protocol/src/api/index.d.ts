@@ -2215,6 +2215,14 @@ export declare class Resources {
    */
   public static readonly maximumAttachmentReadBytes: number;
   /**
+   * The message JSON property holding the sizes its linked and written pictures show at.
+   */
+  public static readonly pictureSizesField: string;
+  /**
+   * The most picture sizes a message keeps.
+   */
+  public static readonly maximumPictureSizes: number;
+  /**
    * How long a file share TeamRun asks Noldova Desktop for lives, ten minutes, the longest it allows; a copy shared for WrittenImageShare stays
    * at least that long after its last share.
    */
@@ -6221,6 +6229,11 @@ export declare class Message {
    */
   public readonly isChatStarted: boolean;
   /**
+   * The sizes the pictures the reply links or wrote show at, which Core adds after the reply ended; empty when unknown and then omitted from
+   * JSON. Every copy of the message keeps them. An entry that can't be used is left out when the message is read.
+   */
+  public readonly pictureSizes: readonly PictureSize[];
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -6291,6 +6304,7 @@ export declare class Message {
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @param isAwaited Whether another chat waits for this reply's answer; false by default.
    * @param isChatStarted Whether another chat's message started this reply; false by default.
+   * @param pictureSizes The sizes the reply's linked and written pictures show at, copied; none by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -6320,7 +6334,8 @@ export declare class Message {
     hasEarlierDetails?: boolean,
     files?: readonly FileChangeSummary[] | null,
     isAwaited?: boolean,
-    isChatStarted?: boolean);
+    isChatStarted?: boolean,
+    pictureSizes?: readonly PictureSize[]);
 
   /**
    * Reads a message from untrusted JSON.
@@ -6420,6 +6435,20 @@ export declare class Message {
    * @returns The copy.
    */
   public withMentions(mentions: readonly TeammateMention[]): Message;
+
+  /**
+   * Returns a copy with other picture sizes.
+   * @param pictureSizes The sizes, copied; empty for none.
+   * @returns The new message.
+   */
+  public withPictureSizes(pictureSizes: readonly PictureSize[]): Message;
+
+  /**
+   * Finds the size a picture of the reply shows at.
+   * @param path The picture's path, as `WrittenImageReader` gives it.
+   * @returns The size, or `null` when it isn't known.
+   */
+  public pictureSizeOf(path: string): ShownSize | null;
 
   /**
    * Tells whether this reply ended a plan-first turn with a plan that waits for the person's approval: it completed, its plan text is
@@ -15383,6 +15412,38 @@ export declare class ShownSize {
 }
 
 /**
+ * The size one of a reply's pictures shows at, for a picture the reply links in its text or wrote in one of the chat's folders.
+ */
+export declare class PictureSize {
+  /**
+   * The picture's path, as `WrittenImageReader` gives it for the reply.
+   */
+  public readonly path: string;
+  /**
+   * The size it shows at.
+   */
+  public readonly size: ShownSize;
+  /**
+   * Initializes the entry.
+   * @param path Nonblank path.
+   * @param size The size.
+   * @throws ArgumentException when the path is blank.
+   */
+  public constructor(path: string, size: ShownSize);
+  /**
+   * Reads a message's stored list.
+   * @param value The stored value, of any shape.
+   * @returns The entries that can be used, in order, and none when the value isn't a list; never throws.
+   */
+  public static readAll(value: JsonValue): readonly PictureSize[];
+  /**
+   * Encodes the entry.
+   * @returns The path, shownWidth and shownHeight wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The grant of an attachment AttachmentShare shared with a window's page, which the window part turns into the file's address with
  * Noldova Desktop's `fileAddressOf`.
  */
@@ -16051,6 +16112,12 @@ export declare class ProviderModelList {
    */
   public constructor(models: readonly ProviderModel[], signedIn: boolean | null, empty?: boolean, planName?: string | null, awaitsTurn?: boolean,
     modes?: readonly ProviderMode[], defaultMode?: string | null, defaultTakesListedEfforts?: boolean, planMode?: string | null, partial?: boolean);
+
+  /**
+   * Whether the answer says no model can reply before a sign-in: the provider says it is signed out, or it doesn't tell and offers none of the models
+   * it lists by their sign-ins, as Pi does. False when the answer leaves it open.
+   */
+  public get saysSignedOut(): boolean;
 
   /**
    * Decodes the list.
@@ -18386,7 +18453,11 @@ export declare enum ReplyAction {
    * The reply reached the most steps one reply may take, `teamrun.replyStepLimit`: send a message to continue it, or raise the setting. The
    * error detail's text says so itself.
    */
-  RaiseStepLimit = "RaiseStepLimit"
+  RaiseStepLimit = "RaiseStepLimit",
+  /**
+   * The provider isn't signed in, or its service refused the sign-in: sign in on the Providers page. The error detail's text says so itself.
+   */
+  SignIn = "SignIn"
 }
 
 /**

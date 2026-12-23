@@ -1092,7 +1092,7 @@ export class AcpAdapterTests {
     const started = host.programs.started.length;
     const turn = await AcpAdapterTests.run(adapter, new TurnRequest(provider, host.directory.path, "complete", new RequestedSettings("fake-acp", null, null), null));
     Assert.areEqual(TurnOutcome.Failed, turn.outcome);
-    Assert.areEqual(`Sign in to Fake ACP at ${provider.profileDir}.`, turn.error);
+    Assert.areEqual(`${ReplyAction.SignIn} Sign in to Fake ACP at ${provider.profileDir}.`, `${turn.action} ${turn.error}`);
     Assert.areEqual(started, host.programs.started.length);
     Assert.areEqual(JSON.stringify([null, host.directory.path]), JSON.stringify(agent.launchFolders));
     Assert.areEqual("[false,true]", JSON.stringify(agent.launchChatTurns));
