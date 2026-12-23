@@ -17,6 +17,7 @@ import { FormatterService } from "../services/formatter.service";
 import type { HeaderGroups } from "./header-groups";
 import { KeptReplies } from "./kept-replies";
 import { MessageHeaders } from "./message-headers";
+import { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
 import type { SourceChoices } from "./source-choices";
 import type { SourceRows } from "./source-rows";
@@ -147,7 +148,9 @@ export class NameFolds {
     const ended = tasks.length;
     const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
     const names = [...new Set(received.flatMap(t => t.names))];
-    const work = ended === 0 ? [] : [Resources.formatTasksWakeLabel(ended, failed, agents, reminders)];
+    const finished = ended === 0 ? String.empty : Resources.formatTasksWakeLabel(ended, failed, agents, reminders);
+    const told = [finished, RequestEntry.tallyOf(lines.flatMap(t => t.requests))].filter(t => t.length > 0);
+    const work = told.length === 0 ? [] : [told.join(Resources.workSeparator)];
     if (received.length === 0)
       return work;
     const count = `${Resources.formatGroupedCount(received.length)}${Resources.groupedFrom}`;

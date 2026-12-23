@@ -13,7 +13,7 @@ import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, ef
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { type BackgroundTask, BackgroundTaskStatus } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, ToolCall, ToolCallComponent, ToolCallInput, ToolCallKind,
+import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, OverlaySide, ToolCall, ToolCallComponent, ToolCallInput, ToolCallKind,
   ToolCallOutputState, ToolCallStatus, ToolCallViews, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -70,6 +70,7 @@ export class BackgroundTasksViewComponent {
   protected readonly marked: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly above: OverlaySide = OverlaySide.above;
   protected readonly place: ListPlace = new ListPlace(this.host, Resources.taskPartSelector, Resources.taskRoomProperty);
   protected readonly isPointed: WritableSignal<boolean> = signal(false);
   protected readonly id: string = `${Resources.backgroundTasksIdPrefix}${BackgroundTasksViewComponent.count++}`;
@@ -175,10 +176,6 @@ export class BackgroundTasksViewComponent {
     this.isPointed.set(false);
     this.held.set(new Set());
     this.place.leave();
-  }
-
-  protected commandOf(task: BackgroundTask): string {
-    return BackgroundTasksViewComponent.commandTextOf(task);
   }
 
   protected viewsOf(task: BackgroundTask, call: ToolCall): ToolCallViews {
@@ -387,7 +384,7 @@ export class BackgroundTasksViewComponent {
     const exitCode = task.exitCode;
     const error = Object.isNull(exitCode) || exitCode === 0 ? task.endReason : Resources.formatExitCode(exitCode);
     const command = BackgroundTasksViewComponent.commandTextOf(task);
-    return new ToolCall(task.id, task.description ?? command, ToolCallKind.RunCommand, BackgroundTasksViewComponent.statuses[task.status], {
+    return new ToolCall(task.id, task.description ?? Resources.formatTaskTitle(command), ToolCallKind.RunCommand, BackgroundTasksViewComponent.statuses[task.status], {
       input: ToolCallInput.fromCode(command, Resources.taskCommandLanguage),
       startedAt: new Date(task.startedAt),
       ...(Object.isNull(task.endedAt) || task.endedAt === task.startedAt ? {} : { endedAt: new Date(task.endedAt) }),

@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, QuestionOption } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, QuestionOption } from "@noldova/teamrun.protocol";
 
 import { AnsweredRequest } from "../../../src/app/models/answered-request";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -46,18 +46,19 @@ describe("AnsweredRequest", () => {
   it("says that a plan was approved or not, under the plan's title", () => {
     const plan = ask(ApprovalKind.Plan, "Move the cache", { plan: "# Move the cache" });
 
-    expect(["allow", "never"].map(t => read(plan.withDecision(t, at))).map(t => [t.words, t.answer, t.isByYou, t.outcome]))
-      .toEqual([["Move the cache", "Approved", true, "approved"], ["Move the cache", "Not approved", true, "not approved"]]);
+    expect(["allow", "never"].map(t => read(plan.withDecision(t, at))).map(t => [t.words, t.answer, t.isByYou, t.outcome, t.tally]))
+      .toEqual([["Move the cache", "Approved", true, "approved", "approved"], ["Move the cache", "Not approved", true, "not approved", "not approved"]]);
   });
 
-  it("says how it was answered, by whom, and in what words a run counts it", () => {
+  it("says how it was answered, by whom, and in what words a run and a line of messages count it", () => {
     const command = ask(ApprovalKind.Command, "ls");
     const question = ask(ApprovalKind.Question, "Which unit?");
     const requests = [...["allow", "session", "never"].map(t => command.withDecision(t, at)), command.withCancellation(at),
-      question.withDecision("allow", at), question.withCancellation(at)].map(t => read(t));
+      question.withDecision("allow", at), question.withCancellation(at), command.withRefusal(null, at, ApprovalRefusal.Expired),
+      command.withRefusal("never", at, ApprovalRefusal.Restricted)].map(t => read(t));
 
-    expect(requests.map(t => [t.answer, t.isByYou, t.outcome])).toEqual([["Allowed once", true, "allowed once"], ["You chose \"Allow here\"", false, "allowed"],
-      ["You chose \"Not here\"", false, "denied"], ["Withdrawn", false, "withdrawn"], ["Answered", true, "answered"],
-      ["Withdrawn", false, "withdrawn"]]);
+    expect(requests.map(t => [t.answer, t.isByYou, t.outcome, t.tally])).toEqual([["Allowed once", true, "allowed once", "allowed"], ["You chose \"Allow here\"", false, "allowed", "allowed"],
+      ["You chose \"Not here\"", false, "denied", "denied"], ["Withdrawn", false, "withdrawn", "withdrawn"], ["Answered", true, "answered", "answered"],
+      ["Withdrawn", false, "withdrawn", "withdrawn"], ["Expired", false, "expired", "expired"], ["Denied by TeamRun", false, "denied", "denied by TeamRun"]]);
   });
 });

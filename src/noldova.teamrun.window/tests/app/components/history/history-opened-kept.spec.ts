@@ -109,7 +109,9 @@ describe("HistoryComponent's opened parts when their row leaves and comes back",
     feed.context.emit(EventName.ApprovalUpdated, asked.toJson());
     await feed.view.settleAsync();
     const closed = choices.requestOf("m1");
-    const shown = (await showAsync(toggle)).getAttribute("aria-expanded");
+    (await showAsync(".work-open")).click();
+    await feed.view.settleAsync();
+    const shown = (await showAsync("nol-teamrun-request-line .nol-teamrun-answer-toggle")).getAttribute("aria-expanded");
 
     expect([kept, closed, shown]).toEqual(["q1", null, "false"]);
   });

@@ -26,11 +26,13 @@ import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TaskWakeCase } from "../../../fixtures/task-wake-case.fixture";
+import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeNameCase } from "../../../fixtures/wake-name-case.fixture";
@@ -60,6 +62,16 @@ describe("WakeLineComponent", () => {
       ["Alice", "from First", "false", null, "Message from First"], "true", Resources.wakeRepliesLabel,
       [Resources.formatWakeReplyHeading("Alice", MessageStatus.Completed, "Done with the review.")], ["Done with the review."], "c1"]);
   });
+
+  it.each([["org-bob", "· Operations"], ["org-elsewhere", "· Organization"], ["org-renamed", "from Bob's desk"]])(
+    "shows no default title of Bob's own Organization chat %s beside Bob, but %s", async (chatId, label) => {
+      part = await WakeLinePart.createPreparedAsync(new WakeReceived(chatId, [new WakeReply("Bob", MessageStatus.Completed, "Done.")], null, null), t => {
+        new TeammateFixture(t);
+        OrganizationChats.answer(t, [OrganizationChats.renamed]);
+      });
+
+      await Wait.until(() => expect(part.text(".wake-chat")).toBe(label));
+    });
 
   it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));

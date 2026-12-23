@@ -101,6 +101,15 @@ describe("Resources", () => {
     expect(Object.values(Resources.speedReasons).every(t => /^[A-Z].*\.$/.test(t))).toBe(true);
   });
 
+  it("names a task by its whole command up to 200 characters, and ends a longer one with one ellipsis after a whole character", () => {
+    const fits = ["npm test", "x".repeat(200), "\u{1F600}".repeat(110), "\u{1F600}".repeat(200)];
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+
+    expect(fits.map(t => Resources.formatTaskTitle(t))).toEqual(fits);
+    expect(["x".repeat(201), "\u{1F600}".repeat(201), "x".repeat(199) + " done", "x".repeat(198) + family].map(t => Resources.formatTaskTitle(t)))
+      .toEqual(["x".repeat(200) + "…", "\u{1F600}".repeat(200) + "…", "x".repeat(199) + "…", "x".repeat(198) + "…"]);
+  });
+
   it("names the teammate an error is about", () => {
     expect(Resources.formatTeammateError("Alice", "Reply in progress")).toBe("@Alice: Reply in progress");
   });

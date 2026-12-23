@@ -45,7 +45,7 @@ export class NoteRows {
       return lines;
     let row = this.rows.source.heldAt(reply.sequence + 1);
     while (!Object.isNull(row) && this.isPassed(row)) {
-      if (NoteRows.isLine(row))
+      if (NoteRows.isLine(row) && !this.rows.isWork(row))
         lines.push(row);
       row = this.rows.source.heldAt(row.sequence + 1);
     }

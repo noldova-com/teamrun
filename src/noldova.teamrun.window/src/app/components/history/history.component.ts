@@ -28,6 +28,8 @@ import { MessageHeaders } from "../../models/message-headers";
 import { NoteRows } from "../../models/note-rows";
 import { ReadingPosition } from "../../models/reading-position";
 import { ReplyGroups } from "../../models/reply-groups";
+import { RequestFocus } from "../../models/request-focus";
+import { RequestReads } from "../../models/request-reads";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
@@ -131,6 +133,11 @@ export class HistoryComponent implements IRowReveal {
   protected readonly sessionCompactedOf: (item: Message) => SessionCompactedNote | null = (item: Message): SessionCompactedNote | null =>
     SessionCompactedNote.of(item);
   protected readonly waitingOf: (item: Message) => WaitingNote | null = (item: Message): WaitingNote | null => WaitingNote.of(item);
+  private readonly waitingNotes: Signal<readonly WaitingNote[]> = computed(() => {
+    const source = this.source();
+    source?.revision();
+    return (source?.held ?? []).map(t => WaitingNote.of(t)).filter(t => !Object.isNull(t));
+  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t.messageId === b[index]?.messageId && t.chatId === b[index]?.chatId) });
   protected readonly otherNoteOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.teamRunNoteOf(item);
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly headerGroups: WritableSignal<HeaderGroups | null> = signal(null);
@@ -180,6 +187,14 @@ export class HistoryComponent implements IRowReveal {
       rows.shape();
       untracked(() => this.holdReader(rows));
     });
+    effect(() => {
+      const rows = this.rows();
+      if (Object.isNull(rows))
+        return;
+      rows.shape();
+      untracked(() => this.keepRequestFocus(rows));
+    });
+    RequestReads.follow(this.store, () => this.waitingNotes());
     effect(() => {
       const rows = this.rows();
       const folds = this.nameFolds();
@@ -388,6 +403,21 @@ export class HistoryComponent implements IRowReveal {
       const next = [...this.host.querySelectorAll<HTMLElement>(Resources.listArticleSelector)]
         .find(t => Number(t.parentElement?.getAttribute(Resources.listRowAttribute)) > index);
       [...buttons, next].find(t => !Object.isNullOrUndefined(t))?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  private keepRequestFocus(rows: SourceRows): void {
+    const line = this.host.querySelector(Resources.focusedRequestLineSelector);
+    const id = line?.getAttribute(Resources.waitingNoteAttribute) ?? null;
+    const note = Object.isNull(id) ? null : rows.source.find(id);
+    const run = Object.isNull(note) ? null : rows.work.runOf(note);
+    if (Object.isNull(run) || Object.isNull(note))
+      return;
+    const isAnsweredHere = run.requests.some(t => t.message.id === note.id && this.store.isAnsweredHere(t.row.approval.id));
+    afterNextRender(() => {
+      if (!this.isFocusLost() || isAnsweredHere && RequestFocus.moveOn(this.context, this.chatId(), [this.host]))
+        return;
+      this.host.querySelector<HTMLElement>(Resources.formatGroupButtonSelector(run.host.sequence))?.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
 
