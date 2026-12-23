@@ -6,9 +6,64 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SetPageTime } from "./set-page-time.fixture";
 import { Wait } from "./wait.fixture";
 
 describe("Wait", () => {
+  const hold = (duration: number): void => {
+    const end = performance.now() + duration;
+    while (performance.now() < end)
+      document.body.getBoundingClientRect();
+  };
+
+  describe("until", () => {
+    it("goes on after a hold longer than its limit until the page has had a frame and a turn", async () => {
+      const page = new SetPageTime();
+      let shown = "";
+      let checks = 0;
+      const waited = Wait.until(() => {
+        if (++checks === 4) {
+          shown = "Ready";
+          page.draw();
+          page.turn();
+        }
+        expect(shown).toBe("Ready");
+      }, { timeout: 1, page });
+
+      page.pass(400);
+      await waited;
+
+      expect(checks).toBe(4);
+    });
+
+    it("says in its failure how long the page was held, after the check's own error", async () => {
+      const waited = Wait.until(() => {
+        throw new DOMException("Not there.");
+      }, { timeout: 50 });
+
+      hold(100);
+
+      await expect(waited).rejects.toThrow(/^Not there\.\nThe page was held for \d+ ms of this wait\.$/u);
+    });
+
+    it("fails with the last error of its check once its bound passes, whether the check answers at once or later", async () => {
+      let checks = 0;
+      const start = performance.now();
+
+      await expect(Wait.until(() => {
+        throw new Error(`Check ${++checks}`);
+      }, { timeout: 50 })).rejects.toThrow("Check");
+      await expect(Wait.until(() => Promise.reject(new Error("Not yet")), { timeout: 50 })).rejects.toThrow("Not yet");
+
+      expect(checks).toBeGreaterThan(1);
+      expect(performance.now() - start).toBeGreaterThanOrEqual(100);
+    });
+
+    it("gives what its check gives, at once or later", async () => {
+      expect([await Wait.until(() => 3), await Wait.until(() => Promise.resolve(4))]).toEqual([3, 4]);
+    });
+  });
+
   describe("typed", () => {
     const words = "The tests are running.";
     let shown: string;
@@ -53,12 +108,6 @@ describe("Wait", () => {
       vi.useRealTimers();
       shown.remove();
     });
-
-    const hold = (duration: number): void => {
-      const end = performance.now() + duration;
-      while (performance.now() < end)
-        shown.getBoundingClientRect();
-    };
 
     it("takes what the page already shows, and leaves no timer", async () => {
       vi.useFakeTimers();

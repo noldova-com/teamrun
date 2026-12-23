@@ -4140,7 +4140,7 @@ export class Resources {
   }
 
   public static formatNoReplyInProgress(chatId: string): string {
-    return `The chat "${chatId}" has no reply in progress.`;
+    return `No reply or helper was working in the chat "${chatId}".`;
   }
 
   public static formatUnreadReplyInProgress(chatTitle: string): string {

@@ -41,7 +41,7 @@ export interface IEngineCallbacks {
   findOpenReplyAsync(chatId: string): Promise<Message | null>;
   followUrgent(chatId: string): void;
   requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
-  stopAsync(item: ReplyWork): Promise<void>;
+  stopForSendAsync(chatId: string, group: readonly ReplyWork[]): Promise<void>;
   isIdleAsync(chatId: string, held?: boolean): Promise<boolean>;
   beginSending(chatId: string): boolean;
   endSending(chatId: string): void;

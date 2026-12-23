@@ -12,6 +12,7 @@ import { PassThrough, Writable } from "node:stream";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
+import { FloodedOutput } from "../../fixtures/flooded-output.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -75,8 +76,8 @@ export class StartedProcessTests {
     output.write("END");
     const [code] = await closed;
     const isHeld = !output.readableEnded && !errors.readableEnded;
-    output.write("y".repeat(1_000_000));
-    await once(output, "drain");
+    if (!output.write("y".repeat(1_000_000)))
+      await once(output, "drain");
 
     Assert.areEqual(JSON.stringify([1, 100_000, 5_000_003, true, true]), JSON.stringify([code, readBefore, read, isWhole, isHeld]));
   }
@@ -111,6 +112,130 @@ export class StartedProcessTests {
     await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
 
     Assert.isTrue(read.startsWith("END") && started.isOutputHeld);
+  }
+
+  @TestMethod
+  public async keepsAFloodInOrderAndTakesNoMoreOfItThanItsReaderDoes(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new FloodedOutput();
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    const turns = started.stdout.writableHighWaterMark + started.stdout.readableHighWaterMark;
+    for (let turn = 0; turn < turns; turn++)
+      await new Promise(resolve => setImmediate(resolve));
+    const untaken = output.pieces;
+    let read = "";
+    started.stdout.on("data", (chunk: Buffer) => read += chunk.toString());
+    await Wait.until(() => output.pieces > untaken, "The output was not read on.");
+    output.end();
+    errors.end();
+    await once(output, "end");
+
+    const closed = once(started, "close");
+    started.end(0, null);
+    await closed;
+
+    Assert.isTrue(untaken < turns / 2, `${untaken} pieces were taken without a reader.`);
+    Assert.areEqual(Array.from({ length: output.pieces }, (_, index) => `${index} `).join(""), read);
+  }
+
+  @TestMethod
+  public async givesTheRestOfALineAndOfAnErrorBeforeItsExitWhenItEndsInTheSameTurn(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    const read = { stdout: "", stderr: "" };
+    started.stdout.on("data", (chunk: Buffer) => read.stdout += chunk.toString());
+    started.stderr.on("data", (chunk: Buffer) => read.stderr += chunk.toString());
+    const atExit = once(started, "exit").then(() => JSON.stringify(read));
+
+    output.write("{\"answer\":");
+    output.write("42}\n");
+    errors.write("the last ");
+    errors.write("error\n");
+    started.end(1, null);
+    const hasExited = started.hasExited;
+
+    Assert.areEqual(JSON.stringify({ stdout: "{\"answer\":42}\n", stderr: "the last error\n" }), await atExit);
+    Assert.isTrue(hasExited);
+  }
+
+  @TestMethod
+  @TestData("stdout")
+  @TestData("stderr")
+  public async keepsTheTailForAPausedReaderAndNothingAnotherProgramWritesAfterTheClose(held: string): Promise<void> {
+    const started = new StartedProcess();
+    const pipes = { stdout: new PassThrough(), stderr: new PassThrough() };
+    const pipe = held === "stdout" ? pipes.stdout : pipes.stderr;
+    started.attach(42, new PassThrough(), pipes.stdout, pipes.stderr, () => Promise.resolve());
+    const stream = held === "stdout" ? started.stdout : started.stderr;
+    let read = "";
+    stream.on("data", (chunk: Buffer) => read += chunk.toString());
+    stream.once("data", () => stream.pause());
+    const closed = once(started, "close");
+
+    pipe.write("first ");
+    const isPaused = stream.isPaused();
+    pipe.write("tail");
+    started.end(0, null);
+    await closed;
+    const readAtClose = read;
+    const isEnded = stream.writableEnded;
+    pipe.write(" later");
+    const ended = once(stream, "end");
+    stream.resume();
+
+    Assert.areEqual(JSON.stringify([true, "first ", true]), JSON.stringify([isPaused, readAtClose, isEnded]));
+    await ended;
+    Assert.areEqual("first tail", read);
+  }
+
+  @TestMethod
+  public async exitsWhileAReaderPausesAndClosesOnceItHasReadOn(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    const events: string[] = [];
+    started.stdout.on("data", (chunk: Buffer) => {
+      events.push(chunk.toString());
+      started.stdout.pause();
+    });
+    started.on("exit", () => events.push("exit"));
+    started.on("close", () => events.push("close"));
+    const exited = once(started, "exit");
+    const closed = once(started, "close");
+
+    started.stdout.resume();
+    started.end(0, null);
+    output.write("one ");
+    output.write("two");
+    await exited;
+    await new Promise(resolve => setImmediate(resolve));
+    events.push("read on");
+    started.stdout.on("pause", () => setImmediate(() => started.stdout.resume()));
+    started.stdout.resume();
+    await closed;
+
+    Assert.areEqual("one ,exit,read on,two,close", events.join(","));
+  }
+
+  @TestMethod
+  public async exitsAndClosesWhenItsReaderDestroyedAnOutput(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    const events: string[] = [];
+    started.on("exit", () => events.push("exit"));
+    const closed = once(started, "close");
+    started.stdout.resume();
+    output.write("unread");
+    started.stdout.destroy();
+
+    started.end(0, null);
+    await closed;
+
+    Assert.areEqual("exit", events.join(","));
   }
 
   @TestMethod
@@ -233,6 +358,28 @@ export class StartedProcessTests {
     Assert.areEqual("not found,again", errors.join(","));
     Assert.isUndefined(started.pid);
     Assert.areEqual(-2, started.exitCode);
+  }
+
+  @TestMethod
+  public async knowsWhenItEndedBeforeItsLastOutputIsReadAndItsExitIsTold(): Promise<void> {
+    const started = new StartedProcess();
+    started.attach(42, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+    const exited = once(started, "exit");
+    const running = started.endedAt;
+    const before = Date.now();
+
+    started.end(0, null);
+    const endedAt = started.endedAt;
+    const after = Date.now();
+    let now = after;
+    while (now === after)
+      now = Date.now();
+    await exited;
+
+    Assert.isNull(running);
+    Assert.isNotNull(endedAt);
+    Assert.isTrue(before <= endedAt && endedAt <= after);
+    Assert.areEqual(endedAt, started.endedAt);
   }
 
   @TestMethod

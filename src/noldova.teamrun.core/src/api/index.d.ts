@@ -85,6 +85,7 @@ import type {
   ChatRewindParams,
   ChatRewindResult,
   ChatRewindScope,
+  ChatStoppedReply,
   ChatSearchParams,
   ChatSearchResult,
   CreatedPullRequest,
@@ -1688,6 +1689,23 @@ export interface ILog {
    * @param message The message.
    */
   write(message: string): void;
+}
+
+/**
+ * What a reply's run tells its engine about the helpers it follows after its turn.
+ */
+export interface IRunKeeper {
+  /**
+   * Keeps the run in the engine's hands again, called right after {@link ActiveRun.reopen} for work that started once the run was released.
+   * @returns `false` when the engine closes, so the run is released at once and the work is stopped.
+   */
+  keep(): boolean;
+
+  /**
+   * Tells whether a helper's row on the disk still differs from what is true, because a save failed.
+   * @param repair Saves what is true, for the next Stop, or null when every row is in line.
+   */
+  noteUnsaved(repair: (() => Promise<void>) | null): void;
 }
 
 /**
@@ -3463,17 +3481,20 @@ export interface IChatEngine {
 
   /**
    * Cancels every open reply of the conversation's active send: the working reply stops and the
-   * waiting ones are cancelled before they start.
+   * waiting ones are cancelled before they start. The helpers that work on after an ended reply of the conversation are told to
+   * stop too, also those of earlier sends; a refusal goes to the log while a send is active, since each such reply's own Stop tries again.
    * @param params The conversation.
    * @returns After the send has settled, the replies still open when this Stop began, or that joined the send after it began, such as
    * a hand-off's or another chat's teammate's, that ended cancelled and that no Stop which settled earlier has listed. A reply that
    * had already ended, that an earlier Stop is still ending, or that completed before the Stop reached it is left out, so each
    * reply is listed by one Stop at most; of two chat Stops that overlap, such as the window's and `teamrun cancel`, the second
-   * answers with none of the replies the first is ending.
+   * answers with none of the replies the first is ending. After them come the ended replies whose helpers it stopped, marked
+   * `helpersOnly`; one of them stopped earlier still has the status `Cancelled`.
    * @param stopper Who stops them, the person when left out, which the senders of the messages they answer are told.
-   * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
+   * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send and no helper works on after its replies,
+   * or `ErrorCode.ProviderError` when it has no active send and a helper's stop is refused.
    */
-  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
    * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
@@ -10091,6 +10112,16 @@ export declare class ActiveRun {
   public awaitDecision(approvalId: string): Promise<ApprovalDecideParams>;
 
   /**
+   * Whether {@link keepOpen} keeps the run open for work that outlives its turn; `false` once it is released or cancelled.
+   */
+  public get isKept(): boolean;
+
+  /**
+   * Whether a helper is among the work {@link keepOpen} keeps the run open for; `false` when only a background command is, which a Stop leaves working.
+   */
+  public get hasHelpers(): boolean;
+
+  /**
    * Checks whether this run is waiting for the named approval.
    * @param approvalId The approval identifier.
    * @returns Whether a live decision exists for the identifier.
@@ -10123,8 +10154,9 @@ export declare class ActiveRun {
    * Keeps the decisions open past the next {@link close}, for the work that outlives the turn, until
    * {@link release} or {@link cancel}; does nothing once the run is cancelled.
    * @param stopAfterTurn How {@link cancelAfterTurn} stops that work.
+   * @param helpersWork Whether a helper is among that work, asked each time {@link hasHelpers} is read.
    */
-  public keepOpen(stopAfterTurn: () => Promise<void>): void;
+  public keepOpen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void;
 
   /**
    * Marks the run cancelled, rejects every pending decision, also one {@link keepOpen} kept, and aborts the signal and the one
@@ -10151,6 +10183,14 @@ export declare class ActiveRun {
    * is the message id, and settles {@link released}. Safe to call repeatedly.
    */
   public release(): void;
+
+  /**
+   * Opens a released run again for work that outlives the turn and started after the release: {@link released} is a new promise, and the run takes
+   * decisions again unless it was cancelled.
+   * @param stopAfterTurn How {@link cancelAfterTurn} stops that work.
+   * @param helpersWork Whether a helper is among that work, asked each time {@link hasHelpers} is read.
+   */
+  public reopen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void;
 }
 
 /**
@@ -15644,14 +15684,27 @@ export declare class ReplyCheckpoints {
 }
 
 /**
- * Reads the end of an ended program's output without waiting for the output to close, which a program it left behind can keep open.
+ * Reads a program's output without holding up what else runs in the process, and the end of an ended program's output without waiting for the
+ * output to close, which a program it left behind can keep open.
  */
 export declare class ProgramOutput {
+  /**
+   * Gives the event loop its turn after each piece of the output: it pauses the stream and lets it go on in the next pass. Call it once for each
+   * pipe a program writes to, after its `data` listener, since the stream flows from then on.
+   * On Windows, Node.js reads a pipe on and on within one pass for as long as each read fills its 64 KB. A program that writes faster than its
+   * output is read would so hold up every timer, reply and stop in the process until it ends. Nothing is lost or reordered: what isn't read
+   * yet waits in the stream and the pipe, and the program with it. There is no fixed wait.
+   * @param stream The pipe of the program's output or error output.
+   * @param readyAsync Resolves once the reader takes more, asked after each piece; at once by default.
+   */
+  public static pace(stream: Readable, readyAsync?: () => Promise<void>): void;
+
   /**
    * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
    * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
    * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
-   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since.
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since. Each pass also takes all
+   * that waits in the stream, however small its pieces, so a paced stream has none left.
    * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
    * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
    * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.
@@ -16641,6 +16694,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public guardLaunch(gate: ILaunchGate): void;
 
   /**
+   * Tells the reply who keeps its run once a helper starts after the run was released, and who hears that a helper's row couldn't be saved.
+   * @param keeper The engine's side.
+   */
+  public keepWith(keeper: IRunKeeper): void;
+
+  /**
    * @inheritdoc
    * @remarks
    * Once the reply has ended, the details of its running sub-agents are stored one at a time, in the order they come, each over the reply as stored.
@@ -17192,7 +17251,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
    * @inheritdoc
