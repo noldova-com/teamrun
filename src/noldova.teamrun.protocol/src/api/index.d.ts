@@ -15701,7 +15701,7 @@ export declare class AttachmentShare {
 
 /**
  * Where TeamRun keeps its data on this computer: its folder in the data directory, which the window and the command-line
- * client share, and its database there.
+ * client share, and its database there, with the person's home folder, which the window shortens paths with.
  */
 export declare class DataFolder {
   /**
@@ -15713,15 +15713,20 @@ export declare class DataFolder {
    */
   public readonly databaseFile: string;
   /**
+   * The absolute path of the person's home folder.
+   */
+  public readonly homeFolder: string;
+  /**
    * Initializes the data folder.
    * @param path Nonblank folder path.
    * @param databaseFile Nonblank database file path.
+   * @param homeFolder Nonblank home folder path.
    * @throws ArgumentException when a path is blank.
    */
-  public constructor(path: string, databaseFile: string);
+  public constructor(path: string, databaseFile: string, homeFolder: string);
   /**
    * Decodes a data folder.
-   * @param value Object with path and databaseFile.
+   * @param value Object with path, databaseFile and homeFolder.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The data folder; does not access the filesystem.
    * @throws JsonException for missing, blank or incorrectly typed fields.
@@ -15729,7 +15734,7 @@ export declare class DataFolder {
   public static fromJson(value: unknown, path?: string): DataFolder;
   /**
    * Encodes the data folder.
-   * @returns The path and databaseFile wire fields.
+   * @returns The path, databaseFile and homeFolder wire fields.
    */
   public toJson(): JsonObject;
 }

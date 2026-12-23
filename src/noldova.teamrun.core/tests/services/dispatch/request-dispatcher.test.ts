@@ -2414,7 +2414,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async readsTheDataFolderItWasGivenAndKnowsNoneWithoutIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     const given = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events, null, folder);
 

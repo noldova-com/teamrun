@@ -97,7 +97,7 @@ LICENSE file in the root directory of this source tree.
           }
           @if (chat.attachedFolder !== null) {
             <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.attachFolder(chat)"></button>
-            <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="store.detachFolder(conversationId())"></button>
+            <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.detachFolder(chat)"></button>
           }
           @else if (chat.projectId === null) {
             <button nol-menu-item [label]="resources.attachFolderLabel" [attr.aria-describedby]="mainFolder() === null ? null : mainDescription"
@@ -107,7 +107,7 @@ LICENSE file in the root directory of this source tree.
         <nol-menu-separator />
       }
     }
-    @if (extraFolders().length > 0) {
+    @if (extraFolders().length > 0 && conversation(); as chat) {
       <nol-menu-group [label]="resources.extraFoldersLabel">
         @for (folder of extraFolders(); track folder; let index = $index) {
           <div class="nol-teamrun-folder nol-teamrun-extra-folder" [class.nol-teamrun-missing-folder]="isMissing(folder)">
@@ -116,7 +116,7 @@ LICENSE file in the root directory of this source tree.
               <span class="nol-teamrun-folder-name" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMissing(folder)) }}</span>
               <button type="button" nol-icon-button nolMenuGroupAction class="nol-teamrun-folder-remove" [icon]="resources.removeGlyph"
                 [label]="resources.formatRemoveFolderLabel(folderNameOf(folder))" [nolTooltip]="resources.formatRemoveFolderLabel(folderNameOf(folder))"
-                [attr.aria-describedby]="extraPathId(index)" (triggered)="removeFolder(folder)"></button>
+                [attr.aria-describedby]="extraPathId(index)" (triggered)="removeFolder(chat, folder)"></button>
             </span>
             <span class="nol-teamrun-folder-path" [id]="extraPathId(index)" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
           </div>

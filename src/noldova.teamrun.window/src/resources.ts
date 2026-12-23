@@ -721,6 +721,10 @@ export class Resources {
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
+  public static readonly detachFolderTitle: string = "Detach the folder from this chat?";
+  public static readonly detachFolderConfirmLabel: string = "Detach";
+  public static readonly removeFolderTitle: string = "Remove the folder from this chat?";
+  public static readonly removeFolderConfirmLabel: string = "Remove";
   public static readonly forgetTitle: string = "Forget project";
   public static readonly forgetConfirmLabel: string = "Forget";
   public static readonly rewindLabel: string = "Rewind to here";
@@ -3959,6 +3963,14 @@ export class Resources {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
   }
 
+  public static formatDetachFolderText(attached: string): string {
+    return `From the next turn, this chat's teammates work in the chat's default folder instead of "${attached}". Nothing in "${attached}" is deleted.`;
+  }
+
+  public static formatRemoveFolderText(folder: string): string {
+    return `From the next turn, "${folder}" is no longer one of the folders this chat's teammates work in. Nothing in it is deleted.`;
+  }
+
   public static formatExtraFoldersLabel(count: number, missing: number): string {
     const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
     return missing === 0 ? folders : `${folders}, ${missing} missing`;
@@ -3974,6 +3986,13 @@ export class Resources {
 
   public static formatFolderLine(folder: string, missing: boolean): string {
     return missing ? `${folder} (missing)` : folder;
+  }
+
+  public static formatHomePath(path: string, home: string | null): string {
+    if (Object.isNull(home) || !path.startsWith(home))
+      return path;
+    const rest = path.slice(home.length);
+    return rest.length === 0 || Resources.folderSeparator.test(rest.charAt(0)) ? `${ProtocolResources.mentionTilde}${rest}` : path;
   }
 
   public static formatRemoveFolderLabel(folder: string): string {

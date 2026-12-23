@@ -228,9 +228,9 @@ export class ConversationMembersComponent {
     return `${this.folderIdPrefix}-extra-${index}-path`;
   }
 
-  protected async removeFolder(folder: string): Promise<void> {
+  protected removeFolder(chat: Chat, folder: string): void {
     this.foldersTrigger().toggle();
-    await this.store.removeFolder(this.conversationId(), folder);
+    this.placement.removeFolder(chat, folder);
   }
 
   protected async readScratch(): Promise<void> {

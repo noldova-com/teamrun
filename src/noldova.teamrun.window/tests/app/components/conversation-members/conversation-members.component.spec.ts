@@ -32,6 +32,7 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ChatSettingsMenu } from "../../../fixtures/chat-settings-menu.fixture";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { FolderChat } from "../../../fixtures/folder-chat.fixture";
@@ -638,6 +639,8 @@ describe("ConversationMembersComponent", () => {
     const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-folders")).injector.get(TooltipDirective).text();
     const offered = FolderMenuEntry.listIn(await folders.openAsync());
     FoldersMenu.removeOf("gone (missing)").click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(folders.count()).toBe("+1"));
 
     expect(empty).toEqual([Resources.addFolderLabel, null]);
@@ -807,10 +810,18 @@ describe("ConversationMembersComponent", () => {
       const described = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel), remove].map(t => FoldersMenu.describedTexts(t));
 
       remove.click();
+      const asked = await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(false);
+      const cancelled = context.count(MethodName.ChatFolderRemove);
+      await folders.openAsync();
+      FoldersMenu.removeOf("context").click();
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual([]));
       await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
 
       expect(named).toEqual([Resources.formatRemoveFolderLabel("context"), Resources.formatRemoveFolderLabel("context")]);
+      expect([asked.text.includes(Resources.formatRemoveFolderText("/home/ada/context")), cancelled]).toEqual([true, 0]);
       expect(described).toEqual([["CONTEXT", "/work/CONTEXT"], ["CONTEXT", "/work/CONTEXT"], ["/home/ada/context"]]);
       expect([folders.requested(MethodName.ChatFolderRemove), store.conversation(SampleData.conversation.id)?.attachedFolder, context.count(MethodName.ChatFolderDetach)])
         .toEqual([["/home/ada/context"], "/work/CONTEXT", 0]);
@@ -830,9 +841,17 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBe("/work/other"));
       await folders.openAsync();
       menuItem(Resources.detachFolderLabel).click();
+      const detaching = await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(false);
+      const cancelled = context.count(MethodName.ChatFolderDetach);
+      await folders.openAsync();
+      menuItem(Resources.detachFolderLabel).click();
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBeNull());
 
       expect(asked).toBe(Resources.formatReplaceFolderText("/work/site", "/work/other"));
+      expect([detaching.text.includes(Resources.formatDetachFolderText("/work/other")), cancelled]).toEqual([true, 0]);
       expect(folders.requested(MethodName.ChatFolderAttach)).toEqual(["/work/site", "/work/other"]);
     });
 
@@ -859,6 +878,8 @@ describe("ConversationMembersComponent", () => {
       await folders.openByKeysAsync();
       await userEvent.keyboard("{ArrowDown}");
       await userEvent.keyboard("{Enter}");
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBeNull());
       context.chosenFolder = "/work/new";
       await folders.openByKeysAsync();
@@ -870,6 +891,8 @@ describe("ConversationMembersComponent", () => {
         await userEvent.keyboard("{ArrowUp}");
       const removing = FoldersMenu.focusedLabel();
       await userEvent.keyboard("{Enter}");
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/web", "/work/new"]));
       await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
 
@@ -982,6 +1005,8 @@ describe("ConversationMembersComponent", () => {
         const before = mainSection();
         const reads = context.count(MethodName.ChatList);
         menuItem(Resources.detachFolderLabel).click();
+        await ConfirmDialogPart.openedAsync();
+        await ConfirmDialogPart.answerAsync(true);
         await Wait.until(() => expect(store.conversation(record.id)?.attachedFolder).toBeNull());
         const extraReads = context.count(MethodName.ChatList) - reads;
         await run(record.withFolder(shared));

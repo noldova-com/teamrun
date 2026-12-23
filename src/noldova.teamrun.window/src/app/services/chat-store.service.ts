@@ -288,7 +288,7 @@ export class ChatStoreService {
   private readonly membersReadsSignal: WritableSignal<ReadonlyMap<string, MembersReads>> = signal(new Map());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
+  private readonly dataFolderSignal: WritableSignal<DataFolder | null> = signal(null);
   private readonly missingAttachedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
@@ -428,6 +428,7 @@ export class ChatStoreService {
     return teammates.length > 1 || Object.isUndefined(provider) ? null : new ComposerSettings(provider.kind, null, null, provider.id);
   });
   public readonly defaultTeammateAsked: Signal<boolean> = this.defaultTeammateAskedSignal.asReadonly();
+  public readonly homeFolder: Signal<string | null> = computed(() => this.dataFolderSignal()?.homeFolder ?? null);
   public readonly projects: Signal<readonly Project[]> = this.projectsSignal.asReadonly();
   public readonly conversations: Signal<readonly Chat[]> = computed(() => this.conversationsOf(this.selectedProjectId()));
   public readonly history: Signal<ConversationHistorySource | null> = computed(() => this.historyOf(this.selectedConversationId()));
@@ -687,16 +688,16 @@ export class ChatStoreService {
   }
 
   public learnDataFolder(): Promise<void> {
-    if (!Object.isNull(this.dataFolderPathSignal()))
+    if (!Object.isNull(this.dataFolderSignal()))
       return Promise.resolve();
-    this.dataFolderRead ??= this.readDataFolder().then(t => this.dataFolderPathSignal.set(t.path), () => undefined)
+    this.dataFolderRead ??= this.readDataFolder().then(t => this.dataFolderSignal.set(t), () => undefined)
       .finally(() => this.dataFolderRead = null);
     return this.dataFolderRead;
   }
 
   public scratchFolderOf(conversationId: string): string | null {
-    const dataFolder = this.dataFolderPathSignal();
-    return Object.isNull(dataFolder) ? null : Resources.formatScratchFolder(dataFolder, conversationId);
+    const dataFolder = this.dataFolderSignal();
+    return Object.isNull(dataFolder) ? null : Resources.formatScratchFolder(dataFolder.path, conversationId);
   }
 
   public otherFoldersOf(conversationId: string): readonly string[] {

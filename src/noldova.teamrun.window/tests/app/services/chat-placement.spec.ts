@@ -115,22 +115,57 @@ describe("ChatPlacement", () => {
     expect([first, asked]).toEqual([new ChatFolderAttachParams("c1", "D:\\docs"), [Resources.replaceFolderTitle, true, true, 1]]);
   });
 
-  it("attaches nothing when no folder is chosen, and detaches the chat's folder", async () => {
+  it("attaches nothing when no folder is chosen", async () => {
     await placement.attachFolder(SampleData.conversation);
-    await placement.detachFolder(SampleData.conversation);
 
-    expect([context.count(MethodName.ChatFolderAttach), ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderDetach)).chatId])
-      .toEqual([0, "c1"]);
+    expect(context.count(MethodName.ChatFolderAttach)).toBe(0);
   });
 
-  it("adds a chosen folder beside the chat's folder, adds nothing when none is chosen, and removes one", async () => {
+  it("asks before detaching the chat's folder, naming it, and detaches it only once confirmed", async () => {
+    const attached = SampleData.conversation.withAttachedFolder("D:\\docs", SampleData.timestamp);
+    placement.detachFolder(attached);
+    const dialog = await ConfirmDialogPart.openedAsync();
+    const asked = [dialog.title, dialog.text.includes(Resources.formatDetachFolderText("D:\\docs")), dialog.confirmLabel, dialog.isOpenedOnCancel];
+    await ConfirmDialogPart.answerAsync(false);
+    const cancelled = context.count(MethodName.ChatFolderDetach);
+
+    placement.detachFolder(attached);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderDetach)).toBe(1));
+
+    expect([asked, cancelled, ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderDetach)).chatId])
+      .toEqual([[Resources.detachFolderTitle, true, Resources.detachFolderConfirmLabel, true], 0, "c1"]);
+  });
+
+  it("asks nothing and detaches nothing for a chat without an attached folder", () => {
+    placement.detachFolder(SampleData.conversation);
+
+    expect([ConfirmDialogPart.isOpen, context.count(MethodName.ChatFolderDetach)]).toEqual([false, 0]);
+  });
+
+  it("adds a chosen folder beside the chat's folder, adds nothing when none is chosen", async () => {
     await placement.addFolder(SampleData.conversation);
     context.chosenFolder = "D:/api";
     await placement.addFolder(SampleData.conversation);
-    await placement.removeFolder(SampleData.conversation, "D:/api");
 
-    expect([context.count(MethodName.ChatFolderAdd), ChatFolderAttachParams.fromJson(context.parametersOf(MethodName.ChatFolderAdd)),
-      ChatFolderAttachParams.fromJson(context.parametersOf(MethodName.ChatFolderRemove))])
-      .toEqual([1, new ChatFolderAttachParams("c1", "D:/api"), new ChatFolderAttachParams("c1", "D:/api")]);
+    expect([context.count(MethodName.ChatFolderAdd), ChatFolderAttachParams.fromJson(context.parametersOf(MethodName.ChatFolderAdd))])
+      .toEqual([1, new ChatFolderAttachParams("c1", "D:/api")]);
+  });
+
+  it("asks before removing an extra folder, naming it, and removes it only once confirmed", async () => {
+    placement.removeFolder(SampleData.conversation, "D:/api");
+    const dialog = await ConfirmDialogPart.openedAsync();
+    const asked = [dialog.title, dialog.text.includes(Resources.formatRemoveFolderText("D:/api")), dialog.confirmLabel, dialog.isOpenedOnCancel];
+    await ConfirmDialogPart.answerAsync(false);
+    const cancelled = context.count(MethodName.ChatFolderRemove);
+
+    placement.removeFolder(SampleData.conversation, "D:/api");
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderRemove)).toBe(1));
+
+    expect([asked, cancelled, ChatFolderAttachParams.fromJson(context.parametersOf(MethodName.ChatFolderRemove))])
+      .toEqual([[Resources.removeFolderTitle, true, Resources.removeFolderConfirmLabel, true], 0, new ChatFolderAttachParams("c1", "D:/api")]);
   });
 });
