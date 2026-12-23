@@ -222,7 +222,7 @@ Turning [Plan first](permissions.md#plan-first) on while a reply works stops a s
 When neither does, as for a helper on a provider without a plan mode under a reply on the same provider, the sub-agent carries on.
 An explorer, which only reads, always carries on.
 
-Stopping a sub-agent also stops the background commands it started, even one its provider reports only after the sub-agent ended.
+Stopping a sub-agent also stops the background tasks it started, even one its provider reports only after the sub-agent ended.
 An approval it had open is withdrawn, and an answer that arrives after that counts as a denial.
 
 Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
@@ -235,7 +235,7 @@ Sub-agents that Plan first stopped stay stopped.
 
 ![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
 
-When a background command won't stop, the reply warns which one still runs and may still change files.
+When a background task won't stop, the reply warns which one still runs and may still change files.
 TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Background tasks**, or turn Plan first off and on again to try once more.
 
 ## Background tasks
@@ -408,7 +408,7 @@ The card that asks before a teammate's message starts a reply there in a mode th
 When the new mode stops the reply as well, its note says why.
 
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
-Starting a background command and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
+Starting a background task and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
 Computer use's access to the screen or an app also always comes from you.
 
 Only you answer a request, in the window.
@@ -473,7 +473,7 @@ Turn the icon on or off in **Settings › Notifications**, with **Show TeamRun i
 - Each reply that waits for your answer, such as a permission request or a question, comes first, the oldest at the top, as *Builder* **waits for you in** *Trail notes*.
   Choose it to open that chat, in front, ready for your answer.
   At most five show; **and** *3* **more waiting** below them opens TeamRun.
-- One greyed row counts the work that runs, such as **24 commands, 2 replies and 1 sub-agent running**.
+- One greyed row counts the work that runs, such as **24 tasks, 2 replies and 1 sub-agent running**.
   A reply that waits for you isn't counted, and when nothing runs the row isn't there.
 
 On Windows 11 a new tray icon starts behind the **^** button on the taskbar; drag it onto the taskbar to keep it in sight.
@@ -488,8 +488,8 @@ The new reply then starts with a row that says what came back; open it to see mo
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
   Click a chat there to go to it; a double-click, or Ctrl+Enter (Cmd+Enter on macOS), also keeps its tab open.
-- **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines, which look the same as a step's.
-  A sub-agent or command that didn't succeed says how it ended after its name, such as **Background command "Build" · Failed (exit code 1) ›** or **· Stopped**.
+- **Sub-agent "Search" ›**, or the same for a background task: open it for the sub-agent's summary or the command's last lines, which look the same as a step's.
+  A sub-agent or task that didn't succeed says how it ended after its name, such as **Background task "Build" · Failed (exit code 1) ›** or **· Stopped**.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
 When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.

@@ -41,7 +41,7 @@ describe("HistoryComponent with a line of another teammate's work under a name",
       .reply("Done.", 3, "Ada"), "1 message from Bob · Lead worked for 40s · 1 sent"),
     "a message woke with nothing to do": new NamedLineCase(f => asked(f).from("Bob", "Ready?", 2).reply(".", 2).reply("Done.", 3, "Ada"), "1 message from Bob · Lead"),
     "a message woke, who only thought": new NamedLineCase(f => asked(f).from("Bob", "Ready?", 2).thought(".", 2).reply("Done.", 3, "Ada"), "1 message from Bob · Lead"),
-    "two finished commands woke with nothing to do": new NamedLineCase(f => asked(f).taskWake(".", 2, "m1").taskWake(".", 2, "m1").reply("Done.", 3, "Ada"), "Lead · 2 commands"),
+    "two finished commands woke with nothing to do": new NamedLineCase(f => asked(f).taskWake(".", 2, "m1").taskWake(".", 2, "m1").reply("Done.", 3, "Ada"), "Lead · 2 tasks finished"),
     "messages woke beside the name's own": new NamedLineCase(f => asked(f).from("Bob", "They're new.", 2).put(3, "m2", steps, MessageStatus.Completed, 2, "Ada").lasted(40)
       .from("Carol", "These too.", 2).replyWith(steps, 2).lasted(40).reply("Done.", 3, "Ada"), "2 messages from Bob, Carol · Ada and Lead worked for 1m 20s"),
     "messages woke beside two others": new NamedLineCase(f => asked(f).from("Bob", "They're new.", 2).put(3, "m2", steps, MessageStatus.Completed, 2, "Ada").lasted(20)
@@ -123,7 +123,7 @@ describe("HistoryComponent with a line of another teammate's work under a name",
     feed = asked(new OtherChatsFeed()).set(Resources.showLastTextOnlySetting, true).tasksEnded(tasks, 2, "m1", []).reply("Done.", 3, "Ada");
     await feed.openAsync();
 
-    await Wait.until(() => expect(shownWords()).toEqual([expect.stringMatching(/^Lead · 2 (?:tasks|commands) · 1 failed$/u)]), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shownWords()).toEqual(["Lead · 2 tasks finished · 1 failed"]), MarkdownWait.coldImport);
   });
 
   it("names both teammates once the setting shows whole replies, when the line's time holds the answer under it too", async () => {

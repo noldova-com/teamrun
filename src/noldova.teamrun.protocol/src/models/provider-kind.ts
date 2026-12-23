@@ -110,6 +110,10 @@ export class ProviderKind {
     return Object.isNull(this.abilities) ? this.untabled.fork : Object.isNull(this.abilities.cellOf(ProviderAbility.Fork).reasonAgainst());
   }
 
+  public get takesSteers(): boolean {
+    return !Object.isNull(this.abilities) && Object.isNull(this.abilities.cellOf(ProviderAbility.SteerTurn).reasonAgainst());
+  }
+
   public get singleAccount(): string | null {
     if (Object.isNull(this.abilities))
       return this.oneAccountNote;

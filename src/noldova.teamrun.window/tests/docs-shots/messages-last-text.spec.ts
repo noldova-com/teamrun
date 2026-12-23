@@ -55,7 +55,7 @@ describe("the messages page's docs shots of one answer under a name, with only r
   it("shows the last text alone under a name row that counts the background commands, then every row in its place once opened, in light and dark", async () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view").join(" ")).toContain("The release is ready"), MarkdownWait.coldImport);
-    expect(feed.shownTexts(".activity-toggle .name-text")).toEqual(["Worked for 4s · 3 background commands"]);
+    expect(feed.shownTexts(".activity-toggle .name-text")).toEqual(["Worked for 4s · 3 tasks finished"]);
     await DocsShot.takeAsync("messages-last-text-closed", Required.of(feed.all(".nol-virtual-list-rows")[0]), true);
 
     await feed.clickAsync(".activity-toggle");

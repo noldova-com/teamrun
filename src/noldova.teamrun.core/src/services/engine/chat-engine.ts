@@ -62,6 +62,7 @@ import {
   type ChatMember,
   OrganizationChat,
   type OrganizationReportParams,
+  type PersonAnswerParams,
   type ReportCommandMoveParams,
   type CommandMoveResult,
   type Project,
@@ -949,6 +950,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (Object.isUndefined(run))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReportReply(report.name, params.chatId), [params.chatId]);
     return await run.moveCommandsAsync(sender.name, () => this.checkMoverAsync(params.senderToken, turn, report.id));
+  }
+
+  public async answerPersonAsync(params: PersonAnswerParams): Promise<void> {
+    const run = this.state.replyRuns.get(this.requireTurn(params.senderToken));
+    if (Object.isUndefined(run) || !await run.answerPersonAsync(params.text))
+      throw new ServiceException(ErrorCode.Conflict, Resources.noMessageToAnswer, []);
   }
 
   private async checkMoverAsync(token: string, turn: ReplyWork, reportId: string): Promise<void> {

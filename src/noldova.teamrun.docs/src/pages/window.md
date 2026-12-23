@@ -71,6 +71,12 @@ What each does is on [Chats](chats.md) and [Projects and folders](projects.md).
 
 ## The menus
 
+### File
+
+On Windows and Linux, the last row closes TeamRun as a whole: **Exit** on Windows, and **Quit** on Linux, with Ctrl+Q.
+On macOS it's **TeamRun › Quit TeamRun**, with Cmd+Q.
+While work still runs or a text isn't saved, TeamRun asks first.
+
 ### Chat
 
 | Item | Key on Windows and Linux | Key on macOS |
@@ -100,6 +106,8 @@ Previous and next recent chat move through your five most recent chats, and stop
 - **TeamRun documentation:** opens this documentation in your browser.
   On Windows and Linux it's second, below **Check for updates**.
   On macOS it's first, since **Check for updates** is in the TeamRun menu.
+- **About TeamRun:** on Windows and Linux, Help's last row opens **Settings › About**, which tells TeamRun's version.
+  On macOS, **About TeamRun** is in the TeamRun menu.
 
 ### Commands without a menu
 
