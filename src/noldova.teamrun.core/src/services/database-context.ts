@@ -35,6 +35,7 @@ import { ProjectActivity } from "./projects/project-activity.js";
 import { OwedRemovalStore } from "./removals/owed-removal-store.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { MessageCompaction } from "./message-compaction.js";
+import { MessageShortening } from "./messages/message-shortening.js";
 import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
@@ -51,6 +52,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly branchPushes: BranchPushStore;
   public readonly owedRemovals: OwedRemovalStore;
   public readonly messageTable: MessageTable;
+  public readonly messageShortening: MessageShortening;
   private readonly log: ILog | null;
   private readonly owedFile: string;
   private readonly pace: StepPace;
@@ -75,6 +77,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
     this.pace = new StepPace(timer);
+    this.messageShortening = new MessageShortening(this.database.connection, stored, new DiskRoom(dataDirectory), log, this.pace);
   }
 
   public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer(),
@@ -120,6 +123,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   public reclaimOwedSpace(): void {
     this.reclaimSpace();
+    this.messageShortening.start();
   }
 
   public async whenReclaimedAsync(): Promise<void> {
@@ -128,6 +132,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   public override async [Symbol.asyncDispose](): Promise<void> {
     this.reclaimStop.abort();
+    await this.messageShortening[Symbol.asyncDispose]();
     await this.reclaiming;
     await super[Symbol.asyncDispose]();
   }

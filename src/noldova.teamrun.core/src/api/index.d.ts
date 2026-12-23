@@ -567,6 +567,21 @@ export declare class DiskRoomException extends CoreException {
 }
 
 /**
+ * The worker thread that prepares a message ended without an answer, so the message stays whole.
+ */
+export declare class MessageWorkerException extends CoreException {
+  /**
+   * The exception's name, `"MessageWorkerException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param message What happened.
+   */
+  public constructor(message: string);
+}
+
+/**
  * An approval came to a turn that must deny it, such as an explorer's or a title or summary request, with no option that denies it.
  */
 export declare class ApprovalNotDeniableException extends CoreException {
@@ -5007,6 +5022,8 @@ export declare class Resources {
   public static readonly dataColumn: string;
   /** The fewest characters a string, or the JSON of a list of strings or of objects, needs to be kept in `messageContents`. */
   public static readonly storedValueLength: number;
+  /** The most bytes of JSON a message may have for `MessagePreparer` to prepare it on the calling thread. */
+  public static readonly directPreparationLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
   /** The zstd level stored values are compressed at. */
@@ -5017,6 +5034,8 @@ export declare class Resources {
   public static readonly storedMarkers: readonly string[];
   /** Finds a character other than a space, as SQLite's `trim` does. */
   public static readonly unblankPattern: RegExp;
+  /** Finds a message number that a move stored with a fraction, such as `3.0`, and captures it without the fraction. */
+  public static readonly movedSequencePattern: RegExp;
   /** Finds the first half of a surrogate pair at a text's end. */
   public static readonly halfPairPattern: RegExp;
   /** Finds each surrogate pair, which SQLite's `length` counts as one character. */
@@ -5049,6 +5068,22 @@ export declare class Resources {
   public static readonly selectMessageContentData: string;
   /** Records that a message uses each stored value in a JSON array of ids. */
   public static readonly insertMessageContentUses: string;
+  /** Marks a message as stored whole after its last save, with the content id 0, which no stored value has, until `MessageShortening` takes it. */
+  public static readonly markUnshortened: string;
+  /** Reads one settled message marked by `markUnshortened`, except those whose ids a JSON array holds. */
+  public static readonly selectUnshortenedMessage: string;
+  /** Finds a message that still has the same JSON: `id`, `json`. */
+  public static readonly selectSameMessage: string;
+  /** The module with `StoredValues`, beside `WorkerMessagePreparer`. */
+  public static readonly storedValuesModule: string;
+  /** The program of the worker that makes a message's short form: it loads `workerData.module` and answers with what `prepare` returns. */
+  public static readonly storedValuesWorkerScript: string;
+  /** A prepared message's field with how long the whole message is, in the worker's answer. */
+  public static readonly storedLengthField: string;
+  /** A prepared message's field with the values it leaves out, in the worker's answer. */
+  public static readonly contentsField: string;
+  /** Says that a worker thread ended before it answered. */
+  public static readonly workerEndedUnanswered: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -7216,6 +7251,10 @@ export declare class Resources {
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
+  /** The event a worker thread and its port emit for each message. */
+  public static readonly messageEvent: string;
+  /** The event a worker thread emits once it has ended. */
+  public static readonly exitEvent: string;
   /**
    * The event a process emits once it has ended and its streams have closed.
    */
@@ -8760,6 +8799,20 @@ export declare class Resources {
    * @returns The reason, for the middle of a sentence.
    */
   public static formatDiskRoomShort(needed: number, free: number): string;
+
+  /**
+   * Composes the log line for new messages that stay whole until the next start.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatMessagesNotShortened(reason: string): string;
+
+  /**
+   * Composes the log line for one message whose short form couldn't be made.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatMessageNotShortened(reason: string): string;
 
   /**
    * The log's line for the older messages a compaction kept whole because they couldn't be read.
@@ -10943,6 +10996,91 @@ export declare class CompactMessage {
   public constructor(json: string, storedLength?: number | null);
 }
 
+/** A long value of a message, compressed and ready to be stored. */
+export declare class PreparedContent {
+  /** The SHA-256 of the value's JSON text. */
+  public readonly hash: string;
+  /** How many characters the text has. */
+  public readonly length: number;
+  /** The compressed text, in the upper-case hexadecimal SQLite's `hex` gives. */
+  public readonly data: string;
+  public constructor(hash: string, length: number, data: string);
+}
+
+/** A message's JSON as its row can keep it, with the values it leaves out; the whole JSON and no values when it has to stay whole. */
+export declare class PreparedMessage extends CompactMessage {
+  /** The values, each once. */
+  public readonly contents: readonly PreparedContent[];
+  public constructor(json: string, storedLength?: number | null, contents?: readonly PreparedContent[]);
+}
+
+/** Prepares messages to be stored short, one at a time. */
+export interface IMessagePreparer {
+  /**
+   * Does the work of `StoredValues.prepare`.
+   * @param json The message's whole JSON.
+   * @param signal Ends the wait at once.
+   * @returns A promise of what to store; it rejects when the work fails or is stopped.
+   */
+  prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
+export declare class WorkerMessagePreparer implements IMessagePreparer {
+  /**
+   * @param threshold The fewest characters a value needs to be stored.
+   */
+  public constructor(threshold: number);
+  /**
+   * @throws {MessageWorkerException} As the rejection of the promise, when the worker ended without an answer.
+   * @throws {JsonException} As the rejection of the promise, when its answer isn't a prepared message.
+   */
+  public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/**
+ * Prepares a message of up to `Resources.directPreparationLength` bytes of JSON on the calling thread, which takes less than starting a worker does, and
+ * hands a longer one on.
+ */
+export declare class MessagePreparer implements IMessagePreparer {
+  /**
+   * @param stored What prepares the messages that aren't handed on.
+   * @param worker What prepares the longer ones.
+   */
+  public constructor(stored: StoredValues, worker: IMessagePreparer);
+  public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/**
+ * Stores the long values of new messages apart, after their save. A settled message is saved whole, with a mark in `messageContentUses` in the same
+ * transaction; this then takes the marked messages one at a time, prepares each, a long one on another thread, and swaps the short form in, in a
+ * small transaction of its own, when the message still has the bytes that were prepared. One that changed is done again. The swap changes no time,
+ * writes no change and tells no window. A message whose work failed, or was cut off by a quit, stays whole and marked, so the next start finds it
+ * by its mark.
+ */
+export declare class MessageShortening implements AsyncDisposable {
+  /**
+   * @param connection The connection the messages are on.
+   * @param stored What stores the values.
+   * @param room The disk the swaps write to; with too little room the work stops and the messages stay whole.
+   * @param log Where a failure is told; by default nowhere.
+   * @param pace What rests after each swap; by default real time.
+   * @param createPreparer Creates what prepares the messages, for each run; by default a `MessagePreparer` with a
+   *   `WorkerMessagePreparer` for the long ones.
+   */
+  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, log?: ILog | null, pace?: StepPace,
+    createPreparer?: () => IMessagePreparer);
+
+  /** Takes every marked message; a call while it runs makes it look once more. It does nothing after disposal. */
+  public start(): void;
+
+  /** Waits for the run to end; it never rejects. */
+  public whenEndedAsync(): Promise<void>;
+
+  /** Stops the run without waiting for the worker, and waits only for a swap that has begun. */
+  public [Symbol.asyncDispose](): Promise<void>;
+}
+
 /** A text a SQL statement looks for anywhere in a message's JSON. */
 export declare class SearchedText {
   /** Finds the text as the statement does. */
@@ -10966,6 +11104,30 @@ export declare class StoredValues {
   /** @param threshold The fewest characters a value needs to be stored; by default `Resources.storedValueLength`. */
   public constructor(threshold?: number);
 
+  /** The fewest characters a value needs to be stored. */
+  public readonly threshold: number;
+
+  /** Reads whether a message's JSON is long enough to hold a value to store. */
+  public mayShorten(json: string): boolean;
+
+  /**
+   * Takes the long values out of a message, compresses them, and puts them back to compare with the message. It uses no database, so it can run on
+   * any thread.
+   * @param json The message's whole JSON.
+   * @returns The short form with its values, or the whole JSON when it holds none, wouldn't read back the same or wouldn't be shorter.
+   */
+  public prepare(json: string): PreparedMessage;
+
+  /**
+   * Stores the values of a prepared message, records that it uses them and stops using any other. It reads the stored bytes back: each value has to be
+   * the prepared one byte for byte, or, when the database held that value before, unpack to the text of its hash.
+   * @param messageId The message's id.
+   * @param prepared What `prepare` gave.
+   * @param transaction The transaction the message is written in.
+   * @returns A promise of whether to write the short form; when not, the message uses no value.
+   */
+  public storeAsync(messageId: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<boolean>;
+
   /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
@@ -10973,8 +11135,7 @@ export declare class StoredValues {
   public static hasStored(record: DataRecord): boolean;
 
   /**
-   * Stores a message's long values, records which it uses and stops using any other. It reads the values back before it answers, and keeps the
-   * message whole when they don't give the same text, or when the short text isn't shorter.
+   * Runs `prepare` and `storeAsync` on this thread.
    * @param messageId The message's id.
    * @param json The message's whole JSON.
    * @param transaction The transaction the message is written in.
@@ -11926,6 +12087,9 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
+  /** Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole. */
+  public readonly messageShortening: MessageShortening;
+
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
 
   /**
@@ -12034,7 +12198,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public whenReclaimedAsync(): Promise<void>;
 
   /**
-   * Stops a running reclaim after its current step, waits for it, then closes the connection.
+   * Stops `messageShortening` without waiting for its worker and a running reclaim after its current step, waits for it, then closes the connection.
    * @returns A promise that resolves once the connection is closed.
    */
   public override [Symbol.asyncDispose](): Promise<void>;
@@ -18492,7 +18656,7 @@ export declare class MessageTable {
    * @returns The number of rows changed.
    */
   public executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number>;
-  /** Adds a message with its JSON, and its `Insert` to the change feed. */
+  /** Adds a message with its JSON, whole, and its `Insert` to the change feed, and marks a settled one for `MessageShortening`. */
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
    * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the

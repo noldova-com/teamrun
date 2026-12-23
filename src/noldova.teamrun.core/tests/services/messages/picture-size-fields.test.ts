@@ -30,7 +30,7 @@ export class PictureSizeFieldsTests {
     await PictureSizeFieldsTests.addAsync(host);
 
     const stored = await OpenReply.readStoredAsync(host.context);
-    Assert.isTrue(plain.includes("\"stored"));
+    Assert.isTrue(plain.includes("\"storedValues\""));
     Assert.isTrue(stored.includes("pictureSizes") && stored.includes("laterWidth"));
     Assert.areEqual(before, await PictureSizeFieldsTests.listedAsync(host, reply));
     Assert.areEqual(before, JSON.stringify([reply.toJson()]));
@@ -48,6 +48,7 @@ export class PictureSizeFieldsTests {
     Assert.isDefined(read);
 
     await host.messages.updateAsync(read);
+    await host.context.messageShortening.whenEndedAsync();
 
     Assert.areEqual(plain, await OpenReply.readStoredAsync(host.context));
     Assert.areEqual(before, await PictureSizeFieldsTests.listedAsync(host, reply));
@@ -59,6 +60,7 @@ export class PictureSizeFieldsTests {
       .withDetail(new MessageDetail(6, DetailKind.Note, "Generated image", { storedPath: "/data/images/sun.png", shownWidth: 120, shownHeight: 60 }, "t"))
       .withStatus(MessageStatus.Completed, "t2");
     await host.messages.updateAsync(reply);
+    await host.context.messageShortening.whenEndedAsync();
     return reply;
   }
 
