@@ -12,7 +12,7 @@ import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/cont
 import { Resources } from "../resources.js";
 import type { DiskRoom } from "./disk-room.js";
 import { MessageChangeCut } from "./message-change-cut.js";
-import type { StoredValues } from "./messages/stored-values.js";
+import { StoredValues } from "./messages/stored-values.js";
 import type { StepPace } from "./step-pace.js";
 import { SteppedWork } from "./stepped-work.js";
 import { UnflushedTransaction } from "./unflushed-transaction.js";
@@ -61,6 +61,8 @@ export class MessageCompaction extends SteppedWork {
         this.unreadable.add(id);
         continue;
       }
+      if (StoredValues.hasStored(record))
+        continue;
       const compact = await this.stored.compactAsync(id, record.readString(Resources.jsonColumn), transaction);
       if (!Object.isNull(compact.storedLength)) {
         await transaction.executeAsync(new SqlQuery(Resources.compactMessage, [compact.json, compact.storedLength, id]));

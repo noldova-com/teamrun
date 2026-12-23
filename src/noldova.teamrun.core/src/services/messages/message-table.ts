@@ -13,7 +13,6 @@ import type { Message } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import { CompactMessage } from "../../models/compact-message.js";
 import { MessageFacts } from "../../models/message-facts.js";
 import type { MessageMove } from "../../models/message-move.js";
 import { MessageQuery } from "../../models/message-query.js";
@@ -27,6 +26,7 @@ import { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
+import { UnreadableSteps } from "./unreadable-steps.js";
 
 export class MessageTable {
   public readonly reader: StoredMessageReader;
@@ -92,9 +92,9 @@ export class MessageTable {
   }
 
   public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
-    const stored = await this.storedAsync(message, json, transaction);
+    await this.markAsync(message, json, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
-      [message.id, message.chatId, message.sequence, message.status, stored.json, message.createdAt, message.createdAt, stored.storedLength]));
+      [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt, null]));
     await this.saveFactsAsync(message, transaction);
     await this.recordAsync(message.id, ChangeOperation.Insert, transaction);
   }
@@ -172,10 +172,13 @@ export class MessageTable {
     return isFound;
   }
 
-  private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
-    const stored = await this.storedAsync(message, json, transaction);
+  private async writeWholeAsync(message: Message, whole: string, transaction: SqlTransaction): Promise<boolean> {
+    const json = await this.withUnreadableStepsAsync(message, whole, transaction);
+    if (Object.isNull(json))
+      return false;
+    await this.markAsync(message, json, transaction, json !== whole);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage,
-      [message.status, message.sequence, stored.json, new Date().toISOString(), stored.storedLength, message.id])) > 0;
+      [message.status, message.sequence, json, new Date().toISOString(), null, message.id])) > 0;
     if (!isFound)
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
@@ -187,11 +190,26 @@ export class MessageTable {
     return isFound;
   }
 
-  private async storedAsync(message: Message, json: string, transaction: SqlTransaction): Promise<CompactMessage> {
-    if (!Resources.openMessageStatuses.includes(message.status))
-      return this.stored.compactAsync(message.id, json, transaction);
-    await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
-    return new CompactMessage(json);
+  private async withUnreadableStepsAsync(message: Message, json: string, transaction: SqlTransaction): Promise<string | null> {
+    if (!message.details.some(t => t.isUnreadable))
+      return json;
+    await this.joinAsync(MessageReach.ofMessage(message.id), transaction);
+    const stored = await transaction.queryAsync(new SqlQuery(Resources.selectMessageById, [message.id]));
+    const [record] = stored;
+    const isKnown = !Object.isUndefined(record)
+      && new UnreadableSteps(record.readString(Resources.jsonColumn), record.readString(Resources.jsonColumn)).knows(message);
+    const [read] = isKnown ? stored : await this.stored.expandAsync(stored, transaction);
+    return Object.isUndefined(record) || Object.isUndefined(read) ? json
+      : new UnreadableSteps(record.readString(Resources.jsonColumn), read.readString(Resources.jsonColumn)).putBack(message);
+  }
+
+  private async markAsync(message: Message, json: string, transaction: SqlTransaction, hasUnreadable: boolean = false): Promise<void> {
+    if (hasUnreadable || Resources.openMessageStatuses.includes(message.status) || !this.stored.mayShorten(json)) {
+      await StoredValues.keepOnlyAsync(message.id, json, transaction);
+      return;
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.markUnshortened, [message.id]));
+    this.context.messageShortening.start();
   }
 
   private async recordAsync(messageId: string, operation: ChangeOperation, transaction: SqlTransaction): Promise<void> {
