@@ -1394,6 +1394,9 @@ export class Resources {
   public static readonly psExecutable: string = "ps";
   public static readonly psProcessListArguments: readonly string[] = ["-A", "-o", "pid=,ppid=,lstart="];
   public static readonly psProcessGroupArguments: readonly string[] = ["-A", "-o", "pid=,pgid=,lstart="];
+  public static readonly psProcessNameArguments: readonly string[] = ["-A", "-o", "pid=,pgid=,lstart=,comm="];
+  public static readonly processNamePattern: RegExp = /^[ \t]*(\d+)[ \t]+(\d+)[ \t]+(\S+[ \t]+\S+[ \t]+\d+[ \t]+[\d:]+[ \t]+\d+)[ \t]+(\S[^\r\n]*?)[ \t]*$/gm;
+  public static readonly gitProgramPattern: RegExp = /^git(?:-|$)/;
   public static readonly psStartTolerance: number = 2000;
   public static readonly powershellExecutable: string = "powershell.exe";
   public static readonly powershellCommandArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];

@@ -504,6 +504,22 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async asksWhatAnAppServerLeftToStopWhenItShutsDown(): Promise<void> {
+    await using host = new CodexTestHost();
+    let asked = 0;
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, null, undefined, undefined, null,
+      { askToStopAsync: (): Promise<void> => {
+        asked++;
+        return Promise.resolve();
+      } });
+    await adapter.listModels(null);
+
+    await adapter.shutdown();
+
+    Assert.areEqual(1, asked);
+  }
+
+  @TestMethod
   public async boundsTheStopOfASubAgentOfAStoppedReplyByTheInterruptTime(): Promise<void> {
     await using host = new CodexTestHost();
     const listener = new RecordingTurnListener();

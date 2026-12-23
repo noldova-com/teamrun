@@ -11,9 +11,10 @@ import { PassThrough, Writable } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { NodeTimer } from "@noldova/teamrun.core";
 import { DetailKind, ObservedSettings } from "@noldova/teamrun.protocol";
-import { AppServerClient, AppServerException, AppServerUnavailableException, CodexItemReader, CodexTurn, DeltaStream, type INotificationHandler, ProcessCommand,
-  type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
+import { AppServerClient, AppServerException, AppServerUnavailableException, CodexItemReader, CodexTurn, DeltaStream, type INotificationHandler,
+  type LeftProcess, ProcessCommand, type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { FailingDetailTurnListener } from "../../fixtures/failing-detail-turn-listener.fixture.js";
@@ -588,6 +589,54 @@ export class AppServerClientTests {
 
     Assert.areEqual("The test failed early.", failure.message);
     Assert.areEqual("true true", recorders.map(t => `${t.started.length > 1} ${t.started.length === t.closed.length}`).join(","));
+  }
+
+  @TestMethod
+  public async asksWhatItsProcessLeftToStopOnceItExitedAndAStopWaitsForThat(): Promise<void> {
+    await using host = new CodexTestHost();
+    const asked: LeftProcess[] = [];
+    const answer = Promise.withResolvers<void>();
+    const before = Date.now();
+    const client = host.keepClient(new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo,
+      host.programs.wrap(host.starter), host.timings, null, new NodeTimer(), { askToStopAsync: (left: LeftProcess): Promise<void> => {
+        asked.push(left);
+        return answer.promise;
+      } }));
+    await client.start();
+    const askedWhileRunning = asked.length;
+    let stopped = false;
+
+    const stopping = client.stop().then(() => { stopped = true; });
+    await client.waitForExit();
+    await Wait.delay(50);
+    const stoppedEarly = stopped;
+    answer.resolve();
+    await stopping;
+
+    const left = asked[0]!;
+    Assert.areEqual(0, askedWhileRunning);
+    Assert.areEqual(1, asked.length);
+    Assert.isFalse(stoppedEarly);
+    Assert.isTrue(left.processId > 0 && before <= left.launched && left.launched <= left.exited && left.exited <= Date.now());
+  }
+
+  @TestMethod
+  public async asksNothingOfAProcessThatNeverStarted(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    let asked = 0;
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
+      { askToStopAsync: (): Promise<void> => {
+        asked++;
+        return Promise.resolve();
+      } });
+    const starting = client.start();
+    started.end(1, null);
+
+    await Assert.throwsAsync(() => starting, AppServerUnavailableException);
+    await client.stop();
+
+    Assert.areEqual(0, asked);
   }
 
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {

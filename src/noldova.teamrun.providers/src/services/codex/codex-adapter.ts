@@ -70,6 +70,7 @@ import { SignInException } from "../../exceptions/sign-in.exception.js";
 import { SignOutException } from "../../exceptions/sign-out.exception.js";
 import type { ICodexHold } from "../../interfaces/i-codex-hold.js";
 import type { IExitHandler } from "../../interfaces/i-exit-handler.js";
+import type { ILeftGit } from "../../interfaces/i-left-git.js";
 import type { IOrphanSweep } from "../../interfaces/i-orphan-sweep.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
@@ -100,6 +101,7 @@ import { ServedToolNames } from "../mcp/served-tool-names.js";
 import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
 import { AbortTimer } from "../process/abort-timer.js";
 import { CommandRunner } from "../process/command-runner.js";
+import { LeftGit } from "../process/left-git.js";
 import { PowershellSession } from "../process/powershell-session.js";
 import { ProcessTree } from "../process/process-tree.js";
 import { AppServerClient } from "./app-server-client.js";
@@ -162,6 +164,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly log: ILog | null;
   private readonly platform: string;
   private readonly sweep: IOrphanSweep;
+  private readonly leftGit: ILeftGit;
   private readonly router: CodexRequestRouter = new CodexRequestRouter();
   private readonly itemReader: CodexItemReader = new CodexItemReader();
   private readonly clients: Map<string, Promise<AppServerClient>> = new Map();
@@ -220,8 +223,10 @@ export class CodexAdapter implements IProviderAdapter {
       PowershellSession.shared, undefined, log),
     idleTimer: ITimer = new NodeTimer(),
     serverProgram: CodexAppServerProgram | null = null,
-    apiKeys: IProviderApiKeys | null = null) {
+    apiKeys: IProviderApiKeys | null = null,
+    leftGit: ILeftGit = new LeftGit(platform, new CommandRunner(starter), process.env, Resources.processListTimeout)) {
     this.log = log;
+    this.leftGit = leftGit;
     this.apiKeys = apiKeys;
     this.delivery = new CodexKeyDelivery(apiKeys);
     this.serverProgram = serverProgram;
@@ -1907,7 +1912,7 @@ export class CodexAdapter implements IProviderAdapter {
     const server = choice.command.withArguments(...route);
     const client = new AppServerClient(
       (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
-      this.starter, this.timings, this.log, this.timer);
+      this.starter, this.timings, this.log, this.timer, this.leftGit);
     start.add(client);
     this.checks.set(client, new CodexVersionCheck(this.versionReader.readStamp(command)));
     client.setServerRequestHandler(this.router);
