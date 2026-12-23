@@ -1792,7 +1792,7 @@ export class Resources {
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
-  public static readonly taskHeaderSelector: string = ".nol-tool-call-quiet-header";
+  public static readonly taskTitleLength: number = 200;
   public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
@@ -5031,6 +5031,11 @@ export class Resources {
   public static cutNamesOf(names: readonly string[]): readonly string[] {
     return names.map((_, index) => index === 0 ? names.join(Resources.wakeNamesSeparator)
       : `${names.slice(0, names.length - index).join(Resources.wakeNamesSeparator)}${Resources.cutNamesMark}`);
+  }
+
+  public static formatTaskTitle(command: string): string {
+    return command.length <= Resources.taskTitleLength ? command
+      : [...command.slice(0, Resources.taskTitleLength * 2)].slice(0, Resources.taskTitleLength).join("").trimEnd() + Resources.ellipsis;
   }
 
   public static leastCutOf(text: string): string {

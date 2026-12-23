@@ -10,9 +10,9 @@ LICENSE file in the root directory of this source tree.
   @let call = calls().get(task.id);
   @let isOpen = !!call && viewsOf(task, call).isExpanded(call);
   <div class="task" [class.task-marked]="marked().has(task.id)" [style.animation-duration.ms]="resources.taskMarkMilliseconds"
-    [attr.data-nol-teamrun-task]="task.id" [nolTooltip]="commandOf(task)" [nolTooltipDisabled]="isOpen" [nolTooltipBeside]="resources.taskHeaderSelector">
+    [attr.data-nol-teamrun-task]="task.id">
     @if (call) {
-      <nol-tool-call [call]="call" [quiet]="true" [inputLines]="resources.taskCommandLines" [outputLines]="resources.taskOutputLines" [titleTooltip]="null"
+      <nol-tool-call [call]="call" [quiet]="true" [inputLines]="resources.taskCommandLines" [outputLines]="resources.taskOutputLines" [titleTooltip]="isOpen ? null : above"
         [cancelLabel]="resources.stopLabel" [views]="viewsOf(task, call)" (viewsChange)="remember(task, call, $event)" (cancel)="stop(task)"
         (outputRequest)="tasks.readOutput(task)" />
     }

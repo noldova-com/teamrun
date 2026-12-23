@@ -248,7 +248,8 @@ A read-only mode, and Plan first before you approve the plan, start none.
 
 The **Background tasks** panel lists the chat's tasks under **Running**, with **Finished** below it.
 Finished starts folded and shows how many tasks ended; open it for the newest ten, and choose **Show more** at its end for ten more.
-A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it.
+A task is named by what it's for, as the teammate described it or as its step in the reply is titled.
+When a row is too narrow for the whole name, point at it or move the focus to it to read the name in full.
 A task with no description is named by its command.
 Choose a task to open its command and its output, each with a copy button and its own scrolling when it's long.
 An open output starts at its end and follows new lines until you scroll up.
