@@ -1140,7 +1140,7 @@ export class CodexAdapter implements IProviderAdapter {
     edits: ReadonlyMap<string, string>, signal: AbortSignal): CodexMoves {
     const noteOf = (commands: ReadonlyMap<string, string>): JsonObject => CodexAdapter.textInputOf(CoreResources.formatInstruction(InstructionKey.CodexMove, edits,
       new Map([[CoreResources.commandVariable, [...commands.values()].map(t => Resources.formatCodexCommandName(t)).join(Resources.listSeparator)]])));
-    return new CodexMoves(turn, listener, t => this.createDeadline(Resources.codexPollQuiet, t),
+    return new CodexMoves(turn, listener, t => this.createDeadline(Resources.codexPollQuiet, t), () => tasks.readListedAsync(),
       t => this.goOnAsync(client, turn, tasks, listener, [...t.keys()], noteOf(t), CodexAdapter.collaborationParamsOf(collaboration), signal));
   }
 

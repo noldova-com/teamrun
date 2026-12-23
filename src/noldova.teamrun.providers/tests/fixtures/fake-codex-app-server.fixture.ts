@@ -51,6 +51,7 @@ export class FakeCodexAppServer {
   private readonly unsubscribes: string[] = [];
   private readonly terminates: unknown[] = [];
   private readonly terminals: Map<string, Json[]> = new Map();
+  private lateTerminals: Json[] | null = null;
   private endsTerminal: boolean = false;
   private pendingResume: (() => void) | null = null;
   private beforeInterrupted: (() => void) | null = null;
@@ -750,6 +751,8 @@ export class FakeCodexAppServer {
     const answer = (): Json => ({ id, result: { data: this.terminals.get(threadId) ?? [] } });
     if (!this.endsTerminal) {
       this.write(answer());
+      if (this.lateTerminals !== null)
+        this.terminals.set(threadId, this.lateTerminals);
       return;
     }
     this.endsTerminal = false;
@@ -981,9 +984,16 @@ export class FakeCodexAppServer {
     }
     this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
       source: "agent", status: "inProgress" } });
-    this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+    const terminals = [{ itemId: "server", processId: "p-1", command: "npm run dev" }];
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "late")
+      this.lateTerminals = terminals;
+    else
+      this.terminals.set(threadId, terminals);
     this.holding.set(threadId, turnId);
     this.beforeInterrupted = (): void => {
+      if (!this.terminals.has(threadId))
+        this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1", status: "failed",
+          exitCode: null, aggregatedOutput: "" } });
       if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] !== "endsUncounted")
         this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
       if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] === "polledDuring")

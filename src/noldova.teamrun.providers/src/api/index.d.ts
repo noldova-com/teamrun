@@ -12769,6 +12769,13 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public silence(ids: readonly string[]): void;
 
   /**
+   * Reads which commands Codex lists as background terminals. Codex reports a command a moment before it lists it, and ends one it doesn't list yet with the
+   * turn it interrupts.
+   * @returns The listed commands' item ids, or `null` when Codex refuses to list them.
+   */
+  public readListedAsync(): Promise<ReadonlySet<string> | null>;
+
+  /**
    * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
    * once {@link startMovedAsync} ran; a poll that ends before that was cut off by the move.
    * @param ids The commands' item ids.
@@ -12797,17 +12804,19 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
  * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
  * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
- * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
+ * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since
+ * going on would cut that off, and until Codex lists each of those commands, since an interruption ends one it doesn't list yet.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**
    * @param turn The turn, whose asks it watches.
    * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
    * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
+   * @param readListed Reads the item ids of the commands Codex lists as background terminals, or `null` when it can't list them.
    * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
    */
   public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
-    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
+    readListed: () => Promise<ReadonlySet<string> | null>, goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
 
   /**
    * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, also one an earlier turn started, or else the

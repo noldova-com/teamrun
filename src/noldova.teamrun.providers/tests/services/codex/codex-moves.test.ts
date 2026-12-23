@@ -28,8 +28,9 @@ export class CodexMovesTests {
     new DeltaStream(this.listener, 1));
   private readonly asked: string[] = [];
   private answer: Promise<void> = Promise.resolve();
+  private readonly lists: (ReadonlySet<string> | null)[] = [];
   private readonly moves: CodexMoves = new CodexMoves(this.turn, this.listener, t => new Deadline(this.timer, Resources.codexPollQuiet, t),
-    t => this.record(t));
+    () => this.list(), t => this.record(t));
 
   @TestMethod
   public async offersACommandInItsFirstWaitAndWithdrawsItOnceItEnds(): Promise<void> {
@@ -139,6 +140,53 @@ export class CodexMovesTests {
     Assert.isTrue(moved.every(t => t));
     Assert.areEqual("npm run dev + npm test", this.asked.join());
     Assert.areEqual(JSON.stringify(["c-1,c-2", "c-1,c-2"]), JSON.stringify([this.offers(), this.listener.settledCommands.join()]));
+  }
+
+  @TestMethod
+  public async goesOnOnceCodexListsEveryCommandInItsFirstWait(): Promise<void> {
+    this.lists.push(new Set(), new Set(["c-1"]), new Set(["c-1", "c-2"]));
+    await this.startAsync("c-1", "npm run dev", "1");
+    await this.startAsync("c-2", "npm test", "2");
+    const moved = await this.offer(0).move();
+
+    Assert.isTrue(moved);
+    Assert.areEqual(0, this.lists.length);
+    Assert.areEqual("npm run dev + npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async goesOnWhenCodexCantListItsCommands(): Promise<void> {
+    this.lists.push(null);
+    await this.startAsync("c-1", "npm test", "1");
+
+    Assert.isTrue(await this.offer(0).move());
+    Assert.areEqual("npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async asksForNoListOfACommandPastItsFirstWait(): Promise<void> {
+    await this.startAsync("c-1", "npm test", "1");
+    await this.countAsync();
+    await this.passQuietAsync();
+
+    Assert.isTrue(await this.offer(1).move());
+    Assert.areEqual("npm test", this.asked.join());
+  }
+
+  @TestMethod
+  @TestData("end")
+  @TestData("close")
+  public async movesNothingWhenTheCommandOrTheTurnEndsBeforeCodexListsIt(how: string): Promise<void> {
+    this.lists.push(new Set());
+    await this.startAsync("c-1", "npm test", "1");
+    const moving = this.offer(0).move();
+    if (how === "end")
+      await this.endAsync("c-1");
+    else
+      this.moves.close();
+
+    Assert.isFalse(await moving);
+    Assert.areEqual("", this.asked.join());
   }
 
   @TestMethod
@@ -315,6 +363,24 @@ export class CodexMovesTests {
       Assert.areEqual(JSON.stringify(["server"]), JSON.stringify(listener.taskStarts.map(t => t.taskId)));
       Assert.areEqual(JSON.stringify([0]), JSON.stringify(saidBeforeStart));
       Assert.areEqual(JSON.stringify(["server"]), JSON.stringify(listener.wakes.map(t => t.taskId)));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("late")
+  @TestData("fail")
+  public async movesACommandCodexListsLateOrCantListAsync(list: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: list });
+    const listener = new RecordingTurnListener();
+    try {
+      const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      const moved = await this.offerOf(listener).move();
+      const result = await running;
+
+      Assert.areEqual(JSON.stringify([true, TurnOutcome.Completed, "turn-2"]), JSON.stringify([moved, result.outcome, result.nativeTurnId]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -541,8 +607,15 @@ export class CodexMovesTests {
     return command;
   }
 
-  private startAsync(id: string, command: string): Promise<void> {
-    return this.sendAsync("item/started", { threadId: "t-1", item: { id, type: "commandExecution", command, status: "inProgress" } });
+  private list(): Promise<ReadonlySet<string> | null> {
+    const listed = this.lists.shift();
+    if (Object.isUndefined(listed))
+      throw new Error("The commands were listed once more than expected.");
+    return Promise.resolve(listed);
+  }
+
+  private startAsync(id: string, command: string, processId: string | null = null): Promise<void> {
+    return this.sendAsync("item/started", { threadId: "t-1", item: { id, type: "commandExecution", command, processId, status: "inProgress" } });
   }
 
   private endAsync(id: string): Promise<void> {

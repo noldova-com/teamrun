@@ -21,6 +21,7 @@ export class CodexMoves implements INotificationHandler {
   private readonly turn: CodexTurn;
   private readonly listener: ITurnListener;
   private readonly quiet: Deadline;
+  private readonly readListed: () => Promise<ReadonlySet<string> | null>;
   private readonly goOn: (commands: ReadonlyMap<string, string>) => Promise<void>;
   private readonly open: Set<string> = new Set();
   private readonly commands: Map<string, CodexTurnCommand> = new Map();
@@ -34,10 +35,11 @@ export class CodexMoves implements INotificationHandler {
   private isClosed: boolean = false;
 
   public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
-    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>) {
+    readListed: () => Promise<ReadonlySet<string> | null>, goOn: (commands: ReadonlyMap<string, string>) => Promise<void>) {
     this.turn = turn;
     this.listener = listener;
     this.quiet = createQuiet(() => this.noteQuiet());
+    this.readListed = readListed;
     this.goOn = goOn;
     turn.watchAsks(() => this.stir());
   }
@@ -108,7 +110,8 @@ export class CodexMoves implements INotificationHandler {
     this.open.add(id);
     if (type === Resources.commandExecutionItemType && item.readString(Resources.statusField) === Resources.inProgressItemStatus) {
       const command = item.readString(Resources.commandField);
-      this.commands.set(id, new CodexTurnCommand(ShellCommandReader.innerCommand(command) ?? command));
+      const isListable = item.hasField(Resources.processIdField) && !Object.isNull(item.readValue(Resources.processIdField));
+      this.commands.set(id, new CodexTurnCommand(ShellCommandReader.innerCommand(command) ?? command, isListable));
       this.latest = id;
     }
     this.stir();
@@ -172,14 +175,27 @@ export class CodexMoves implements INotificationHandler {
         await this.going;
       else if (this.isBusy)
         await this.changed.promise;
+      else if (this.togetherWith(id).some(([, t]) => !t.isKept))
+        await this.noteListedAsync();
       else
         await this.goOnAsync(id);
     }
     return this.moved.has(id);
   }
 
+  private togetherWith(id: string): readonly (readonly [string, CodexTurnCommand])[] {
+    return [...this.commands].filter(([key, t]) => key === id || t.isWaitedOn);
+  }
+
+  private async noteListedAsync(): Promise<void> {
+    const listed = await this.readListed();
+    for (const [key, command] of this.commands)
+      if (Object.isNull(listed) || listed.has(key))
+        command.noteListed();
+  }
+
   private async goOnAsync(id: string): Promise<void> {
-    const together = [...this.commands].filter(([key, t]) => key === id || t.isWaitedOn);
+    const together = this.togetherWith(id);
     this.going = this.goOn(new Map(together.map(([key, t]) => [key, t.text])));
     try {
       await this.going;
