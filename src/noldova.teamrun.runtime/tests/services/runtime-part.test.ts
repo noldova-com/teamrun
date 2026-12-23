@@ -1144,13 +1144,13 @@ export class RuntimePartTests {
     const owners = new RecordingTerminalOwners();
     const services = new Map<string, object>([...checkpoints.services, [RuntimeResources.terminalOwnersServiceName, owners]]);
     const context = new RecordingPartContext(directory.path, database, directory.path, services);
-    using center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using center = await OpenPermissionCenter.openAsync(context.tools.center);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const scope = Resources.formatToolScope(chat.id, null);
-    center.store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
+    await center.store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
 
     await RuntimePartTests.methodOf(context, "teamrun.chatDelete").handleAsync(new RequestContext("cli", { chatId: chat.id }, new AbortController().signal, 2));
     const listed = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: project.id });
@@ -1648,8 +1648,8 @@ export class RuntimePartTests {
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
     const scope = Resources.formatToolScope(chat.id, null);
-    store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
-    store.remember("computer-use", "computer-use.controlScreen", "screen", scope, PermissionDecision.AllowedAlways);
+    await store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
+    await store.remember("computer-use", "computer-use.controlScreen", "screen", scope, PermissionDecision.AllowedAlways);
     const listed = RuntimePartTests.grantsOf(await RuntimePartTests.callAsync(context, "teamrun.computerUseGrantList", null));
     const revoked = await RuntimePartTests.callAsync(context, "teamrun.computerUseGrantRevoke", { grantId: listed.find(t => t.app !== null)?.id ?? null });
     const left = RuntimePartTests.grantsOf(await RuntimePartTests.callAsync(context, "teamrun.computerUseGrantList", null));
@@ -1682,8 +1682,8 @@ export class RuntimePartTests {
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
     const scope = Resources.formatToolScope(chat.id, null);
-    store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
-    store.remember("computer-use", "computer-use.controlScreen", "screen", scope, PermissionDecision.AllowedAlways);
+    await store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
+    await store.remember("computer-use", "computer-use.controlScreen", "screen", scope, PermissionDecision.AllowedAlways);
     const listed = RuntimePartTests.grantsOf(await RuntimePartTests.callAsync(context, "teamrun.computerUseGrantList", null));
     await part.deactivateAsync();
 
@@ -1706,7 +1706,7 @@ export class RuntimePartTests {
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
-    store.remember("computer-use", "computer-use.controlApp", "com.example.notes", Resources.formatToolScope(chat.id, null), PermissionDecision.AllowedAlways);
+    await store.remember("computer-use", "computer-use.controlApp", "com.example.notes", Resources.formatToolScope(chat.id, null), PermissionDecision.AllowedAlways);
     const listed = RuntimePartTests.grantsOf(await RuntimePartTests.callAsync(context, "teamrun.computerUseGrantList", null));
     await part.deactivateAsync();
 
@@ -1947,7 +1947,7 @@ export class RuntimePartTests {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     const registry = new ProviderKindRegistry();
     const adapter = new CommandModeAdapter();
     registry.register(adapter);
@@ -2625,7 +2625,7 @@ export class RuntimePartTests {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     const registry = new ProviderKindRegistry();
     const adapter = new ChangingAdapter(context);
     registry.register(adapter);
@@ -2688,7 +2688,7 @@ export class RuntimePartTests {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     const registry = new ProviderKindRegistry();
     const adapter = new ChangingAdapter(context);
     registry.register(adapter);
@@ -2743,7 +2743,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     context.settings = new DeclaredSettings();
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     const registry = new ProviderKindRegistry();
     const adapter = new ChangingAdapter(context);
     registry.register(adapter);
@@ -2783,7 +2783,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     context.settings = new DeclaredSettings();
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     const registry = new ProviderKindRegistry();
     const adapter = new ReportingAdapter();
     registry.register(adapter);
@@ -2829,7 +2829,7 @@ export class RuntimePartTests {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     const registry = new ProviderKindRegistry();
     const adapter = new CommandModeAdapter();
     registry.register(adapter);
@@ -2870,7 +2870,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
     const registry = new ProviderKindRegistry();
@@ -2925,7 +2925,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     const begin = context.beginWork.bind(context);
     const begun: WorkItem[] = [];
@@ -2977,7 +2977,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(before.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.startProcess = request => supervisor.startAsync("teamrun", request);
     writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
     writeFileSync(join(directory.path, "fails.mjs"), "process.exit(3);");
@@ -3079,7 +3079,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.settings = new DeclaredSettings();
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     writeFileSync(join(directory.path, "fails.mjs"), "console.log('\"one two\"');\nprocess.exit(3);");
@@ -3145,7 +3145,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    using _center = await OpenPermissionCenter.openAsync(before.tools.center);
+    await using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.settings = new DeclaredSettings();
     before.startProcess = request => supervisor.startAsync("teamrun", request);
     writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
