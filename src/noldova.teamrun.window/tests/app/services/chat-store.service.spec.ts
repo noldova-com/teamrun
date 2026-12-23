@@ -4010,7 +4010,27 @@ describe("ChatStoreService", () => {
     expect([isFailed, told, isLate]).toEqual([false, 1, true]);
   });
 
-  it("offers Stop for a queued message that waits long to go out, stops the whole chat with it, and offers none once it went", async () => {
+  it("stops the replies of a message that was sent just before Stop could take it back", async () => {
+    const saving = new DeferredResponse();
+    const cancelled: string[] = [];
+    context.answer(MethodName.MessageSend, () => saving.promise).answer(MethodName.ChatCancel, () => []).answer(MethodName.MessageCancel, t => {
+      cancelled.push(MessageIdParams.fromJson(t).messageId);
+      return SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson();
+    });
+    await store.initialize();
+    const sending = store.send("Hello", settings, "c1");
+    store.markSlowSend("c1");
+
+    const isStopped = await store.stopRunning("c1");
+    saving.resolve(new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson());
+    const isSent = await sending;
+
+    expect([isStopped, isSent, cancelled]).toEqual([true, true, [SampleData.reply.id]]);
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+    expect(store.workingReplies()).toHaveLength(0);
+  });
+
+  it("offers Stop for a queued message that waits long to go out, takes only that message back, and offers none once it went", async () => {
     context.answer(MethodName.ChatCancel, () => []);
     await store.initialize();
     const before = store.canStop("c1");
@@ -4021,7 +4041,7 @@ describe("ChatStoreService", () => {
     context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", []).toJson());
 
     expect([before, during, isStopped, store.canStop("c1")]).toEqual([false, [true, false], true, false]);
-    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
   });
 
   it("takes only the queued message back when it waits to go out before replies that wait for their turn", async () => {

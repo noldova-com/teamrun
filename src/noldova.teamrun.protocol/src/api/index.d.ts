@@ -1325,7 +1325,8 @@ export declare enum MethodName {
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
-   * those messages. Parameters: `ChatCancelParams`. Result: an array of `Message`, the replies it stopped.
+   * those messages. Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
+   * and the ended ones whose helpers it stopped.
    */
   ChatCancel = "ChatCancel",
   /**
@@ -3095,6 +3096,10 @@ export declare class Resources {
    * The unsentOnlyField protocol value.
    */
   public static readonly unsentOnlyField: string;
+  /**
+   * The helpersOnlyField protocol value.
+   */
+  public static readonly helpersOnlyField: string;
   /**
    * The ranCommandsField protocol value.
    */
@@ -9391,6 +9396,45 @@ export declare class ChatDeleteParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, and `expectedFiles` when it isn't `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A reply a chat's Stop reached, in the answer of `ChatCancel`: the reply, and whether it had ended and only its helpers were stopped.
+ * @remarks
+ * Its JSON is the reply's own with `helpersOnly` beside its fields. The reply's status doesn't tell the two apart: one stopped earlier stays
+ * `Cancelled` while a helper of it works on.
+ */
+export declare class ChatStoppedReply {
+  /**
+   * The reply, as it is after the Stop.
+   */
+  public readonly reply: Message;
+  /**
+   * Whether the reply had already ended, so the Stop stopped only its helpers.
+   */
+  public readonly helpersOnly: boolean;
+
+  /**
+   * Initializes the entry.
+   * @param reply The reply, as it is after the Stop.
+   * @param helpersOnly Whether the Stop stopped only its helpers.
+   */
+  public constructor(reply: Message, helpersOnly: boolean);
+
+  /**
+   * Reads an entry from untrusted JSON.
+   * @param value The untrusted value: a message's fields and `helpersOnly`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The entry.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatStoppedReply;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The reply's object with `helpersOnly`.
    */
   public toJson(): JsonObject;
 }

@@ -9,8 +9,8 @@
 import type { JsonObject } from "@noldova/context.json";
 import {
   type Approval, type ChatMemberSettings, type ChatReplySettings, type ContentClip, type ContentRange, type Chat,
-  type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
+  type ChatRewindResult, type ChatSearchHit, type ChatStoppedReply, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender,
+  type MessageSendResult, MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
   ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -101,7 +101,9 @@ export class Resources {
   public static readonly promptValue: string = "prompt";
 
   public static readonly notFoundCode: string = "NotFound";
-  public static readonly noWorkingReply: string = "The chat has no working reply.";
+  public static readonly nothingWorking: string = "No reply or helper was working in the chat.";
+  public static readonly nothingStopped: string = "Nothing was stopped: what worked had already ended or was being stopped.";
+  public static readonly andSeparator: string = " and ";
   public static readonly inputArgument: string = "-";
   public static readonly homePattern: RegExp = /^~(?=$|[\\/])/u;
   public static readonly byteOrderMarkPattern: RegExp = /^\uFEFF/;
@@ -407,8 +409,18 @@ export class Resources {
     return [sent, ...notes].join(Resources.lineSeparator);
   }
 
-  public static formatStopped(replies: readonly Message[]): string {
-    return `Stopped ${Resources.formatIds(replies.map(t => t.id))}.`;
+  public static formatStopped(replies: readonly ChatStoppedReply[]): string {
+    const cancelled = replies.filter(t => !t.helpersOnly).map(t => t.reply);
+    const helped = replies.filter(t => t.helpersOnly).map(t => t.reply);
+    const parts = [
+      ...cancelled.length === 0 ? [] : [Resources.formatReplies(cancelled)],
+      ...helped.length === 0 ? [] : [`the helpers of ${Resources.formatReplies(helped)}`]
+    ];
+    return `Stopped ${parts.join(Resources.andSeparator)}.`;
+  }
+
+  private static formatReplies(replies: readonly Message[]): string {
+    return `the ${replies.length === 1 ? "reply" : "replies"} ${Resources.formatIds(replies.map(t => t.id))}`;
   }
 
   public static formatApproval(approval: Approval): string {

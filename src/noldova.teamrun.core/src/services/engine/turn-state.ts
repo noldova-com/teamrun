@@ -17,6 +17,8 @@ export class TurnState {
   public readonly opening: Set<ReplyWork> = new Set();
   public readonly turns: Map<string, ReplyWork> = new Map();
   public readonly runs: Map<string, ActiveRun> = new Map();
+  public readonly kept: Set<ReplyWork> = new Set();
+  public readonly unsaved: Map<ReplyWork, () => Promise<void>> = new Map();
   public readonly replyRuns: Map<ReplyWork, ReplyRun> = new Map();
   public readonly runWaits: Map<ReplyWork, Set<() => void>> = new Map();
   public readonly groupJoins: Map<ReplyWork[], () => void> = new Map();
