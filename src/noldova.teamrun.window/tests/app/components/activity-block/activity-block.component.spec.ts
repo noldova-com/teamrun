@@ -1514,6 +1514,24 @@ describe("ActivityBlockComponent", () => {
       }
     });
 
+    it.each([
+      { look: "light", mode: ThemeMode.Light, isForced: false },
+      { look: "dark", mode: ThemeMode.Dark, isForced: false },
+      { look: "forced colours", mode: ThemeMode.Light, isForced: true }
+    ])("draws the same ring in $look on a step with nothing to open, which has the focus after it closed by itself", async ({ mode, isForced }) => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      onTestFinished(() => AppearanceFixture.reset());
+      const thought = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp)]);
+      const element = render(new ReplyExpansion(), thought).nativeElement as HTMLElement;
+      Required.of(element.querySelector<HTMLElement>("div.call-row")).tabIndex = 0;
+      const read = async (): Promise<[FocusRing[], string]> =>
+        [await AccessibilityFixture.focusRingsAsync(element), FocusRing.colorOf(element, isForced ? "Highlight" : "var(--nol-accent)")];
+      const [rings, color] = isForced ? await AccessibilityFixture.forcedAsync(read) : await read();
+      const unit = FocusRing.borderWidthOf(element);
+
+      expect(rings.map(t => [t.style, t.width, t.color, t.offset])).toEqual([["solid", (isForced ? 2 : 1) * unit, color, -unit]]);
+    });
+
     it("neither cuts, crosses nor loses the step's row, its page or its screenshot at 200% zoom, each shown inside the window", async () => {
       const context = screenshotContext();
       try {

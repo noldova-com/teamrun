@@ -324,6 +324,33 @@ describe("ReplyHistoryRowComponent", () => {
     expect(document.activeElement).toBe([...element().querySelectorAll("button.call-row")].at(-1));
   });
 
+  it("leaves the focus where the person puts it next, once a step with nothing to open has it back while another step is open", async () => {
+    const working = (count: number): Message => SampleData.withStatus(running(count), MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp), ...running(count).details.slice(1)]);
+    const first = pending();
+    let reply = working(2);
+    let answer = (): Promise<JsonValue> => first.promise;
+    await create(new Map([["r1", () => answer()]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    const [thought, command] = [...element().querySelectorAll<HTMLElement>("button.call-row")];
+    Required.of(command).click();
+    Required.of(thought).focus();
+    await userEvent.keyboard("{Enter}");
+    first.resolve(reply.toJson());
+    answer = () => Promise.resolve(reply.toJson());
+    await Wait.until(() => expect([...history.expansionOf("r1").activity()]).toEqual([1]));
+    await Wait.until(() => expect(document.activeElement).toBe(element().querySelector("div.call-row")));
+
+    within(element(), "div.call-row").blur();
+    reply = working(3);
+    await show(reply);
+    await Wait.until(() => expect(element().querySelectorAll(".call-row")).toHaveLength(3));
+    await settle(Promise.resolve());
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("shows a finished reply's tokens, time and cost after its time in its header in the Activity panel only, and its time alone without figures", async () => {
     const reply = measured(MessageStatus.Completed);
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
