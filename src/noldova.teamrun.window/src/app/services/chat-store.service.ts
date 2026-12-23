@@ -288,7 +288,7 @@ export class ChatStoreService {
   private readonly membersReadsSignal: WritableSignal<ReadonlyMap<string, MembersReads>> = signal(new Map());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly dataFolderPathSignal: WritableSignal<string | null> = signal(null);
+  private readonly dataFolderSignal: WritableSignal<DataFolder | null> = signal(null);
   private readonly missingAttachedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
@@ -428,6 +428,7 @@ export class ChatStoreService {
     return teammates.length > 1 || Object.isUndefined(provider) ? null : new ComposerSettings(provider.kind, null, null, provider.id);
   });
   public readonly defaultTeammateAsked: Signal<boolean> = this.defaultTeammateAskedSignal.asReadonly();
+  public readonly homeFolder: Signal<string | null> = computed(() => this.dataFolderSignal()?.homeFolder ?? null);
   public readonly projects: Signal<readonly Project[]> = this.projectsSignal.asReadonly();
   public readonly conversations: Signal<readonly Chat[]> = computed(() => this.conversationsOf(this.selectedProjectId()));
   public readonly history: Signal<ConversationHistorySource | null> = computed(() => this.historyOf(this.selectedConversationId()));
@@ -540,7 +541,8 @@ export class ChatStoreService {
         ...Object.values(EventName).map(t => this.context.onEvent(Resources.formatQualifiedName(t), u => this.apply(new Event(t, u)))),
         this.context.onSettingChanged(Resources.sendKeySetting, t => this.applySendKey(t)),
         this.context.onSettingChanged(Resources.whileReplyingSetting, t => this.applyWhileReplying(t)),
-        this.context.registerSave(() => this.savePositions())
+        this.context.registerSave(() => this.savePositions()),
+        this.context.onDocumentClosed(Resources.conversationDocumentName, t => this.conversationClosed(t))
       ];
       this.applySendKey(this.context.readSetting(Resources.sendKeySetting));
       this.applyWhileReplying(this.context.readSetting(Resources.whileReplyingSetting));
@@ -687,16 +689,16 @@ export class ChatStoreService {
   }
 
   public learnDataFolder(): Promise<void> {
-    if (!Object.isNull(this.dataFolderPathSignal()))
+    if (!Object.isNull(this.dataFolderSignal()))
       return Promise.resolve();
-    this.dataFolderRead ??= this.readDataFolder().then(t => this.dataFolderPathSignal.set(t.path), () => undefined)
+    this.dataFolderRead ??= this.readDataFolder().then(t => this.dataFolderSignal.set(t), () => undefined)
       .finally(() => this.dataFolderRead = null);
     return this.dataFolderRead;
   }
 
   public scratchFolderOf(conversationId: string): string | null {
-    const dataFolder = this.dataFolderPathSignal();
-    return Object.isNull(dataFolder) ? null : Resources.formatScratchFolder(dataFolder, conversationId);
+    const dataFolder = this.dataFolderSignal();
+    return Object.isNull(dataFolder) ? null : Resources.formatScratchFolder(dataFolder.path, conversationId);
   }
 
   public otherFoldersOf(conversationId: string): readonly string[] {
@@ -1525,7 +1527,8 @@ export class ChatStoreService {
   public async selectConversation(conversationId: string): Promise<void> {
     this.shownOpenTicket = this.openTicket;
     const conversation = this.findConversation(conversationId);
-    if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId)) {
+    if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId
+      && this.holdsItself(conversationId))) {
       this.settleOpening(conversationId);
       await this.selecting;
 
@@ -1564,6 +1567,13 @@ export class ChatStoreService {
     const next = inView.at(-1);
     if (!Object.isUndefined(next) && this.requestedConversationId === conversationId && Object.isNull(this.openingConversationIdSignal()))
       void this.selectConversation(next);
+  }
+
+  public conversationClosed(conversationId: string): void {
+    if (this.requestedWindow?.conversationId === conversationId)
+      this.holdRequested(null);
+    if (this.selectedWindow?.conversationId === conversationId)
+      this.holdSelected(null);
   }
 
   public deselectConversation(): void {
@@ -1620,9 +1630,9 @@ export class ChatStoreService {
     return ChatMissingFolders.fromJson(await this.request(MethodName.ChatFolderCheck, new ChatIdParams(conversationId).toJson())).missing;
   }
 
-  public detachFolder(conversationId: string): Promise<boolean> {
+  public detachFolder(conversationId: string, folder: string): Promise<boolean> {
     return this.perform(async () => {
-      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatIdParams(conversationId).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatFolderAttachParams(conversationId, folder).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.DetachFolder, conversationId, conversationId));
   }
@@ -3477,6 +3487,8 @@ export class ChatStoreService {
     }
     this.settleOpening(conversationId);
     this.selectedProjectIdSignal.set(conversation.projectId);
+    if (this.requestedWindow !== window)
+      return;
     this.requestedWindow = null;
     this.holdSelected(window);
   }
@@ -3522,6 +3534,10 @@ export class ChatStoreService {
     this.selectedWindow = window;
     if (!Object.isNull(previous))
       this.releaseWindow(previous);
+  }
+
+  private holdsItself(conversationId: string): boolean {
+    return [this.requestedWindow, this.selectedWindow].some(t => t?.conversationId === conversationId);
   }
 
   private async waitLoaded(window: ConversationWindow): Promise<boolean> {

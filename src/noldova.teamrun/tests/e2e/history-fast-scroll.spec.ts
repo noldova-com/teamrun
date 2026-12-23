@@ -13,8 +13,13 @@ import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { test } from "./fixtures/teamrun-app.fixture.ts";
+import type { IFastPass } from "./interfaces/i-fast-pass.ts";
+import type { IListView } from "./interfaces/i-list-view.ts";
+import type { IScrollPasses } from "./interfaces/i-scroll-passes.ts";
+import type { ISlowPass } from "./interfaces/i-slow-pass.ts";
 
-const MESSAGES = 1_000;
+const MESSAGES = 3_000;
+const SLOW_ROWS = 1_200;
 const LINE = "a line of made-up output, number 0123456789\n";
 const MOST_STEPS = 5_000;
 const FAST_STEP = 3_000;
@@ -39,7 +44,7 @@ class Load {
 const LOADS: readonly Load[] = [new Load("no steps", 0, 0), new Load("4 MB a page", 20, 8_000)];
 
 for (const load of LOADS)
-  test(`scrolls through every row without a jump and leaves no empty space at rest, in a chat of ${load.name}`, async ({ app }) => {
+  test(`scrolls fast through rows it hasn't read, and slowly without a missed row or a jump, with no empty space at rest, in a chat of ${load.name}`, async ({ app }) => {
     test.setTimeout(600_000);
     await app.openChatAsync();
     await app.sendAsync("Hello");
@@ -101,14 +106,14 @@ for (const load of LOADS)
       await row.click();
     await expect(list.getByText(`Answer ${String(MESSAGES - 1)}.`)).toBeVisible({ timeout: 120_000 });
 
-    const scroll = await list.evaluate(async (view, [mostSteps, fastStep, overlap, parts, seam, restFrames, mostFrames]) => {
+    const scroll = await list.evaluate(async (view, [mostSteps, fastStep, slowRows, overlap, parts, seam, restFrames, mostFrames]): Promise<IScrollPasses> => {
       const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve));
       const painted = (): Promise<void> => new Promise(resolve => {
         const channel = new MessageChannel();
         channel.port1.onmessage = () => resolve();
         channel.port2.postMessage(0);
       });
-      const look = () => {
+      const look = (): IListView => {
         const box = view.getBoundingClientRect();
         const slots = Array.from(view.querySelectorAll<HTMLElement>(".nol-virtual-list-slot"))
           .map(slot => ({ rect: slot.getBoundingClientRect(), index: Number(slot.dataset["nolRow"]),
@@ -132,8 +137,8 @@ for (const load of LOADS)
         return { empty, tops: new Map(slots.map(t => [t.index, t.rect.top - box.top])), first: slots.at(0)?.index ?? Number.NaN,
           last: last?.index ?? Number.NaN, drawn: slots.filter(t => t.drawn).map(t => t.index) };
       };
-      const placeOf = ({ tops }: ReturnType<typeof look>): string => JSON.stringify([...tops, view.scrollTop, view.scrollHeight]);
-      const rest = async () => {
+      const placeOf = ({ tops }: IListView): string => JSON.stringify([...tops, view.scrollTop, view.scrollHeight]);
+      const rest = async (): Promise<IListView> => {
         await painted();
         let seen = look();
         for (let count = 0, still = 0; count < mostFrames && (seen.empty > seam || still < restFrames); count++) {
@@ -151,12 +156,12 @@ for (const load of LOADS)
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
         view.scrollTop -= size;
       };
-      const end = async () => {
+      const end = async (): Promise<IListView> => {
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
         view.scrollTop = view.scrollHeight;
         await frame();
         let seen = await rest();
-        for (let count = 0; count < mostSteps && (seen.last !== rowCount - 1 || seen.empty > seam); count++) {
+        for (let count = 0; count < mostSteps && seen.last !== rowCount - 1 && seen.empty <= seam; count++) {
           view.scrollTop = view.scrollHeight;
           await frame();
           seen = await rest();
@@ -166,32 +171,11 @@ for (const load of LOADS)
       const rowCount = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
 
       let seen = await end();
-      const slow = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, unfilled: -1 };
-      const jumps: string[] = [];
-      const drawn = new Set(seen.drawn);
-      const size = view.clientHeight - overlap;
-      while (slow.steps < mostSteps && slow.unfilled < 0 && !(view.scrollTop === 0 && seen.first === 0)) {
-        const before = seen;
-        const isWhole = view.scrollTop > size;
-        await step(size);
-        seen = await rest();
-        slow.steps++;
-        if (seen.empty > seam)
-          slow.unfilled = seen.first;
-        seen.drawn.forEach(t => drawn.add(t));
-        const moves = [...seen.tops].filter(([index]) => before.tops.has(index)).map(([index, top]) => top - (before.tops.get(index) ?? Number.NaN));
-        if (isWhole && (moves.length === 0 || moves.some(t => Math.abs(t - size) > seam)))
-          jumps.push(`step ${String(slow.steps)} of ${String(size)} px to row ${String(seen.first)} moved ${moves.map(t => t.toFixed(1)).join(", ")}`);
-      }
-      slow.end = seen.first;
-      slow.top = view.scrollTop;
-      const missed = Array.from({ length: rowCount }, (_, index) => index).filter(t => !drawn.has(t));
-
-      seen = await end();
-      const fast = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, rises: 0, halfEmpty: Number.NaN, endEmpty: Number.NaN, parts: 0 };
+      const fast: IFastPass = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, rises: 0,
+        halfEmpty: Number.NaN, endEmpty: seen.empty, parts: 0 };
       const reached = new Set<number>();
       let row = seen.first;
-      while (fast.steps < mostSteps && !(view.scrollTop === 0 && row === 0)) {
+      while (fast.steps < mostSteps && seen.empty <= seam && !(view.scrollTop === 0 && row === 0)) {
         const from = view.scrollTop;
         await step(fastStep);
         await painted();
@@ -212,22 +196,43 @@ for (const load of LOADS)
       }
       seen = await rest();
       fast.end = seen.first;
-      fast.endEmpty = seen.empty;
+      fast.endEmpty = Math.max(fast.endEmpty, seen.empty);
       fast.top = view.scrollTop;
       fast.parts = reached.size;
-      return { rowCount, slow, jumps: jumps.length, firstJumps: jumps.slice(0, 5), missed: missed.length, firstMissed: missed.slice(0, 5), fast };
-    }, [MOST_STEPS, FAST_STEP, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES] as const);
 
-    const said = JSON.stringify(scroll);
+      seen = await end();
+      const slow: ISlowPass = { start: seen.last, end: Number.NaN, steps: 0, unfilled: seen.empty > seam ? seen.first : -1, jumps: [], missed: [] };
+      const drawn = new Set(seen.drawn);
+      const lowest = rowCount - slowRows;
+      const size = view.clientHeight - overlap;
+      while (slow.steps < mostSteps && slow.unfilled < 0 && seen.first > lowest) {
+        const before = seen;
+        await step(size);
+        seen = await rest();
+        slow.steps++;
+        if (seen.empty > seam)
+          slow.unfilled = seen.first;
+        seen.drawn.forEach(t => drawn.add(t));
+        const moves = [...seen.tops].filter(([index]) => before.tops.has(index)).map(([index, top]) => top - (before.tops.get(index) ?? Number.NaN));
+        if (moves.length === 0 || moves.some(t => Math.abs(t - size) > seam))
+          slow.jumps.push(`step ${String(slow.steps)} of ${String(size)} px to row ${String(seen.first)} moved ${moves.map(t => t.toFixed(1)).join(", ")}`);
+      }
+      slow.end = seen.first;
+      slow.missed = Array.from({ length: slowRows }, (_, index) => lowest + index).filter(t => !drawn.has(t));
+      return { rowCount, fast, slow };
+    }, [MOST_STEPS, FAST_STEP, SLOW_ROWS, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES] as const);
+
+    const said = JSON.stringify({ ...scroll, slow: { ...scroll.slow, jumps: scroll.slow.jumps.slice(0, 5), missed: scroll.slow.missed.slice(0, 5) } });
     expect(scroll.rowCount, said).toBe(MESSAGES);
-    expect([scroll.slow.start, scroll.slow.end, scroll.slow.top], said).toEqual([MESSAGES - 1, 0, 0]);
-    expect(scroll.slow.unfilled, said).toBe(-1);
-    expect(scroll.missed, said).toBe(0);
-    expect(scroll.jumps, said).toBe(0);
     expect([scroll.fast.start, scroll.fast.end, scroll.fast.top, scroll.fast.parts], said).toEqual([MESSAGES - 1, 0, 0, PARTS]);
     expect(scroll.fast.back, said).toBeLessThanOrEqual(0);
     expect(scroll.fast.rises, said).toBe(0);
     expect(Math.max(scroll.fast.halfEmpty, scroll.fast.endEmpty), said).toBeLessThanOrEqual(SEAM);
+    expect(scroll.slow.start, said).toBe(MESSAGES - 1);
+    expect(scroll.slow.unfilled, said).toBe(-1);
+    expect(scroll.slow.end, said).toBeLessThanOrEqual(MESSAGES - SLOW_ROWS);
+    expect(scroll.slow.missed.length, said).toBe(0);
+    expect(scroll.slow.jumps.length, said).toBe(0);
 
     expect(app.unexpectedFailures).toEqual([]);
   });

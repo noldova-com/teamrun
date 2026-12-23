@@ -38,7 +38,7 @@ import {
   WaitingHandle,
   WorkItem
 } from "@noldova/desktop.runtime";
-import { FakeAppUpdates, FakeModuleTrash, FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+import { FakeAppUpdates, FakeModuleDailyBackup, FakeModuleTrash, FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { CenterPermissionsContext } from "./center-permissions-context.fixture.js";
@@ -72,6 +72,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   public beganWork: number = 0;
   public readonly shares: { readonly file: string; readonly request: RequestContext; readonly options: IFileShareOptions | undefined }[] = [];
   public readonly granted: GrantedFiles = new GrantedFiles();
+  public readonly dailyBackup: FakeModuleDailyBackup = new FakeModuleDailyBackup();
   public readonly trash: FakeModuleTrash = new FakeModuleTrash();
   public readonly updates: FakeAppUpdates = RecordingPartContext.updatesWithNone();
   public readonly saved: Map<string, string> = new Map();

@@ -1120,6 +1120,7 @@ export class HistoryMessageComponent implements OnInit {
       titles.forEach((_, key) => this.shownSteps.add(key));
       this.stepFrame.update(t => t + 1);
     });
+    effect(() => this.letGoOfEarlierReplies());
     effect(() => {
       this.hasStepLine();
       this.isGroupActive();
@@ -1722,6 +1723,13 @@ export class HistoryMessageComponent implements OnInit {
     const images = this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot)] : [];
     const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
     return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
+  }
+
+  private letGoOfEarlierReplies(): void {
+    this.lineCarrier();
+    this.lineRow();
+    this.groupLive();
+    this.liveCall();
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {

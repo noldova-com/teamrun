@@ -82,6 +82,7 @@ test("a folder's checkpoint watcher stops when its only chat is deleted, moves a
   await expect.poll(() => app.runtimeProcessesRunning(WATCHER).length, TeamRunApp.pollOf(30_000)).toBe(1);
   await Watched.attachAsync(app, page, "Delta", 2);
   await Watched.chooseAsync(page, "Delta", "Detach the folder");
+  await page.getByRole("dialog", { name: "Detach the folder from this chat?" }).getByRole("button", { name: "Detach", exact: true }).click({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: /^Works in the attached folder / })).toBeHidden({ timeout: 60_000 });
   await expect.poll(() => app.runtimeProcessesRunning(WATCHER).length, TeamRunApp.pollOf(30_000)).toBe(1);
 

@@ -13,19 +13,25 @@ export class ReplyEvidence {
   public readonly isComplete: boolean;
   public readonly refusal: string | null;
   public readonly isIgnoreChecked: boolean;
+  public readonly foundFiles: number;
+  public readonly isWatched: boolean;
 
-  private constructor(changes: readonly WorkingTreeChange[], isComplete: boolean, refusal: string | null, isIgnoreChecked: boolean) {
+  private constructor(changes: readonly WorkingTreeChange[], isComplete: boolean, refusal: string | null, isIgnoreChecked: boolean, foundFiles: number,
+    isWatched: boolean) {
     this.changes = changes;
     this.isComplete = isComplete;
     this.refusal = refusal;
     this.isIgnoreChecked = isIgnoreChecked;
+    this.foundFiles = foundFiles;
+    this.isWatched = isWatched;
   }
 
-  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean): ReplyEvidence {
-    return new ReplyEvidence(changes, isComplete, null, isIgnoreChecked);
+  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean, foundFiles: number,
+    isWatched: boolean): ReplyEvidence {
+    return new ReplyEvidence(changes, isComplete, null, isIgnoreChecked, foundFiles, isWatched);
   }
 
   public static refused(refusal: string): ReplyEvidence {
-    return new ReplyEvidence([], true, refusal, true);
+    return new ReplyEvidence([], true, refusal, true, 0, false);
   }
 }

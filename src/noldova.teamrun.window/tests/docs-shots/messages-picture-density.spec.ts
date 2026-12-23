@@ -82,7 +82,7 @@ describe("the messages page's docs shot of a screenshot at its real size", () =>
         : [OrganizationChats.bob, OrganizationChats.alice].map(u => u.toJson()))
       .answer(MethodName.OrganizationList, () => [OrganizationChats.organization.toJson()])
       .answer(MethodName.ApprovalList, () => [])
-      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite").toJson())
+      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite", "/home/ada").toJson())
       .answer(MethodName.WrittenImageRead, () => new AttachmentContent("visitors.png", "image/png", 4, DensePicture.png(canvas, 144)).toJson())
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
       .answer(MethodName.MessagePage, () => SampleData.page([asked, replied], false, false).toJson());

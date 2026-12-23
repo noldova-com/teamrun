@@ -2032,7 +2032,7 @@ describe("HistoryComponent", () => {
       await feed.store().attachFolder("c3", "/work/site");
       await Wait.until(() => expect(rows.openFolderButton()).toBeNull());
       expect(feed.element().querySelector(".nol-teamrun-history-empty-text")?.textContent?.trim()).toBe(Resources.emptyHistoryText);
-      await feed.store().detachFolder("c3");
+      await feed.store().detachFolder("c3", "/work/site");
       await Wait.until(() => expect(rows.openFolderButton()).not.toBeNull());
 
       Required.of(rows.openFolderButton()).click();
