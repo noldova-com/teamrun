@@ -73,19 +73,24 @@ describe("HeldPageClock", () => {
     check(60);
     check(60);
     const error = new Error("Not yet.");
-    clock.explain(error);
+    const explained = clock.explain(error);
 
-    expect([clock.hasPassed(121), clock.hasPassed(120), error.message]).toEqual([false, true, "Not yet."]);
+    expect([clock.hasPassed(121), clock.hasPassed(120), explained === error, error.message]).toEqual([false, true, true, "Not yet."]);
   });
 
-  it("adds the time the page was held to the check's own error, also when its message is read-only", () => {
+  it("adds the time the page was held to the check's own error, or to a new one with that error as its cause when its message is read-only", () => {
     page.pass(400);
     check();
     page.pass(300);
-    const errors = [new Error("Not yet."), new DOMException("Not there.")];
-    for (const error of errors)
-      clock.explain(error);
+    const error = new Error("Not yet.");
+    const readOnly = new DOMException("Not there.");
+    const held = "\nThe page was held for 700 ms of this wait.";
 
-    expect(errors.map(t => t.message)).toEqual(["Not yet.\nThe page was held for 700 ms of this wait.", "Not there.\nThe page was held for 700 ms of this wait."]);
+    const explained = [clock.explain(error), clock.explain(readOnly)];
+
+    expect(explained[0]).toBe(error);
+    expect(error.message).toBe(`Not yet.${held}`);
+    expect(explained[1]).toEqual(new Error(`Not there.${held}`, { cause: readOnly }));
+    expect(readOnly.message).toBe("Not there.");
   });
 });

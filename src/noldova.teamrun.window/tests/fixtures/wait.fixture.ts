@@ -41,8 +41,7 @@ export class Wait {
       return end();
     }
     catch (error: unknown) {
-      clock.explain(error);
-      throw error;
+      throw clock.explain(error);
     }
     finally {
       clock.stop();

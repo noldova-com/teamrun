@@ -48,10 +48,15 @@ export class HeldPageClock {
     return this.drawnHolds >= this.awaitedHold;
   }
 
-  public explain(error: unknown): void {
+  public explain(error: unknown): unknown {
     this.tick();
-    if (this.held > 0 && error instanceof Error)
-      Reflect.defineProperty(error, "message", { configurable: true, writable: true, value: `${error.message}\nThe page was held for ${Math.round(this.held)} ms of this wait.` });
+    if (this.held === 0 || !(error instanceof Error))
+      return error;
+    const message = `${error.message}\nThe page was held for ${Math.round(this.held)} ms of this wait.`;
+    if (error instanceof DOMException)
+      return new Error(message, { cause: error });
+    error.message = message;
+    return error;
   }
 
   private tick(): void {
