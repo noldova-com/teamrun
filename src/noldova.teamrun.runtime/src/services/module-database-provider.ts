@@ -9,19 +9,23 @@
 import type { IModuleDatabase } from "@noldova/desktop.runtime";
 import type { DataSource } from "@noldova/context.data";
 import { SqlProvider } from "@noldova/context.data.sql";
+import { NodeTimer } from "@noldova/teamrun.core";
 
+import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseConnection } from "./module-database-connection.js";
 
 export class ModuleDatabaseProvider extends SqlProvider {
   private readonly database: IModuleDatabase;
+  private readonly waits: DiskWaits;
 
-  public constructor(database: IModuleDatabase) {
+  public constructor(database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer())) {
     super();
 
     this.database = database;
+    this.waits = waits;
   }
 
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection {
-    return new ModuleDatabaseConnection(dataSource, this.database);
+    return new ModuleDatabaseConnection(dataSource, this.database, this.waits);
   }
 }

@@ -595,6 +595,8 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly noticesField: string = "notices";
+  public static readonly isSendingField: string = "isSending";
+  public static readonly unsentOnlyField: string = "unsentOnly";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";
   public static readonly chatStartedField: string = "chatStarted";
@@ -745,6 +747,9 @@ export class Resources {
   public static readonly maximumListedCommand: number = 4096;
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
+  public static readonly wholeStepFields: readonly string[] = [Resources.titleField, Resources.commandField, Resources.shellCommandField, Resources.dataField,
+    Resources.pathField, Resources.kindField, Resources.filePathField, Resources.notebookPathField, Resources.scratchRootField, Resources.toolUseIdField];
+  public static readonly ownToolPrefix: string = "teamrun_";
   public static readonly commandCutField: string = "commandCut";
   public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";

@@ -28,11 +28,13 @@ import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
 import { RanCommand } from "../../../fixtures/ran-command.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture";
@@ -616,6 +618,21 @@ describe("WorkViewComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("keeps the kit's row height, corners and gap in a wide panel, for a group's header, its pull requests and the uncommitted changes", async () => {
+      const shown = await showAsync();
+      shown.element.style.width = "70rem";
+      await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+      await Wait.until(() => expect(shown.element.querySelectorAll(".repositories > li")).toHaveLength(1));
+      const rows = [...PartReads.one(shown.element, ".group[aria-label=\"First\"]").querySelectorAll(".rows > li")];
+      const [first, second] = [Listed.at(rows, 0), Listed.at(rows, 1)];
+
+      for (const row of [headOf(shown, "First"), first, second, PartReads.one(shown.element, ".repositories > li")])
+        RowSize.expectHeight(row);
+      RowSize.expectCorners(headOf(shown, "First"));
+      RowSize.expectGap(headOf(shown, "First"), first);
+      RowSize.expectGap(first, second);
+    });
 
     it("puts a chat's sign in the place of a teammate's avatar, as wide, centred on its line and muted, or in the text's colour when forced", async () => {
       const shown = await showAsync();

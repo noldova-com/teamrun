@@ -8,6 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -24,8 +25,10 @@ import { AccessibilityFixture } from "../../../../fixtures/accessibility.fixture
 import { EmulatedMediaFixture } from "../../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../../fixtures/fake-window-part-context.fixture";
 import { FixedPagesClock } from "../../../../fixtures/fixed-pages-clock.fixture";
+import { Listed } from "../../../../fixtures/listed.fixture";
 import { PartReadError } from "../../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../../fixtures/part-reads.fixture";
+import { RowSize } from "../../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../../../fixtures/sample-pages.fixture";
 import { Wait } from "../../../../fixtures/wait.fixture";
@@ -83,6 +86,21 @@ describe("PagesViewComponent", () => {
       ["v1 · Made by Opus · just now", "v3 · Made by Opus · Edited by Sol · 2 min ago", "v2 · Made by Opus · Edited by Opus · 1 h ago"]]);
     expect(rows().map(t => t.getAttribute("aria-label"))).toEqual(["Launch checklist, v1 · Made by Opus · just now",
       "Onboarding options, v3 · Made by Opus · Edited by Sol · 2 min ago", "Welcome email, three tones, v2 · Made by Opus · Edited by Opus · 1 h ago"]);
+  });
+
+  it("stands its pages the kit's row gap apart with the row's corners, each as high as its two lines need", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await create();
+    const pages = [...element().querySelectorAll(".row")];
+
+    expect(pages).toHaveLength(3);
+    for (const [index, page] of pages.entries()) {
+      RowSize.expectCorners(page);
+      expect(page.getBoundingClientRect().height).toBeGreaterThan(AppearanceFixture.measureLook("row-height"));
+      if (index > 0)
+        RowSize.expectGap(Listed.at(pages, index - 1), page);
+    }
   });
 
   it("adds a page a teammate shows, and moves an edited one first", async () => {
@@ -223,7 +241,7 @@ describe("PagesViewComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("in a 16rem panel, insets the rows 0.375rem from its sides and stacks them with no gap, pads them 0.5rem by 0.75rem with two 18 px lines, tops their icons beside the text 0.625rem away, and cuts long titles with an ellipsis",
+    it("in a 16rem panel, insets the rows 0.375rem from its sides and stacks them the rows' gap apart, pads them 0.5rem by 0.75rem with two 18 px lines, tops their icons beside the text 0.625rem away, and cuts long titles with an ellipsis",
       async () => {
         await create([SamplePages.page("p1", `Launch checklist ${"a".repeat(80)}`), options]);
         element().style.width = "16rem";
@@ -245,7 +263,7 @@ describe("PagesViewComponent", () => {
         for (const view of rows())
           AppearanceFixture.expectPixels(box(view).height, 2 * AppearanceFixture.measureLook("space-2") + 2 * AppearanceFixture.measureLook("line-panel"));
         AppearanceFixture.expectPixels(box(element().querySelector(".row")).left, host.left + inline);
-        AppearanceFixture.expectPixels(box(rows()[1] ?? null).top - box(rows()[0] ?? null).bottom, 0);
+        RowSize.expectGap(PartReads.elementOf(rows()[0] ?? null), PartReads.elementOf(rows()[1] ?? null));
         AppearanceFixture.expectTruncates(PartReads.elementOf(element().querySelector(".title")));
         AppearanceFixture.expectPixels(box(element().querySelector(".rows")).right, host.right - inline);
       });

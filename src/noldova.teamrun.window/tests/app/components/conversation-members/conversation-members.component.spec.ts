@@ -1626,10 +1626,10 @@ describe("ConversationMembersComponent", () => {
     });
 
     for (const mode of [ThemeMode.Light, ThemeMode.Dark])
-      it(`keeps a quarter rem of its row above and below each avatar in Add's menu, so neighbouring avatars stand apart, in ${mode} mode`, async () => {
+      it(`keeps each avatar in Add's menu inside its row, at least the kit's row gap from the next one, in ${mode} mode`, async () => {
         AppearanceFixture.apply(theme, mode);
         await create(() => data.teammates.push(data.reviewer));
-        const space = AppearanceFixture.measureLook("space-1");
+        const gap = AppearanceFixture.measureLook("row-gap");
 
         addButton().click();
         await settle();
@@ -1639,11 +1639,11 @@ describe("ConversationMembersComponent", () => {
         expect(rows.map(labelOf)).toEqual(["Bob", "Code Reviewer", Resources.formatUnavailable("Offline")]);
         for (const [index, row] of rows.entries()) {
           const box = row.getBoundingClientRect();
-          expect(avatars[index]!.top - box.top).toBeGreaterThanOrEqual(space - 0.5);
-          expect(box.bottom - avatars[index]!.bottom).toBeGreaterThanOrEqual(space - 0.5);
+          expect(avatars[index]!.top - box.top).toBeGreaterThanOrEqual(gap / 2 - 1 / 32);
+          expect(box.bottom - avatars[index]!.bottom).toBeGreaterThanOrEqual(gap / 2 - 1 / 32);
         }
         for (const [index, avatar] of avatars.slice(1).entries())
-          expect(avatar.top - avatars[index]!.bottom).toBeGreaterThanOrEqual(space * 2 - 0.5);
+          expect(avatar.top - avatars[index]!.bottom).toBeGreaterThanOrEqual(gap - 1 / 32);
       });
   });
 

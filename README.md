@@ -859,6 +859,7 @@ A row that names a call after the file, as "`file`, only `call`", lets that file
 
 | Test file | Why it pauses |
 |---|---|
+| `src/noldova.teamrun.core/tests/services/programs/program-output.test.ts`, only `setTimeout(() => flood.end(), 1)` | The timer is what the test checks: it must run while a flood of output goes on, and it ends the flood. |
 | `src/noldova.teamrun.providers/tests/fixtures/fake-claude.fixture.ts` | When a test tells it to hang, the fake Claude Code stays alive for at most a minute, so the test can time out against it. |
 | `src/noldova.teamrun.providers/tests/fixtures/fake-codex-app-server.fixture.ts` | When a test tells it to, the fake app-server stays alive for at most a minute after its input closes, so the test reaches the stop grace; or it answers a turn's start late, so the test can interrupt first; or it holds a `--version` read until the test releases it, for at most a minute; or it holds `initialize` unanswered, for at most a minute, until the adapter stops it; or it ends a background task 20 ms after listing it, so the command outlives its turn. |
 | `src/noldova.teamrun.providers/tests/fixtures/wait.fixture.ts` | Between bounded checks of a condition, and in `delay`, which the delta stream test uses to show that a flushed stream reports nothing more, the Copilot adapter test to show that an unanswered session delete logs nothing before its grace elapses on its timer, the Pi auth file test to show that a change waits while Pi's lock is held, and the Pi API keys test to show that closing waits for a release and a drop under way. |
@@ -876,6 +877,12 @@ The check reads each test file with the TypeScript parser and treats these as fi
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
 
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
+Its limit, a second unless the test sets another, counts only the time in which the page runs: a gap between two timer turns counts for 20 ms at most, so a task that holds the page doesn't use the wait up (#2252).
+The time of the wait's own checks counts in full.
+After a gap over 50 ms, the page also gets a frame and a turn before the wait may give up, so what the page does right after the hold still passes.
+A wait that fails says in its message how long the page was held, so a real freeze still shows.
+It ends after 10 seconds at the latest, or 2 seconds past a limit over 8 seconds, so with the limits up to 10 seconds it always ends before a test's default 15 seconds.
+A test that measures how fast something appears reads the clock itself and never takes `Wait.until`'s limit for it.
 One test waits its whole second on purpose: the history spec's "waits out a chat's late measurements frame by frame…" expects a `Wait.until` to give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late; nothing else changes the rows while they are held, so load doesn't change its outcome.
 The check doesn't count that wait as a fixed pause, so the table above doesn't list the file.
 `Wait.changed`, from the same fixture, checks again on each change in the document instead, and fails with the check's own error after 10 seconds; the composer spec waits with it for a picked image, whose `FileReader` the browser doesn't order against timers.

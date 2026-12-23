@@ -258,6 +258,10 @@
   min-width: 0;
 }
 
+.nol-teamrun-shared-mcp-providers {
+  gap: var(--nol-row-gap);
+}
+
 .nol-teamrun-mcp-details-name {
   font-size: var(--nol-text-title);
   line-height: var(--nol-line-title);
@@ -296,7 +300,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--nol-row-height);
   column-gap: var(--nol-space-2);
 }
 

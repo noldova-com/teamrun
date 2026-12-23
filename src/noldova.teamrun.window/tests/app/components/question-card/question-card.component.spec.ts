@@ -405,8 +405,8 @@ describe("QuestionCardComponent", () => {
         AppearanceFixture.expectPixels(element.getBoundingClientRect().left, start);
         AppearanceFixture.expectPixels(element.getBoundingClientRect().right, end);
       }
-      AppearanceFixture.expectPixels(second!.top, first!.bottom);
-      AppearanceFixture.expectPixels(fourth!.top, third!.bottom);
+      AppearanceFixture.expectPixels(second!.top - first!.bottom, AppearanceFixture.measureLook("row-gap"));
+      AppearanceFixture.expectPixels(fourth!.top - third!.bottom, AppearanceFixture.measureLook("row-gap"));
       AppearanceFixture.expectPixels(submit().getBoundingClientRect().left, start);
       AppearanceFixture.expectPixels(skip().getBoundingClientRect().left - submit().getBoundingClientRect().right, AppearanceFixture.measureLook("space-2"));
       AppearanceFixture.expectPixels(host.bottom - submit().getBoundingClientRect().bottom, inset);

@@ -16,6 +16,7 @@ import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, Ap
   TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 
@@ -310,6 +311,99 @@ export class ReplyOrderTests {
     Assert.areEqual("first,bob,b2", during);
     Assert.areEqual("ada:Queue,both:Queue,behind:Queue", waiting);
     Assert.areEqual("first,bob,b2,ada,both,both,behind,a1", order);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async sendsAMessageTheFullDiskKeptOutOnceItWorksWhileAnotherTeammateStillWaitsForAnAnswer(isUnreadable: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyOrderTests.accept]);
+    const reply = Listed.at((await chat.startAsync("first")).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    host.adapter.approvalAsk = null;
+    const insertAsync = host.messages.insertAsync.bind(host.messages);
+    const findAsync = host.chats.findAsync.bind(host.chats);
+    let isFull = true;
+    let tries = 0;
+    host.messages.insertAsync = async (message, transaction) => {
+      if (isFull) {
+        tries += 1;
+        ChangeSignal.notify();
+        throw Object.assign(new Error("The disk is full"), { errcode: 13 });
+      }
+      await insertAsync(message, transaction);
+    };
+
+    await chat.writeAsync("bob", MessageDelivery.Queue, [chat.bob]);
+    await host.until("the first try", () => tries === 1);
+    await chat.goOnAsync();
+    const first = [tries, host.timer.pendingWithin(Resources.sendUndoPause)].join();
+    if (isUnreadable)
+      host.chats.findAsync = () => {
+        host.chats.findAsync = findAsync;
+        tries += 1;
+        ChangeSignal.notify();
+        return Promise.reject(Object.assign(new Error("The disk can't be read"), { errcode: 10 }));
+      };
+    host.timer.advance(Resources.sendUndoPause);
+    await host.until("the second try", () => tries === 2);
+    await chat.goOnAsync();
+    const second = [tries, host.timer.pendingWithin(Resources.sendUndoPause)].join();
+    const waiting = await chat.waitingAsync();
+    isFull = false;
+    host.timer.advance(Resources.sendUndoPause);
+    await chat.startedAsync("bob");
+    await host.until("the end of Bob's reply", async () => (await chat.replyToAsync("bob")).status === MessageStatus.Completed);
+    host.timer.advance(Resources.sendUndoPause);
+    await chat.goOnAsync();
+    const during = chat.order().join();
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    const order = await chat.endsAsync(2);
+
+    Assert.areEqual("1,1", first);
+    Assert.areEqual("2,1", second);
+    Assert.areEqual("bob:Queue", waiting);
+    Assert.areEqual("first,bob", during);
+    Assert.areEqual("first,bob", order);
+    Assert.areEqual(0, host.timer.pendingWithin(Resources.sendUndoPause));
+  }
+
+  @TestMethod
+  public async sendsAMessageTheFullDiskKeptOutOnceWhenTheOtherTeammateIsAnsweredBeforeTheNextTry(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyOrderTests.accept]);
+    const reply = Listed.at((await chat.startAsync("first")).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    host.adapter.approvalAsk = null;
+    const insertAsync = host.messages.insertAsync.bind(host.messages);
+    let tries = 0;
+    host.messages.insertAsync = () => {
+      host.messages.insertAsync = insertAsync;
+      tries += 1;
+      ChangeSignal.notify();
+      return Promise.reject(Object.assign(new Error("The disk is full"), { errcode: 13 }));
+    };
+    await chat.writeAsync("bob", MessageDelivery.Queue, [chat.bob]);
+    await host.until("the first try", () => tries === 1);
+    await chat.goOnAsync();
+
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+    const before = [chat.order().join(), await chat.waitingAsync()].join("|");
+    host.timer.advance(Resources.sendUndoPause);
+    const order = await chat.endsAsync(2);
+
+    Assert.areEqual("first|bob:Queue", before);
+    Assert.areEqual("first,bob", order);
+    Assert.areEqual("", await chat.waitingAsync());
+    Assert.areEqual(0, host.timer.pendingWithin(Resources.sendUndoPause));
   }
 
   @TestMethod

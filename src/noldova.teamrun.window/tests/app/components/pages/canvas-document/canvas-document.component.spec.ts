@@ -12,11 +12,15 @@ import "@noldova/context.core";
 import { WebViewEventKind } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { CanvasView, PageRequest } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 
 import { CanvasTab } from "../../../../fixtures/canvas-tab.fixture";
 import { DeferredResponse } from "../../../../fixtures/deferred-response.fixture";
 import { PartReads } from "../../../../fixtures/part-reads.fixture";
 import { PagesWindow, PagesWindowContext } from "../../../../fixtures/pages-window.fixture";
+import { RowSize } from "../../../../fixtures/row-size.fixture";
 import { Wait } from "../../../../fixtures/wait.fixture";
 
 describe("CanvasDocumentComponent", () => {
@@ -42,6 +46,16 @@ describe("CanvasDocumentComponent", () => {
     expect(context.updates.map(t => [t.name, t.instance, t.update.title])).toEqual([["teamrun.canvas", PagesWindow.canvasId, "Sign-up flows"]]);
     await Wait.until(() => expect(tab.view.isShown).toBe(true));
     expect(tab.view.host).toBe(tab.element.querySelector(".nol-teamrun-canvas-view"));
+  });
+
+  it("draws the canvas's title in the toolbar at the kit's row height with the row's corners", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    const tab = await CanvasTab.openAsync(context);
+    const title = PartReads.one(tab.element, ".nol-teamrun-canvas-title");
+
+    RowSize.expectHeight(title);
+    RowSize.expectCorners(title);
   });
 
   it("reloads its stage in place when the canvas changes, and leaves it for another page's change or what isn't a page", async () => {

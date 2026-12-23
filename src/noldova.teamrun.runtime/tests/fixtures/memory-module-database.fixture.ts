@@ -10,6 +10,8 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementRe
 
 import type { IModuleDatabase, Migration } from "@noldova/desktop.runtime";
 
+import { MemoryBackgroundSaves } from "./memory-background-saves.fixture.js";
+
 class StatementWaiter {
   public readonly statement: string;
   public readonly resolve: () => void;
@@ -24,6 +26,7 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
   private readonly connection: DatabaseSync;
 
   public readonly statements: string[] = [];
+  public readonly backgroundSaves: MemoryBackgroundSaves = new MemoryBackgroundSaves(() => this.connection.isTransaction);
   private readonly waiters: StatementWaiter[] = [];
   private readonly emptyWaiters: StatementWaiter[] = [];
   public failsCommit: boolean = false;
