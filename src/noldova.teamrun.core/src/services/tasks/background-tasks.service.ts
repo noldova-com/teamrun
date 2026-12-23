@@ -161,11 +161,10 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     await this.loadAsync(params.chatId);
     const finished = [...this.tasks.values()].filter(t => t.chatId === params.chatId && Object.isNull(t.subAgentId)
       && !Object.isNull(t.endedAt) && t.endedAt <= params.endedAt);
-    for (const task of finished)
-      this.tasks.delete(task.id);
     await this.saved?.deleteAsync(finished.map(t => t.id));
-    const cleared = new BackgroundTasksClearedPayload(params.chatId, params.endedAt, finished.length);
-    if (finished.length > 0)
+    const count = finished.filter(t => this.tasks.delete(t.id)).length;
+    const cleared = new BackgroundTasksClearedPayload(params.chatId, params.endedAt, count);
+    if (count > 0)
       this.events.publish(new Event(EventName.BackgroundTasksCleared, cleared.toJson()));
     return cleared;
   }
