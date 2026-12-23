@@ -250,6 +250,7 @@ describe("BackgroundTasksViewComponent", () => {
     }
     AppearanceFixture.expectPixels(second.getBoundingClientRect().top, first.getBoundingClientRect().bottom);
     AppearanceFixture.expectPixels(first.getBoundingClientRect().top - one(".tasks-running .tasks-header").getBoundingClientRect().bottom, gap / 2);
+    RowSize.expectGapAnswers(toggle(), one(".tasks-finished .task"));
   });
 
   it("shows each task's time short, with tabular digits, and counts a running task's time up each second", async () => {

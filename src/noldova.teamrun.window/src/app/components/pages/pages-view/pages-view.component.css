@@ -60,6 +60,14 @@
   cursor: pointer;
 }
 
+.row:not(:last-child) .row-open::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
+}
+
 .row-open:is(:focus-visible, [data-nol-state="Focus"]) {
   outline: var(--nol-border-width) solid var(--nol-accent);
   outline-offset: calc(var(--nol-border-width) * -1);

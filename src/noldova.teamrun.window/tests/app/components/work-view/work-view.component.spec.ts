@@ -10,7 +10,7 @@ import { type Signal, signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostReference, HostSignIn, PullRequestHeadsQuery,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { DiffTotals, GitChanged, GitDiffParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
+import { DiffTotals, GitChanged, GitDiffParams, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
   PushedRepository, Teammate, TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
@@ -632,6 +632,21 @@ describe("WorkViewComponent", () => {
       RowSize.expectCorners(headOf(shown, "First"));
       RowSize.expectGap(headOf(shown, "First"), first);
       RowSize.expectGap(first, second);
+    });
+
+    it.each(["20rem", "70rem"])("stands two repositories with uncommitted changes the kit's row gap apart, each at its row height, in a panel of %s", async width => {
+      const folders = [folder, `${folder}-docs`];
+      context.answerModule("git.scanRepositories", t => new GitRepositoryScan(ScanEnd.Repository, [GitFolderParams.fromJson(t).folder]).toJson())
+        .answerModule("git.diffTotals", () => totals.toJson())
+        .answer(MethodName.ChatWrittenFolders, () => new ChatWrittenFolders(folders).toJson());
+      const shown = await showAsync();
+      shown.element.style.width = width;
+      await Wait.until(() => expect(shown.element.querySelectorAll(".repositories > li .totals")).toHaveLength(2));
+      const rows = [...shown.element.querySelectorAll(".repositories > li")];
+
+      for (const row of rows)
+        RowSize.expectHeight(row);
+      RowSize.expectGap(Listed.at(rows, 0), Listed.at(rows, 1));
     });
 
     it("puts a chat's sign in the place of a teammate's avatar, as wide, centred on its line and muted, or in the text's colour when forced", async () => {

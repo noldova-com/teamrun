@@ -91,7 +91,16 @@
 }
 
 .nol-teamrun-action {
+  position: relative;
   gap: var(--nol-space-2);
+}
+
+.nol-teamrun-action::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
 }
 
 .nol-teamrun-drop-list .nol-teamrun-row,

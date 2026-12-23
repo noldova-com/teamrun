@@ -103,6 +103,25 @@ describe("PagesViewComponent", () => {
     }
   });
 
+  it("opens one page with a click between two pages, and keeps each More in reach", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await create();
+    const [first, second, third] = [Listed.at(rows(), 0), Listed.at(rows(), 1), Listed.at(rows(), 2)];
+
+    RowSize.expectGapAnswers(first, second);
+    RowSize.expectGapAnswers(second, third);
+    for (const more of element().querySelectorAll(".row-more")) {
+      const box = more.getBoundingClientRect();
+      expect(more.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 1))).toBe(true);
+    }
+    const box = first.getBoundingClientRect();
+    PartReads.elementOf(document.elementFromPoint(box.left + box.width / 2, (box.bottom + second.getBoundingClientRect().top) / 2)).click();
+    await fixture.whenStable();
+
+    expect(context.openedDocuments.map(t => t.instance)).toEqual([expect.stringMatching(/^p[12]$/)]);
+  });
+
   it("adds a page a teammate shows, and moves an edited one first", async () => {
     await create();
 

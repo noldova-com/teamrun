@@ -1037,6 +1037,8 @@ describe("ActivityBlockComponent", () => {
         if (index > 0)
           RowSize.expectGap(rows[index - 1]!, row);
       }
+      for (const [index, row] of rows.slice(1).entries())
+        RowSize.expectGapAnswers(rows[index]!, row);
       AppearanceFixture.expectPixels(box(element.querySelector(".summary")!).top - box(element).top, space(2));
       AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2));
       const command = rows[1]!.querySelector(".step-title")!;
