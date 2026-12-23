@@ -246,12 +246,21 @@ In an unrestricted mode, which asks for nothing, the command starts without a ca
 When you change that mode to one that asks before the command has started, the command doesn't start.
 A read-only mode, and Plan first before you approve the plan, start none.
 
-The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
-A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
+The **Background tasks** panel lists the chat's tasks under **Running**, with **Finished** below it.
+Finished starts folded and shows how many tasks ended; open it for the newest ten, and choose **Show more** at its end for ten more.
+A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it.
 A task with no description is named by its command.
-Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
+Choose a task to open its command and its output, each with a copy button and its own scrolling when it's long.
+An open output starts at its end and follows new lines until you scroll up.
 
-![The Background tasks panel: npm run build under Finished, and under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command](/screenshots/approving-background-tasks.png)
+Each running task has a **Stop** at its end.
+Once it ends, a sign takes Stop's place: a green check for Worked, a red exclamation mark for Failed or a gray dash for Stopped.
+
+**Delete finished tasks**, the trash can beside Finished, asks first, then permanently deletes the chat's finished tasks and their output.
+Running tasks and the chat's messages stay.
+To hide finished tasks and keep them, turn off **Show finished tasks** in Settings › TeamRun › Chat details.
+
+![The Background tasks panel: under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command, and below them npm run build under Finished, with a green check](/screenshots/approving-background-tasks.png)
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
@@ -261,7 +270,7 @@ The count stands at the end of the row while the reply works and stays there onc
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
-When the last one ended just before you chose the count, the panel opens it under **Finished**.
+When the last one ended just before you chose the count, the panel shows it under **Finished**, unless **Show finished tasks** is off.
 
 ![A question, then a finished reply whose name row shows its time, how long it has been working, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
 
@@ -295,7 +304,7 @@ On Claude Code, Codex, Grok and Local models, a command that holds up a reply sh
 
 ![A running npm run dev step with Move to background at its end](/screenshots/approving-move.png)
 
-It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
+It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last under **Running** in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 Codex waits on a command without saying so, so once it has checked on a running command, the button shows after the reply has been quiet for 5 seconds.
 While another of Codex's tools runs beside the command, the reply carries on once that tool ends.
