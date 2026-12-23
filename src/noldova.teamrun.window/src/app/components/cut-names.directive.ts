@@ -50,7 +50,7 @@ export class CutNamesDirective implements ICutLine {
     if (!this.hasTime())
       this.putBelow(false);
     const heading = this.host.closest(Resources.headingSelector);
-    for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
+    for (const attribute of [Resources.timeWrappedAttribute, Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.removeAttribute(attribute);
     heading?.querySelectorAll<HTMLElement>(Resources.workerWordsSelector).forEach(t => t.style.removeProperty("max-width"));
     this.texts().slice(0, 1).forEach(t => this.writeText(t));
@@ -90,16 +90,18 @@ export class CutNamesDirective implements ICutLine {
 
   private cutWords(): void {
     this.cutAt = this.host.closest(Resources.cutNamesRowSelector)?.getBoundingClientRect() ?? this.cutAt;
+    const heading = this.host.closest(Resources.headingSelector);
     for (const text of this.texts().slice(1)) {
       if (!CutNamesDirective.isCut(this.host))
         break;
       this.writeText(text);
     }
-    const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.toggleAttribute(attribute, [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => CutNamesDirective.isCut(t)));
     const workers = [heading].filter(t => !Object.isNull(t)).flatMap(t => [...t.querySelectorAll<HTMLElement>(Resources.workerWordsSelector)]);
     workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
+    if (!Object.isNull(heading) && !Object.isNull(heading.nextElementSibling))
+      heading.toggleAttribute(Resources.timeWrappedAttribute, heading.nextElementSibling.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom - 1);
   }
 
   private writeText(text: string): void {
