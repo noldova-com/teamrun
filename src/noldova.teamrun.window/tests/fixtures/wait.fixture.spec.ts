@@ -9,6 +9,73 @@
 import { Wait } from "./wait.fixture";
 
 describe("Wait", () => {
+  const hold = (duration: number): void => {
+    const end = performance.now() + duration;
+    while (performance.now() < end)
+      document.body.getBoundingClientRect();
+  };
+
+  describe("until", () => {
+    it("doesn't count the time the page is held, so what it shows a few frames later still passes", async () => {
+      let shown = "";
+      const showAfter = (frames: number): void => {
+        if (frames === 0)
+          shown = "Ready";
+        else
+          requestAnimationFrame(() => showAfter(frames - 1));
+      };
+      const waited = Wait.until(() => expect(shown).toBe("Ready"), { timeout: 500 });
+
+      hold(700);
+      showAfter(3);
+      await waited;
+
+      expect(shown).toBe("Ready");
+    });
+
+    it("gives the page a frame and a turn after a hold before it gives up, also when its bound has passed by then", async () => {
+      let shown = "";
+      const waited = Wait.until(() => expect(shown).toBe("Ready"), { timeout: 1 });
+
+      hold(400);
+      requestAnimationFrame(() => setTimeout(() => shown = "Ready"));
+      await waited;
+
+      expect(shown).toBe("Ready");
+    });
+
+    it("says in its failure how long the page was held", async () => {
+      const failureOf = (work: Promise<unknown>): Promise<string> => work.then(() => "It passed.", (t: unknown) => t instanceof Error ? t.message : String(t));
+      const waited = failureOf(Wait.until(() => {
+        throw new Error("Not yet.");
+      }, { timeout: 50 }));
+
+      hold(400);
+      const lines = (await waited).split("\n");
+      const held = Number(/^The page was held for (\d+) ms of this wait\.$/u.exec(lines[1] ?? "")?.[1]);
+
+      expect([lines[0], lines.length]).toEqual(["Not yet.", 2]);
+      expect(held).toBeGreaterThanOrEqual(400);
+    });
+
+    it("fails with the last error of its check once its bound passes, whether the check answers at once or later", async () => {
+      let checks = 0;
+      const start = performance.now();
+
+      await expect(Wait.until(() => {
+        throw new Error(`Check ${++checks}`);
+      }, { timeout: 50 })).rejects.toThrow("Check");
+      await expect(Wait.until(() => Promise.reject(new Error("Not yet")), { timeout: 50 })).rejects.toThrow("Not yet");
+
+      expect(checks).toBeGreaterThan(1);
+      expect(performance.now() - start).toBeGreaterThanOrEqual(100);
+    });
+
+    it("gives what its check gives, at once or later", async () => {
+      expect([await Wait.until(() => 3), await Wait.until(() => Promise.resolve(4))]).toEqual([3, 4]);
+    });
+  });
+
   describe("typed", () => {
     const words = "The tests are running.";
     let shown: string;
@@ -53,12 +120,6 @@ describe("Wait", () => {
       vi.useRealTimers();
       shown.remove();
     });
-
-    const hold = (duration: number): void => {
-      const end = performance.now() + duration;
-      while (performance.now() < end)
-        shown.getBoundingClientRect();
-    };
 
     it("takes what the page already shows, and leaves no timer", async () => {
       vi.useFakeTimers();

@@ -876,6 +876,10 @@ The check reads each test file with the TypeScript parser and treats these as fi
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
 
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
+Its limit, a second unless the test sets another, counts only the time in which the page runs: a gap between two timer turns counts for 20 ms at most, so a task that holds the page doesn't use the wait up (#2252).
+After a gap over 50 ms, the page also gets a frame and a turn before the wait may give up, so what the page does right after the hold still passes.
+A wait that fails says in its message how long the page was held, so a real freeze still shows, and it ends 10 seconds after its limit at the latest.
+A test that measures how fast something appears reads the clock itself and never takes `Wait.until`'s limit for it.
 One test waits its whole second on purpose: the history spec's "waits out a chat's late measurements frame by frame…" expects a `Wait.until` to give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late; nothing else changes the rows while they are held, so load doesn't change its outcome.
 The check doesn't count that wait as a fixed pause, so the table above doesn't list the file.
 `Wait.changed`, from the same fixture, checks again on each change in the document instead, and fails with the check's own error after 10 seconds; the composer spec waits with it for a picked image, whose `FileReader` the browser doesn't order against timers.
