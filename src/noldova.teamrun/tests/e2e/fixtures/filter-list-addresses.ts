@@ -9,15 +9,28 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import "@noldova/context.core";
+
 export class FilterListAddresses {
   private static readonly RESOURCES: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..",
     "app", "node_modules", "@noldova", "browser", "src", "resources.js");
-  private static readonly ADDRESS: RegExp = /new FilterSource\(\s*"[^"]+",\s*"(?<address>https:[^"]+)"/gu;
+  private static readonly LIST: RegExp = /filterSources\s*=\s*\[(?<entries>[^\]]*)\]/u;
+  private static readonly ENTRY: RegExp = /new FilterSource\(\s*"[^"]+",\s*"(?<address>https:[^"]+)"(?:,\s*(?:true|false))*\s*\)/gu;
 
   public static read(): readonly string[] {
-    const found = [...readFileSync(FilterListAddresses.RESOURCES, "utf8").matchAll(FilterListAddresses.ADDRESS)].flatMap(t => t.groups?.["address"] ?? []);
+    return FilterListAddresses.addressesIn(readFileSync(FilterListAddresses.RESOURCES, "utf8"));
+  }
+
+  public static addressesIn(source: string): readonly string[] {
+    const entries = FilterListAddresses.LIST.exec(source)?.groups?.["entries"];
+    if (Object.isUndefined(entries))
+      throw new Error("Browser's resources name no filter lists.");
+    const unread = entries.replace(FilterListAddresses.ENTRY, String.empty).replace(/^[\s,]+|[\s,]+$/gu, String.empty);
+    if (unread.length > 0)
+      throw new Error(`Browser's filter lists have an entry whose address can't be read: ${unread}`);
+    const found = [...entries.matchAll(FilterListAddresses.ENTRY)].flatMap(t => t.groups?.["address"] ?? []);
     if (found.length === 0)
-      throw new Error(`${FilterListAddresses.RESOURCES} names no filter list.`);
+      throw new Error("Browser's list of filter lists is empty.");
     return found;
   }
 }

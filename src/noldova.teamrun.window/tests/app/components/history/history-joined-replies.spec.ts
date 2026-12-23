@@ -9,21 +9,25 @@
 import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, AttachmentContent, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageAuthor,
-  MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, ReplyRetryingPayload, Resources as ProtocolResources
+  MessageDetail, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, ReplyRetryingPayload, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { BackgroundCase } from "../../../fixtures/background-case.fixture";
+import { DotGap } from "../../../fixtures/dot-gap.fixture";
 import { EarlierRead } from "../../../fixtures/earlier-read.fixture";
 import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { LineGap } from "../../../fixtures/line-gap.fixture";
+import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
@@ -350,6 +354,58 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(Required.of(time).right <= Required.of(copy).left && Required.of(copy).right <= Required.of(stats).left).toBe(true);
     expect(rowOf("m3").querySelectorAll(".nol-message-copy, .stats-button")).toHaveLength(0);
     expect([closed, stepsShown()]).toEqual([1, 1]);
+  });
+
+  it("keeps a joined line's controls still on hover while the task count stays on the name row", async () => {
+    const task = new BackgroundTask("b1", "c1", "m3", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, "");
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
+    await feed.reply(texts[0], 1).from("Bob", "More?", 2)
+      .put(3, "m2", OrderedSteps.ran(0, "Run tests", 3), MessageStatus.Running, 3)
+      .from("Carol", "Third.", 4).reply("All done.", 4).openAsync();
+    const chip = ".nol-message-header .nol-teamrun-running-tasks";
+    await Wait.until(() => expect(feed.shownTexts(chip)).toEqual(["1 task running"]));
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const part = (selector: string): HTMLElement => Required.of(line.querySelector<HTMLElement>(selector));
+    const boxes = (): DOMRect[] => [Required.of(feed.all(chip)[0]), part(".sent-chevron"), part(".work-copy"), part(".work-stats"), part(".work-stop")]
+      .map(t => t.getBoundingClientRect());
+    for (const width of ["1100px", "440px"]) {
+      feed.view.element().style.width = width;
+      await userEvent.hover(Required.of(rowOf("m0").querySelector(".nol-markdown-paragraph")));
+      await feed.view.settleAsync();
+      const before = boxes();
+      await userEvent.hover(part(".work-copy"));
+      expect(boxes()).toEqual(before);
+      expect(part(".work-stats").getBoundingClientRect().right + parseFloat(getComputedStyle(part(".work-live")).columnGap))
+        .toBeCloseTo(part(".work-stop").getBoundingClientRect().left, 1);
+    }
+  });
+
+  it.each([13, 18])("keeps the running dot beside the joined line's arrow at message size %i, including on hover", async size => {
+    SizedChat.paint(TextSizeCase.default.withMessage(size));
+    try {
+      feed.view.element().style.width = "1100px";
+      await feed.reply(texts[0], 1).from("Bob", "More?", 2)
+        .put(3, "m0", OrderedSteps.ran(0, "Run tests", 3), MessageStatus.Running, 3).openAsync();
+      feed.context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("m3").toJson());
+      await feed.view.settleAsync();
+      const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+      const part = (selector: string): HTMLElement => Required.of(line.querySelector<HTMLElement>(selector));
+      const boxes = (): DOMRect[] => [".work-time", ".sent-chevron", ".work-dot", ".work-live .work-words", ".work-stop"]
+        .map(t => part(t).getBoundingClientRect());
+      const away = Required.of(rowOf("m0").querySelector(".nol-markdown-paragraph"));
+      await userEvent.hover(away);
+      const before = boxes();
+      await userEvent.hover(part(".work-live .work-words"));
+      expect(line.matches(":hover")).toBe(true);
+      expect(line.querySelectorAll(".work-copy, .work-stats")).toHaveLength(0);
+      expect(boxes()).toEqual(before);
+      await userEvent.hover(away);
+      expect(boxes()).toEqual(before);
+      expect(DotGap.ofRem(part(".sent-chevron"), part(".work-dot").getBoundingClientRect().left)).toBeCloseTo(DotGap.rems * size / 13, 2);
+    }
+    finally {
+      SizedChat.paint(TextSizeCase.default);
+    }
   });
 
   it("shows the work and the one Stop of a running reply to the person under another chat's line on the line's row", async () => {

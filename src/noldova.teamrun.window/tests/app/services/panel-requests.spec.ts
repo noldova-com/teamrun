@@ -255,26 +255,30 @@ describe("PanelRequests", () => {
 
     expect(context.ranCommands).toEqual([
       { name: "browser.openPage", commandArguments: { profileKey: "p1", instance: "c1" } },
-      { name: "browser.openPage", commandArguments: { profileKey: "teamrun-chats", instance: "c9" } }
+      { name: "browser.openPage", commandArguments: { profileKey: "teamrun-chats", instance: "c9" } },
+      { name: "browser.closePage", commandArguments: { profileKey: "teamrun-chats", instance: "c9" } }
     ]);
-    expect(context.closedDocuments).toEqual([{ name: "browser.page", instance: "c9" }]);
+    expect(context.closedDocuments).toEqual([]);
     expect(context.openedDocuments).toEqual([]);
     expect([...answers()].sort((a, b) => a[0].localeCompare(b[0]))).toEqual(["r1", "r2", "r3"].map(t => [t, windowOf(), PanelOutcome.Done]));
   });
 
-  it("opens a chat's page with arguments the Browser's own command takes, for a chat in a project and one outside projects", async () => {
+  it("opens and closes a chat's page with arguments the Browser's own commands take, for a chat in a project and one outside projects", async () => {
     const inProject = new Chat("0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", "First", SampleData.timestamp,
       SampleData.timestamp);
     vi.spyOn(store, "conversation").mockImplementation(t => t === inProject.id ? inProject : null);
     const browser = new BrowserPartContext();
     await windowPart.activateAsync(browser);
-    const openPage = browser.commands.find(t => t.name === "browser.openPage");
+    const isTaken = (name: string, commandArguments: JsonValue): boolean => browser.commands.some(t => t.name === name && t.isApplicable(commandArguments));
 
     request(PanelName.Page, inProject.id, true, "r1");
     request(PanelName.Page, "0199a1b2-c3d4-7e5f-8a9b-2c1d2e3f4a5b", true, "r2");
-    await Wait.until(() => expect(answers()).toHaveLength(2));
+    request(PanelName.Page, inProject.id, false, "r3");
+    request(PanelName.Page, "0199a1b2-c3d4-7e5f-8a9b-2c1d2e3f4a5b", false, "r4");
+    await Wait.until(() => expect(answers()).toHaveLength(4));
 
-    expect(context.ranCommands.map(t => openPage?.isApplicable(t.commandArguments ?? null))).toEqual([true, true]);
+    expect(context.ranCommands.map(t => [t.name, isTaken(t.name, t.commandArguments ?? null)]))
+      .toEqual(["browser.openPage", "browser.openPage", "browser.closePage", "browser.closePage"].map(t => [t, true]));
     expect(browser.inAppBrowsers).toHaveLength(1);
     await windowPart.deactivateAsync();
   });
