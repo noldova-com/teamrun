@@ -6,7 +6,39 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { MessageDetail } from "@noldova/teamrun.protocol";
+
+import { OrderedSteps } from "./ordered-steps.fixture";
+
 export class WaitingGapCase {
-  public constructor(public readonly count: number, public readonly opened: boolean) {
+  public static readonly all: readonly WaitingGapCase[] = [
+    WaitingGapCase.folded(1),
+    WaitingGapCase.folded(2),
+    WaitingGapCase.opened(1),
+    WaitingGapCase.opened(2),
+    WaitingGapCase.onStep("the running step of a reply that shows every text", OrderedSteps.runs(0, "Check the build", 1)),
+    WaitingGapCase.onStep("a running step after a text", [OrderedSteps.said(0, "The guide is right.", 1), ...OrderedSteps.runs(1, "Check the build", 2)]),
+    new WaitingGapCase("a running reply's text", 1, false, false, [OrderedSteps.said(0, "The guide is right.", 1)],
+      "nol-teamrun-history-message .nol-markdown-paragraph")
+  ];
+
+  public constructor(public readonly name: string, public readonly count: number, public readonly onlyLast: boolean, public readonly opened: boolean,
+    public readonly details: readonly MessageDetail[], public readonly last: string) {
+  }
+
+  private static folded(count: number): WaitingGapCase {
+    return new WaitingGapCase("the running step of a folded reply", count, true, false, WaitingGapCase.steps(), ".activity-step-title");
+  }
+
+  private static opened(count: number): WaitingGapCase {
+    return new WaitingGapCase("the last step of an opened reply", count, true, true, WaitingGapCase.steps(), ".call-title");
+  }
+
+  private static onStep(name: string, details: readonly MessageDetail[]): WaitingGapCase {
+    return new WaitingGapCase(name, 1, false, false, details, ".activity-step-title");
+  }
+
+  private static steps(): readonly MessageDetail[] {
+    return [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.runs(2, "Check the build", 2)];
   }
 }

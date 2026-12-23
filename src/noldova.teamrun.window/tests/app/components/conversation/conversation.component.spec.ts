@@ -46,7 +46,6 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
-import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { WaitingGapCase } from "../../../fixtures/waiting-gap-case.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -436,13 +435,15 @@ describe("ConversationComponent", () => {
         expect(card?.width).toBeLessThan(column);
     });
 
-    it.each([new WaitingGapCase(1, false), new WaitingGapCase(2, false), new WaitingGapCase(1, true), new WaitingGapCase(2, true)])(
-      "keeps waiting rows at text spacing between the last step and the composer, count $count, steps opened $opened", async ({ count, opened }) => {
+    it.each(WaitingGapCase.all)(
+      "stands $count waiting below $name and above the message box as far as two text rows of a reply stand apart",
+      async ({ count, onlyLast, opened, details, last }) => {
         AppearanceFixture.apply(undefined, mode);
-        context.changeSetting(Resources.showLastTextOnlySetting, true);
+        context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
         const at = SampleData.timestamp;
-        const messages = [SampleData.userMessage, SampleData.withStatus(answer, MessageStatus.Running,
-          [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.runs(2, "Check the build", 2)])];
+        const request = Array.from({ length: 12 }, (_, index) => `Check page ${index + 1}.`).join("\n\n");
+        const messages = [new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, request)], null, at, null, at),
+          SampleData.withStatus(answer, MessageStatus.Running, details)];
         for (const name of ["Ada", "Bob"].slice(0, count)) {
           const id = "from-" + name;
           messages.push(new Message(id, "c1", messages.length, MessageAuthor.User, null, MessageStatus.Completed,
@@ -450,7 +451,7 @@ describe("ConversationComponent", () => {
           messages.push(new Message("reply-" + name, "c1", messages.length, MessageAuthor.Provider, id, MessageStatus.Pending, [], SampleData.provenance, at, null, null));
         }
         context.answer(MethodName.ApprovalList, () => []).answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
-        element().style.height = "300px";
+        element().style.height = "400px";
         shown.set(true);
         const click = async (selector: string): Promise<void> => {
           await Wait.until(() => expect(element().querySelector(selector)).not.toBeNull());
@@ -469,18 +470,17 @@ describe("ConversationComponent", () => {
         const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport"));
         viewport.scrollTop = viewport.scrollHeight;
         await settle();
-        const step = Required.of([...element().querySelectorAll(opened ? ".call-title" : ".activity-step-title")].at(-1));
+        const above = Required.of([...element().querySelectorAll(last)].at(-1));
         const box = Required.of(element().querySelector(".nol-teamrun-composer-card"));
         const first = Required.of(rows().at(0));
-        const last = Required.of(rows().at(-1));
+        const final = Required.of(rows().at(-1));
         const gap = AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-half");
-        const above = MessageGlyphs.capsTopOf(first) - MessageGlyphs.capsBottomOf(step);
-        const below = box.getBoundingClientRect().top - MessageGlyphs.capsBottomOf(last);
-        expect(Math.abs(above - gap)).toBeLessThan(1);
-        expect(below).toBeGreaterThan(0);
-        expect(below).toBeLessThanOrEqual(gap + 1);
+        expect(Math.abs(MessageGlyphs.capsTopOf(first) - MessageGlyphs.capsBottomOf(above) - gap)).toBeLessThan(1);
+        expect(Math.abs(box.getBoundingClientRect().top - MessageGlyphs.capsBottomOf(final) - gap)).toBeLessThan(1.5);
+        expect(Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect().bottom)
+          .toBeGreaterThan(Required.of(final.closest(".work-entry")).getBoundingClientRect().bottom - 1);
         if (count === 2)
-          AppearanceFixture.expectPixels(Required.of(last.closest(".work-entry")).getBoundingClientRect().top
+          AppearanceFixture.expectPixels(Required.of(final.closest(".work-entry")).getBoundingClientRect().top
             - Required.of(first.closest(".work-entry")).getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-1"));
       });
 

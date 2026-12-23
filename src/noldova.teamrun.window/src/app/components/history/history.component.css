@@ -30,6 +30,10 @@ nol-virtual-list {
   isolation: isolate;
 }
 
+nol-virtual-list:has(nol-teamrun-work-line.ends-in-waiting.last-row:last-child) {
+  height: round(down, 100% + (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2 - var(--nol-space-half), 1px);
+}
+
 .empty {
   margin: 0 var(--nol-teamrun-column-end) 0 var(--nol-teamrun-column-side);
   padding-block: calc(var(--nol-space-2) + var(--nol-space-6)) var(--nol-space-6);
@@ -78,6 +82,8 @@ nol-teamrun-history-message.after-work.from-person {
 }
 
 nol-teamrun-work-line.ends-in-waiting.last-row:last-child {
+  --nol-teamrun-work-entries-end: 0px;
+
   padding-block-end: 0;
 }
 
