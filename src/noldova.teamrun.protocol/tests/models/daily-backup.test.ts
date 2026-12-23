@@ -36,7 +36,7 @@ export class DailyBackupTests {
     Assert.throws(() => new DailyBackup(null, null, -1, null), ArgumentOutOfRangeException);
     Assert.throws(() => new DailyBackup(null, null, null, " "), ArgumentException);
     const json = new DailyBackup(DailyBackupTests.file, DailyBackupTests.madeAt, 1, "No room.").toJson();
-    Assert.areEqual("$.file|$.madeAt|$.size|$.problem", [{ ...json, file: " " }, { ...json, madeAt: " " }, { ...json, size: -1 }, { ...json, problem: " " }]
+    Assert.areEqual("$.file|$.madeAt|$.size|$.problem", [{ ...json, file: " " }, { ...json, madeAt: " " }, { ...json, size: "large" }, { ...json, problem: " " }]
       .map(t => Assert.throws(() => DailyBackup.fromJson(t), JsonException).path).join("|"));
   }
 }

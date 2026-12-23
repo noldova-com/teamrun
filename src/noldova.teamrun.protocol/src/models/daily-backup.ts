@@ -38,7 +38,7 @@ export class DailyBackup {
     const reader = JsonReader.fromValue(value, path);
     return new DailyBackup(Object.isNull(reader.readNullableString(Resources.fileField)) ? null : reader.readNonBlankString(Resources.fileField),
       Object.isNull(reader.readNullableString(Resources.madeAtField)) ? null : reader.readNonBlankString(Resources.madeAtField),
-      reader.readNullableInteger(Resources.sizeField, 0),
+      reader.readNullableInteger(Resources.sizeField),
       Object.isNull(reader.readNullableString(Resources.problemField)) ? null : reader.readNonBlankString(Resources.problemField));
   }
 
