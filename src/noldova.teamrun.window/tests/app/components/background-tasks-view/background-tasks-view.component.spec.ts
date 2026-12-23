@@ -15,6 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskOutputPayload,
@@ -37,6 +38,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { HeldAnswers } from "../../../fixtures/held-answers.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -629,7 +631,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(titles(finished())).toHaveLength(Resources.finishedTasksShown);
   });
 
-  it("counts the finished tasks past the first page and asks for the next page once Show more has shown the rest, listing a repeated task once", async () => {
+  it("counts the finished tasks past the first page and asks for the next page once fewer than ten wait behind Show more, listing a repeated task once", async () => {
     const older = Array.from({ length: 3 }, (_, i) => task(`o${i}`, `old ${i}`, BackgroundTaskStatus.Completed, 0, -200, -150 - i));
     tasks = Array.from({ length: 12 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i)).reverse();
     const asked: BackgroundTaskListParams[] = [];
@@ -641,9 +643,6 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(finished())).toHaveLength(Resources.finishedTasksShown));
     expect(texts(".tasks-count")).toEqual(["15"]);
 
-    more()!.click();
-    await settle();
-    expect([titles(finished()).length, context.count(MethodName.BackgroundTaskList)]).toEqual([12, 1]);
     more()!.focus();
     await userEvent.keyboard("{Enter}");
     await settle();
@@ -653,7 +652,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(asked.map(t => t.toJson()))
       .toEqual([null, "f0"].map(t => new BackgroundTaskListParams(SampleData.conversation.id, t, Resources.backgroundTaskPageSize).toJson()));
     expect([more(), texts(".tasks-count")]).toEqual([null, ["15"]]);
-    expect(document.activeElement).toBe(row("old 0").querySelector(".nol-tool-call-quiet-toggle"));
+    expect(document.activeElement).toBe(row("job 1").querySelector(".nol-tool-call-quiet-toggle"));
   });
 
   it("keeps Show more off while a page loads, shows why a page failed, and drops a page that answers after a reload or the chat's delete", async () => {
@@ -709,8 +708,6 @@ describe("BackgroundTasksViewComponent", () => {
     context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Stopped, null, at(0)).toJson());
     await settle();
     expect(texts(".tasks-count")).toEqual(["13"]);
-    more()!.click();
-    await settle();
     more()!.click();
     await settle();
 
@@ -813,7 +810,8 @@ describe("BackgroundTasksViewComponent", () => {
     await userEvent.keyboard("{Enter}");
     await answerDelete();
     expect(deletes().disabled).toBe(true);
-    expect(ChatIdParams.fromJson(context.parametersOf(MethodName.BackgroundTaskClearFinished)!).chatId).toBe(SampleData.conversation.id);
+    expect(BackgroundTaskClearParams.fromJson(context.parametersOf(MethodName.BackgroundTaskClearFinished)!).toJson())
+      .toEqual(new BackgroundTaskClearParams(SampleData.conversation.id, at(-10)).toJson());
     answer.resolve(cleared().toJson());
     await settle();
 
@@ -872,6 +870,222 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
 
     expect([titles(running()), titles(finished()), texts(".tasks-count")]).toEqual([["npm test -- --watch"], ["npm run dev"], ["1", "1"]]);
+  });
+
+  it("deletes only the tasks its question counted, keeping one that ended while the question was open", async () => {
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(2));
+    context.answer(MethodName.BackgroundTaskClearFinished, t => cleared((Date.parse(BackgroundTaskClearParams.fromJson(t).endedAt) - now) / 1000).toJson());
+
+    deletes().click();
+    await Wait.until(() => expect(dialog()?.textContent).toContain("Delete all 2 finished tasks?"));
+    context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
+    await settle();
+    expect(titles(finished())).toHaveLength(3);
+    await answerDelete();
+
+    await Wait.until(() => expect(titles(finished())).toEqual(["npm run dev"]));
+    expect(texts(".tasks-count")).toEqual(["1", "1"]);
+  });
+
+  const finishedJobs = (count: number, name: string = "job", first: number = -50): BackgroundTask[] =>
+    Array.from({ length: count }, (_, i) => task(`${name}${i}`, `${name} ${i}`, BackgroundTaskStatus.Completed, 0, -500, first - i, `${name} ${i} done\n`));
+  const rowToggle = (command: string): HTMLButtonElement => one(".nol-tool-call-quiet-toggle", row(command));
+  const moreButton = (): HTMLButtonElement => one(".tasks-more", finished());
+  const endAsync = async (id: string, seconds: number): Promise<void> => {
+    context.emit(EventName.BackgroundTaskUpdated, task(id, id, BackgroundTaskStatus.Completed, 0, -20, seconds).toJson());
+    await settle();
+  };
+
+  it("keeps the finished task a person reads or has the focus in, and the ones above it, as newer ones end and the list is read again", async () => {
+    tasks = finishedJobs(12);
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    rowToggle("job 9").click();
+    await settle();
+    const output = one(".nol-tool-call-output", row("job 9"));
+    output.tabIndex = 0;
+    output.focus();
+
+    await endAsync("new 1", 1);
+    await endAsync("new 2", 2);
+    expect([document.activeElement === output, titles(finished()).length, titles(finished()).at(-1)]).toEqual([true, 12, "job 9"]);
+    output.blur();
+    await endAsync("new 3", 3);
+    expect([titles(finished()).at(-1), texts(".nol-tool-call-output", row("job 9"))]).toEqual(["job 9", ["job 9 done"]]);
+
+    rowToggle("job 9").click();
+    rowToggle("job 9").focus();
+    await settle();
+    await endAsync("new 4", 4);
+    tasks = [...[4, 3, 2, 1].map(t => task(`new ${t}`, `new ${t}`, BackgroundTaskStatus.Completed, 0, -20, t)), ...tasks];
+    context.emit(EventName.StateInvalidated, null);
+    await settle();
+    expect([document.activeElement === rowToggle("job 9"), titles(finished()).at(-1)]).toEqual([true, "job 9"]);
+  });
+
+  it("lets the last finished task go as a newer one ends when nobody reads it, also while Finished is folded", async () => {
+    tasks = finishedJobs(12);
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    await endAsync("new 1", 1);
+    expect(titles(finished()).at(-1)).toBe("job 8");
+    rowToggle("job 8").click();
+    await settle();
+    toggle().click();
+    await settle();
+    await endAsync("new 2", 2);
+    await openFinished();
+
+    expect([titles(finished()).length, titles(finished()).at(-1)]).toEqual([10, "job 7"]);
+  });
+
+  it("keeps the finished task being read as the tasks held under the pointer move to Finished", async () => {
+    tasks = [task("live", "live", BackgroundTaskStatus.Running, null, -20, null), ...finishedJobs(10)];
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    rowToggle("job 9").click();
+    await settle();
+    element().dispatchEvent(new PointerEvent("pointerenter"));
+    await endAsync("live", 1);
+    expect(titles(running())).toEqual(["live"]);
+
+    element().dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+
+    expect([titles(finished())[0], titles(finished()).at(-1)]).toEqual(["live", "job 9"]);
+  });
+
+  it("shows ten more each time, from the rows it holds and the next page together, also after a page that failed", async () => {
+    tasks = finishedJobs(15);
+    const older = finishedJobs(30, "old", -200);
+    let next: () => JsonValue | Promise<JsonValue> = () => Promise.reject(new Error("The runtime is busy."));
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 45) : next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    await endAsync("new 1", 1);
+
+    moreButton().click();
+    await settle();
+    expect([titles(finished()).length, texts(".tasks-error")]).toEqual([16, ["The runtime is busy."]]);
+    moreButton().click();
+    await settle();
+    expect([titles(finished()).length, texts(".tasks-error")]).toEqual([16, ["The runtime is busy."]]);
+    next = () => SampleData.tasks(older, false, 46);
+    one<HTMLButtonElement>(".tasks-failure button").click();
+    await settle();
+    expect([titles(finished()).length, titles(finished()).at(-1), texts(".tasks-error")]).toEqual([26, "old 9", []]);
+    moreButton().click();
+    await settle();
+
+    expect([titles(finished()).length, context.count(MethodName.BackgroundTaskList)]).toEqual([36, 4]);
+    expect(document.activeElement).toBe(rowToggle("old 10"));
+  });
+
+  it("gives the focus to the first older task though a newer one ended while its page loaded, and leaves a focus the person moved", async () => {
+    tasks = finishedJobs(10);
+    const pages = new HeldAnswers();
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40) : pages.next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    moreButton().focus();
+    moreButton().click();
+    await settle();
+    await endAsync("new 1", 1);
+    pages.resolve(0, SampleData.tasks(finishedJobs(12, "old", -200), true, 41));
+    await Wait.until(() => expect(document.activeElement).toBe(rowToggle("old 0")));
+    expect(titles(finished()).at(-1)).toBe("old 9");
+    moreButton().focus();
+    moreButton().click();
+    await settle();
+    const elsewhere = document.body.appendChild(document.createElement("textarea"));
+    elsewhere.focus();
+    pages.resolve(1, SampleData.tasks(finishedJobs(18, "older", -300), false, 41));
+    await Wait.until(() => expect(titles(finished()).at(-1)).toBe("older 7"));
+    await settle();
+
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it("shows no more and moves no focus when the chat changed while a page loaded", async () => {
+    tasks = finishedJobs(10);
+    const others = finishedJobs(12, "lint").map(t => new BackgroundTask(t.id, "c2", "r9", "codex", t.command, t.status, 0, t.startedAt, t.endedAt, ""));
+    const pages = new HeldAnswers();
+    await create(undefined, t => {
+      const asked = BackgroundTaskListParams.fromJson(t);
+      return !Object.isNull(asked.afterTaskId) ? pages.next() : asked.chatId === "c2" ? SampleData.tasks(others) : SampleData.tasks(tasks, true, 40);
+    });
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    const store = ChatStoreService.of(context);
+
+    moreButton().click();
+    await settle();
+    await store.conversationInView("c2");
+    store.conversationOutOfView(SampleData.conversation.id);
+    await Wait.until(() => expect(titles(finished())[0]).toBe("lint 0"));
+    pages.resolve(0, SampleData.tasks(finishedJobs(12, "old", -200), true, 40));
+    await settle();
+    expect([titles(finished()).length, element().contains(document.activeElement)]).toEqual([10, false]);
+
+    await store.conversationInView(SampleData.conversation.id);
+    store.conversationOutOfView("c2");
+    await Wait.until(() => expect(titles(finished())[0]).toBe("job 0"));
+    moreButton().click();
+    moreButton().click();
+    await settle();
+    const shown = titles(finished()).length;
+    pages.resolve(1, SampleData.tasks([], false, 22));
+    await settle();
+    expect([shown, titles(finished()).length]).toEqual([20, 22]);
+  });
+
+  it("shows no more when another window cleared the last task shown while a page loaded", async () => {
+    tasks = finishedJobs(10);
+    const pages = new HeldAnswers();
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40) : pages.next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    moreButton().click();
+    await settle();
+    context.emit(EventName.BackgroundTasksCleared, cleared(-55, 35).toJson());
+    pages.resolve(0, SampleData.tasks([], false, 5));
+    await settle();
+
+    expect([titles(finished()).at(-1), element().contains(document.activeElement)]).toEqual(["job 4", false]);
+  });
+
+  it.each([[".tasks-toggle", true], [".tasks-delete", true], [".tasks-more", true], [".tasks-toggle", false], [".tasks-delete", false], [".tasks-more", false]])(
+    "moves the focus from %s to what remains once Finished leaves, with a running task: %s", async (selector, runs) => {
+      const followed = followSetting(Resources.showFinishedTasksSetting, true);
+      tasks = [...runs ? [task("live", "live", BackgroundTaskStatus.Running, null, -20, null)] : [], ...finishedJobs(12)];
+      await create();
+      await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+      const left = (): HTMLElement => runs ? rowToggle("live") : one(".tasks-empty");
+
+      one(selector).focus();
+      followed.changeSetting(Resources.showFinishedTasksSetting, false);
+      await settle();
+      expect([toggle(), document.activeElement === left()]).toEqual([null, true]);
+      followed.changeSetting(Resources.showFinishedTasksSetting, true);
+      await settle();
+      one(selector).focus();
+      context.emit(EventName.BackgroundTasksCleared, cleared(0, 12).toJson());
+      await settle();
+
+      expect([toggle(), document.activeElement === left()]).toEqual([null, true]);
+    });
+
+  it("moves the focus from Show more to Finished's heading once nothing older is left", async () => {
+    tasks = finishedJobs(12);
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    moreButton().focus();
+    context.emit(EventName.BackgroundTasksCleared, cleared(-58, 4).toJson());
+    await settle();
+
+    expect([titles(finished()).at(-1), document.activeElement]).toEqual(["job 7", toggle()]);
   });
 
   it("drops the tasks another window cleared, with a stop's refusal, and ignores another chat's clear", async () => {

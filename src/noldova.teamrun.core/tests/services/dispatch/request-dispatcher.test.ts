@@ -65,6 +65,7 @@ import {
   ApprovalStatus,
   AuthStatus,
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskPage,
@@ -1624,7 +1625,7 @@ export class RequestDispatcherTests {
     const missing = await host.dispatcher.dispatch(new Request("r", MethodName.BackgroundTaskStop, new BackgroundTaskIdParams("missing").toJson()));
     const replyStatus = (await host.messages.findAsync(reply.id))?.status;
     const cleared = BackgroundTasksClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskClearFinished,
-      new ChatIdParams(chat.id).toJson()));
+      new BackgroundTaskClearParams(chat.id, String(stopped.endedAt)).toJson()));
     const afterClear = BackgroundTaskPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskList,
       new BackgroundTaskListParams(chat.id, null, 10).toJson()));
     await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());

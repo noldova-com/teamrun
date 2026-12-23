@@ -59,6 +59,8 @@ export class BackgroundTasksViewComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private ran: ReadonlySet<string> = new Set();
   private focused: FocusedTask | null = null;
+  private drawn: ReadonlySet<string> = new Set();
+  private visit: number = 0;
   private seenRunning: Set<string> | null = null;
   private readonly stopped: Set<string> = new Set();
   private readonly clock: ClockService = inject(ClockService);
@@ -120,6 +122,7 @@ export class BackgroundTasksViewComponent {
     });
     effect(() => {
       this.conversationId();
+      this.visit += 1;
       this.seenRunning = null;
       this.focused = null;
       this.ran = new Set();
@@ -135,6 +138,12 @@ export class BackgroundTasksViewComponent {
     effect(() => {
       const tasks = this.all();
       untracked(() => this.holdEnded(tasks));
+    });
+    effect(() => {
+      const finished = this.finished();
+      const running = this.running();
+      const count = this.shownCount();
+      untracked(() => this.keepRead(running, finished, count));
     });
     effect(() => {
       this.readsRows();
@@ -192,16 +201,21 @@ export class BackgroundTasksViewComponent {
   }
 
   protected async showMore(conversationId: string): Promise<void> {
-    const shown = new Set(this.shownFinished().map(t => t.id));
-    const needsPage = shown.size === this.finished().length;
-    this.shownCount.update(t => t + Resources.finishedTasksShown);
-    if (needsPage)
+    const shown = this.shownFinished();
+    const last = shown.map(t => t.id).at(-1);
+    const visit = this.visit;
+    const focused = this.host.ownerDocument.activeElement;
+    if (this.tasks.isPageFailed(conversationId) || this.finished().length - shown.length < Resources.finishedTasksShown)
       await this.tasks.loadMore(conversationId);
-    afterNextRender(() => {
-      const first = this.shownFinished().find(t => !shown.has(t.id));
-      if (!Object.isUndefined(first))
-        this.toggleOf(first.id)?.focus();
-    }, { injector: this.injector });
+    const finished = this.finished();
+    const at = finished.findIndex(t => t.id === last) + 1;
+    const first = finished[at];
+    if (visit !== this.visit || at === 0 || Object.isUndefined(first))
+      return;
+    const movesFocus = this.isFocusLost() || this.host.ownerDocument.activeElement === focused;
+    this.shownCount.set(at + Resources.finishedTasksShown);
+    if (movesFocus)
+      afterNextRender(() => this.toggleOf(first.id)?.focus(), { injector: this.injector });
   }
 
   protected async stop(task: BackgroundTask): Promise<void> {
@@ -213,22 +227,26 @@ export class BackgroundTasksViewComponent {
 
   protected confirmDelete(conversationId: string): void {
     const count = this.finishedCount();
+    const endedAt = this.tasks.finishedOf(conversationId).at(-1)!.endedAt!;
     const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-cancel", this.deleteButton()!.nativeElement);
     dialog.componentRef?.setInput("request",
       new ConfirmRequest(Resources.formatDeleteFinishedTitle(count), Resources.formatDeleteFinishedText(count), Resources.deleteLabel, null, true));
     dialog.componentInstance?.answered.subscribe(answer => {
       dialog.close();
       if (answer)
-        void this.deleteFinished(conversationId);
+        void this.deleteFinished(conversationId, endedAt);
     });
   }
 
   protected retry(conversationId: string): void {
-    this.tasks.retry(conversationId);
+    if (this.tasks.isPageFailed(conversationId))
+      void this.showMore(conversationId);
+    else
+      this.tasks.retry(conversationId);
   }
 
-  private async deleteFinished(conversationId: string): Promise<void> {
-    await this.tasks.clearFinished(conversationId);
+  private async deleteFinished(conversationId: string, endedAt: string): Promise<void> {
+    await this.tasks.clearFinished(conversationId, endedAt);
     afterNextRender(() => {
       if (this.isFocusLost())
         (this.deleteButton()?.nativeElement ?? this.host.querySelector<HTMLElement>(Resources.taskFocusSelector))?.focus();
@@ -241,6 +259,22 @@ export class BackgroundTasksViewComponent {
     this.calls();
     this.showsFinished();
     this.isFinishedOpen();
+    this.hasMore();
+    this.loadError();
+    this.isEmpty();
+  }
+
+  private keepRead(running: readonly BackgroundTask[], finished: readonly BackgroundTask[], count: number): void {
+    const focusedId = this.focusedTask()?.taskId;
+    const kept = this.isFinishedOpen() ? finished.findLastIndex(t => this.drawn.has(t.id) && (t.id === focusedId || this.isOpen(t))) + 1 : 0;
+    if (kept > count)
+      this.shownCount.set(kept);
+    this.drawn = new Set([...running, ...finished.slice(0, Math.max(kept, count))].map(t => t.id));
+  }
+
+  private isOpen(task: BackgroundTask): boolean {
+    const call = this.calls().get(task.id)!;
+    return this.viewsOf(task, call).isExpanded(call);
   }
 
   private holdEnded(tasks: readonly BackgroundTask[]): void {
@@ -255,7 +289,9 @@ export class BackgroundTasksViewComponent {
     const rows = [...this.host.querySelectorAll<HTMLElement>(`[${Resources.taskIdAttribute}]`)];
     const at = rows.findIndex(t => t.contains(active));
     const ids = rows.map(t => String(t.getAttribute(Resources.taskIdAttribute)));
-    return at < 0 ? null : new FocusedTask(ids[at]!, [...ids.slice(at + 1), ...ids.slice(0, at).reverse()]);
+    if (at < 0)
+      return this.host !== active && this.host.contains(active) ? new FocusedTask(String.empty, []) : null;
+    return new FocusedTask(ids[at]!, [...ids.slice(at + 1), ...ids.slice(0, at).reverse()]);
   }
 
   private restoreFocus(): void {
@@ -263,7 +299,7 @@ export class BackgroundTasksViewComponent {
     this.focused = null;
     if (Object.isNull(focused) || !this.isFocusLost())
       return;
-    const isFolded = this.showsFinished() && this.finished().some(t => t.id === focused.taskId);
+    const isFolded = this.showsFinished() && (focused.taskId === String.empty || this.finished().some(t => t.id === focused.taskId));
     const target = this.toggleOf(focused.taskId) ?? (isFolded ? this.finishedToggle()?.nativeElement : null)
       ?? focused.others.map(t => this.toggleOf(t)).find(t => !Object.isNull(t)) ?? this.host.querySelector<HTMLElement>(Resources.taskFocusSelector);
     target?.focus({ preventScroll: true });

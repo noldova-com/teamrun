@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import {
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskOutputPayload,
@@ -16,7 +17,8 @@ import {
   BackgroundTasksClearedPayload,
   ChatIdParams,
   EventName,
-  MethodName
+  MethodName,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
 import { BackgroundTaskStoreService } from "../../../src/app/services/background-task-store.service";
@@ -140,7 +142,7 @@ describe("BackgroundTaskStoreService", () => {
       .fail(MethodName.BackgroundTaskClearFinished, "Not cleared");
     await tasks.stop(agent);
     await tasks.readOutput(agent);
-    await tasks.clearFinished("c1");
+    await tasks.clearFinished("c1", at);
 
     expect(worked)
       .toEqual([[["t2", BackgroundTaskStatus.Stopped, "ready"], ["t3", BackgroundTaskStatus.Running, ""], ["t1", BackgroundTaskStatus.Completed, "passed"]],
@@ -327,10 +329,10 @@ describe("BackgroundTaskStoreService", () => {
     await tasks.stop(done);
     await tasks.readOutput(done);
     await tasks.readOutput(finishing);
-    await tasks.clearFinished("c1");
+    await tasks.clearFinished("c1", at);
     context.answer(MethodName.BackgroundTaskClearFinished, () => clears.next());
 
-    const clearing = tasks.clearFinished("c1");
+    const clearing = tasks.clearFinished("c1", at);
     const pending = [tasks.clearing().has("c1"), tasks.clearErrors().has("c1")];
     clears.resolve(0, new BackgroundTasksClearedPayload("c1", at, 1).toJson());
     await clearing;
@@ -340,6 +342,40 @@ describe("BackgroundTaskStoreService", () => {
     expect([pending, tasks.tasksOf("c1").map(t => t.id), [...tasks.stopErrors().keys()], [...tasks.outputFailed()], tasks.clearing().size,
       tasks.unlistedOf("c1"), context.count(MethodName.BackgroundTaskList), tasks.tasksOf("c9")])
       .toEqual([[true, false], ["t2", "t5"], ["t2"], ["t5"], 0, 0, 1, []]);
+  });
+
+  it("asks the runtime to clear up to the end it's given, and lists the chat again after a clear that reached only tasks past the page", async () => {
+    const newer = new BackgroundTask("t5", "c1", "r1", "codex", "npm run build", BackgroundTaskStatus.Completed, 0, at, SampleData.touchedAt, null);
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, newer], true, 3))
+      .answer(MethodName.BackgroundTaskClearFinished, () => new BackgroundTasksClearedPayload("c1", at, 2).toJson());
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.unlistedOf("c1")).toBe(2));
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, newer]));
+
+    await tasks.clearFinished("c1", at);
+
+    await Wait.until(() => expect(tasks.unlistedOf("c1")).toBe(0));
+    expect([tasks.tasksOf("c1").map(t => t.id), context.count(MethodName.BackgroundTaskList),
+      BackgroundTaskClearParams.fromJson(context.parametersOf(MethodName.BackgroundTaskClearFinished)).toJson()])
+      .toEqual([["t2", "t5"], 2, new BackgroundTaskClearParams("c1", at).toJson()]);
+  });
+
+  it("lists as many finished tasks as it held when it reads a chat again, up to the largest page", async () => {
+    const held = Array.from({ length: ProtocolResources.maximumPageSize + 1 }, (_, i) =>
+      new BackgroundTask(`h${i}`, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null));
+    context.answer(MethodName.BackgroundTaskList, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId)
+      ? SampleData.tasks(held.slice(0, 100), true, held.length) : SampleData.tasks(held.slice(100), false, held.length));
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(100));
+    await tasks.loadMore("c1");
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(held.slice(0, 150), true, held.length));
+
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(150));
+    context.emit(EventName.StateInvalidated, null);
+
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskList))
+      .map(t => BackgroundTaskListParams.fromJson(t.parameters).limit)).toEqual([100, 100, ProtocolResources.maximumPageSize, 150]);
   });
 
   it("words a failure that isn't an error by its own text, and clears a stop's failure when stopped again", async () => {
@@ -367,7 +403,7 @@ describe("BackgroundTaskStoreService", () => {
     const cleared = tasks.stopErrors().has("t2");
     stops.resolve(1, running.toJson());
     await restopping;
-    const clearing = tasks.clearFinished("c1");
+    const clearing = tasks.clearFinished("c1", at);
     clears.reject(0, "Not cleared");
     await clearing;
 
@@ -429,7 +465,7 @@ describe("BackgroundTaskStoreService", () => {
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
     context.fail(MethodName.BackgroundTaskList, "No page").fail(MethodName.BackgroundTaskClearFinished, "Not cleared");
     await tasks.loadMore("c1");
-    await tasks.clearFinished("c1");
+    await tasks.clearFinished("c1", at);
     const before = [tasks.loadErrorOf("c1")?.includes("No page"), tasks.clearErrors().has("c1"), tasks.unlistedOf("c1")];
 
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());

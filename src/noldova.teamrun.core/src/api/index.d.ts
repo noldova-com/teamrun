@@ -49,6 +49,7 @@ import type {
   ScratchRulesResult,
   ScratchRulesRunParams,
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskPage,
@@ -2714,12 +2715,13 @@ export interface IBackgroundTasksService {
   listRunning(): readonly BackgroundTask[];
 
   /**
-   * Forgets a conversation's finished tasks, keeping its running ones, and publishes
-   * `BackgroundTasksCleared` when it forgot any; a task its provider reports again stays forgotten.
-   * @param params The conversation.
-   * @returns The conversation and the ids of the tasks forgotten.
+   * Forgets a conversation's tasks that had ended by the given time, keeping its running ones and
+   * those that ended later, and publishes `BackgroundTasksCleared` when it forgot any; a task its
+   * provider reports again stays forgotten.
+   * @param params The conversation and the end of the newest task to forget.
+   * @returns The conversation, that end, and how many tasks were forgotten.
    */
-  clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * Forgets every task of deleted conversations, leaving them to their providers.
@@ -13679,7 +13681,7 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  public clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * @inheritdoc

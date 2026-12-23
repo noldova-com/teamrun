@@ -17,6 +17,7 @@ import {
   ErrorCode,
   Event,
   EventName,
+  type BackgroundTaskClearParams,
   type BackgroundTaskIdParams,
   type BackgroundTaskListParams,
   Resources as ProtocolResources
@@ -156,14 +157,13 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     return [...this.tasks.values()].filter(t => t.isRunning);
   }
 
-  public async clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload> {
+  public async clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload> {
     await this.loadAsync(params.chatId);
-    const clearedAt = this.now();
-    const finished = [...this.tasks.values()].filter(t => t.chatId === params.chatId && !t.isRunning);
+    const finished = [...this.tasks.values()].filter(t => t.chatId === params.chatId && !Object.isNull(t.endedAt) && t.endedAt <= params.endedAt);
     for (const task of finished)
       this.tasks.delete(task.id);
     await this.saved?.deleteAsync(finished.map(t => t.id));
-    const cleared = new BackgroundTasksClearedPayload(params.chatId, clearedAt, finished.length);
+    const cleared = new BackgroundTasksClearedPayload(params.chatId, params.endedAt, finished.length);
     if (finished.length > 0)
       this.events.publish(new Event(EventName.BackgroundTasksCleared, cleared.toJson()));
     return cleared;

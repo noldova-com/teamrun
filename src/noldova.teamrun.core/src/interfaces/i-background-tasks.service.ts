@@ -8,6 +8,7 @@
 
 import type {
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskPage,
@@ -27,7 +28,7 @@ export interface IBackgroundTasksService {
   readAsync(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
   stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
   listRunning(): readonly BackgroundTask[];
-  clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
   forget(chatIds: readonly string[]): void;
   stopTeammate(teammateId: string, chatId: string | null): void;
 }

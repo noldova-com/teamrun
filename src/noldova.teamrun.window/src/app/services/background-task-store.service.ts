@@ -13,6 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskOutputPayload,
@@ -20,7 +21,8 @@ import {
   BackgroundTasksClearedPayload,
   ChatIdParams,
   EventName,
-  MethodName
+  MethodName,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -98,6 +100,10 @@ export class BackgroundTaskStoreService {
 
   public retry(conversationId: string): void {
     void (this.pagesFailed.has(conversationId) ? this.loadMore(conversationId) : this.load(conversationId));
+  }
+
+  public isPageFailed(conversationId: string): boolean {
+    return this.pagesFailed.has(conversationId);
   }
 
   public tasksOf(conversationId: string): readonly BackgroundTask[] {
@@ -199,11 +205,12 @@ export class BackgroundTaskStoreService {
     }
   }
 
-  public async clearFinished(conversationId: string): Promise<void> {
+  public async clearFinished(conversationId: string, endedAt: string): Promise<void> {
     this.clearingSignal.update(t => new Set([...t, conversationId]));
     this.clearErrorsSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
     try {
-      this.remove(BackgroundTasksClearedPayload.fromJson(await this.request(MethodName.BackgroundTaskClearFinished, new ChatIdParams(conversationId).toJson())));
+      this.remove(BackgroundTasksClearedPayload.fromJson(await this.request(MethodName.BackgroundTaskClearFinished,
+        new BackgroundTaskClearParams(conversationId, endedAt).toJson())));
     }
     catch (error) {
       this.clearErrorsSignal.update(t => new Map([...t, [conversationId, error instanceof Error ? error.message : String(error)]]));
@@ -247,9 +254,9 @@ export class BackgroundTaskStoreService {
     this.loads.set(conversationId, ticket);
     this.pagesFailed.delete(conversationId);
     this.loadErrorsSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
+    const limit = Math.min(Math.max(this.finishedOf(conversationId).length, Resources.backgroundTaskPageSize), ProtocolResources.maximumPageSize);
     try {
-      const value = await this.request(MethodName.BackgroundTaskList,
-        new BackgroundTaskListParams(conversationId, null, Resources.backgroundTaskPageSize).toJson());
+      const value = await this.request(MethodName.BackgroundTaskList, new BackgroundTaskListParams(conversationId, null, limit).toJson());
       if (this.loads.get(conversationId) !== ticket)
         return;
       const page = Object.isNull(value) ? BackgroundTaskStoreService.empty : BackgroundTaskPage.fromJson(value);
@@ -330,6 +337,10 @@ export class BackgroundTaskStoreService {
     const tasks = this.tasksSignal().get(payload.chatId);
     if (Object.isUndefined(tasks))
       return;
+    if (this.unlistedOf(payload.chatId) > 0 && !this.finishedOf(payload.chatId).some(t => String(t.endedAt) <= payload.clearedAt)) {
+      void this.load(payload.chatId);
+      return;
+    }
     const gone = new Set(tasks.filter(t => !Object.isNull(t.endedAt) && t.endedAt <= payload.clearedAt).map(t => t.id));
     this.nexts.delete(payload.chatId);
     this.tasksSignal.update(t => new Map([...t, [payload.chatId, tasks.filter(u => !gone.has(u.id))]]));

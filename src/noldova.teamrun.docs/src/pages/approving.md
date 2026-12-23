@@ -257,7 +257,7 @@ Each running task has a **Stop** at its end.
 Once it ends, a sign takes Stop's place: a green check for Worked, a red exclamation mark for Failed or a gray dash for Stopped.
 
 **Delete finished tasks**, the trash can beside Finished, asks first, then permanently deletes the chat's finished tasks and their output.
-Running tasks and the chat's messages stay.
+Running tasks, a task that ends while it asks, and the chat's messages stay.
 To hide finished tasks and keep them, turn off **Show finished tasks** in Settings › TeamRun › Chat details.
 
 ![The Background tasks panel: under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command, and below them npm run build under Finished, with a green check](/screenshots/approving-background-tasks.png)
