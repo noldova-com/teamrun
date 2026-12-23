@@ -257,7 +257,7 @@ See [What each provider can do](provider-features.md).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).
-- **Stop cross-site tracking**, on by default, keeps sites from following you from one site to the next; **Don't stop tracking on these sites** lists the sites it's off on.
+- **Stop cross-site tracking**, on by default, makes it harder for sites to follow you from one site to the next; **Don't stop tracking on these sites** lists the sites it's off on.
   See [Cross-site tracking](browser.md#cross-site-tracking).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
