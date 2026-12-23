@@ -54,7 +54,7 @@ export class NodeTypeColorsMigrationTests {
         "INSERT INTO departments (id, organizationId, parentId, json, createdAt, updatedAt) VALUES ('d1', 'mixed', NULL, ?, 'c', 'u')", [art]));
       await legacy.database.changeFeed.appendAsync(ChangeEntity.Department, "d1", ChangeOperation.Insert, art);
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const organizations = await new OrganizationService(current).listAsync();
     const changes = (await current.database.changeFeed.readAfterAsync(0))
       .filter(t => t.entity === ChangeEntity.Organization || t.entity === ChangeEntity.Department);

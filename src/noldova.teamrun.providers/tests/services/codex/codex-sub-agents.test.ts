@@ -1674,7 +1674,7 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "hold", new RequestedSettings("codex", null, null), result.nativeSessionId), next,
         stop.signal);
-      await Promise.race([next.untilAsync(() => next.starts.length === 1), running]);
+      await Promise.race([next.untilAsync(() => next.details.length === 1), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await Promise.race([listener.untilAsync(() => listener.taskEnds.length === 1), running]);
       stop.abort();

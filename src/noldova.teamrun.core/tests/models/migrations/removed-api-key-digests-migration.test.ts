@@ -29,7 +29,7 @@ export class RemovedApiKeyDigestsMigrationTests {
     Assert.isTrue(statements[0]?.includes("\"vendor\"") ?? false);
     Assert.isFalse(statements[0]?.includes("value") ?? true);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     const insert = new SqlQuery("INSERT INTO removedApiKeyDigests (id, vendor, json, removedAt) VALUES ('d1', 'Anthropic', '{}', 't')");
     await context.database.connection.executeAsync(insert);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(insert), Error);

@@ -34,7 +34,9 @@ Each step a teammate takes, such as reading a file, running a command or editing
 
 A single step between two texts, or before the first or after the last, has a row with its own title, such as `Run the tests`.
 Open the row to see the exact command and its output.
-A green dot beside the title means the step still runs, and a step that failed says so after its title.
+A green dot before the step means it still runs, and a step that failed says so after its title.
+While a step shows that dot, the reply's name row doesn't repeat it.
+While the steps are folded, or no step runs, such as while the reply thinks, the dot is on the name row.
 A row without an arrow has nothing more to show.
 A title too long for its row ends with "…"; hover over it to read it whole.
 
@@ -78,6 +80,7 @@ The tool itself gets everything, and the reply goes on.
 A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
 A whole message it can't read shows a line of its own in the message's place.
 The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
+When part of a step's saved data is gone, the line is "Some of this step's saved data is missing."
 
 ![A reply with a step whose input was cut where it nests too deeply, and a line for a step TeamRun can't read, above the reply's text](/screenshots/approving-deep-steps.png)
 
@@ -151,11 +154,14 @@ Once a reply ends, a step it left in progress shows as not done.
 
 With **Plan first** on for a chat (see [Permissions and plans](permissions.md#plan-first)), each teammate first plans in its provider's plan mode, which changes nothing, and waits for your approval:
 
-- **Claude** and **Grok** hand over their plan and ask you to approve it on a card.
-- On **Cursor** and **Local models**, the plan card asks you to **Approve plan** or **Keep planning**.
+- **Claude**, **Cursor**, **Grok** and **Local models** hand over their plan and ask about it on an **Approve the plan** card, which shows the whole plan, formatted, with **Approve plan** and **Keep planning**.
+  Under the plan, the card lists what else the provider sent with it, such as Cursor's steps.
+  When formatting would hide part of the plan, such as a link's title, the card shows the plan as written and says so.
 - **Codex** ends its planning turn with its plan, and **OpenCode** and **GitHub Copilot** with an answer, which becomes the plan.
   The plan card then shows **Approve plan**.
   Approving sends "Go ahead with the plan." for you, and the teammate goes on in its usual mode.
+
+![An Approve the plan card with the start of a plan, formatted, a Show all button under it, and Approve plan and Keep planning](/screenshots/approving-plan-card.png)
 
 Writing to the teammate instead of approving starts another planning turn.
 A refused plan shows **Not approved**, and an approved one **Approved**.
@@ -240,12 +246,21 @@ In an unrestricted mode, which asks for nothing, the command starts without a ca
 When you change that mode to one that asks before the command has started, the command doesn't start.
 A read-only mode, and Plan first before you approve the plan, start none.
 
-The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its status, time and output.
-A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it and when you open it.
+The **Background tasks** panel lists the chat's tasks under **Running**, with **Finished** below it.
+Finished starts folded and shows how many tasks ended; open it for the newest ten, and choose **Show more** at its end for ten more.
+A task is named by what it's for, as the teammate described it or as its step in the reply is titled; its command shows when you point at it.
 A task with no description is named by its command.
-Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
+Choose a task to open its command and its output, each with a copy button and its own scrolling when it's long.
+An open output starts at its end and follows new lines until you scroll up.
 
-![The Background tasks panel: npm run build under Finished, and under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command](/screenshots/approving-background-tasks.png)
+Each running task has a **Stop** at its end.
+Once it ends, a sign takes Stop's place: a green check for Worked, a red exclamation mark for Failed or a gray dash for Stopped.
+
+**Delete finished tasks**, the trash can beside Finished, asks first, then permanently deletes the chat's finished tasks and their output.
+Running tasks, a task that ends while it asks, and the chat's messages stay.
+To hide finished tasks and keep them, turn off **Show finished tasks** in Settings › TeamRun › Chat details.
+
+![The Background tasks panel: under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command, and below them npm run build under Finished, with a green check](/screenshots/approving-background-tasks.png)
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
@@ -255,7 +270,7 @@ The count stands at the end of the row while the reply works and stays there onc
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
-When the last one ended just before you chose the count, the panel opens it under **Finished**.
+When the last one ended just before you chose the count, the panel shows it under **Finished**, unless **Show finished tasks** is off.
 
 ![A question, then a finished reply whose name row shows its time, how long it has been working, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
 
@@ -285,11 +300,11 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, Codex and Grok, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and can be moved.
+On Claude Code, Codex, Grok and Local models, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.
 
-![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
+![A running npm run dev step with Move to background at its end](/screenshots/approving-move.png)
 
-It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
+It moves the command to the background, as Ctrl+B does in Claude Code and Grok: the reply carries on, the command shows last under **Running** in **Background tasks**, which scrolls to it, and the teammate is woken when it ends.
 The reply notes "You moved the command to the background."
 Codex waits on a command without saying so, so once it has checked on a running command, the button shows after the reply has been quiet for 5 seconds.
 While another of Codex's tools runs beside the command, the reply carries on once that tool ends.
@@ -303,7 +318,7 @@ When a teammate wants to do something its mode doesn't allow by itself, the repl
 
 ![An Open a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
 
-A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**.
+A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**, and **Approve the plan** when it asks you to [approve its plan](#plan-first).
 A request from one of TeamRun's modules is headed by what it asks for.
 It shows:
 
@@ -318,8 +333,9 @@ If you allow it, the tool gets all of it, so deny it when you want to know first
 
 ![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 
-A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
-A provider's card shows every input the tool gets, each with its name, such as the text to type into a terminal or the contents of a file to write.
+A card shows up to 12 lines of details, and **Show all N lines** for a longer one, or **Show all** when the text is formatted or long lines wrap.
+It opens the details to at most 24 lines, or two fifths of the window's height when that is less, but never to fewer than the 12 it folds at, and they scroll beyond that, with the card's buttons in view.
+Except for a plan, a provider's card shows every input the tool gets, each with its name, such as the text to type into a terminal or the contents of a file to write.
 It also shows the folder a command runs in, Claude's description of its command, the provider's reason, and the files Codex or an ACP agent is about to change with their diffs, whenever the provider gives them.
 An ACP agent's diff is left out only when one edit in its inputs already shows the same file, old text and new text.
 Inputs TeamRun knows have plain names, such as **Time limit** for Claude Code's `timeout`, **Old text** and **New text**; any other input keeps the name the tool gives it.
@@ -442,7 +458,7 @@ A secret answer shows as hidden and is never stored.
 
 Which providers ask this way:
 
-- **Claude Code**, **Codex**, **Grok**, **Antigravity** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
+- **Claude Code**, **Codex**, **Grok**, **Antigravity**, **Local models** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
   Antigravity asks each question as one choice, with an optional answer in your own words beside it.
 - **GitHub Copilot**, **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
 - **Cursor** sends no questions today.
@@ -471,6 +487,7 @@ The new reply then starts with a row that says what came back; open it to see mo
   Choose **from** *the chat* to go there.
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
+  Click a chat there to go to it; a double-click, or Ctrl+Enter (Cmd+Enter on macOS), also keeps its tab open.
 - **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines, which look the same as a step's.
   A sub-agent or command that didn't succeed says how it ended after its name, such as **Background command "Build" · Failed (exit code 1) ›** or **· Stopped**.
 

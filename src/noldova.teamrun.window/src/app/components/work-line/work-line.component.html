@@ -6,8 +6,9 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
+<div class="work-heading">
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="checked().length > 0">
+  <div #head class="work-head" [class.has-tools]="part() !== null && !showsWork()" [class.has-check]="checked().length > 0">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -16,7 +17,7 @@ LICENSE file in the root directory of this source tree.
         }
         <span class="work-cut work-count" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span
           class="work-fixed">{{ count() }}@if (run().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
-        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span></span></span>
+        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()" [hasTime]="saysWorking()"></span></span></span>
         @if (namesWork()) {
           <span class="work-joint">{{ resources.workSeparator }}</span>
           <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
@@ -32,30 +33,32 @@ LICENSE file in the root directory of this source tree.
   @if (checked().length > 0) {
     <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="checked()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
   }
-  @if (part() !== null) {
-    <span class="work-tools" [class.shown]="showsTools()">
-      @if (tools.isCopyable() && clipboard; as writer) {
-        <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
-          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(writer)"></button>
-      }
-      @if (stats(); as stats) {
-        @if (statsLabel(); as label) {
-          <button type="button" nol-button class="work-stats" nolTeamrunStatsWidth #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
-            [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
-        } @else {
-          <button type="button" nol-icon-button class="work-stats" #statsTrigger="nolPopoverTrigger" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
-            [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start"></button>
-        }
-        <ng-template #statsPanel><nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="stats" /></ng-template>
-      }
-    </span>
-  }
   </div>
 }
-@if (showsWork()) {
-  <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
-    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())" />
+@if (showsWork() || (part() !== null && run().entries.length > 0)) {
+  <nol-teamrun-line-work [class.work-live]="showsWork()" [class.work-idle]="!showsWork()" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
+    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())">
+    @if (run().entries.length > 0 && part() !== null) {
+      <span class="work-tools" [class.shown]="showsTools()">
+        @if (tools.isCopyable() && clipboard; as writer) {
+          <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
+            [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(writer)"></button>
+        }
+        @if (stats(); as stats) {
+          @if (statsLabel(); as label) {
+            <button type="button" nol-button class="work-stats" nolTeamrunStatsWidth #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
+              [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
+          } @else {
+            <button type="button" nol-icon-button class="work-stats" #statsTrigger="nolPopoverTrigger" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
+              [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start"></button>
+          }
+          <ng-template #statsPanel><nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="stats" /></ng-template>
+        }
+      </span>
+    }
+  </nol-teamrun-line-work>
 }
+</div>
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>
     @for (entry of shown(); track entry.key) {
@@ -86,7 +89,7 @@ LICENSE file in the root directory of this source tree.
             [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
         }
         @if (opened) {
-          <div class="work-body" role="region" [attr.aria-label]="entry.lead">
+          <div class="work-body" role="region" [attr.aria-label]="entry.lead" [attr.data-lone-step]="entry.steps.length === 1 ? entry.key : null">
             @if (entry.text; as text) {
               <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
                 [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"

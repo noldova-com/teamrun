@@ -32,6 +32,7 @@ import { ConversationComponent } from "../../src/app/components/conversation/con
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
 import { InstructionsPageComponent } from "../../src/app/components/instructions-page/instructions-page.component";
+import { ScratchFoldersPageComponent } from "../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { AbilitySettingsRows } from "../../src/app/services/ability-settings-rows";
 import { ConversationPlaceholderComponent } from "../../src/app/components/conversation-placeholder/conversation-placeholder.component";
 import { ImageDocumentComponent } from "../../src/app/components/image-document/image-document.component";
@@ -305,12 +306,14 @@ describe("TeamRun's window part", () => {
       ["teamrun.moveRowDown", "Move row down", "arrow_downward", "Mod+Shift+ArrowDown"],
       ["teamrun.chooseDefaultTeammate", "Choose default teammate", "group", undefined],
       ["teamrun.showDataFolder", "Show data folder", "folder_open", undefined],
+      ["teamrun.openDocumentation", "TeamRun documentation", "open_in_new", undefined],
       ["teamrun.openChat", "Open chat", "chat", undefined],
       ["teamrun.enableProvider", "Enable provider", "check_circle", undefined],
+      ["teamrun.updateProvider", "Update provider", "download", undefined],
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(15, 19), ...context.commands.slice(24)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(15, 19), ...context.commands.slice(26)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
@@ -652,10 +655,11 @@ describe("TeamRun's window part", () => {
 
     await part.activateAsync(context);
 
-    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions"]);
+    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions", "teamrun.scratchFolders"]);
     await expect(context.settingsPages[0]?.loadComponent()).resolves.toBe(AbilitiesPageComponent);
     await expect(context.settingsPages[1]?.loadComponent()).resolves.toBe(ApiKeysPageComponent);
     await expect(context.settingsPages[2]?.loadComponent()).resolves.toBe(InstructionsPageComponent);
+    await expect(context.settingsPages[3]?.loadComponent()).resolves.toBe(ScratchFoldersPageComponent);
     expect([[...context.settingsRows.keys()], AbilitySettingsRows.of(context) === null]).toEqual([["teamrun.abilities"], false]);
     await part.deactivateAsync();
     expect(AbilitySettingsRows.of(context)).toBeNull();
@@ -740,19 +744,20 @@ describe("TeamRun's window part", () => {
       .toThrowError("TeamRun's module.json does not declare the command teamrun.undeclared.");
   });
 
-  it("reads only the open replies and the open flags again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
+  it("reads only the open replies, the open flags and what the Organization chats' tabs show again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
     const part = createPart();
     const context = SampleData.createContext();
     await part.activateAsync(context);
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
-    expect([MethodName.MessageListOpen, MethodName.PersonFlagList].map(t => context.count(t))).toEqual([2, 2]);
+    await Wait.until(() => expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.ChatList, MethodName.TeammateList]
+      .map(t => context.count(t))).toEqual([2, 2, 2, 2]));
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([8, 0]);
+      .toEqual([12, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -768,9 +773,9 @@ describe("TeamRun's window part", () => {
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
 
     expect(context.workingMarks).toEqual([]);
-    expect(context.count(MethodName.WindowFocused)).toBe(1);
+    expect([MethodName.WindowFocused, MethodName.ChatList, MethodName.TeammateList].map(t => context.count(t))).toEqual([1, 1, 1]);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([4, 0]);
+      .toEqual([6, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

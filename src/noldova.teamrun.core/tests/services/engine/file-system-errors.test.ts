@@ -20,36 +20,43 @@ import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.
 @TestClass
 export class FileSystemErrorsTests {
   @TestMethod
-  public takesAnErrorWithAStringSyscallAsTheFileSystemsSoAReadIsRefusedAsGone(): void {
+  public async takesAnErrorWithAStringSyscallAsTheFileSystemsSoAReadIsRefusedAsGone(): Promise<void> {
     const error = new SystemCallError("EIO: i/o error, read", "EIO", "read");
 
-    const thrown = FileSystemErrorsTests.readThrowing(error);
+    const thrown = await FileSystemErrorsTests.readThrowingAsync(error);
 
     Assert.areEqual("NotFound", thrown instanceof ServiceException ? thrown.info.name : "not refused");
   }
 
   @TestMethod
-  public letsAValueThatIsNotAnErrorThroughEvenWithAStringSyscall(): void {
+  public async letsAValueThatIsNotAnErrorThroughEvenWithAStringSyscall(): Promise<void> {
     const values: unknown[] = ["Not an error.", { code: "EIO", syscall: "read" }];
 
-    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(values.map(t => FileSystemErrorsTests.readThrowing(t) === t)));
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(await FileSystemErrorsTests.areLetThroughAsync(values)));
   }
 
   @TestMethod
-  public letsAnErrorWhoseSyscallIsNotAStringThrough(): void {
+  public async letsAnErrorWhoseSyscallIsNotAStringThrough(): Promise<void> {
     const errors: unknown[] = [new SystemCallError("A number.", "EIO", 1), new SystemCallError("Nothing.", "EIO", undefined)];
 
-    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(errors.map(t => FileSystemErrorsTests.readThrowing(t) === t)));
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(await FileSystemErrorsTests.areLetThroughAsync(errors)));
   }
 
   @TestMethod
-  public letsAnErrorWithACodeButNoSyscallThrough(): void {
+  public async letsAnErrorWithACodeButNoSyscallThrough(): Promise<void> {
     const error = new CodedError("ENOENT, but from no file call.", "ENOENT");
 
-    Assert.areEqual(true, FileSystemErrorsTests.readThrowing(error) === error);
+    Assert.areEqual(true, await FileSystemErrorsTests.readThrowingAsync(error) === error);
   }
 
-  private static readThrowing(error: unknown): unknown {
+  private static async areLetThroughAsync(errors: readonly unknown[]): Promise<boolean[]> {
+    const same: boolean[] = [];
+    for (const error of errors)
+      same.push(await FileSystemErrorsTests.readThrowingAsync(error) === error);
+    return same;
+  }
+
+  private static async readThrowingAsync(error: unknown): Promise<unknown> {
     using directory = new TemporaryDataDirectory();
     const project = join(directory.path, "alpha");
     mkdirSync(project);
@@ -58,19 +65,19 @@ export class FileSystemErrorsTests {
     size.writeUInt32BE(2, 0);
     size.writeUInt32BE(3, 4);
     writeFileSync(path, Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d", "hex"), Buffer.from("IHDR", "latin1"), size, Buffer.alloc(5)]));
-    const read = mock.method(fs, "readSync", (): number => {
-      throw error;
-    });
+    const open = fs.promises.open;
+    const opened = mock.method(fs.promises, "open", async (...args: Parameters<typeof open>) =>
+      Object.defineProperty(await open(...args), "read", { value: () => Promise.reject(error) }));
     syncBuiltinESMExports();
     try {
-      ProjectImageReader.read(project, path);
+      await ProjectImageReader.readAsync(project, path);
       return null;
     }
     catch (caught) {
       return caught;
     }
     finally {
-      read.mock.restore();
+      opened.mock.restore();
       syncBuiltinESMExports();
     }
   }

@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnDetail, TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
-import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, type Chat,
+  ChatIdParams, ChatMemberModeParams, ChatMoveParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
   Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
   PermissionPayload, PermissionRisk, type Provider,
   QuestionAnswer, QuestionOption, ReplyPlan, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams,
@@ -129,6 +129,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.Restricted, decided.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
@@ -229,6 +230,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, withdrawn?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.isFalse(texts.includes(Resources.formatTurnStopped(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
@@ -373,6 +375,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.Restricted, decided.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
@@ -389,6 +392,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, decided.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
     Assert.isFalse(texts.some(t => t.startsWith("left plan")));
@@ -782,6 +786,7 @@ export class ModeGatePathsTests {
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, withdrawn?.refusal);
     Assert.areEqual(PermissionAnswer.Denied, answer);
     Assert.areEqual(`${ApprovalStatus.Denied} ${Resources.denyOptionId}`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
     Assert.areEqual(ErrorCode.Conflict, late.info.name);
@@ -817,6 +822,25 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async asksForAMovedChatsPageInTheReplyThatCallsItAndDeniesAnAskOfNoTurn(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work } = await ModeGatePathsTests.arrangeAsync(host);
+    await host.chats.moveAsync(new ChatMoveParams(chat.id, (await host.openProjectAsync("moved to")).id));
+    const reply = await ModeGatePathsTests.holdOwnReplyAsync(host, chat, work);
+    const ask = ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click");
+
+    const asked = host.engine.askPermissionAsync(`session-1 ${chat.pageWorkspace}`, "browser", ask, new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const answers = [await asked, await host.engine.askPermissionAsync("session-1 other", "browser", ask, new AbortController().signal)];
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(reply, card.messageId);
+    Assert.areEqual(`${PermissionAnswer.AllowedOnce} ${PermissionAnswer.Denied}`, answers.join(" "));
+  }
+
+  @TestMethod
   public async deniesAnAllowedToolsAskWhoseChatsOwnModeTurnedReadOnlyBeforeTheAnswerReachedItsCall(): Promise<void> {
     await using host = await ModeGatePathsTests.toolsHostAsync();
     const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
@@ -836,6 +860,7 @@ export class ModeGatePathsTests {
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, saved?.refusal);
     Assert.areEqual(PermissionAnswer.Denied, answer);
     Assert.areEqual(PermissionAnswer.Denied, next);
     Assert.areEqual(`${ApprovalStatus.Denied} ${ApprovalStatus.Denied}`, `${decided.status} ${saved?.status ?? ""}`);
@@ -1096,6 +1121,7 @@ export class ModeGatePathsTests {
 
     Assert.areEqual(ApprovalStatus.Approved, decided.status);
     const saved = await host.approvals.findAsync(pending.id);
+    Assert.areEqual(ApprovalRefusal.ModeChanged, saved?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
     Assert.isTrue(texts.includes("decided no"));
     Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
@@ -1181,6 +1207,7 @@ export class ModeGatePathsTests {
     updating.mock.restore();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(ApprovalRefusal.ModeChanged, (await host.approvals.findAsync(pending.id))?.refusal);
     Assert.areEqual(`${ApprovalStatus.Approved},${ApprovalStatus.Cancelled}`, statuses.slice(0, 2).join());
     Assert.areEqual(ApprovalStatus.Cancelled, decided.status);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(pending.id))?.status);

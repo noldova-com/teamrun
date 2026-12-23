@@ -97,7 +97,7 @@ export class NodeProcessStarter implements IProcessStarter {
   private announce(started: StartedProcess, child: ChildProcess): void {
     const { stdin } = child;
     if (!Object.isNull(stdin))
-      started.attachInput(Number(child.pid), stdin, () => this.terminator.terminate(child));
+      started.attachInput(Number(child.pid), stdin, () => this.terminator.stopAsync(child));
   }
 
   private end(started: StartedProcess, code: number | null, signal: NodeJS.Signals | null): void {
@@ -109,6 +109,7 @@ export class NodeProcessStarter implements IProcessStarter {
   }
 
   private refuse(started: StartedProcess, child: ChildProcess, reason: string): void {
-    this.refusals.set(started, this.terminator.stopAsync(child).then(() => started.fail(new InvalidOperationException(reason))));
+    this.refusals.set(started, this.terminator.stopAsync(child).then(() => reason, (error: Error) => Resources.formatRefusedStillRunning(reason, error))
+      .then(message => started.fail(new InvalidOperationException(message))));
   }
 }

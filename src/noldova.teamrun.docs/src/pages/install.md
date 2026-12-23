@@ -29,10 +29,12 @@ Windows 10 on ARM64 isn't supported.
 
 Two kinds of package are offered, each for x64 and ARM64:
 
-- **AppImage:** a single file.
-  Make it executable, then open it.
 - **.deb:** for Debian, Ubuntu and the distributions based on them.
-  Install it with your package manager, such as `sudo apt install ./TeamRun-0.0.11-linux-x64.deb`.
+  Install it with your package manager, such as `sudo apt install ./TeamRun-<version>-linux-x64.deb`.
+- **AppImage:** a single file, for other distributions.
+  Make it executable, then open it.
+
+On Ubuntu, choose the .deb: on Ubuntu 24.04 and later, the AppImage normally runs without Chromium's sandbox, which helps keep web pages away from the rest of your computer, and the .deb keeps it on.
 
 Both are signed for TeamRun's update feed with TeamRun's own key, which the app checks before it installs an update; there is no signature to check by hand.
 To check a download, compare it with its `.sha256` file, which sits beside it on the release.
@@ -41,23 +43,24 @@ To check a download, compare it with its `.sha256` file, which sits beside it on
 
 Every file on a release has a `.sha256` file beside it with the file's SHA-256 hash.
 Compute your download's hash, then compare the result with the hash in that file.
+In these examples, put your file's version in place of `<version>`; [the download page](https://teamrun.noldova.com/download/) shows them with the newest one.
 
 Windows, in PowerShell
 
 ```powershell
-Get-FileHash .\TeamRun-0.0.11-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\TeamRun-<version>-windows-x64.exe -Algorithm SHA256
 ```
 
 macOS, in Terminal
 
 ```zsh
-shasum -a 256 TeamRun-0.0.11-macos-arm64.pkg
+shasum -a 256 TeamRun-<version>-macos-arm64.pkg
 ```
 
 Linux, in a terminal
 
 ```bash
-sha256sum TeamRun-0.0.11-linux-x64.deb
+sha256sum TeamRun-<version>-linux-x64.deb
 ```
 
 ## Updates
@@ -96,3 +99,39 @@ The question lists up to five items of that work, naming each task, sub-agent an
 **Cancel** keeps TeamRun open.
 
 What an update check sends is on [Privacy and network](privacy.md).
+
+## Uninstall
+
+Uninstalling removes the app and keeps your chats and settings, so they're there if you install TeamRun again.
+
+### Uninstall on Windows
+
+1. On Windows 11, open **Settings › Apps › Installed apps**, choose **⋯** beside TeamRun, then **Uninstall**.
+   On Windows 10, open **Settings › Apps › Apps & features**, choose TeamRun, then **Uninstall**.
+2. Confirm.
+3. If TeamRun is still running, the uninstaller asks to close it: choose **OK**.
+
+### Uninstall on macOS
+
+1. Choose **TeamRun › Quit TeamRun**.
+2. Move TeamRun from Applications to the Trash.
+
+If you chose **Install command in PATH**, its link stays; remove it with `sudo rm /usr/local/bin/teamrun`.
+
+### Uninstall on Linux
+
+First choose **Quit TeamRun** in the menu of TeamRun's tray icon.
+
+- **.deb:** run `sudo apt remove teamrun`.
+- **AppImage:** delete the file.
+
+### What stays
+
+- **TeamRun's data folder**, `.noldova/teamrun` in your home folder: your chats, teammates, settings and attachments, and the folders of chats without a project, with the files made there.
+- **A small folder for this computer's own settings:** `%LOCALAPPDATA%\Noldova\TeamRun` on Windows, `~/Library/Application Support/Noldova/TeamRun` on macOS, `~/.local/state/noldova/teamrun` on Linux, or `$XDG_STATE_HOME/noldova/teamrun` if you set that variable.
+- **On macOS, one settings file:** `~/Library/Preferences/com.noldova.teamrun.plist`.
+
+To remove these too, delete them after uninstalling.
+That deletes your chats for good; the project folders you opened in TeamRun aren't touched.
+Delete only TeamRun's own folders, not the Noldova folder around them, which can hold other Noldova apps' files.
+If you saved [API keys](settings.md#api-keys) in TeamRun and don't want to keep them, remove them in Settings before you uninstall.

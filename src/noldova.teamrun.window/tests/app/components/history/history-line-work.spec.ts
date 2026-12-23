@@ -15,6 +15,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { Resources } from "../../../../src/resources";
+import { EarlierPageCase } from "../../../fixtures/earlier-page-case.fixture";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import { LineReason } from "../../../fixtures/line-reason.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -25,6 +26,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TaskReplyPlace } from "../../../fixtures/task-reply-place.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -386,6 +388,52 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(outline()).toContain("1 message from Bob · 1 sent · worked for 2s · 12:01–12:02 PM");
   });
 
+  const started = ["1 message from Bob · 12:01 PM", "Lead | 12:01 PM | I started it."];
+  const worked = "1 message from Alice · worked for 2s · 12:02–12:03 PM";
+  const working = "1 message from Alice · working for 1s · 12:02–12:03 PM";
+  const passed = "Lead | 12:03 PM | Passed.";
+  const running = (rows: readonly string[], isStartShown: boolean = false): TaskReplyPlace => new TaskReplyPlace(isStartShown, false, 1, rows);
+  const ended = (rows: readonly string[], isStartShown: boolean = false): TaskReplyPlace => new TaskReplyPlace(isStartShown, true, 0, rows);
+
+  it.each([
+    ...[0, 1].flatMap(cut => [
+      new EarlierPageCase(`running, right after its start, cut ${cut}`, false, cut, String.empty, MessageStatus.Running,
+        running(["2 commands · 12:03 PM"]), running([...started, "2 commands · 12:03 PM"], true)),
+      new EarlierPageCase(`ended, right after its start, cut ${cut}`, false, cut, "Passed.", MessageStatus.Completed,
+        ended([passed]), ended([...started, "no name | no time | Passed."], true))
+    ]),
+    new EarlierPageCase("running, after another group, cut 0", true, 0, String.empty, MessageStatus.Running,
+      running(["3 commands · 12:02–12:03 PM"]), running([...started, working], true)),
+    new EarlierPageCase("running, after another group, cut 1", true, 1, String.empty, MessageStatus.Running,
+      running(["2 commands · 12:03 PM"]), running([...started, working], true)),
+    new EarlierPageCase("ended, after another group, cut 0", true, 0, "Passed.", MessageStatus.Completed,
+      ended(["Worked for 1s · 12:02 PM", passed]), ended([...started, worked, passed], true)),
+    new EarlierPageCase("ended, after another group, cut 1", true, 1, "Passed.", MessageStatus.Completed,
+      ended([passed]), ended([...started, worked, passed], true))
+  ])("puts a task's reply in the same place before and after the earlier page with its start comes: $name", async ({ isOther, cut, text, status, before, after }) => {
+    feed.holdEarlier();
+    const size = Resources.messagePageSize;
+    const first = size - (isOther ? 3 : 2) - cut;
+    for (let index = 0; index < first; index++)
+      feed.own("Before.", 0);
+    feed.from("Bob", "First.", 1).replyWith(at([...LineSteps.all, SampleData.detail(5, DetailKind.Text, "I started it.")], 1), 1);
+    if (isOther)
+      feed.from("Alice", "Second.", 2).replyWith(at(LineSteps.ran, 2), 2);
+    feed.taskEnded("command", 3, `m${first + 1}`, [...at(LineSteps.ran, 3), SampleData.detail(5, DetailKind.Text, text)], status);
+    const reply = `m${feed.count() - 1}`;
+    while (feed.count() < 2 * size)
+      feed.own("After.", 5);
+    feed.view.element().style.height = "12000px";
+    await feed.openAsync();
+    const readPlace = (): TaskReplyPlace => new TaskReplyPlace(feed.messageIds().includes(`m${first + 1}`), feed.messageIds().includes(reply), feed.all(stop).length,
+      outline().filter(t => !/Before\.|After\./.test(t)));
+    const shown = readPlace();
+    await feed.readEarlierAsync();
+
+    expect(shown).toEqual(before);
+    expect(readPlace()).toEqual(after);
+  });
+
   it("keeps a task's reply on the newer line before it when the one that started the task isn't loaded, also once that one is", async () => {
     feed.holdEarlier().from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1);
     for (let index = 0; index < Resources.messagePageSize; index++)
@@ -481,6 +529,21 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
     expect([answerAt < viewport.bottom, head().top >= viewport.top - 1, answer.top < viewport.bottom]).toEqual([isAnswerShown, true, true]);
     expect(Math.abs(isAnswerShown ? answer.top - answerAt : head().top - pressedAt)).toBeLessThan(1);
+  });
+
+  it("keeps the time beside shortened names when both fit on a wide working line", async () => {
+    feed.view.element().style.width = "76rem";
+    feed.from("Bartholomew Featherstonehaugh", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
+      .from("Alexandria of the second team", "Second.", 2).replyWith(at(LineSteps.ran, 2), 2)
+      .from("Maximilian Montgomery-Wolfe", "Third.", 3).replyWith(at(LineSteps.ran, 3), 3, MessageStatus.Running);
+    await feed.openAsync();
+
+    const label = Required.of(feed.all(".work-head .sent-toggle")[0]).getBoundingClientRect();
+    const time = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
+    expect(feed.all(".work-names")[0]?.textContent).toContain("…");
+    expect(time.height).toBeGreaterThan(0);
+    expect(time.top).toBeLessThan(label.bottom);
+    expect(time.left).toBeGreaterThanOrEqual(label.right);
   });
 
   describe.each([12, 13, 18])("with Message text size %d", size => {

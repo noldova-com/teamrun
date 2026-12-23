@@ -20,8 +20,13 @@
   line-height: var(--nol-line-label);
 }
 
-.work-dot {
+.work-dot,
+.work-dot-place {
   margin-inline-start: calc((var(--nol-spinner) - var(--nol-teamrun-running-dot)) / 2);
+}
+
+:host(.work-live:not(:first-child)) > :is(.work-dot, .work-dot-place) {
+  margin-inline-start: 0;
 }
 
 .work-words {
@@ -81,6 +86,10 @@
 
 .work-stop {
   margin-inline-start: auto;
+}
+
+:host(:has(> .work-tools:not(:empty))) > :is(.work-stop, .work-running) {
+  margin-inline-start: 0;
 }
 
 .work-stop + .work-running {

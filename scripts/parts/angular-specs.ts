@@ -19,8 +19,8 @@ import type { SpecPart } from "./spec-part.ts";
 export class AngularSpecs {
   public static readonly TIMES_FILE: string = "angular-spec-times.json";
 
-  private static readonly UNTIMED_SECONDS_PER_BYTE: number = 0.00008;
-  private static readonly APP_BUILD_SECONDS: number = 60;
+  private static readonly UNTIMED_SECONDS_PER_BYTE: number = 0.0001;
+  private static readonly APP_BUILD_SECONDS: number = 260;
 
   private readonly folder: string;
 

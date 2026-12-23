@@ -60,6 +60,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
+- **Show finished tasks**, on by default, shows the tasks that ended under **Finished** in **Background tasks**.
+  Off, every chat lists only its running tasks; the finished ones and their output are kept, and show again when you turn it on.
 - **Messages from other chats** sets how the **Reply to** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for the lines that messages and answers from another chat fold into: **Open** shows each line's rows, while a long message in it still opens on its own.
   One you opened or folded yourself keeps that state while its chat is open.
@@ -82,7 +84,7 @@ A note that a teammate's earlier session couldn't be resumed, and a note that a 
 
 ![A request, then Builder's reply that ended on a thought, folded to its name row: Worked for 9s and 1 message to Bob](/screenshots/settings-last-text-only.png)
 
-![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
+![Background tasks with npm run dev under Running and, under Finished, npm test failed and folded, with a red exclamation mark at its end, above npm run build with a green check](/screenshots/settings-failed-task.png)
 
 ## Composer
 
@@ -128,6 +130,9 @@ The default teammate also answers a message sent from the [command line](command
   Each teammate's own settings, such as what happens [when usage runs out](sustain.md), are in its dialog.
 - **Manage providers** opens the providers TeamRun uses on this computer.
   See [Providers](providers.md).
+- **Update providers** says what TeamRun does with a provider's new version once it has been the newest one for a day.
+  **Automatically**, the default, installs it and shows a notification; **Ask** shows a notification with **Update** and installs nothing on its own.
+  See [Automatic updates](providers.md#automatic-updates).
 - **Manage MCP servers** opens the shared MCP servers you add, and the ones each provider's own configuration names, which stay off until you switch them on for that provider.
   See [MCP servers](mcp-servers.md).
 - **Manage computer use** lists the apps, and the screen, you allowed a chat to control.
@@ -212,6 +217,24 @@ Click it to see your text beside the new default, with the changes marked, then 
 
 The search field finds a text by its name, when it's sent, or its words; a row that matches only in its text says so.
 
+## Scratch folders
+
+Settings has a page **Scratch folders**: every chat whose [scratch folder](projects.md#scratch-folders) holds something, biggest first, with its project or organization, its size and when the chat was last used.
+The last use is the chat's last message, reply, command or sub-agent; renaming or moving the chat doesn't change it.
+**Show contents…** opens a chat's folder, where you can move what you no longer need to the system's trash.
+The page counts one folder at a time, and shows a total under the table.
+
+![Settings › Scratch folders: five chats with their project, size and last use, the total under them and the cleanup rules](/screenshots/settings-scratch-folders.png)
+
+**Cleanup rules** under the table move whole scratch folders' contents to the system's trash, and are off until you choose them:
+
+- **Unused chats** cleans the folder of a chat nobody has used for the days you set.
+- **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.
+- **Clean automatically** follows the chosen rules once a day while TeamRun is open.
+  Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
+
+A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.
@@ -224,6 +247,7 @@ See [What each provider can do](provider-features.md).
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.
+  The times in a usage limit's note, in its notification and in the chat's own lines, such as a reset context, follow them too.
   A change shows at once.
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
 - **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.
@@ -233,6 +257,11 @@ See [What each provider can do](provider-features.md).
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   A provider's sign-in page always opens in your own browser.
+- **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
+  **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
+  See [Ads and trackers](browser.md#ads-and-trackers).
+- **Stop cross-site tracking**, on by default, makes it harder for sites to follow you from one site to the next; **Don't stop tracking on these sites** lists the sites it's off on.
+  See [Cross-site tracking](browser.md#cross-site-tracking).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.

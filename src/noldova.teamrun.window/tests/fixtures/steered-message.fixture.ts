@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, type EventName, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type EventName, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import type { HistoryView } from "./history-view.fixture";
@@ -46,6 +46,19 @@ export class SteeredMessage {
     return new Message("s2", "c3", 2, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Keep it short.", { steeredInto: "s1" }, WakeChat.at(12))], null, WakeChat.at(12), null, WakeChat.at(12),
       [...attachments]);
+  }
+
+  public static urgent(replyId: string | null, readAfter: number): Message {
+    const payload = Object.isNull(replyId) ? { urgent: true } : { urgent: true, steeredInto: replyId };
+    return new Message("s2", "c3", 2, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Keep it short.", payload, WakeChat.at(readAfter))], null, WakeChat.at(3), null, WakeChat.at(3), [], null, null, [],
+      new MessageSender("org-bob", "bob", "Bob"));
+  }
+
+  public static readElsewhere(): Message {
+    return new Message("s3", "c3", 3, MessageAuthor.Provider, "s2", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "The running reply read this message.", { readBy: "s1" }, WakeChat.at(12))], SampleData.provenance, WakeChat.at(3), null,
+      WakeChat.at(12));
   }
 
   public static isAbove(upper: Element | null | undefined, lower: Element | null | undefined): boolean {

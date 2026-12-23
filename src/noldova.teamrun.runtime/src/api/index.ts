@@ -58,6 +58,7 @@ export { GrantedAttachmentMethod } from "../services/granted-attachment-method.j
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
 export { IdleCompactionSetting } from "../services/idle-compaction-setting.js";
 export { ReplyStepLimitSetting } from "../services/reply-step-limit-setting.js";
+export { WrittenTimes } from "../services/written-times.js";
 export { ClaudeMemorySetting } from "../services/claude-memory-setting.js";
 export { TitleModelSetting } from "../services/title-model-setting.js";
 export { ToolUpdateChecks } from "../services/tool-update-checks.js";
@@ -80,6 +81,8 @@ export { RuntimeAppDescriptions } from "../services/runtime-app-descriptions.js"
 export { RuntimeRememberedAppGrants } from "../services/runtime-remembered-app-grants.js";
 export { ProviderKindRegistryFactory } from "../services/provider-kind-registry-factory.js";
 export { ReplyFailureNotices } from "../services/reply-failure-notices.js";
+export { ProviderUpdateNotices } from "../services/provider-update-notices.js";
+export { ProviderUpdatesSetting } from "../services/provider-updates-setting.js";
 export { LastingWorkReport } from "../services/lasting-work-report.js";
 export { ReplyWork } from "../services/reply-work.js";
 export { WaitingAnswers } from "../services/waiting-answers.js";
@@ -88,6 +91,7 @@ export { RequestedModeMethod } from "../services/requested-mode-method.js";
 export { RuntimePart } from "../services/runtime-part.js";
 export { RuntimeProcessStarter } from "../services/runtime-process-starter.js";
 export { RuntimeCommandStarter } from "../services/runtime-command-starter.js";
+export { RuntimeScratchTrash } from "../services/runtime-scratch-trash.js";
 export { RuntimeToolSession } from "../services/runtime-tool-session.js";
 export { McpHttpEndpoint } from "../services/mcp-http-endpoint.js";
 export { McpHttpTransport } from "../services/mcp-http-transport.js";
@@ -101,6 +105,7 @@ export type { ICreatedPullRequestStore } from "../interfaces/i-created-pull-requ
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
 export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
+export { OwnSettingsTool } from "../services/own-settings-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
 export { CommandMoveTool } from "../services/command-move-tool.js";
 export { PersonFlagTool } from "../services/person-flag-tool.js";

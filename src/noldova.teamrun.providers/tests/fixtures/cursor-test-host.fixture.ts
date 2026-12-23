@@ -13,6 +13,7 @@ import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from 
 import { AppServerClientInfo, NodeProcessStarter, CursorAdapter, type IProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
@@ -48,8 +49,7 @@ export class CursorTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await Promise.all(this.adapters.map(t => t.shutdown()));
-    await this.programs.closedAsync();
-    this.directory[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(CleanUp.stops(this.adapters.map(t => t.shutdown()))),
+      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }

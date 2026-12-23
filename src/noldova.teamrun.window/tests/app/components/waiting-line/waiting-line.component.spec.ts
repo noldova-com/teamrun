@@ -16,10 +16,14 @@ import { userEvent } from "vitest/browser";
 
 import { WaitingLineComponent } from "../../../../src/app/components/waiting-line/waiting-line.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { Clock } from "../../../fixtures/clock.fixture";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -70,6 +74,14 @@ describe("WaitingLineComponent", () => {
   };
 
   afterEach(() => part.release());
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", SampleData.timestamp));
+    const name = PartReads.one(part.root, ".nol-teamrun-waiting-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["org-bob"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
+  });
 
   it("names who waits for the person's answer, then the time a space-1 after the name and the chat, and opens that chat", async () => {
     part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", SampleData.timestamp));
@@ -186,6 +198,33 @@ describe("WaitingLineComponent", () => {
     await part.fixture.whenStable();
 
     expect([waiting, isSaid()]).toEqual([true, true]);
+  });
+
+  it("opens a plan from its title to the whole formatted plan, a cut one read whole, whose links and files open, and approves it there", async () => {
+    const whole = "# Move the cache\n\n1. Read [the cache](src/cache.ts).\n2. See [the notes](https://notes.example.com/).";
+    const plan = new Approval("a7", "m2", ApprovalKind.Plan, "ExitPlanMode", "Move the cache", { plan: "# Move the cache…", Steps: [{ text: "Ship", details: "Drop the old entries", state: "In progress" }] },
+      [new ApprovalOption("allow", "Approve plan", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption("deny", "Keep planning", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"plan\"", 9_000)]);
+    part = await WaitingLinePart.createAsync(new WaitingNote("c1", "m2", "Bob", at), [plan]);
+    part.context.answer(MethodName.ApprovalContentRead, () => [new ContentRange(whole, 9_000, true).toJson()]);
+    await part.showAsync(1);
+    const line = [wordsOf(0), part.buttonsOf(0)];
+    part.button(0, Resources.answerLineReview).click();
+    const card = (): HTMLElement => PartReads.one(part.root, "nol-permission-card");
+    await Wait.until(() => expect(card().querySelectorAll("nol-teamrun-plan-approval nol-markdown-view li")).toHaveLength(2), MarkdownWait.coldImport);
+    const steps = [".nol-teamrun-plan-step-text", ".nol-teamrun-plan-step-state", ".nol-teamrun-plan-step-details"].map(t => PartReads.one(card(), t).textContent);
+    await part.passGuardAsync();
+    PartReads.one(card(), "a.nol-markdown-link:not(.nol-markdown-file-link)").click();
+    PartReads.one(card(), "a.nol-markdown-file-link").click();
+    await Wait.until(() => expect(part.context.openedFiles).toEqual(["D:\\repo\\src/cache.ts"]));
+    PartReads.one(card(), "[data-nol-option='allow']").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect(line).toEqual([`Approve the plan ${Resources.answerLineClosedGlyph} Move the cache`, [Resources.answerLineReview, "Keep planning"]]);
+    expect(steps).toEqual(["Ship", "In progress", "Drop the old entries"]);
+    expect([part.context.links, part.context.parametersOf(MethodName.ApprovalDecide), outcomeOf(0)])
+      .toEqual([["https://notes.example.com/"], { approvalId: "a7", optionId: "allow" }, "· Approved by you"]);
   });
 
   it("denies from the line with the request's own words for its buttons", async () => {
@@ -1127,4 +1166,19 @@ describe("WaitingLineComponent", () => {
     expect([part.context.count(MethodName.ApprovalList), part.context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title])
       .toEqual([4, Resources.chatActionTitles[ChatAction.ShowRequests]]);
   });
+
+  for (const clock of Clock.all)
+    it(`writes when in the person's format, with ${clock.name}`, async () => {
+      part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", new Date(2026, 9, 12, 14, 5).toISOString()));
+      TimeFormatService.register(part.context);
+      try {
+        clock.choose(part.context);
+        await part.fixture.whenStable();
+
+        expect(PartReads.text(part.root, ".nol-teamrun-waiting-time")).toBe(clock.pick("14:05", "2:05 PM"));
+      }
+      finally {
+        TimeFormatService.release(part.context);
+      }
+    });
 });

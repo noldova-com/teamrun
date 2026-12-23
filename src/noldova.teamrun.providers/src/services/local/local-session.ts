@@ -13,6 +13,7 @@ import { Resources as CoreResources } from "@noldova/teamrun.core";
 
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { LocalChatMessage } from "../../models/local-chat-message.js";
+import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalSession {
@@ -20,7 +21,7 @@ export class LocalSession {
     if (!existsSync(file))
       return [];
     const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? parsed.map(t => LocalChatMessage.fromJson(t)) : [];
+    return Array.isArray(parsed) ? LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))) : [];
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
@@ -67,6 +68,25 @@ export class LocalSession {
     return Object.isNull(system) ? String.empty : system.plainText.slice(LocalSession.summaryStartOf(system));
   }
 
+  private static finishCalls(history: readonly LocalChatMessage[]): LocalChatMessage[] {
+    const finished: LocalChatMessage[] = [];
+    let open: readonly LocalToolCall[] = [];
+    for (const message of history) {
+      if (message.role === LocalResources.toolRole)
+        open = open.slice(1);
+      else {
+        finished.push(...LocalSession.endedOf(open));
+        open = message.toolCalls;
+      }
+      finished.push(message);
+    }
+    return [...finished, ...LocalSession.endedOf(open)];
+  }
+
+  private static endedOf(calls: readonly LocalToolCall[]): readonly LocalChatMessage[] {
+    return calls.map(t => LocalChatMessage.tool(t.id, LocalResources.callUnfinished));
+  }
+
   private static summaryStartOf(system: LocalChatMessage): number {
     if (!Object.isNull(system.summaryStart))
       return system.summaryStart;
@@ -75,6 +95,7 @@ export class LocalSession {
   }
 
   private static startsTurn(message: LocalChatMessage, before: LocalChatMessage | undefined): boolean {
-    return message.role === LocalResources.userRole && (Object.isUndefined(before) || before.role !== LocalResources.toolRole);
+    return message.role === LocalResources.userRole && (!Object.isNull(message.turnId) || Object.isUndefined(before)
+      || before.role !== LocalResources.toolRole);
   }
 }

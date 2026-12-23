@@ -93,6 +93,25 @@ export class ChatTests {
   }
 
   @TestMethod
+  public keepsTheFolderTeamRunKeepsForItThroughEveryCopyAndJsonApartFromTheFolderItWorksInUntilItMovesIntoAProject(): void {
+    const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "E:/site" }).withOwnFolder("D:/data/chats/conv-1").withPlanFirst(true);
+    const copies = [own.withTitle("Renamed", "t4"), own.withFolder("F:/company"), own.withAttachedFolder("E:/site", "t4"), own.withAttachedFolder(null, "t4"),
+      own.withExtraFolders(["E:/api"], "t4"), own.withSessionReset(true, "t4"), own.withForkedSession(null, "t4"), own.withResponder(new ChatResponder("bob")),
+      own.withResponder(null), own.withoutOrganizationChat(), own.withPlace(null, "t4"), own.asEdited(), own.withChosenTitle("Chosen", "t4"),
+      own.withGitHubAccountAnswer("ada", true, "t4"), own.withPlanApproved("bob"), own.withPlanApproved(null).withPlanReopened(null), own.withPlanFirst(false),
+      Chat.fromJson(own.toJson())];
+
+    Assert.areEqual("E:/site", own.folder);
+    Assert.areEqual("D:/data/chats/conv-1", own.toJson()["ownFolder"]);
+    Assert.areEqual(JSON.stringify(copies.map(() => "D:/data/chats/conv-1")), JSON.stringify(copies.map(t => t.ownFolder)));
+    Assert.isNull(own.withProjectId("prj-2", "t5").ownFolder);
+    Assert.isNull(Chat.fromJson(ChatTests.json).ownFolder);
+    Assert.isFalse(Object.hasOwn(Chat.fromJson(ChatTests.json).toJson(), "ownFolder"));
+    Assert.throws(() => own.withOwnFolder(" "), ArgumentException);
+    Assert.areEqual("$.ownFolder", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, ownFolder: " " }), JsonException).path);
+  }
+
+  @TestMethod
   public keepsAnAttachedFolderThroughEveryCopyAndJsonUntilItIsDetachedOrTheChatMovesIntoAProject(): void {
     const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "D:/data/chats/conv-1" });
     const attached = own.withAttachedFolder("E:/site", "t3").withPlanFirst(true);
@@ -188,6 +207,26 @@ export class ChatTests {
     Assert.areEqual("t9", moved.updatedAt);
     Assert.areEqual(chat.title, moved.title);
     Assert.throws(() => chat.withProjectId(String.empty, "t9"), ArgumentException);
+  }
+
+  @TestMethod
+  public keepsTheBrowserWorkspacesItMovedAwayFromTheLatestFirstThroughEveryCopyAndJsonAndDropsTheOneItMovesBackTo(): void {
+    const outside = Chat.fromJson({ ...ChatTests.json, projectId: null });
+    const moved = outside.withProjectId("prj-1", "t4").withProjectId("prj-2", "t5");
+    const copies = [moved.withTitle("Renamed", "t6"), moved.withFolder("F:/company"), moved.withOwnFolder("D:/data/chats/conv-1"), moved.withAttachedFolder("E:/site", "t6"),
+      moved.withExtraFolders(["E:/api"], "t6"), moved.withSessionReset(true, "t6"), moved.withForkedSession(null, "t6"), moved.withResponder(new ChatResponder("bob")),
+      moved.withResponder(null), moved.withoutOrganizationChat(), moved.withPlace(null, "t6"), moved.asEdited(), moved.withChosenTitle("Chosen", "t6"),
+      moved.withGitHubAccountAnswer("ada", true, "t6"), moved.withPlanFirst(true).withPlanApproved("bob"),
+      moved.withPlanFirst(true).withPlanApproved(null).withPlanReopened(null), moved.withPlanFirst(false), Chat.fromJson(moved.toJson())];
+
+    Assert.areEqual(JSON.stringify(["teamrun-chats", []]), JSON.stringify([outside.pageWorkspace, outside.pageWorkspaces]));
+    Assert.areEqual(JSON.stringify(["prj-2", ["prj-1", "teamrun-chats"]]), JSON.stringify([moved.pageWorkspace, moved.pageWorkspaces]));
+    Assert.areEqual(JSON.stringify(copies.map(() => ["prj-1", "teamrun-chats"])), JSON.stringify(copies.map(t => t.pageWorkspaces)));
+    Assert.areEqual(JSON.stringify(["prj-2", "teamrun-chats"]), JSON.stringify(moved.withProjectId("prj-1", "t6").pageWorkspaces));
+    Assert.areEqual(JSON.stringify(["prj-1", "teamrun-chats"]), JSON.stringify(moved.withProjectId("prj-2", "t6").pageWorkspaces));
+    Assert.isFalse(Object.hasOwn(outside.toJson(), "pageWorkspaces"));
+    Assert.throws(() => Chat.fromJson({ ...ChatTests.json, pageWorkspaces: [" "] }), ArgumentException);
+    Assert.areEqual("$.pageWorkspaces", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, pageWorkspaces: "prj-1" }), JsonException).path);
   }
 
   @TestMethod

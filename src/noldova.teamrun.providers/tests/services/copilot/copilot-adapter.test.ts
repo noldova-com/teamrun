@@ -926,7 +926,7 @@ export class CopilotAdapterTests {
     await using host = new CopilotTestHost();
     const log = new RecordingLog();
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const timer = new CountingManualTimer(host.timings.stopGrace);
     const adapter = host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "stay" }, host.command, log, host.timings, terminator, timer);
 
@@ -1500,6 +1500,7 @@ export class CopilotAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, named.outcome);
     Assert.areEqual(Resources.formatCopilotSignIn(host.provider.profileDir), named.error);
     Assert.areEqual(Resources.formatCopilotSignIn(null), native.error);
+    Assert.areEqual(`${ReplyAction.SignIn} ${ReplyAction.SignIn}`, `${named.action} ${native.action}`);
   }
 
   @TestMethod

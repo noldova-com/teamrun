@@ -32,7 +32,7 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
+  ApprovalKind, ApprovalStatus, AuthStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
   type Message, type MessageAttachment, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
   AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
   WrittenImageReader
@@ -76,7 +76,6 @@ import {
   type ShellRun,
   ShellRunOutputDirective,
   type ShellRunState,
-  SpinnerComponent,
   type ToolCall,
   ToolCallOutputState,
   ToolCallStatus,
@@ -156,6 +155,7 @@ import { OrganizationCatalog } from "../../services/organization-catalog";
 import { ReplyPart } from "../../models/reply-part";
 import { ReplyTools } from "../../models/reply-tools";
 import { PaintPacerService } from "../../services/paint-pacer.service";
+import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { ViewedImage } from "../../models/viewed-image";
@@ -167,6 +167,7 @@ import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
@@ -187,8 +188,8 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   selector: "nol-teamrun-history-message",
   imports: [
     FileBadgeComponent,
-    ActivityBlockComponent, AloneImageDirective, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
-    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    ActivityBlockComponent, AloneImageDirective, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
+    InlineTerminalComponent, KeepsTabDirective, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingCountComponent, WaitingLineComponent,
@@ -216,6 +217,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
   private readonly clock: ClockService = inject(ClockService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -298,6 +300,8 @@ export class HistoryMessageComponent implements OnInit {
     this.hasNameWork() ? this.nameMembers() : this.hasWorkLine() ? [this.lineHead(), ...this.lineFollowers()] : []);
   protected readonly isWorkActive: Signal<boolean> = computed(() => this.shownWorkers().some(t => this.formatter.isActive(t)));
   protected readonly isWorkWaiting: Signal<boolean> = computed(() => !Object.isNull(this.formatter.askingIn(this.shownWorkers())));
+  protected readonly showsWorkDot: Signal<boolean> = computed(() => this.isWorkActive()
+    && (this.isWorkWaiting() || !this.hasStepDot() && !this.shownWorkers().some(t => this.groupActivity?.hasStepDot(t.id) === true)));
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.shownWorkers()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
@@ -469,7 +473,8 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
-      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
+      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages)
+        .map(t => ViewedImage.written(message.chatId, message.id, t, null, message.pictureSizeOf(t)));
   });
   private readonly otherFolders: Signal<readonly string[]> = computed(() => this.store.otherFoldersOf(this.message().chatId));
   private readonly hasOutsideImage: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive()
@@ -480,7 +485,8 @@ export class HistoryMessageComponent implements OnInit {
     const reader = new WrittenImageReader();
     return this.isPerson() || this.isActive() ? [] : reader.markdownImageSourcesOf(message).flatMap((t, i) => {
       const path = Object.isNull(rootPath) ? null : reader.markdownImagePathIn(t, rootPath, this.otherFolders());
-      const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t) : ViewedImage.written(message.chatId, message.id, path);
+      const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t)
+        : ViewedImage.written(message.chatId, message.id, path, null, message.pictureSizeOf(path));
       return Object.isNull(image) ? [] : [new MarkdownImageSource(t, image)];
     });
   });
@@ -563,6 +569,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
+  protected readonly isUrgent: Signal<boolean> = computed(() => FormatterService.isUrgent(this.message()));
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
   protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers()).length > 0);
@@ -585,7 +592,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isEmptyReply: Signal<boolean> = computed(() => this.rows()?.isEmptyReply(this.message()) === true);
   private readonly emptyText: Signal<number | null> = computed(() => this.tools.unshownTextOf(this.message()));
   protected readonly grouped: Signal<boolean> = computed(() => this.isEmptyReply() || this.joins(this.message()));
-  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.hasRunningWork() || this.isOutside());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.hasRunningWork() || this.isOutside() || this.isUrgent());
   private readonly part: Signal<ReplyPart> = computed(() =>
     this.headerGroups()?.partOf(this.message()) ?? new ReplyPart([this.message()], [this.message()]), { equal: (a, b) => a.equals(b) });
   private readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
@@ -618,6 +625,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineCarrier: Signal<Message> = computed(() => this.namedRunner() ?? this.lastShown());
 
   protected readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
+  protected readonly isLeavingQueue: Signal<boolean> = computed(() => this.store.isCancelling(this.message().id));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() =>
     this.part().isUnderLine ? [] : this.rows()?.work.waitingOn(this.shownWorkers()) ?? []);
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
@@ -660,6 +668,8 @@ export class HistoryMessageComponent implements OnInit {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, ...counted, ...isTimed ? times : []];
   });
+  protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
+    this.nameTexts().slice(-1).flatMap(t => t.split(Resources.workSeparator)));
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)
@@ -720,6 +730,15 @@ export class HistoryMessageComponent implements OnInit {
     const status = this.liveStatus();
     return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
   });
+  protected readonly hasLiveDot: Signal<boolean> = computed(() => !this.isFolded() && this.liveStatus() === ToolCallStatus.Running
+    && this.liveCardEntries().every(t => t.detail.kind !== DetailKind.Reasoning) && !(this.isLiveStepListed() && this.hasListedDot()));
+  private readonly hasListedDot: Signal<boolean> = computed(() => this.isActive() && !this.isFolded() && this.activitySegments().some(t => {
+    const single = this.singleStepIn(t.key);
+    return Object.isNull(single) ? this.isRunOpen(t.key) && this.formatter.callsOf(this.message(), this.stepsIn(t), this.rootPath(), this.areStepsGrowing() && this.isLiveRun(t.key),
+      this.isAsking(), this.askers(), this.catalog(), this.asked()).some(u => u.status === ToolCallStatus.Running) : single.isRunning;
+  }));
+  private readonly hasStepDot: Signal<boolean> = computed(() => this.areSlotsShown() && (this.hasListedDot()
+    || this.hasLiveDot() && this.blocks().some(t => t instanceof MessageSlot && t.id === Resources.liveStepSlot)));
   private readonly isLiveWhole: Signal<boolean> = computed(() => {
     const title = this.latestStep()?.title ?? String.empty;
     return this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning && this.rowBody().isWholeThought(t.detail.text, title));
@@ -903,7 +922,7 @@ export class HistoryMessageComponent implements OnInit {
     && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waiting().length > 0)));
   protected readonly endsWithoutFooter: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && this.endsFolded() && this.noteLines().length === 0);
   protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsTools() && !this.hasFooter());
-  protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
+  protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
   protected readonly rowEnd: Signal<string | null> = computed(() =>
     Object.isNull(this.replyRow()) && !this.hasFooter() && this.endsFolded() && this.noteLines().length === 0 ? Resources.foldedRowEnd : null);
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
@@ -959,6 +978,13 @@ export class HistoryMessageComponent implements OnInit {
       const id = this.message().id;
       const isBlank = this.isBlank();
       untracked(() => this.groupActivity?.markBlank(id, isBlank));
+    });
+    effect(onCleanup => {
+      const id = this.rowKey();
+      if (!this.hasStepDot())
+        return;
+      untracked(() => this.groupActivity?.markStepDot(id, true));
+      onCleanup(() => this.groupActivity?.markStepDot(id, false));
     });
     effect(onCleanup => {
       const { id, chatId } = this.message();
@@ -1093,6 +1119,7 @@ export class HistoryMessageComponent implements OnInit {
       titles.forEach((_, key) => this.shownSteps.add(key));
       this.stepFrame.update(t => t + 1);
     });
+    effect(() => this.letGoOfEarlierReplies());
     effect(() => {
       this.hasStepLine();
       this.isGroupActive();
@@ -1460,7 +1487,11 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected openSenderChat(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keepSenderChat(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected cancel(): void {
@@ -1468,14 +1499,31 @@ export class HistoryMessageComponent implements OnInit {
       void this.store.cancel(reply.id);
   }
 
+  protected removeFromQueue(): void {
+    void this.store.cancel(this.message().id);
+  }
+
   protected newSessionOf(segment: ReplySegment): MessageDetail | null {
     const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
     return offered ? segment.detail : null;
   }
 
+  protected offersSignIn(segment: ReplySegment): boolean {
+    const provider = this.store.providers().find(t => t.id === this.message().provenance?.providerId);
+    return this.store.loaded() && !Object.isNull(segment.detail) && this.formatter.offersSignIn(segment.detail) && provider?.authStatus !== AuthStatus.LoggedIn;
+  }
+
+  protected showProviders(): void {
+    this.store.openProviders();
+  }
+
   protected startNewSession(detail: MessageDetail): void {
     const message = this.message();
     void this.store.resetSession(message.chatId, message.teammateId, this.formatter.failedSessionOf(detail));
+  }
+
+  protected errorTextOf(detail: MessageDetail): string {
+    return this.times.writtenText(detail.text, detail.payload, detail.createdAt);
   }
 
   protected usedUpNote(segment: ReplySegment): string | null {
@@ -1657,7 +1705,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private steersBefore(key: number | null): readonly MessageBlock[] {
-    const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > Date.parse(steer.createdAt))?.key ?? null;
+    const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > FormatterService.steeredAtOf(steer))?.key ?? null;
     return this.steers().filter(t => placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
   }
 
@@ -1674,6 +1722,13 @@ export class HistoryMessageComponent implements OnInit {
     const images = this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot)] : [];
     const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
     return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
+  }
+
+  private letGoOfEarlierReplies(): void {
+    this.lineCarrier();
+    this.lineRow();
+    this.groupLive();
+    this.liveCall();
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {

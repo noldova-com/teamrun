@@ -105,17 +105,20 @@ export class ClaudeTurn {
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly stepLimit: number | null;
   private readonly planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null;
+  private readonly workingModeOf: () => string | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
   private retrying: boolean = false;
+  private leftAlone: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<string | null>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
     keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics(),
-    stepLimit: number | null = null, planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null = null) {
+    stepLimit: number | null = null, planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null = null,
+    workingModeOf: () => string | null = () => null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -133,6 +136,7 @@ export class ClaudeTurn {
     this.diagnostics = diagnostics;
     this.stepLimit = stepLimit;
     this.planAgainAsync = planAgainAsync;
+    this.workingModeOf = workingModeOf;
   }
 
   public get turnListener(): ITurnListener {
@@ -234,13 +238,9 @@ export class ClaudeTurn {
       return this.ask(requestId, input, payload, signal, subAgent);
     if (ClaudePlan.isPlanTool(toolName))
       return { behavior: Resources.allowBehavior, updatedInput: input };
-    const summary = ClaudeTurn.summarize(toolName, payload);
     const asker = Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent };
-    const typed = TypedCallReader.read(payload, toolName);
-    const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text,
-      { tool: toolName, input: payload, ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
-      summary.isWhole && Object.isNull(subAgent) && Object.isNull(reason),
-      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
+    const further = { ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } };
+    const ask = ClaudePlan.askOf(requestId, toolName, payload, further) ?? ClaudeTurn.askOf(requestId, toolName, payload, asker, further);
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
@@ -272,8 +272,11 @@ export class ClaudeTurn {
         await this.handleInit(message, query);
       else if (message.subtype === Resources.thinkingTokensSubtype)
         this.listener.onThinking();
-      else if (message.subtype === Resources.statusSubtype)
+      else if (message.subtype === Resources.statusSubtype) {
         this.reportCompacting(message.status === Resources.compactingStatus);
+        if (this.leftAlone && !Object.isUndefined(message.permissionMode))
+          this.reportMode();
+      }
       else if (message.subtype === Resources.compactBoundarySubtype) {
         await this.stream.flushAsync();
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.claudeDisplayName), Resources.compactionPayload,
@@ -302,7 +305,7 @@ export class ClaudeTurn {
   }
 
   private handleRetry(message: SDKAPIRetryMessage, query: IClaudeQuery): void {
-    const refusable = !Object.isNull(this.keyLabel) || !Object.isNull(this.server);
+    const refusable = !Object.isNull(this.keyLabel) || !Object.isNull(this.server) || message.attempt > 1;
     if (refusable && (message.error_status === Resources.unauthorizedStatus || message.error === Resources.authenticationFailedError)) {
       this.refuse();
       void query.interrupt().catch(() => undefined);
@@ -324,8 +327,10 @@ export class ClaudeTurn {
   private refuse(): void {
     if (!Object.isNull(this.server))
       this.settle(TurnOutcome.Failed, Resources.formatClaudeServerRefused(this.server));
+    else if (Object.isNull(this.keyLabel))
+      this.settle(TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn);
     else
-      this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? Resources.claudeSignInRefused : Resources.formatClaudeKeyRefused(this.keyLabel));
+      this.settle(TurnOutcome.Failed, Resources.formatClaudeKeyRefused(this.keyLabel));
   }
 
   private reportCompacting(compacting: boolean): void {
@@ -575,6 +580,12 @@ export class ClaudeTurn {
       : new TurnDetail(plan.kind, plan.text, plan.payload, [plan.providerItemId, parent.itemId].join(Resources.requestIdSeparator), parent.itemId));
   }
 
+  private reportMode(): void {
+    const mode = this.workingModeOf();
+    if (!Object.isNull(mode))
+      this.listener.onWorkingMode?.(mode);
+  }
+
   private leavePlanMode(): void {
     if (Object.isNull(this.leavePlan)) {
       this.listener.onPlanLeft?.();
@@ -586,8 +597,12 @@ export class ClaudeTurn {
     });
     this.leaving = Promise.race([this.leavePlan(), timeout]).then(async mode => {
       this.listener.onPlanLeft?.();
-      if (!Object.isNull(mode))
+      if (!Object.isNull(mode)) {
         await this.listener.onPlanLeftAsync(mode);
+        return;
+      }
+      this.leftAlone = true;
+      this.reportMode();
     }, (error: unknown) => {
       this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
     }).finally(() => clearTimeout(timer));
@@ -825,6 +840,14 @@ export class ClaudeTurn {
     catch {
       return null;
     }
+  }
+
+  private static askOf(requestId: string, toolName: string, payload: JsonValue, asker: JsonObject, further: JsonObject): ApprovalAsk {
+    const summary = ClaudeTurn.summarize(toolName, payload);
+    const typed = TypedCallReader.read(payload, toolName);
+    return new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text, { tool: toolName, input: payload, ...further },
+      ClaudeTurn.decisions(), summary.isWhole && Object.keys(further).length === 0,
+      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
   }
 
   private static decisions(): readonly ApprovalOption[] {

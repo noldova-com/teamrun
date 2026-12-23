@@ -25,20 +25,20 @@ export class LocalPlanTests {
   @TestMethod
   public async plansWithoutChangingAnythingThenWorksInTheTeammatesModeOnceApprovedAsync(): Promise<void> {
     await using chat = await SharedChat.startAsync(SharedChat.call("write_file", { path: "early.txt", content: "early" }),
-      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("write_file", { path: "page.txt", content: "page" }), { text: "Done." });
+      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN, note: "Short" }), SharedChat.call("write_file", { path: "page.txt", content: "page" }), { text: "Done." });
     chat.listener.decisions.push("approve-plan");
 
     const result = await chat.runAsync([], { mode: "allow-all", planFirst: true });
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(["early.txt", "page.txt"].map(t => existsSync(chat.directory.resolve(t)))));
-    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "submit_plan"]), JSON.stringify(chat.server.toolNames(0)));
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "submit_plan", "ask_person"]), JSON.stringify(chat.server.toolNames(0)));
     Assert.isTrue(chat.toldAt(0).startsWith("Go.\n\n[TeamRun] You're in plan mode"), chat.toldAt(0));
     Assert.areEqual("There's no tool write_file.", chat.toldAt(1));
     Assert.isFalse(chat.server.toolNames(2).includes("submit_plan"));
     Assert.isTrue(chat.toldAt(2).startsWith("The person approved the plan"), chat.toldAt(2));
-    Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "submit_plan", "Add a page", ["approve-plan", "keep-planning"]]]),
-      JSON.stringify(chat.listener.asks.map(t => [t.kind, t.nativeKind, t.summary, t.options.map(u => u.id)])));
+    Assert.areEqual(JSON.stringify([[ApprovalKind.Plan, "submit_plan", "Add a page", ["approve-plan", "keep-planning"], { plan: LocalPlanTests.PLAN, input: { note: "Short" } }]]),
+      JSON.stringify(chat.listener.asks.map(t => [t.kind, t.nativeKind, t.summary, t.options.map(u => u.id), t.payload])));
     Assert.areEqual(JSON.stringify([2, 1, ["allow-all"]]), JSON.stringify([chat.listener.planLeavings, chat.listener.planLefts, chat.listener.leftPlans]));
     Assert.areEqual(JSON.stringify([[LocalPlanTests.PLAN, false, false], [LocalPlanTests.PLAN, true, false]]), LocalPlanTests.plans(chat));
   }
@@ -46,25 +46,24 @@ export class LocalPlanTests {
   @TestMethod
   public async callsNoSharedServerAndStartsNoCommandBeforeThePlanIsApprovedAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
-    const command = { command: "echo made > made.txt" };
+    const command = { command: "echo made > made.txt", background: true };
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
-      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
-      { text: "Done." });
+      SharedChat.call("stop_command", { command_id: "1" }), SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("mcp__web__count"),
+      SharedChat.call("run_command", command), { text: "Done." });
     chat.starter.endsCommands = true;
     const decision = Promise.withResolvers<string>();
     chat.listener.heldDecisions.push(decision.promise);
 
     const running = chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: [web.definitionOf("web")] });
     await Wait.until(() => chat.listener.asks.length === 1, "The model didn't hand in its plan.");
-    const before = [web.countOf("initialize"), chat.starter.processes.length];
+    const before = [web.countOf("initialize"), chat.starter.processes.length, chat.listener.taskStarts.length];
     decision.resolve("approve-plan");
     await running;
 
-    Assert.areEqual(JSON.stringify(["mcp__web__count", "run_command"].map(t => `There's no tool ${t}.`)),
-      JSON.stringify([1, 2].map(t => chat.toldAt(t))));
-    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(before));
-    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([web.countOf("tools/call"), chat.starter.processes.length]));
-    Assert.areEqual("[exit code 0]", chat.toldAt(5));
+    Assert.areEqual(JSON.stringify(["mcp__web__count", "run_command", "stop_command"].map(t => `There's no tool ${t}.`)),
+      JSON.stringify([1, 2, 3].map(t => chat.toldAt(t))));
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify(before));
+    Assert.areEqual(JSON.stringify([1, 1, 1]), JSON.stringify([web.countOf("tools/call"), chat.starter.processes.length, chat.listener.taskStarts.length]));
   }
 
   @TestMethod

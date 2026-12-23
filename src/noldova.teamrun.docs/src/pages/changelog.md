@@ -5,6 +5,101 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.36
+
+*December 23, 2026*
+
+Providers that update by themselves, a browser that makes it harder for sites to follow you, and messages that are answered once and in order.
+
+- **Providers update by themselves.**
+  TeamRun installs a provider's new version once it has been the newest one for a day, and a notification says which provider it updated.
+  Replies already running go on.
+  To be asked first, choose **Ask** in Settings › TeamRun › **Update providers**.
+- **Harder for sites to follow you.**
+  The browser blocks other sites' cookies, tells other sites only which site you came from, and asks every site not to sell or share your data.
+  It's on by default; Settings' Browser page turns it off everywhere, and the shield in the address field for one site.
+- **Your own browser tabs open any public site.**
+  Links, forms and sign-ins no longer stop at a site you haven't opened before, and signing in with another account opens its small window.
+  A teammate still opens only the sites the workspace allows.
+  When a teammate no longer needs its chat's Browser page, it can close it.
+- **Answered once, and in order.**
+  A message that waited stands with its reply where it was answered, and one sent into a running reply is no longer answered a second time.
+  A message goes only to the teammate you chose: when that teammate can't answer, the message box keeps it and says why.
+- **Urgent messages between teammates.**
+  A teammate can mark a message to another chat as urgent, to stop or correct work that runs there; it goes into the running reply.
+- **Local models ask and wait.**
+  They can ask you questions in a card, and a long command goes on in the background instead of being stopped after 2 minutes.
+- **Reminders come when they're due.**
+  A reminder a Claude teammate set for itself now comes after a long pause or a restart too.
+- **Teammates know their own settings.**
+  They can read which model, effort and mode each chat uses, their own included.
+- **An easier first start.**
+  A new chat names the providers TeamRun finds on your computer and takes the first one you add.
+  A provider's form comes into view when you choose it, and a sign-in you cancelled can be started again with a button.
+- **A calmer look.**
+  The Scratch folder dialog has no lines or frames, keeps its buttons in view, and finishes its count while teammates work.
+  The tab of an Organization chat shows only the teammate's name.
+  The running dot has equal space on both sides, and the words beside it stay in place.
+- **Your data, safer.**
+  A start without your database, or with an older copy of it, no longer deletes files of chats it doesn't know.
+  A chat on a damaged part of the database opens and shows every message that can be read.
+  Messages sent while an update is prepared are answered after the restart.
+- **Smaller fixes.**
+  Pictures have their full place as soon as a chat opens, so the text below stays still.
+  The button to the newest message always stands just above the message box, and the scroll bar of waiting messages has its full length.
+  Stop reaches a reply's helpers first, even when the disk is full.
+  A window that stops responding asks before unsaved text is lost.
+  Pictures on a network drive that is gone no longer hold up the whole app.
+  Local models' commands start at once on Windows, where TeamRun now has a single Start menu entry.
+  On a slow Mac, a teammate's request to control an app has more time to start.
+  Searching with spaces around a word finds only the whole word.
+  The Linux package says what TeamRun is and shows its license.
+
+## 0.0.35
+
+*December 22, 2026*
+
+A smaller database, a view of all open work, and local models that plan, use your files and your shared tools.
+
+- **About half the disk space.**
+  TeamRun now keeps long outputs and file changes compressed, and the same text only once.
+  Old chats shrink in the background after the update, and every message reads as before.
+  The first start needs free space once for a copy of the database made before the update: about 1.1 times its size on Windows and Linux, and almost none on a Mac.
+- **Scratch folders you can see and clean.**
+  A chat's folder menu says how much its teammates keep in their scratch folder, and **Show contents…** lists it, biggest first.
+  What you no longer need goes to the Trash; nothing is deleted for good.
+  **Settings › Scratch folders** lists every chat's folder with its size, and cleanup rules there can clean old or large ones, once a day if you like.
+  The rules are off until you choose them.
+- **The Work view.**
+  The Changes view is now **Work**: it lists open pull requests by teammate, for one chat or for all, with their checks, review and changed lines.
+  Where GitHub gives your account its event streams, a push, a review or a finished check shows within seconds.
+- **Questions from other chats.**
+  Above the message box, a chat also lists what its teammates flagged for you elsewhere; a click opens it there.
+  A chat's tab shows a blue dot while something waits for you that can wait.
+- **Steer and move on.**
+  A message you steer to Claude Code reaches it while it uses a tool.
+  **Move to background** now works for a running command of Codex and Grok too, and the teammate gets a turn when the command ends.
+- **Local models go further.**
+  They plan first when you ask for it, show their steps as a checklist, open the files you attach and use your shared MCP servers.
+- **Plans you can read before you approve.**
+  A plan that waits for your yes shows as formatted text in its own card, with **Approve plan** and **Keep planning**.
+  **Show all** on a long card opens it to at most 24 lines, with its buttons still in view.
+- **A teammate hears when its message goes unanswered.**
+  When a reply to its message in another chat fails or is stopped, the sender gets a turn that says why.
+- **Ads and trackers blocked in the browser.**
+  It's on by default.
+  A shield in the address field shows how many requests were blocked on the page and turns blocking off for a site.
+- **Sent means sent.**
+  A message sent while a chat still opens goes once the chat is ready; if it can't go, it's back in the message box and a notice says why.
+- **Smaller fixes.**
+  A chat's folder menu always shows its main folder first, with its full path.
+  An opened step stays in place when the reply's next step joins its row, and a narrow chat shows the whole time a reply is working.
+  A web page that sets no background stands on white in dark mode.
+  Claude Code uses a changed saved value from the next message on, and a background command that ended says why.
+  The first message after a restart no longer fails when the restart stopped background commands of Claude Code.
+  A moved file is one row among a reply's changed files, and copied messages no longer hold the names of icons.
+  On some Windows computers the first message after a start no longer waits half a minute for the models.
+
 ## 0.0.34
 
 *December 22, 2026*

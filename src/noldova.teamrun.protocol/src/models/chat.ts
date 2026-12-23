@@ -38,6 +38,8 @@ export class Chat {
   public readonly allowedGitHubAccounts: readonly string[];
   public readonly refusedGitHubAccounts: readonly string[];
   public readonly defaultResponder: ChatResponder | null;
+  public readonly ownFolder: string | null;
+  public readonly pageWorkspaces: readonly string[];
 
   public constructor(
     id: string,
@@ -60,7 +62,9 @@ export class Chat {
     extraFolders: readonly string[] = [],
     allowedGitHubAccounts: readonly string[] = [],
     refusedGitHubAccounts: readonly string[] = [],
-    defaultResponder: ChatResponder | null = null) {
+    defaultResponder: ChatResponder | null = null,
+    ownFolder: string | null = null,
+    pageWorkspaces: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     if (!Object.isNull(projectId))
       ArgumentException.throwIfNullOrWhitespace(projectId, Resources.projectIdField);
@@ -71,6 +75,10 @@ export class Chat {
       ArgumentException.throwIfNullOrWhitespace(folder, Resources.folderField);
     if (!Object.isNull(attachedFolder))
       ArgumentException.throwIfNullOrWhitespace(attachedFolder, Resources.attachedFolderField);
+    if (!Object.isNull(ownFolder))
+      ArgumentException.throwIfNullOrWhitespace(ownFolder, Resources.ownFolderField);
+    for (const pageWorkspace of pageWorkspaces)
+      ArgumentException.throwIfNullOrWhitespace(pageWorkspace, Resources.pageWorkspacesField);
     for (const extraFolder of extraFolders)
       ArgumentException.throwIfNullOrWhitespace(extraFolder, Resources.extraFoldersField);
     for (const login of [...allowedGitHubAccounts, ...refusedGitHubAccounts])
@@ -99,6 +107,12 @@ export class Chat {
     this.allowedGitHubAccounts = [...allowedGitHubAccounts];
     this.refusedGitHubAccounts = [...refusedGitHubAccounts];
     this.defaultResponder = defaultResponder;
+    this.ownFolder = ownFolder;
+    this.pageWorkspaces = [...pageWorkspaces];
+  }
+
+  public get pageWorkspace(): string {
+    return this.projectId ?? Resources.projectlessPageProfile;
   }
 
   public static fromJson(value: unknown, path?: string): Chat {
@@ -129,7 +143,9 @@ export class Chat {
       reader.hasField(Resources.extraFoldersField) ? reader.readStringArray(Resources.extraFoldersField) : [],
       reader.hasField(Resources.allowedGitHubAccountsField) ? reader.readStringArray(Resources.allowedGitHubAccountsField) : [],
       reader.hasField(Resources.refusedGitHubAccountsField) ? reader.readStringArray(Resources.refusedGitHubAccountsField) : [],
-      Chat.readResponder(reader, Resources.defaultResponderField));
+      Chat.readResponder(reader, Resources.defaultResponderField),
+      reader.hasField(Resources.ownFolderField) ? reader.readNonBlankString(Resources.ownFolderField) : null,
+      reader.hasField(Resources.pageWorkspacesField) ? reader.readStringArray(Resources.pageWorkspacesField) : []);
   }
 
   public toJson(): JsonObject {
@@ -154,50 +170,59 @@ export class Chat {
       ...this.extraFolders.length > 0 ? { [Resources.extraFoldersField]: [...this.extraFolders] } : {},
       ...this.allowedGitHubAccounts.length > 0 ? { [Resources.allowedGitHubAccountsField]: [...this.allowedGitHubAccounts] } : {},
       ...this.refusedGitHubAccounts.length > 0 ? { [Resources.refusedGitHubAccountsField]: [...this.refusedGitHubAccounts] } : {},
-      ...Object.isNull(this.defaultResponder) ? {} : { [Resources.defaultResponderField]: this.defaultResponder.toJson() }
+      ...Object.isNull(this.defaultResponder) ? {} : { [Resources.defaultResponderField]: this.defaultResponder.toJson() },
+      ...Object.isNull(this.ownFolder) ? {} : { [Resources.ownFolderField]: this.ownFolder },
+      ...this.pageWorkspaces.length > 0 ? { [Resources.pageWorkspacesField]: [...this.pageWorkspaces] } : {}
     };
   }
 
   public withTitle(title: string, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
-      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withProjectId(projectId: string, updatedAt: string): Chat {
     return new Chat(this.id, projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       null, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, null, this.organizationChat, this.place,
-      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, null,
+      [...new Set([this.pageWorkspace, ...this.pageWorkspaces])].filter(t => t !== projectId));
   }
 
   public withFolder(folder: string | null): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place,
-      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
+  }
+
+  public withOwnFolder(ownFolder: string): Chat {
+    return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
+      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, ownFolder, this.pageWorkspaces);
   }
 
   public withAttachedFolder(attachedFolder: string | null, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, attachedFolder, this.organizationChat, this.place,
-      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withExtraFolders(extraFolders: readonly string[], updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place,
-      extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withSessionReset(sessionReset: boolean, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, sessionReset, null, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
-      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withForkedSession(forkedSession: ForkedSession | null, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, false, forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
-      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public get defaultSettings(): ChatResponder | null {
@@ -208,31 +233,31 @@ export class Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
       this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts,
-      Object.isNull(responder) || !Object.isNull(responder.teammateId) ? this.defaultSettings : null);
+      Object.isNull(responder) || !Object.isNull(responder.teammateId) ? this.defaultSettings : null, this.ownFolder, this.pageWorkspaces);
   }
 
   public withoutOrganizationChat(): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, null, this.place,
-      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withPlace(place: ChatPlace | null, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, place,
-      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public asEdited(): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, true,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
-      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withChosenTitle(title: string, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, true,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, true, this.attachedFolder, this.organizationChat, this.place,
-      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public plansFirst(teammateId: string | null): boolean {
@@ -251,13 +276,13 @@ export class Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
       this.place, this.extraFolders, isAllowed ? [...allowed, login] : allowed, isAllowed ? refused : [...refused, login],
-      this.defaultResponder);
+      this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withPlanFirst(planFirst: boolean): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, planFirst, [], false, this.titleChosen, this.attachedFolder, this.organizationChat, this.place, this.extraFolders,
-      this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withPlanApproved(teammateId: string | null): Chat {
@@ -267,7 +292,7 @@ export class Chat {
       : [...this.approvedPlanTeammates, teammateId];
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, teammates, this.approvedResponderPlan || Object.isNull(teammateId), this.titleChosen, this.attachedFolder,
-      this.organizationChat, this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.organizationChat, this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   public withPlanReopened(teammateId: string | null): Chat {
@@ -276,7 +301,7 @@ export class Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, Object.isNull(teammateId) ? this.approvedPlanTeammates : this.approvedPlanTeammates.filter(t => t !== teammateId),
       this.approvedResponderPlan && !Object.isNull(teammateId), this.titleChosen, this.attachedFolder, this.organizationChat, this.place, this.extraFolders,
-      this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder);
+      this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces);
   }
 
   private static readForkedSession(reader: JsonReader): ForkedSession | null {

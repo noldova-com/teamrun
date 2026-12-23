@@ -7,46 +7,62 @@
  */
 
 import "@noldova/context.core";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import type { IDocumentOptions, IWindowPartContext } from "@noldova/desktop.window";
 import type { Chat, ChatSearchHit, PersonFlag, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ComposerSettings } from "../models/composer-settings";
 import { MessageFocus } from "../models/message-focus";
+import { SecondClick } from "../models/second-click";
 import type { ChatStoreService } from "./chat-store.service";
 import type { ComposerChoicesService } from "./composer-choices.service";
 import { ComposerDefaultService } from "./composer-default.service";
 import { CommandTargetsService } from "./command-targets.service";
+import { OrganizationTabs } from "./organization-tabs";
 
 export class ConversationActions {
   public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, preview: boolean = true): void {
     store.conversationOpening(conversation.id);
-    context.openDocument(Resources.conversationDocumentName, conversation.id, conversation.title,
-      { preview, breadcrumb: ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
+    ConversationActions.openTab(context, store, conversation, { preview });
+  }
+
+  public static openClicked(context: IWindowPartContext, store: ChatStoreService, conversation: Chat): void {
+    SecondClick.watch(document, () => ConversationActions.open(context, store, conversation, false));
+    ConversationActions.open(context, store, conversation);
+  }
+
+  public static openTab(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): void {
+    context.openDocument(Resources.conversationDocumentName, chat.id, OrganizationTabs.titleOf(context, store, chat),
+      OrganizationTabs.optionsOf(context, store, chat, { ...options, breadcrumb: ConversationActions.breadcrumbOf(store, chat.projectId, chat.attachedFolder) }));
   }
 
   public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null): Promise<void> {
     store.conversationOpening(hit.chatId);
-    context.openDocument(Resources.conversationDocumentName, hit.chatId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
+    const chat = store.conversation(hit.chatId);
+    if (Object.isNull(chat) || Object.isNull(chat.organizationChat))
+      context.openDocument(Resources.conversationDocumentName, hit.chatId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
+    else
+      ConversationActions.openTab(context, store, chat, {});
     await store.showMessage(hit, text);
   }
 
-  public static async showFlagAsync(context: IWindowPartContext, store: ChatStoreService, flag: PersonFlag): Promise<void> {
+  public static async showFlagAsync(context: IWindowPartContext, store: ChatStoreService, flag: PersonFlag, preview: boolean = true): Promise<void> {
     const conversation = store.conversation(flag.chatId);
     if (Object.isNull(conversation))
       return;
-    ConversationActions.open(context, store, conversation);
+    ConversationActions.open(context, store, conversation, preview);
     await store.selectConversation(conversation.id);
     if (conversation.id === store.selectedConversationId())
       store.focusMessage(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
   }
 
-  public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[]): Promise<void> {
+  public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[],
+    preview: boolean = true): Promise<void> {
     const newest = flags.at(-1);
     if (Object.isUndefined(newest))
       return;
     store.leaveOrganization();
-    await ConversationActions.showFlagAsync(context, store, newest);
+    await ConversationActions.showFlagAsync(context, store, newest, preview);
   }
 
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,

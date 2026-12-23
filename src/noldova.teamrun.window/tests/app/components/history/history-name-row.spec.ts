@@ -13,6 +13,8 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
@@ -201,6 +203,34 @@ describe("HistoryComponent with a reply's time worked and status on its name row
   });
 
   describe("wrapping its name row", () => {
+    it.each([13, 18])("wraps the whole counts label before its last word clips at message size %i", async size => {
+      SizedChat.paint(TextSizeCase.default.withMessage(size));
+      try {
+        await NameRows.showAsync(feed, NameRows.countsScene, "900px");
+        const view = feed.view.element();
+        const counts = nameText();
+        const time = Required.of(feed.all(`${row} .nol-message-time`)[0]);
+        const wrapped = (): boolean => counts.getBoundingClientRect().top >= time.getBoundingClientRect().bottom;
+        expect(counts.innerText).toBe("2 background commands · 1 sub-agent · 1 failed");
+        expect(wrapped()).toBe(false);
+        let width = 900;
+        while (width > 300 && !wrapped()) {
+          width -= 10;
+          view.style.width = `${width}px`;
+        }
+        expect(wrapped()).toBe(true);
+        for (let step = width; step <= width + 32; step += 2) {
+          view.style.width = `${step}px`;
+          await feed.view.settleAsync();
+          expect(isWhole(counts), `counts at ${step}px`).toBe(true);
+        }
+        expect(wrapped()).toBe(false);
+      }
+      finally {
+        SizedChat.paint(TextSizeCase.default);
+      }
+    });
+
     it.each(NameRows.scenes.flatMap(scene => ["200px", "260px", "320px", "374px", "426px", "480px", "540px", "640px"].map(width => [scene, width])))(
       "starts every row of a name row with %s at the name's edge and with no separator, in a chat %s wide", async (scene, width) => {
         await NameRows.showAsync(feed, scene, width);

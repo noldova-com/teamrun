@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { type Approval, type ApprovalContentReadParams, type ChatIdParams, ContentClip, ContentRange, ErrorCode, Resources as ProtocolResources }
+import { type Approval, type ApprovalContentReadParams, ApprovalStatus, type ChatIdParams, ContentClip, ContentRange, ErrorCode, Resources as ProtocolResources }
   from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -98,6 +98,16 @@ export class ApprovalsService implements IApprovalsService {
     await transaction.executeAsync(new SqlQuery(Resources.updateApproval, [approval.status, json, new Date().toISOString(), approval.id]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Update,
       ApprovalsService.recordedOf(approval), transaction);
+  }
+
+  public async updatePendingAsync(approval: Approval): Promise<boolean> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const stored = await this.findAsync(approval.id, transaction);
+      if (stored?.status !== ApprovalStatus.Pending)
+        return false;
+      await this.updateAsync(approval, transaction);
+      return true;
+    });
   }
 
   private static recordedOf(approval: Approval): string {

@@ -28,7 +28,7 @@ export class BackgroundTasksMigrationTests {
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"chatId\") REFERENCES \"chats\" (\"id\")") ?? false);
     Assert.isTrue(statements[1]?.includes("\"IX_backgroundTasks_chatId\" ON \"backgroundTasks\" (\"chatId\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(
       new SqlQuery("INSERT INTO backgroundTasks (id, chatId, json, output) VALUES ('t', 'none', '{}', '')")), Error);
   }

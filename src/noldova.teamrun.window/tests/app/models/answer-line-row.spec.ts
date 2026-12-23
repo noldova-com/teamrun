@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, PermissionRisk,
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, PermissionRisk,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -28,6 +28,13 @@ describe("AnswerLineRow", () => {
   const ask = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null, offered: readonly ApprovalOption[] = options,
     createdAt: string = at, isWhole: boolean = true): Approval => new Approval(id, "m2", kind, "commandExecution", summary, payload, offered,
       ApprovalStatus.Pending, null, createdAt, null, [], null, isWhole);
+
+  it("names TeamRun even when a mode change stops a request without a denial option", () => {
+    const pending = ask("a1", ApprovalKind.Command, "npm test", null, [allow]);
+    const row = new AnswerLineRow(pending.withRefusal(null, later, ApprovalRefusal.ModeChanged), "/w");
+
+    expect([row.answered?.answer, row.answered?.isByYou, row.isDenied]).toEqual(["Denied by TeamRun", false, true]);
+  });
 
   it("reads a pending command on one line, with its one way to allow once and its way to deny", () => {
     const row = new AnswerLineRow(ask("a1", ApprovalKind.Command, "npm run docs:build"), "/w");
@@ -104,6 +111,12 @@ describe("AnswerLineRow", () => {
     expect([tool.heading, tool.isCode, tool.risk, tool.isHighRisk, tool.line]).toEqual(["Use a tool", false, null, false, "Read the trail notes"]);
     expect([permission.heading, permission.words, permission.isCode, permission.risk, permission.isHighRisk, permission.line])
       .toEqual([null, "Type into a field", false, PermissionRisk.High, true, null]);
+  });
+
+  it("names a plan by its title and never lets it be approved unread on the line", () => {
+    const plan = new AnswerLineRow(ask("p", ApprovalKind.Plan, "Move the cache", { plan: "# Move the cache" }), "/w");
+
+    expect([plan.heading, plan.words, plan.isCode, plan.line, plan.canAllow]).toEqual(["Approve the plan", "Move the cache", false, null, false]);
   });
 
   it("knows how an answered request was answered, and which option was chosen", () => {

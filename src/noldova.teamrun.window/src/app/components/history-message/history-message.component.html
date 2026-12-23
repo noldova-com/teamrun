@@ -18,13 +18,13 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @if (senderChat(); as chat) {
     <button type="button" nolMessageHeader class="sender-place sent-chat" [nolTooltip]="resources.formatOpenSenderChat(chat.title)" [nolTooltipSide]="below"
-      (click)="openSenderChat(chat)">{{ senderLine() }}</button>
+      (click)="openSenderChat(chat)" (nolTeamrunKeepsTab)="keepSenderChat(chat)">{{ senderLine() }}</button>
   } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
   @if (hasNameWork()) {
     <div #line nolMessageHeader nolTeamrunRowStart class="activity-line name-work">
-      @if (isWorkActive()) {
+      @if (showsWorkDot()) {
         <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="nameOpens() ? line : null"
           aria-hidden="true"></span>
       } @else {
@@ -32,11 +32,17 @@ LICENSE file in the root directory of this source tree.
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
-          <span class="name-fit" [attr.data-shortest]="nameTexts().at(-1)" [attr.data-worked]="nameWorked()"><span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span></span></span>
+          <span class="name-fit" [attr.data-worked]="nameWorked()">
+            <ng-container [ngTemplateOutlet]="nameMinimum" />
+            <span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span></span>
+          </span>
           <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
       } @else {
-        <div class="name-fit" [attr.data-shortest]="nameTexts().at(-1)" [attr.data-worked]="nameWorked()"><div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div></div>
+        <div class="name-fit" [attr.data-worked]="nameWorked()">
+          <ng-container [ngTemplateOutlet]="nameMinimum" />
+          <div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div>
+        </div>
       }
       @if (waiting().length > 0) {
         <button type="button" class="line-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())"></button>
@@ -50,8 +56,15 @@ LICENSE file in the root directory of this source tree.
   @if (waitsForTurn()) {
     <span nolMessageHeader class="turn-waiting">{{ resources.waitingTurnWord }}</span>
   }
+  @if (waitsForTurn()) {
+    <button type="button" nol-icon-button nolMessageHeader class="turn-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
+      [attr.aria-description]="author().name" [attr.aria-disabled]="isLeavingQueue() ? 'true' : null" (click)="removeFromQueue()"></button>
+  }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="header-chip sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
+  }
+  @if (isUrgent()) {
+    <nol-chip nolMessageHeader class="header-chip urgent-chip" [kind]="taskKind">{{ resources.urgentChip }}</nol-chip>
   }
   @if (statusLabel(); as label) {
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
@@ -76,7 +89,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
-      @if (isWorkActive()) {
+      @if (showsWorkDot()) {
         <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" aria-hidden="true"></span>
       }
       <p class="activity-label">{{ activityLabel() }}</p>
@@ -176,7 +189,7 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.activitySlot" [nolMessageSlotLine]="true">
     @if (areSlotsShown()) {
       <div #line class="activity-line">
-        @if (isWorkActive()) {
+        @if (showsWorkDot()) {
           <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()"
             [nolTeamrunTextClick]="fold().isLastTextOnly && groupHasSteps() ? line : null" aria-hidden="true"></span>
         }
@@ -234,7 +247,7 @@ LICENSE file in the root directory of this source tree.
   @for (segment of errorSegments(); track segment.key) {
     <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)">
       @if (areSlotsShown() && stoppedErrors().has(segment.detail)) {
-        <p class="reply-stopped" role="status">{{ segment.detail?.text }}</p>
+        <p class="reply-stopped" role="status">{{ errorTextOf(segment.requiredDetail) }}</p>
       } @else if (areSlotsShown()) {
         <div class="reply-error">
           <span class="reply-error-glyph material-symbols-rounded" aria-hidden="true">{{ resources.replyErrorGlyph }}</span>
@@ -242,11 +255,14 @@ LICENSE file in the root directory of this source tree.
             @if (usedUpNote(segment); as note) {
               <p class="reply-error-text reply-error-used-up">{{ note }}</p>
             }
-            <p class="reply-error-text">{{ segment.detail?.text }}</p>
+            <p class="reply-error-text">{{ errorTextOf(segment.requiredDetail) }}</p>
             @if (newSessionOf(segment); as failed) {
               <button type="button" nol-button class="start-new-session" [variant]="secondary" (click)="startNewSession(failed)">
                 {{ resources.startNewSessionLabel }}
               </button>
+            }
+            @if (offersSignIn(segment)) {
+              <button type="button" nol-button class="show-providers" [variant]="secondary" (click)="showProviders()">{{ resources.providersTitle }}</button>
             }
           </div>
         </div>
@@ -396,6 +412,14 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-message>
 <span [nolContextMenuTriggerFor]="fileMenuItems"></span>
+<ng-template #nameMinimum>
+  <span class="name-minimum" aria-hidden="true">
+    @for (part of minimumWords(); track $index) {
+      <span [attr.data-words]="part"></span>
+    }
+  </span>
+</ng-template>
+
 <ng-template #clippedNote let-clip>
   @if (areSlotsShown()) {
     <p class="clipped-note nol-teamrun-note-line" role="status">
@@ -417,6 +441,9 @@ LICENSE file in the root directory of this source tree.
 <ng-template #liveStep>
   @if (latestStep(); as step) {
     <p class="activity-step">
+      @if (hasLiveDot()) {
+        <span class="running-dot live-mark" aria-hidden="true"></span>
+      }
       @if (liveOpens()) {
         <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
           <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
@@ -428,16 +455,17 @@ LICENSE file in the root directory of this source tree.
           <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
         </span>
       }
+      @let movable = liveMovable();
+      @let waiting = liveWaiting();
       <span class="step-live-end">
-        @let movable = liveMovable();
         @if (movable !== null) {
           <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="pendingMoves().has(liveCardMessage().id, movable) ? 'true' : null"
             (click)="moveCommand(movable, liveCardMessage())">{{ resources.moveToBackgroundLabel }}</button>
         }
-        @if (liveWaiting(); as waiting) {
+        @if (waiting !== null) {
           <span class="step-live-waiting">{{ waiting }}</span>
         } @else {
-          <span class="step-live-state" role="img" [attr.aria-label]="resources.liveStepRunningLabel"><nol-spinner /></span>
+          <span class="run-state step-live-state">{{ resources.liveStepRunningLabel }}</span>
         }
       </span>
     </p>

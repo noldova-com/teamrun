@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { windowPart } from "@noldova/browser.window";
-import type { CommandContribution } from "@noldova/desktop.window";
+import { type CommandContribution, LinkPlace } from "@noldova/desktop.window";
 import {
   AuthStatus,
   Chat,
@@ -28,6 +28,8 @@ import {
   Project,
   Provider,
   ProviderEnabledParams,
+  ProviderKindInstallation,
+  ProviderKindInstallState,
   RequestedSettings,
   Teammate
 } from "@noldova/teamrun.protocol";
@@ -610,6 +612,16 @@ describe("TeamRun's commands", () => {
     expect(context.shownInFolder).toEqual(["/data/modules/teamrun/teamrun.sqlite"]);
   });
 
+  it("opens TeamRun's documentation in the system's browser", async () => {
+    await load();
+    const open = command(Resources.openDocumentationCommand);
+    expect(open.isEnabled(null)).toBe(true);
+
+    await expect(open.runAsync(null)).resolves.toBeNull();
+
+    expect([context.links, context.linkPlaces]).toEqual([["https://teamrun.noldova.dev/"], [LinkPlace.System]]);
+  });
+
   it("offers no stepping while there are no conversations, and opens nothing if run anyway", async () => {
     await load(t => t.answer(MethodName.ChatList, () => []));
     const next = command(Resources.nextConversationCommand);
@@ -668,6 +680,21 @@ describe("TeamRun's commands", () => {
 
     expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
       .toEqual([[Resources.formatNoticeKey(ChatAction.EnableProvider, SampleData.provider.id), "Couldn't enable Work", "The provider is gone."]]);
+  });
+
+  it("updates the provider a notice names to its version, and offers it only with both", async () => {
+    await load(t => t.answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 0, 0, "0.178.0").toJson()));
+    const update = command(Resources.updateProviderCommand);
+
+    const named = { [Resources.providerKindArgument]: "codex", [Resources.providerVersionArgument]: "0.180.0" };
+
+    expect([null, { [Resources.providerKindArgument]: "codex" }, named].map(t => update.isEnabled(t))).toEqual([false, false, true]);
+    await update.runAsync(null);
+    await update.runAsync({ [Resources.providerKindArgument]: "codex" });
+    expect(context.count(MethodName.ProviderKindInstall)).toBe(0);
+    await update.runAsync(named);
+
+    expect(context.parametersOf(MethodName.ProviderKindInstall)).toEqual({ kind: "codex", version: "0.180.0" });
   });
 
   it("offers Try again only while a load has failed, and loads it again", async () => {

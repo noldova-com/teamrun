@@ -22,6 +22,7 @@ export class DocsShot {
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
   private static readonly ABOVE: number = 12;
+  private static readonly MARGIN: number = 16;
   private static readonly AROUND: number = 4;
 
   public static get folder(): string | null {
@@ -38,6 +39,16 @@ export class DocsShot {
     await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
       ? page.screenshot({ animations: "disabled", caret: "hide" })
       : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }));
+  }
+
+  public static async takeAroundAsync(page: Page, name: string, target: Locator, isWhole: boolean = !Object.isNull(DocsShot.folder)): Promise<void> {
+    await DocsShot.shootAsync(page, name, null, async look => {
+      const { x, y, width, height } = await DocsShot.insideAsync(target);
+      if (isWhole)
+        await expect(target, `${name} shown whole in ${look}`).toBeInViewport({ ratio: 1 });
+      return page.screenshot({ animations: "disabled", caret: "hide",
+        clip: { x: x - DocsShot.MARGIN, y: y - DocsShot.MARGIN, width: width + 2 * DocsShot.MARGIN, height: height + 2 * DocsShot.MARGIN } });
+    });
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
@@ -94,31 +105,40 @@ export class DocsShot {
     });
   }
 
-  private static async shootAsync(page: Page, name: string, showAsync: (() => Promise<void>) | null, shootAsync: () => Promise<Buffer>): Promise<void> {
+  private static async shootAsync(page: Page, name: string, showAsync: (() => Promise<void>) | null,
+    shootAsync: (look: "light" | "dark") => Promise<Buffer>): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     expect(name.endsWith(DocsShot.DARK_SUFFIX), "a docs shot's name, which gets -dark added for its dark twin").toBe(false);
     const folder = DocsShot.folder;
-    for (const look of DocsShot.LOOKS) {
-      await page.emulateMedia({ colorScheme: look });
-      await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` })
-        .toBe(look === "dark");
-      if (!Object.isNull(showAsync))
-        await showAsync();
-      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), { message: `the window drawn in ${look}` })
-        .toBe(look);
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-        await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
-      });
-      const words = await DocsWords.holdAsync(page);
-      const shot = await PointerPlace.keepAsync(page, shootAsync);
-      await DocsWords.releaseAsync(words);
-      expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
-      if (!Object.isNull(folder)) {
-        mkdirSync(folder, { recursive: true });
-        writeFileSync(path.join(folder, DocsShot.fileOf(name, look)), shot);
+    try {
+      for (const look of DocsShot.LOOKS) {
+        await page.emulateMedia({ colorScheme: look });
+        await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` })
+          .toBe(look === "dark");
+        if (!Object.isNull(showAsync))
+          await showAsync();
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), { message: `the window drawn in ${look}` })
+          .toBe(look);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
+        });
+        const words = await DocsWords.holdAsync(page);
+        try {
+          const shot = await PointerPlace.keepAsync(page, () => shootAsync(look));
+          expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
+          if (!Object.isNull(folder)) {
+            mkdirSync(folder, { recursive: true });
+            writeFileSync(path.join(folder, DocsShot.fileOf(name, look)), shot);
+          }
+        }
+        finally {
+          await DocsWords.releaseAsync(words);
+        }
       }
     }
-    await page.emulateMedia({ colorScheme: null });
+    finally {
+      await page.emulateMedia({ colorScheme: null });
+    }
   }
 }

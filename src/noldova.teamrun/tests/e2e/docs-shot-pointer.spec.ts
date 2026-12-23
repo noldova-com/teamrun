@@ -17,6 +17,8 @@ import { PointerPlace } from "./fixtures/pointer-place.ts";
 import { test } from "./fixtures/teamrun-app.fixture.ts";
 import type { IWebViewElement } from "./interfaces/i-web-view-element.ts";
 
+const AFTER_SHOT: string = "9:17 PM";
+
 async function hoverOfAsync(page: Page, point: IPointerPoint): Promise<string> {
   return page.evaluate(({ x, y }) => {
     const under = document.elementFromPoint(x, y);
@@ -71,6 +73,46 @@ test("a docs shot leaves the pointer where the spec put it, away from any elemen
       .toEqual([corner, [hover, hover, hover]]);
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+async function afterShotAsync(page: Page): Promise<readonly [string | null, boolean]> {
+  await page.evaluate(time => {
+    const added = document.createElement("p");
+    added.id = "after-shot";
+    added.textContent = time;
+    document.body.append(added);
+  }, AFTER_SHOT);
+  return page.evaluate((): [string | null, boolean] => {
+    const added = document.getElementById("after-shot");
+    added?.remove();
+    return [added?.textContent ?? null, matchMedia("(prefers-color-scheme: dark)").matches];
+  });
+}
+
+test("a docs shot of a whole element fails only in a look that cuts it off, and always leaves the window's texts and look as they were", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const row = page.locator("nol-window-row").first();
+  await expect(row).toBeVisible({ timeout: 60_000 });
+  const outcomes: string[] = [];
+  const before = await afterShotAsync(page);
+  const after: (readonly [string | null, boolean])[] = [];
+  for (const cut of ["(prefers-color-scheme: light)", "(prefers-color-scheme: dark)", "print"]) {
+    await page.evaluate(media => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(`@media ${media} { nol-window-row { transform: translateY(-12px); } }`);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    }, cut);
+    outcomes.push(await DocsShot.takeAroundAsync(page, "whole-check", row, true).then(() => "taken", (error: unknown) => String(error)));
+    after.push(await afterShotAsync(page));
+    await page.evaluate(() => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1);
+    });
+  }
+
+  expect(outcomes).toEqual([expect.stringContaining("whole-check shown whole in light"), expect.stringContaining("whole-check shown whole in dark"), "taken"]);
+  expect(before[0]).toBe(AFTER_SHOT);
+  expect(after, "a time written after each shot, and whether the window is dark").toEqual([before, before, before]);
+  expect(app.unexpectedFailures).toEqual([]);
+});
 
 test("a shot puts the pointer back over a web view whatever its page does, as the move goes to the window and never into the view", async ({ app }) => {
   const held = await HeldPage.serveAsync();

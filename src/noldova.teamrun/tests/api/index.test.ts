@@ -102,7 +102,7 @@ export class TeamRunApiTests {
 
     await new cli.CliPart().activateAsync(context);
 
-    Assert.areEqual(26, defined.commands.length);
+    Assert.areEqual(27, defined.commands.length);
     Assert.areEqual(declared, defined.commands.map(t => t.name).join(","));
     Assert.areEqual(declared, registered.join(","));
   }
@@ -127,7 +127,7 @@ export class TeamRunApiTests {
   public declaresTheChatMenuOnTheMenuBarAndTheGroupsOfItsCommands(): void {
     const menus = TeamRunApiTests.read("menus.json") as {
       readonly places: readonly unknown[];
-      readonly groups: readonly { readonly name: string; readonly place: string; readonly items: readonly { readonly command: string }[] }[];
+      readonly groups: readonly { readonly name: string; readonly place: string; readonly before?: string; readonly items: readonly { readonly command: string }[] }[];
     };
     const declared = (TeamRunApiTests.read("module.json")["contributes"] as Readonly<Record<string, unknown>>)["menus"];
 
@@ -138,8 +138,10 @@ export class TeamRunApiTests {
       ["teamrun.move", "teamrun.chats", ["teamrun.searchConversations", "teamrun.previousConversation", "teamrun.nextConversation"]],
       ["teamrun.reply", "teamrun.chats", ["teamrun.focusComposer", "teamrun.stopReply"]],
       ["teamrun.manage", "desktop.view", ["teamrun.showOrganization", "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants"]],
-      ["teamrun.terminals", "terminal.shellMenu", ["teamrun.newChatTerminal"]]
+      ["teamrun.terminals", "terminal.shellMenu", ["teamrun.newChatTerminal"]],
+      ["teamrun.help", "desktop.help", ["teamrun.openDocumentation"]]
     ]), JSON.stringify(menus.groups.map(t => [t.name, t.place, t.items.map(u => u.command)])));
+    Assert.areEqual("desktop.support", menus.groups.find(t => t.name === "teamrun.help")?.before);
   }
 
   @TestMethod

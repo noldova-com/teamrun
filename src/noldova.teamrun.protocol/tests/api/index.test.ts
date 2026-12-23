@@ -16,6 +16,8 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.WrittenTime);
+    Assert.isDefined(api.ShortDatePattern);
     Assert.isDefined(api.CommandMoveParams);
     Assert.isDefined(api.ReportCommandMoveParams);
     Assert.isDefined(api.AcpAgentIdParams);
@@ -25,6 +27,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.Teammate);
     Assert.isDefined(api.TeammateUsage);
     Assert.isDefined(api.TeammateChatSettings);
+    Assert.isDefined(api.ChatReplySettings);
+    Assert.isDefined(api.ModelNames);
+    Assert.isDefined(api.RunningSettings);
+    Assert.isDefined(api.RunningSettingsParams);
     Assert.isDefined(api.TeammateLastReply);
     Assert.isDefined(api.TeammateWork);
     Assert.isDefined(api.TeammateDocument);
@@ -115,6 +121,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.QuestionAnswer);
     Assert.isDefined(api.QuestionOption);
     Assert.isDefined(api.PlanStep);
+    Assert.isDefined(api.ReplyPart);
     Assert.isDefined(api.ReplyPlan);
     Assert.isDefined(api.SubAgent);
     Assert.isDefined(api.SubAgentStatus);
@@ -125,6 +132,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.SubAgentWaitResult);
     Assert.isDefined(api.BackgroundTask);
     Assert.isDefined(api.BackgroundTaskIdParams);
+    Assert.isDefined(api.BackgroundTaskClearParams);
     Assert.isDefined(api.BackgroundTaskListParams);
     Assert.isDefined(api.BackgroundTaskPage);
     Assert.isDefined(api.BackgroundTaskOutputPayload);
@@ -158,6 +166,16 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatRewindParams);
     Assert.isDefined(api.ChatRewindResult);
     Assert.isDefined(api.ChatRewindScope);
+    Assert.isDefined(api.ChatScratch);
+    Assert.isDefined(api.ChatScratchCleanParams);
+    Assert.isDefined(api.ChatScratchCleanResult);
+    Assert.isDefined(api.ChatScratchMeasureParams);
+    Assert.isDefined(api.ChatScratchSize);
+    Assert.isDefined(api.ScratchItem);
+    Assert.isDefined(api.ScratchItemKind);
+    Assert.isDefined(api.ScratchRules);
+    Assert.isDefined(api.ScratchRulesResult);
+    Assert.isDefined(api.ScratchRulesRunParams);
     Assert.isDefined(api.ChatSearchHit);
     Assert.isDefined(api.ChatSearchParams);
     Assert.isDefined(api.ChatSearchResult);
@@ -188,6 +206,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageSearchHit);
     Assert.isDefined(api.MessageSearchResult);
     Assert.isDefined(api.ChatRewoundPayload);
+    Assert.isDefined(api.MessagesMovedPayload);
     Assert.isDefined(api.SignInLinkPayload);
     Assert.isDefined(api.ReplyRetryingPayload);
     Assert.isDefined(api.PanelRequestedPayload);
@@ -250,6 +269,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.ReplyDivision);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.ImageHeader);
@@ -288,6 +308,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ProviderAbilities);
     Assert.isDefined(api.ProviderProfile);
     Assert.isDefined(api.ProviderKindParams);
+    Assert.isDefined(api.ProviderKindInstallParams);
     Assert.isDefined(api.ProviderKindInstallation);
     Assert.isDefined(api.ProviderTool);
     Assert.isDefined(api.ProviderModel);

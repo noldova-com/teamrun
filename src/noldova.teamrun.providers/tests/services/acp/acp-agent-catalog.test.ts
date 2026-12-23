@@ -120,10 +120,11 @@ class Opened {
 @TestClass
 export class AcpAgentCatalogTests {
   private static catalog(server: LocalHttpServer, directory: TemporaryDirectory, opened: Opened = new Opened(), tools: AcpInstallTools = new AcpInstallTools(null, null, null),
-    secrets: ISharedMcpSecrets = AcpAgentCatalogTests.secrets({}), platform: string = "linux"): AcpAgentCatalog {
+    secrets: ISharedMcpSecrets = AcpAgentCatalogTests.secrets({}), platform: string = "linux",
+    settle: (from: string, to: string) => Promise<void> = async (from, to) => renameSync(from, to)): AcpAgentCatalog {
     return new AcpAgentCatalog(new AcpRegistrySource(server.url("/registry.json"), directory.resolve("registry.json"), HOUR, 5_000), new AcpRegistryIcons(directory.resolve("icons"), 5_000),
       directory.resolve("agents"), TARGET, platform, process.env, "home", tools, new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), renameSync,
-      async (from, to) => renameSync(from, to), secrets, opened.adapterOf);
+      settle, secrets, opened.adapterOf);
   }
 
   private static secrets(values: Readonly<Record<string, string>>): ISharedMcpSecrets {
@@ -309,7 +310,7 @@ export class AcpAgentCatalogTests {
       await catalog.openAsync(new AcpStoredAgent(name, "Droid", entry("1.0.0")), async t => { saved.push(t); });
       const installation = opened.installation(0);
       Assert.areEqual(Resources.formatGeneralAcpNotFound("Droid"), Assert.throws(() => opened.agents.at(0)?.launch(null, null), ExecutableNotFoundException).message);
-      await installation.install(() => undefined, new AbortController().signal, () => undefined);
+      await installation.install(() => undefined, new AbortController().signal, () => undefined, () => undefined);
 
       Assert.areEqual("2.0.0", JsonReader.fromValue(saved[0]).readNonBlankString("version"));
       const launch = opened.agent(0).launch(null, null);
@@ -356,6 +357,54 @@ export class AcpAgentCatalogTests {
       await catalog.removeFilesAsync(new AcpStoredAgent("never-installed", "Never", {}));
 
       Assert.areEqual("local-mine", readdirSync(directory.resolve("agents")).join(","));
+    });
+  }
+
+  @TestMethod
+  public installsAnAgentAgainAfterARemovalThatWasCutShortAndSweepsWhatItLeft(): Promise<void> {
+    return AcpAgentCatalogTests.withServer(async (server, directory) => {
+      using tools = new TemporaryDirectory();
+      const npm = new FakeNpm(tools.path, FakeNpm.package("droid", "1.0.0", "cli.js", ["droid"]));
+      AcpAgentCatalogTests.serveRegistry(server, npx("droid"));
+      const opened = new Opened();
+      const stored = new AcpStoredAgent("droid", "Droid", npx("droid"));
+      const catalog = AcpAgentCatalogTests.catalog(server, directory, opened, new AcpInstallTools(null, null, npm.executable), undefined, process.platform, async (from, to) => {
+        renameSync(from, to);
+        if (from === directory.resolve("agents", "droid"))
+          throw new Error("The app stopped here.");
+      });
+      const installAsync = async (index: number): Promise<boolean> => {
+        await catalog.openAsync(stored, async () => undefined);
+        const before = opened.installation(index).isInstalled;
+        await opened.installation(index).install(() => undefined, new AbortController().signal, () => undefined, () => undefined);
+        return before;
+      };
+
+      const first = await installAsync(0);
+      await catalog.removeFilesAsync(stored);
+      const left = readdirSync(directory.resolve("agents"));
+      const again = await installAsync(1);
+      const program = directory.resolve("agents", "droid", "1.0.0", "node_modules", ".bin", "droid");
+      await catalog.sweepAsync();
+
+      Assert.areEqual("false,false", [first, again].join(","));
+      Assert.areEqual("true", left.map(t => t.startsWith(Resources.stagingPrefix)).join(","));
+      Assert.isTrue(existsSync(program));
+      Assert.areEqual("droid", readdirSync(directory.resolve("agents")).join(","));
+    });
+  }
+
+  @TestMethod
+  public leavesAnAgentsFolderWholeWhenItCantBeMoved(): Promise<void> {
+    return AcpAgentCatalogTests.withServer(async (server, directory) => {
+      mkdirSync(directory.resolve("agents", "droid", "1.0.0"), { recursive: true });
+      writeFileSync(directory.resolve("agents", "droid", "1.0.0", "agent"), "program");
+
+      await AcpAgentCatalogTests.catalog(server, directory, undefined, undefined, undefined, undefined, () => Promise.reject(new Error("It's held.")))
+        .removeFilesAsync(new AcpStoredAgent("droid", "Droid", {}));
+
+      Assert.areEqual("droid", readdirSync(directory.resolve("agents")).join(","));
+      Assert.isTrue(existsSync(directory.resolve("agents", "droid", "1.0.0", "agent")));
     });
   }
 }

@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
-  TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
+  ShownSize, TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
@@ -27,6 +27,7 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
+import { SearchMatch } from "../models/search-match";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
@@ -42,10 +43,12 @@ import { ViewedImage } from "../models/viewed-image";
 import { Resources } from "../../resources";
 import { ChatDetails } from "./chat-details";
 import type { ClippedContentService } from "./clipped-content.service";
+import { TimeFormatService } from "./time-format.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
   private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
+  private static readonly times: TimeFormatService = new TimeFormatService();
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
@@ -136,11 +139,10 @@ export class FormatterService {
   }
 
   public textStepOf(message: Message, phrase: string | null): number | null {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-    if (wanted.length === 0)
+    if (String.isNullOrWhitespace(phrase))
       return null;
-    const text = message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted));
-    return (text ?? this.sentOf(message, this.activity(message)).find(t => t.text.toLowerCase().includes(wanted)))?.sequence ?? null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && !Object.isNull(SearchMatch.rangeOf(t.text, phrase)));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => !Object.isNull(SearchMatch.rangeOf(t.text, phrase))))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {
@@ -239,18 +241,18 @@ export class FormatterService {
         const status = t[ProtocolResources.statusField];
         const text = t[ProtocolResources.textField];
         return Object.isString(name) && FormatterService.isMessageStatus(status)
-          ? [new WakeReply(name, status, Object.isString(text) ? text : null, FormatterService.wakeEndingOf(t))] : [];
+          ? [new WakeReply(name, status, Object.isString(text) ? text : null, FormatterService.wakeEndingOf(t, message.createdAt))] : [];
       })), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
   }
 
-  private static wakeEndingOf(reply: JsonObject): WakeEnding | null {
+  private static wakeEndingOf(reply: JsonObject, sentAt: string): WakeEnding | null {
     if (!Object.isString(reply[ProtocolResources.endingField]))
       return null;
     const reason = reply[ProtocolResources.reasonField];
     const stop = reply[ProtocolResources.stopField];
     const stoppedBy = reply[ProtocolResources.stoppedByField];
     const asked = reply[ProtocolResources.askedField];
-    return new WakeEnding(Object.isString(reason) ? reason : null, Object.isString(stop) ? stop : null, Object.isString(stoppedBy) ? stoppedBy : null,
+    return new WakeEnding(Object.isString(reason) ? FormatterService.times.writtenText(reason, reply, sentAt) : null, Object.isString(stop) ? stop : null, Object.isString(stoppedBy) ? stoppedBy : null,
       Object.isString(asked) ? [new AskedMessage(asked, reply[ProtocolResources.unreadField] === true)] : []);
   }
 
@@ -298,6 +300,14 @@ export class FormatterService {
 
   public static handsOff(detail: MessageDetail): boolean {
     return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
+  }
+
+  public static isUrgent(message: Message): boolean {
+    return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.urgentField] === true);
+  }
+
+  public static steeredAtOf(message: Message): number {
+    return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
   }
 
   public static steeredIntoOf(message: Message): string | null {
@@ -352,6 +362,10 @@ export class FormatterService {
 
   public offersNewSession(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  public offersSignIn(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.SignIn);
   }
 
   public failedSessionOf(detail: MessageDetail): string | null {
@@ -425,10 +439,10 @@ export class FormatterService {
     const savedPath = Object.isString(saved) ? saved : null;
     const stored = reader.storedPathOf(detail);
     if (!Object.isNull(stored))
-      return ViewedImage.stored(message.chatId, message.id, stored, savedPath);
+      return ViewedImage.stored(message.chatId, message.id, stored, savedPath, ShownSize.ofPayload(detail.payload));
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null, message.pictureSizeOf(path));
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)
@@ -601,8 +615,9 @@ export class FormatterService {
   }
 
   public screenshotOf(message: Message, sequence: number): ViewedImage | null {
-    const path = FormatterService.browserStepOf(message, sequence)?.storedPath ?? null;
-    return Object.isNull(path) ? null : ViewedImage.stored(message.chatId, message.id, path, null);
+    const step = FormatterService.browserStepOf(message, sequence);
+    return Object.isNull(step) || Object.isNull(step.storedPath) ? null
+      : ViewedImage.stored(message.chatId, message.id, step.storedPath, null, step.storedSize);
   }
 
   public pageOf(message: Message, sequence: number): string | null {

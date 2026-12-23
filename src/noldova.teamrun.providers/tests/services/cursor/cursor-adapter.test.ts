@@ -186,6 +186,7 @@ export class CursorAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, turn.outcome);
     Assert.areEqual(Resources.formatCursorSignIn(host.provider.profileDir, process.platform === "darwin"), turn.error);
     Assert.areEqual(AuthStatus.LoggedOut, check.authStatus);
+    Assert.isTrue((await adapter.listModels(host.provider)).saysSignedOut);
     Assert.isTrue(Resources.formatCursorSignIn("/p").includes("cursor-agent login"));
   }
 
@@ -377,6 +378,21 @@ export class CursorAdapterTests {
       `${TurnOutcome.Completed} accepted mode=plan Tidy the cache:false:false|1|Tidy the cache:true:false create_plan`,
       `${TurnOutcome.Completed} accepted mode=plan,mode=agent Tidy the cache:false:false|1|Tidy the cache:true:false create_plan`
     ]), JSON.stringify([approved, refused, fromAsk, chosen, fromAllowAll]));
+  }
+
+  @TestMethod
+  @TestData(true, "agent")
+  @TestData(false, "")
+  public async namesTheModeCursorLeavesPlanForWhenPlanIsAlsoTheChosenModeAndNoneWhileItStaysInPlan(planFirst: boolean, expected: string): Promise<void> {
+    await using host = new CursorTestHost();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const asked = host.request("cursor-plan", Resources.cursorPlanMode);
+
+    const turn = await host.createAdapter().runTurn(asked.withRequested(asked.requested.withPlanFirst(planFirst)), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+    Assert.areEqual(expected, listener.workingModes.join(","));
   }
 
   @TestMethod

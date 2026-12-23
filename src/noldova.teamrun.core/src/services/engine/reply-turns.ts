@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
 import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
-  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, ProviderIdParams, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -18,11 +18,13 @@ import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { SessionOpening } from "../../enums/session-opening.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
@@ -31,7 +33,8 @@ import type { LaunchServers } from "../../models/launch-servers.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { SessionReminder } from "../../models/session-reminder.js";
+import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import type { WorkFolder } from "../../models/work-folder.js";
@@ -83,7 +86,10 @@ export class ReplyTurns {
   private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
+  private readonly track: IEngineCallbacks["track"];
+  private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
+  private readonly waitAgainAsync: IReplyTurnsCallbacks["waitAgainAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
@@ -116,7 +122,10 @@ export class ReplyTurns {
     this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
+    this.track = callbacks.track;
+    this.isIdleAsync = callbacks.isIdleAsync;
     this.releaseAdopted = turns.releaseAdopted;
+    this.waitAgainAsync = turns.waitAgainAsync;
   }
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
@@ -140,12 +149,11 @@ export class ReplyTurns {
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
     const edits = await this.context.instructionEdits.readTextsAsync();
-    const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
-      : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
-        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
+    const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
+    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, false, item.handOffs);
+    const freshPrompt = Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued;
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-      : Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs)
-        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued), edits);
+      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
@@ -196,9 +204,7 @@ export class ReplyTurns {
       else {
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
         const scratch = this.context.chatScratch.prepare(reply.chatId);
-        const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-          Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
-          scratch, extras, edits);
+        const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const told = (text: string): string => {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
@@ -224,14 +230,21 @@ export class ReplyTurns {
         try {
           this.releaseAdopted(item);
           await this.replySustain.noteLimitAsync(item.provider, run);
+          if (run.isSignInRefused && !Object.isNull(item.provider))
+            this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
-          if (!compacts)
+          if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
         }
       }
+    }
+    if (run.hasYielded) {
+      this.state.continuing.delete(reply.id);
+      await this.waitAgainAsync(item, work);
+      return;
     }
     if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
       if (chat.sessionReset) {
@@ -250,6 +263,56 @@ export class ReplyTurns {
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
+  }
+
+  private async noteSignInRefusedAsync(providerId: string): Promise<void> {
+    await this.providers.noteSignInRefusedAsync(new ProviderIdParams(providerId));
+  }
+
+  public async openSessionAsync(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings,
+    reminder: SessionReminder): Promise<SessionOpening> {
+    const reply = item.message;
+    const adapter = this.registry.get(requested.kind);
+    if (Object.isUndefined(adapter.openSessionAsync))
+      return SessionOpening.Unsupported;
+    const command = await this.readCommand();
+    const edits = await this.context.instructionEdits.readTextsAsync();
+    const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
+    const run = this.createRun(item, folder, requested);
+    run.closeQuietly();
+    const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
+    const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
+    let use: Disposable | null = null;
+    try {
+      const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null);
+      if (!Object.isNull(refusal))
+        return SessionOpening.Refused;
+      const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
+      const scratch = this.context.chatScratch.prepare(reply.chatId);
+      const extras = await this.extraFoldersOfAsync(await this.requireChatAsync(reply.chatId), folder.path);
+      const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
+      const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
+      if (!await this.isIdleAsync(reply.chatId) || this.registry.uses.isHeld(requested.kind))
+        return SessionOpening.Busy;
+      use = this.registry.uses.use(requested.kind);
+      await adapter.openSessionAsync(new TurnRequest(servers.provider, folder.path, Resources.reminderNote, requested, reminder.sessionId, [],
+        instructionsOf(hasTools), null, { ...command?.environment, ...SenderEnvironment.of(token) }, false, tools, servers.shared.servers, null,
+        undefined, servers.shared.values, hasTools ? instructionsOf(false) : null, false, null, this.readIdleCompaction(), scratch, extras,
+        memories, true, edits), reminder.reminder, run, item.run.signal);
+      return SessionOpening.Opened;
+    }
+    finally {
+      use?.[Symbol.dispose]();
+      leaveScratch();
+      this.toolCalls.closeTools(tools);
+    }
+  }
+
+  private static instructionsOf(adapter: IProviderAdapter, item: ReplyWork, command: TeammateCommand | null, withTools: boolean, scratch: string,
+    extras: readonly string[], edits: ReadonlyMap<string, string>): string {
+    return Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, withTools,
+      Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
+      scratch, extras, edits);
   }
 
   public async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {
@@ -306,25 +369,19 @@ export class ReplyTurns {
     return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
-  private async plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
-    if (!await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
+  private plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
     const reply = item.message;
-    const selection = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal]));
-    if (signal.aborted || !await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
-    await run.noteServersAsync(selection.notes);
-    return selection;
+    return ReadOnlyLaunch.plannedServersAsync(run, null, signal, () =>
+      this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal])));
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
-    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
-    const commandLine = !Object.isUndefined(sender) && sender.commandLine;
+    const sender = this.raisedSenderOf(item, requested);
+    if (Object.isNull(sender))
+      return null;
+    const commandLine = sender.commandLine;
     const name = ReplyTurns.handOffNameOf(item.message.teammateName, requested.kind);
     const to = this.modeOf(requested);
-    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ModeLevels.of(to, Resources.handOffUnrestrictedLevel);
-    if (Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
-      return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
       new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text,
@@ -339,6 +396,16 @@ export class ReplyTurns {
       : Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
   }
 
+  public raisesMode(item: ReplyWork, run: ReplyRun): boolean {
+    return !Object.isNull(this.raisedSenderOf(item, run.requested, Object.isNull(this.modeOf(run.requested)) ? Resources.handOffUnrestrictedLevel : run.workLevel));
+  }
+
+  private raisedSenderOf(item: ReplyWork, requested: RequestedSettings, target: number = requested.planFirst ? Resources.handOffReadOnlyLevel
+    : ModeLevels.of(this.modeOf(requested), Resources.handOffUnrestrictedLevel)): HandOffSender | null {
+    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
+    return Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)) ? null : sender;
+  }
+
   private sendersOf(item: ReplyWork): HandOffSender[] {
     const senders: HandOffSender[] = [];
     for (const message of [item.trigger, ...item.handOffs, ...item.standsFor, ...item.sentBy])
@@ -346,6 +413,8 @@ export class ReplyTurns {
         senders.push(new HandOffSender(message.sender.name, Resources.commandLineHandOffSide, Resources.handOffReadOnlyLevel, true));
       else if (message.author === MessageAuthor.Provider && !Object.isNull(message.provenance))
         senders.push(this.senderOf(ReplyTurns.handOffNameOf(message.teammateName, message.provenance.requested.kind), message.provenance.requested, message));
+    if (item.hasUnknownSender)
+      senders.push(new HandOffSender(Resources.handOffSenderUnknown, Resources.handOffSenderModeUnknown, Resources.handOffReadOnlyLevel));
     return senders;
   }
 
@@ -382,9 +451,5 @@ export class ReplyTurns {
     const adapter = this.registry.get(requested.kind);
     const id = requested.mode ?? adapter.defaultMode;
     return adapter.modes.find(t => t.id === id) ?? null;
-  }
-
-  private static writtenOf(message: Message): string {
-    return message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator).trim();
   }
 }

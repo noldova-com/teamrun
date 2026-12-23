@@ -11,10 +11,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources,
+import { CommandRunner, InvalidOperationException, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources,
   type StartedProcess } from "@noldova/teamrun.providers";
 
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -85,6 +86,38 @@ export class NodeProcessStarterTests {
   }
 
   @TestMethod
+  public async killsAProgramThatOutlastsItsStopSoItsCloseAlwaysComes(): Promise<void> {
+    const terminator = NodeProcessStarterTests.terminatorOf(1);
+    const child = new NodeProcessStarter(terminator).start(new ProcessCommand(process.execPath, ["-e", "setTimeout(() => undefined, 60000);"]),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    await once(child, "spawn");
+    const closed = once(child, "close");
+
+    await child.stopAsync();
+
+    Assert.areEqual(JSON.stringify([null, "SIGKILL"]), JSON.stringify(await closed));
+    Assert.areEqual(1, terminator.calls);
+  }
+
+  @TestMethod
+  public async failsAStopWhoseProgramStillRunsAfterTheKill(): Promise<void> {
+    const terminator = NodeProcessStarterTests.terminatorOf(1, 2);
+    terminator.resists = true;
+    const child = new NodeProcessStarter(terminator).start(new ProcessCommand(process.execPath, ["-e", "setTimeout(() => undefined, 60000);"]),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    await once(child, "spawn");
+    const closed = once(child, "close");
+
+    const error = await Assert.throwsAsync(() => child.stopAsync(), InvalidOperationException);
+    const hadExited = child.hasExited;
+    process.kill(Number(child.pid), "SIGKILL");
+    await closed;
+
+    Assert.areEqual(Resources.formatProcessOutlivedKill(Number(child.pid), Resources.processStopGrace), error.message);
+    Assert.isFalse(hadExited);
+  }
+
+  @TestMethod
   public async writesTheCommandsSecretOnDescriptorThreeBeforeTheStartAndOutsideTheProgramsArgumentsAndEnvironment(): Promise<void> {
     const script = "const fs = require('node:fs'); const read = fs.readFileSync(3, 'utf8'); process.stdout.write([read === 'sk-fd-three\\n', "
       + "process.argv.join(' ').includes('sk-fd-three'), Object.values(process.env).some(t => String(t).includes('sk-fd-three'))].join('|'));";
@@ -140,8 +173,7 @@ export class NodeProcessStarterTests {
   @TestMethod
   public async stopsAProgramWhoseStartIsAbortedWhileItsSecretIsStillBeingWrittenAndReportsTheFailureBeforeTheClose(): Promise<void> {
     const script = "setTimeout(() => undefined, 30000);";
-    const terminator = new ControlledProcessTerminator(process.platform, 200);
-    terminator.ignores = true;
+    const terminator = NodeProcessStarterTests.terminatorOf(1);
     const starter = new NodeProcessStarter(terminator);
     const launch = new AbortController();
     const secret = new ProcessSecret("k".repeat(8_000_000));
@@ -155,6 +187,27 @@ export class NodeProcessStarterTests {
     Assert.areEqual(`${Resources.processSecretUndelivered}|close`, await ended);
     Assert.areEqual(1, terminator.calls);
     Assert.isUndefined(child.pid);
+  }
+
+  @TestMethod
+  public async saysThatAProgramItRefusedStillRunsAndReportsItsCloseOnceItEnds(): Promise<void> {
+    const terminator = NodeProcessStarterTests.terminatorOf(1, 2);
+    terminator.resists = true;
+    const spent = new ProcessSecret("sk-spent");
+    spent.take();
+
+    const child = new NodeProcessStarter(terminator).start(new ProcessCommand(process.execPath, ["-e", "setTimeout(() => undefined, 30000);"]).withSecret(spent),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    const ended = NodeProcessStarterTests.endOfAsync(child);
+    const [error] = await once(child, "error");
+    const processId = Number(terminator.child?.pid);
+    const hadExited = child.hasExited;
+    process.kill(processId, "SIGKILL");
+    const message = `${Resources.processSecretSpent} ${Resources.formatProcessOutlivedKill(processId, Resources.processStopGrace)}`;
+
+    Assert.areEqual(message, error instanceof Error ? error.message : null);
+    Assert.isFalse(hadExited);
+    Assert.areEqual(`${message}|close`, await ended);
   }
 
   @TestMethod
@@ -188,6 +241,13 @@ export class NodeProcessStarterTests {
 
     Assert.isInstanceOf(error, Error);
     Assert.isUndefined(child.pid);
+  }
+
+  private static terminatorOf(...elapsed: number[]): ControlledProcessTerminator {
+    const grace = Resources.processStopGrace;
+    const terminator = new ControlledProcessTerminator(process.platform, grace, new ElapsedTurnsDelayTimer(grace, [], ...elapsed));
+    terminator.ignores = true;
+    return terminator;
   }
 
   private static async endOfAsync(child: StartedProcess): Promise<string> {

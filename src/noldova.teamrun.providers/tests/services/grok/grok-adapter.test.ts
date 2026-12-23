@@ -280,21 +280,21 @@ export class GrokAdapterTests {
     const adapter = host.createAdapter(environment, host.command, terminator, host.stayOpenTimings);
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const run = adapter.runTurn(host.request("cancel"), listener, controller.signal);
     await Wait.until(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
     controller.abort();
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
-    Assert.areEqual(0, terminator.failures);
+    Assert.areEqual(0, terminator.stopFailures);
 
     const failed = host.createAdapter(environment, host.command, terminator, host.stayOpenTimings);
     const provider = new Provider("a", "grok", "Dedicated", host.directory.resolve("added"), AuthStatus.Unknown, null, null, null, null, "t");
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     await Assert.throwsAsync(() => failed.checkSignIn(provider), Error);
     await failed.shutdown();
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     Assert.areEqual(TurnOutcome.Completed, (await failed.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal)).outcome);
-    await Wait.until(() => terminator.failures === 0, "The agent's close after its idle limit was not tried.");
+    await Wait.until(() => terminator.stopFailures === 0, "The agent's close after its idle limit was not tried.");
     await failed.shutdown();
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
@@ -378,6 +378,7 @@ export class GrokAdapterTests {
       .map(t => readFileSync(join(provider.profileDir, t), "utf8"));
 
     Assert.areEqual(AuthStatus.LoggedOut, (await adapter.checkSignIn(provider)).authStatus);
+    Assert.isTrue((await adapter.listModels(provider)).saysSignedOut);
     await adapter.signIn(provider, new AbortController().signal);
     await adapter.signIn(provider, new AbortController().signal);
 
@@ -490,14 +491,14 @@ export class GrokAdapterTests {
     const adapter = host.createAdapter(environment, host.command, terminator, host.stayOpenTimings);
     const provider = new Provider("a", "grok", "Dedicated", host.directory.resolve("added"), AuthStatus.Unknown, null, null, null, null, "t");
     const controller = new AbortController();
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
 
     const signing = adapter.signIn(provider, controller.signal).then(() => "resolved", () => "rejected");
     await Wait.until(() => existsSync(provider.profileDir) && readdirSync(provider.profileDir).some(t => t.startsWith("browser-")), "Grok did not make a browser profile.");
     controller.abort();
 
     Assert.areEqual("rejected", await signing);
-    Assert.areEqual(0, terminator.failures);
+    Assert.areEqual(0, terminator.stopFailures);
     await adapter.shutdown();
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
@@ -1441,7 +1442,8 @@ export class GrokAdapterTests {
     Assert.areEqual("Grok doesn't offer the model grok-4.7. Open the teammate or the composer's model menu, refresh the models, and choose one.", unoffered.error);
     Assert.areEqual(ReplyAction.ChooseModel, unoffered.action);
     const loggedOut = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_INIT: "loggedOut" });
-    Assert.areEqual(TurnOutcome.Failed, (await loggedOut.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal)).outcome);
+    const refused = await loggedOut.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
+    Assert.areEqual(`${TurnOutcome.Failed} ${ReplyAction.SignIn}`, `${refused.outcome} ${refused.action}`);
     const missing = host.createAdapter(host.environment, new ProcessCommand("teamrun-missing-grok", []));
     await Assert.throwsAsync(() => missing.listModels(null), Error);
   }
@@ -1880,6 +1882,23 @@ export class GrokAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, turn.outcome);
     Assert.areEqual(expected, `${listener.leftPlans.join(",")} ${String(listener.planLefts)}`);
+  }
+
+  @TestMethod
+  @TestData("default", "default")
+  @TestData("ask", "ask")
+  @TestData("none", "")
+  public async namesTheModeGrokLeftAPlanChosenDirectlyForWithoutReportingAConfirmedLeave(reported: string, expected: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_MODE: reported });
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption, "allow-once");
+
+    const turn = await adapter.runTurn(host.request("plan-left-for-default", null, null, null, null, Resources.grokPlanMode), listener,
+      new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+    Assert.areEqual(`${expected}|`, `${listener.workingModes.join(",")}|${listener.leftPlans.join(",")}`);
   }
 
   private static async leavePlanAsync(host: GrokTestHost, mode: string, setMode: string | null): Promise<string> {

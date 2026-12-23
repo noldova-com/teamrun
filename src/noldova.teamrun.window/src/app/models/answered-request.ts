@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Approval, ApprovalKind, ApprovalOutcome, ApprovalStatus } from "@noldova/teamrun.protocol";
+import { type Approval, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalStatus } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ApprovalInputs } from "./approval-inputs";
@@ -26,13 +26,21 @@ export class AnsweredRequest {
     const chosen = approval.options.find(t => t.id === approval.decision);
     this.words = hiddenKeys ?? AnsweredRequest.wordsOf(approval, words);
     this.folder = Object.isNull(folder) ? null : AnsweredRequest.within(folder, chatFolder);
+    if (!Object.isNull(approval.refusal)) {
+      const denied = ApprovalPermission.deniedByTeamRun(approval);
+      this.answer = denied ? Resources.approvalDeniedByTeamRun : approval.refusal === ApprovalRefusal.Expired ? Resources.approvalExpired
+        : Resources.answerLineQuestionOutcomes[ApprovalStatus.Cancelled];
+      this.outcome = (denied ? Resources.answeredDenied : this.answer).toLowerCase();
+      this.isByYou = false;
+      return;
+    }
     if (Object.isUndefined(chosen) || approval.kind === ApprovalKind.Question) {
       this.answer = Resources.answerLineQuestionOutcomes[approval.status];
       this.outcome = this.answer.toLowerCase();
       this.isByYou = approval.status !== ApprovalStatus.Cancelled;
       return;
     }
-    const said = Resources.answerLineOutcomes[chosen.outcome][chosen.scope];
+    const said = approval.kind === ApprovalKind.Plan ? Resources.answeredPlans[chosen.outcome] : Resources.answerLineOutcomes[chosen.outcome][chosen.scope];
     this.outcome = (said ?? (chosen.outcome === ApprovalOutcome.Approved ? Resources.answeredAllowed : Resources.answeredDenied)).toLowerCase();
     this.answer = Object.isNull(said) ? Resources.formatAnsweredWith(UnseenCharacters.escape(chosen.label)) : said;
     this.isByYou = !Object.isNull(said);

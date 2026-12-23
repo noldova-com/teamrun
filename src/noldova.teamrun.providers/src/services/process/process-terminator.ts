@@ -7,26 +7,29 @@
  */
 
 import { type ChildProcess, execFile } from "node:child_process";
-import { once } from "node:events";
 
 import "@noldova/context.core";
+import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
 
+import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { Resources } from "../../resources.js";
 
 export class ProcessTerminator {
   private readonly platform: string;
   private readonly stopGrace: number;
+  private readonly timer: ITimer;
 
-  public constructor(platform: string, stopGrace: number = Resources.processStopGrace) {
+  public constructor(platform: string, stopGrace: number = Resources.processStopGrace, timer: ITimer = new NodeTimer()) {
     this.platform = platform;
     this.stopGrace = stopGrace;
+    this.timer = timer;
   }
 
   public terminate(child: ChildProcess): Promise<void> {
     if (Object.isUndefined(child.pid) || !ProcessTerminator.isRunning(child))
       return Promise.resolve();
     if (this.platform === Resources.windowsPlatform)
-      return ProcessTerminator.killTree(child.pid);
+      return this.killTree(child.pid);
 
     child.kill(Resources.terminateSignal);
     return Promise.resolve();
@@ -35,13 +38,22 @@ export class ProcessTerminator {
   public async stopAsync(child: ChildProcess): Promise<void> {
     if (!ProcessTerminator.isRunning(child))
       return;
-    const exited = this.exitAsync(child);
-    await this.terminate(child).catch(ProcessTerminator.ignore);
-    if (await exited)
-      return;
-    const killed = this.exitAsync(child);
-    child.kill(Resources.killSignal);
-    await killed;
+    const exited = Promise.withResolvers<void>();
+    const end = (): void => exited.resolve();
+    child.once(Resources.exitEvent, end);
+    child.on(Resources.errorEvent, ProcessTerminator.ignore);
+    try {
+      await this.terminate(child).catch(ProcessTerminator.ignore);
+      if (await this.exitsAsync(exited.promise))
+        return;
+      child.kill(Resources.killSignal);
+      if (!await this.exitsAsync(exited.promise))
+        throw new InvalidOperationException(Resources.formatProcessOutlivedKill(Number(child.pid), this.stopGrace));
+    }
+    finally {
+      child.off(Resources.exitEvent, end);
+      child.off(Resources.errorEvent, ProcessTerminator.ignore);
+    }
   }
 
   private static ignore(): void {
@@ -52,12 +64,18 @@ export class ProcessTerminator {
     return !Object.isUndefined(child.pid) && Object.isNull(child.exitCode) && Object.isNull(child.signalCode);
   }
 
-  private exitAsync(child: ChildProcess): Promise<boolean> {
-    return once(child, Resources.exitEvent, { signal: AbortSignal.timeout(this.stopGrace) }).then(() => true, () => false);
+  private async exitsAsync(exited: Promise<void>): Promise<boolean> {
+    const waited = new AbortController();
+    try {
+      return await Promise.race([exited.then(() => true), this.timer.delayAsync(this.stopGrace, waited.signal).then(() => false)]);
+    }
+    finally {
+      waited.abort();
+    }
   }
 
-  private static killTree(processId: number): Promise<void> {
+  private killTree(processId: number): Promise<void> {
     const args = [Resources.taskkillProcessIdArgument, String(processId), Resources.taskkillTreeArgument, Resources.taskkillForceArgument];
-    return new Promise(resolve => execFile(Resources.taskkillExecutable, args, { windowsHide: true }, () => resolve()));
+    return new Promise(resolve => execFile(Resources.taskkillExecutable, args, { windowsHide: true, timeout: this.stopGrace }, () => resolve()));
   }
 }

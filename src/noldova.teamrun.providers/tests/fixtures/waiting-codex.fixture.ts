@@ -13,6 +13,7 @@ import { type TurnResult, WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, type Provider } from "@noldova/teamrun.protocol";
 import { type CodexAdapter, ProcessCommand, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { ScriptedResponsesServer } from "./scripted-responses-server.fixture.js";
@@ -22,12 +23,12 @@ export class WaitingCodex implements AsyncDisposable {
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
   public readonly follower: RecordingTurnListener = new RecordingTurnListener();
   public readonly woken: Promise<TurnResult>;
+  public readonly host: CodexTestHost = new CodexTestHost();
+  public readonly model: ScriptedResponsesServer;
+  public readonly adapter: CodexAdapter;
   public firstAnswer: Promise<void> = Promise.resolve();
-  private readonly host: CodexTestHost = new CodexTestHost();
-  private readonly model: ScriptedResponsesServer;
   private readonly isPolled: boolean;
   private readonly provider: Provider;
-  private readonly adapter: CodexAdapter;
 
   private constructor(model: ScriptedResponsesServer, isPolled: boolean) {
     this.model = model;
@@ -38,7 +39,8 @@ export class WaitingCodex implements AsyncDisposable {
     model.answer = (_tools, conversation) => this.answerAsync(conversation);
     this.provider = this.host.createProvider().withServerAddress(model.address);
     this.adapter = this.host.createAdapter({ ...this.host.environment, PATH: process.env["PATH"] },
-      new ProcessCommand(process.execPath, [createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js")]), ProviderTimings.createDefault());
+      new ProcessCommand(process.execPath, [createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js"), "-c", "features.plugins=false"]),
+      ProviderTimings.createDefault());
     this.listener.wakeTurn = new WakeTurn({});
     this.woken = this.listener.wakeTurn.follow(this.follower, new AbortController().signal);
   }
@@ -81,10 +83,7 @@ export class WaitingCodex implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    this.endCommand();
-    await this.adapter.shutdown();
-    await this.model[Symbol.asyncDispose]();
-    await this.host[Symbol.asyncDispose]();
+    await CleanUp.runAsync(() => this.endCommand(), () => this.host[Symbol.asyncDispose](), () => this.model[Symbol.asyncDispose]());
   }
 
   private async answerAsync(conversation: string): Promise<readonly Record<string, unknown>[]> {
