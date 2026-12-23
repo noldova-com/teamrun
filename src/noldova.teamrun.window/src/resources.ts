@@ -13,7 +13,7 @@ import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -5034,8 +5034,8 @@ export class Resources {
   }
 
   public static formatTaskTitle(command: string): string {
-    return command.length <= Resources.taskTitleLength ? command
-      : [...command.slice(0, Resources.taskTitleLength * 2)].slice(0, Resources.taskTitleLength).join("").trimEnd() + Resources.ellipsis;
+    const title = TextCut.toPoints(command, Resources.taskTitleLength);
+    return title.length === command.length ? command : title.trimEnd() + Resources.ellipsis;
   }
 
   public static leastCutOf(text: string): string {

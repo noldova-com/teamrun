@@ -1544,7 +1544,7 @@ describe("BackgroundTasksViewComponent", () => {
 
   it("keeps a command used as the name from covering the panel and keeps the full command in the open row", async () => {
     const command = "npm test " + "--project sample ".repeat(200) + "--watch";
-    const title = Resources.formatTaskTitle(command);
+    const title = "npm test " + "--project sample ".repeat(11) + "--pr…";
     tasks = [task("t7", command, BackgroundTaskStatus.Running, null, -3, null)];
     await create();
     element().style.width = "16rem";
