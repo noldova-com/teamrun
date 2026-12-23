@@ -296,7 +296,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isPerson: Signal<boolean> = computed(() => this.message().author === MessageAuthor.User);
   protected readonly isOwnWords: Signal<boolean> = computed(() => MessageHeaders.isOwnWords(this.message()));
   protected readonly layout: Signal<MessageLayout> = computed(() => this.isOwnWords() ? MessageLayout.Column : MessageLayout.Gutter);
-  protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals));
+  protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals)
+    && (Object.isNull(this.section()) || !this.formatter.isActive(this.callSource())));
   protected readonly terminalOwner: Signal<string> = computed(() => ChatTerminals.ownerFor(this.message().chatId));
   protected readonly runBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
     this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.message().id) ?? new Map());
@@ -320,7 +321,15 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isWorkWaiting: Signal<boolean> = computed(() => !Object.isNull(this.formatter.askingIn(this.shownWorkers())));
   protected readonly showsWorkDot: Signal<boolean> = computed(() => this.isWorkActive()
     && (this.isWorkWaiting() || !this.hasStepDot() && !this.shownWorkers().some(t => this.groupActivity?.hasStepDot(t.id) === true)));
-  private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.shownWorkers()));
+  private readonly stoppable: Signal<readonly Message[]> = computed(() => {
+    if (!Object.isNull(this.section()))
+      return [];
+    const reply = this.sourceMessage();
+    const workers = this.shownWorkers();
+    if (this.earlierSections().length === 0)
+      return this.formatter.stoppableOf(workers);
+    return this.formatter.stoppableOf(workers.length === 0 ? [reply] : workers.map(t => t.id === reply.id ? reply : t));
+  });
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
   private readonly isStopAsked: Signal<boolean> = computed(() => this.stoppable().some(t => this.store.isCancelling(t.id)));
@@ -1640,7 +1649,9 @@ export class HistoryMessageComponent implements OnInit {
     const line = this.isFolded() && !this.worksBelow() ? working : [];
     const after = this.isFolded() ? [] : working;
     const below = this.worksBelow() ? [...this.noteBlocks(), ...working] : [];
-    return [...this.startBlocks(), ...line, ...parts, ...after, ...this.endBlocks(), ...below];
+    const end = this.section()?.end;
+    const boundary = Object.isNullOrUndefined(end) ? [] : [new MessageSlot(Resources.formatSteerSlot(end.id))];
+    return [...this.startBlocks(), ...line, ...parts, ...after, ...this.endBlocks(), ...below, ...boundary];
   }
 
   private startBlocks(): readonly MessageBlock[] {
@@ -1753,7 +1764,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private steersBefore(key: number | null): readonly MessageBlock[] {
     const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > FormatterService.steeredAtOf(steer))?.key ?? null;
-    return this.steers().filter(t => placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
+    return this.steers().filter(t => t !== this.section()?.end && placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
   }
 
   private static cardOf(read: Signal<LinkReference | null> | null): LinkCard | null {

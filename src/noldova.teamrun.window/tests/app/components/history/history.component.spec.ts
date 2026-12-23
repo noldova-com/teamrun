@@ -25,6 +25,7 @@ import {
   DetailEventPayload,
   DetailKind,
   EventName,
+  FileChangeSummary,
   Message,
   MessageAttachment,
   MessageAuthor,
@@ -35,9 +36,12 @@ import {
   MessageSender,
   MessageStatus,
   MethodName,
+  PermissionPayload,
+  PermissionRisk,
   PlanStep,
   PlanStepStatus,
   Provenance,
+  QuestionAnswer,
   QuestionOption,
   ReplyPlan,
   SubAgent,
@@ -59,6 +63,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { FooterFollowerCase } from "../../../fixtures/footer-follower-case.fixture";
 import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { HistorySamples } from "../../../fixtures/history-samples.fixture";
+import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { JumpToLatest } from "../../../fixtures/jump-to-latest.fixture";
 import { KitMessage } from "../../../fixtures/kit-message.fixture";
@@ -90,6 +95,8 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ReadingPosition } from "../../../../src/app/models/reading-position";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
+import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
+import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
@@ -497,7 +504,7 @@ describe("HistoryComponent", () => {
       expect(host.querySelector(".earlier-section .name-text")?.textContent).toBe("Worked for 11s");
     });
 
-    it("keeps a running agent, its Stop and a command with their original part across a steer", async () => {
+    it("keeps a running agent and command above a steer and one reply Stop below it", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const agent = new SubAgent("a1", "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null);
       const details = [
@@ -513,17 +520,94 @@ describe("HistoryComponent", () => {
       const checkAgent = (): void => {
         expect(host.querySelectorAll(".nol-teamrun-running-tasks")).toHaveLength(1);
         expect(earlier.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe("1 agent running");
-        expect(earlier.querySelector(".cancel")).not.toBeNull();
+        expect(earlier.querySelector(".cancel")).toBeNull();
+        expect(host.querySelectorAll(".cancel")).toHaveLength(1);
+        expect(SteeredMessage.isAbove(steering.steered(), host.querySelector(".cancel"))).toBe(true);
       };
       await Wait.until(checkAgent);
       Required.of(earlier.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
-      await Wait.until(() => expect(earlier.textContent).toContain("npm test"));
+      await Wait.until(() => expect(earlier.querySelector(".run-toggle")).not.toBeNull());
+      Required.of(earlier.querySelector<HTMLElement>(".run-toggle")).click();
+      const command = (): Element | null => earlier.querySelector('.call[data-step="1"]');
+      await Wait.until(() => expect(command()?.querySelector(".running-dot")).toBeInstanceOf(HTMLElement));
       expect(earlier.textContent).not.toContain("Stopped");
       details[1] = new MessageDetail(1, DetailKind.Command, "> npm test", { itemType: "commandExecution", status: "completed" }, WakeChat.at(4));
       await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
-      await Wait.until(() => expect(host.querySelectorAll(".cancel")).toHaveLength(1));
+      await Wait.until(() => expect(command()?.querySelector(".running-dot")).toBeNull());
       checkAgent();
+      expect(command()).not.toBeNull();
       expect(earlier.textContent).not.toContain("Stopped");
+      const cancel = vi.spyOn(feed.store(), "cancel").mockResolvedValue(true);
+      Required.of(host.querySelector<HTMLElement>(".cancel")).click();
+      expect(cancel).toHaveBeenCalledExactlyOnceWith("s1");
+    });
+
+    it.each([false, true])("keeps an opened command body when a steer arrives with last text only: %s", async isLastTextOnly => {
+      context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
+      const details = [
+        new MessageDetail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b0" }, WakeChat.at(2)),
+        new MessageDetail(1, DetailKind.Note, "file.txt", { toolUseId: "b0", isError: false }, WakeChat.at(3)),
+        SteeredMessage.text(2, "Found it.", 6)
+      ];
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, details));
+      await steering.openAsync();
+      const host = Required.of(steering.replyHost());
+      if (isLastTextOnly)
+        Required.of(host.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
+      await Wait.until(() => expect(host.querySelector(".run-toggle")).not.toBeNull());
+      Required.of(host.querySelector<HTMLElement>(".run-toggle")).click();
+      await Wait.until(() => expect(host.textContent).toContain("file.txt"));
+      await feed.settleAsync();
+
+      await steering.updateAsync(SteeredMessage.steer(), EventName.MessageCreated);
+      await feed.settleAsync();
+      const first = Required.of(host.querySelector(".earlier-section"));
+      expect(first.querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("true");
+      expect(first.textContent).toContain("file.txt");
+    });
+
+    it.each([true, false])("keeps independent shell output per part when the steer arrives before completion: %s", async isEarly => {
+      context.changeSetting(Resources.showLastTextOnlySetting, false);
+      const fakes = new FakeInlineTerminals();
+      const starter = new FakeRunStarter();
+      starter.sessions = ["session-1", "session-1"];
+      const terminals = ChatTerminals.provide(context, feed.store(), null,
+        () => new InlineTerminals(starter, (sessionId, _injector, rows) => fakes.open(sessionId, rows)));
+      try {
+        const first = SteeredMessage.text(0, "```bash\nls\n```", 3);
+        const last = SteeredMessage.text(1, "```bash\npwd\n```", 16);
+        const completed = SteeredMessage.reply(MessageStatus.Completed, [first, last]);
+        arrived.push(SteeredMessage.asked, isEarly ? SteeredMessage.reply(MessageStatus.Running, [first]) : completed);
+        await steering.openAsync();
+        const host = Required.of(steering.replyHost());
+        const runs = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(".nol-code-block-run")];
+        const outputs = (): Element[] => [...host.querySelectorAll("nol-teamrun-inline-terminal")];
+        const runFirstAsync = async (): Promise<void> => {
+          await Wait.until(() => expect(runs()).toHaveLength(2), MarkdownWait.coldImport);
+          Required.of(runs()[0]).click();
+          await Wait.until(() => expect(outputs()).toHaveLength(1));
+        };
+        if (!isEarly)
+          await runFirstAsync();
+        await steering.updateAsync(SteeredMessage.steer(), EventName.MessageCreated);
+        if (isEarly) {
+          await Wait.until(() => expect(host.querySelector(".earlier-section .nol-code-block-copy")).not.toBeNull(), MarkdownWait.coldImport);
+          expect(runs()).toHaveLength(0);
+          await steering.updateAsync(completed, EventName.MessageUpdated);
+          await runFirstAsync();
+        }
+        await Wait.until(() => expect(host.querySelector(".earlier-section nol-teamrun-inline-terminal")).not.toBeNull());
+        await Wait.until(() => expect(runs()).toHaveLength(2));
+        await feed.settleAsync();
+        expect(outputs()).toHaveLength(1);
+        expect(outputs()[0]?.closest(".earlier-section")).not.toBeNull();
+
+        Required.of(runs()[1]).click();
+        await Wait.until(() => expect(starter.runs).toHaveLength(2));
+        await Wait.until(() => expect(outputs().map(t => t.closest(".earlier-section"))).toEqual([null]));
+      } finally {
+        await terminals.removeAsync();
+      }
     });
 
     it("keeps the text in view while a steer arrives and either name opens or closes", async () => {
@@ -651,13 +735,34 @@ describe("HistoryComponent", () => {
       expect([steering.partBox("nol-teamrun-image-preview").height > 0, steering.part(".nol-message-attachment")]).toEqual([true, null]);
     });
 
+    it.each([true, false])("lists files from both parts once under the final part, with stored summaries: %s", async hasSummaries => {
+      const edit = (sequence: number, path: string, seconds: number): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.FileChange, "Changed files", { changes: [{ path, kind: "update", diff: "@@ -1 +1 @@\n-old\n+new" }] }, WakeChat.at(seconds));
+      const reply = SteeredMessage.reply(MessageStatus.Completed, [
+        edit(0, "first.ts", 2), SteeredMessage.text(1, "First.", 6), edit(2, "last.ts", 18), SteeredMessage.text(3, "Last.", 20)
+      ]);
+      const paths = ["first.ts", "last.ts"];
+      arrived.push(SteeredMessage.asked, reply.withFiles(hasSummaries ? paths.map(t => new FileChangeSummary(t, "update", 1, 1, true)) : null),
+        SteeredMessage.steer());
+      await steering.openAsync();
+      const host = Required.of(steering.replyHost());
+      await Wait.until(() => expect(host.querySelectorAll(".reply-files")).toHaveLength(1));
+      expect(host.querySelector(".earlier-section .reply-files")).toBeNull();
+      const toggle = Required.of(host.querySelector<HTMLButtonElement>(".reply-files button.header"));
+      if (toggle.getAttribute("aria-expanded") === "false")
+        toggle.click();
+      await Wait.until(() => expect([...host.querySelectorAll(".reply-files .path")].map(t => t.textContent?.trim())).toEqual(paths));
+    });
+
     it("shows each question and a pending permission only where it was asked across two steers", async () => {
       const question = (id: string, seconds: number): Approval => new Approval(id, "s1", ApprovalKind.Question, "AskUserQuestion", "Which name?", null,
         SampleData.approval.options, ApprovalStatus.Pending, null, WakeChat.at(seconds), null,
         [new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
-      const permission = new Approval("p1", "s1", ApprovalKind.Permission, "Permission", "Read the folder?", null,
+      const permission = new Approval("p1", "s1", ApprovalKind.Permission, "files.read", "Read the folder?",
+        new PermissionPayload("files", null, PermissionRisk.Medium, []).toJson(),
         SampleData.approval.options, ApprovalStatus.Pending, null, WakeChat.at(32), null);
-      context.answer(MethodName.ApprovalList, () => [question("q1", 4), question("q2", 18), permission].map(t => t.toJson()));
+      const answered = question("q1", 4).withDecision("yes", WakeChat.at(8), [new QuestionAnswer("name", [], "Atlas")]);
+      context.answer(MethodName.ApprovalList, () => [answered, question("q2", 18), permission].map(t => t.toJson()));
       arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Running, [
         SteeredMessage.text(0, "First.", 2), SteeredMessage.text(1, "Second.", 15), SteeredMessage.text(2, "Third.", 30)
       ]), SteeredMessage.steer(), SteeredMessage.said("s3", 3, "Check again.", 25));

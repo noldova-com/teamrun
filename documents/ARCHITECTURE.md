@@ -2011,7 +2011,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each part has its own time, steps and Copy.
   The first part keeps the reply's id for its arrow, and each later part uses the id of the message above it (`NameFolds`).
   Later replies join the last part.
-  Only that part carries Stop, running tasks and usage for the whole reply.
+  The last part shows the reply's progress, its only Stop button, usage and one files card for all its changes.
+  A command or sub-agent stays with the part where it started, along with its results, nested steps and running chip.
+  A question or permission appears once, where it was asked.
+  With Show only a reply's last text on, each finished part keeps its own last nonempty text in view.
   With Show only a reply's last text on, an ended reply's result is its last text that isn't listed, also before its last step, and never folds into the steps.
   Beside it, the first text that isn't listed and started after a message the person steered into the reply stays shown under that message, while the reply runs and after it ends (`FormatterService.foldOf`); another teammate's urgent message keeps none.
   A text the teammate gave through `teamrun_answer_person` stays shown too, so a short line first and the answer after some work are both there.
