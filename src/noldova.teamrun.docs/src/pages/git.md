@@ -85,6 +85,7 @@ For a repository with 100 or more open pull requests, it asks at most every 30 m
 
 The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed; choose a title to open one.
 **This chat** shows the shown chat's, a group for each of its teammates, and **All chats** shows every teammate's and every chat's.
+A teammate's group shows its avatar, and a chat's own group a chat sign.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
 Changes without counted lines, such as only pictures, show no line numbers.

@@ -12,6 +12,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { type ApprovalDecideParams, ErrorCode } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { ReplyEndedException } from "../exceptions/reply-ended.exception.js";
 import type { ReplyStop } from "./reply-stop.js";
 
 export class ActiveRun {
@@ -27,6 +28,7 @@ export class ActiveRun {
   private firstStart: string | null = null;
   private stopText: string | null = null;
   private stoppedBy: ReplyStop | null = null;
+  private updated: boolean = false;
 
   public readonly messageId: string;
 
@@ -73,6 +75,26 @@ export class ActiveRun {
   public noteStopper(stop: ReplyStop): void {
     if (!this.cancelled)
       this.stoppedBy = stop;
+  }
+
+  public get isStoppedByUpdate(): boolean {
+    return this.updated;
+  }
+
+  public stopForUpdate(): void {
+    this.updated ||= !this.cancelled;
+    this.cancel();
+  }
+
+  public get isStoppedByPerson(): boolean {
+    return this.cancelled && !this.updated;
+  }
+
+  public passStopTo(next: ActiveRun): void {
+    if (this.updated)
+      next.stopForUpdate();
+    else if (this.cancelled)
+      next.cancel();
   }
 
   public get isOpen(): boolean {
@@ -135,6 +157,7 @@ export class ActiveRun {
     this.cancelled = true;
     this.kept = false;
     this.afterTurnController?.abort();
+    this.controller.abort();
     this.close();
   }
 
@@ -145,7 +168,7 @@ export class ActiveRun {
   }
 
   public close(): void {
-    this.controller.abort();
+    this.controller.abort(new ReplyEndedException());
     if (!this.kept)
       this.release();
   }

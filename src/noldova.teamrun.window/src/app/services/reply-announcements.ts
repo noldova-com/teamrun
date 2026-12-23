@@ -47,7 +47,7 @@ export class ReplyAnnouncements {
   }
 
   public ended(reply: Message): void {
-    if (this.onScreen && reply.chatId === this.conversationId && reply.status === MessageStatus.Completed)
+    if (this.onScreen && reply.chatId === this.conversationId && reply.status === MessageStatus.Completed && !reply.isReadElsewhere)
       this.announce(Resources.formatReplied(this.nameOf(reply)), `${Resources.replyEndedKeyPrefix}${reply.id}`);
   }
 

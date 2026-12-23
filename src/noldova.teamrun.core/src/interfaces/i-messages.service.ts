@@ -8,8 +8,11 @@
 
 import type { Change } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload,
-  ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PictureSize, PlansClearedPayload,
+  Provenance, ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+
+import type { MovedMessages } from "../models/moved-messages.js";
+import type { WaitingPlace } from "../models/waiting-place.js";
 
 export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -36,17 +39,22 @@ export interface IMessagesService {
   findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
   findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }

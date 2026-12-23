@@ -36,6 +36,10 @@ Search looks in two places:
 - **Messages:** the text of messages, not teammates' reasoning or steps.
   Each result shows a snippet, who wrote it, its chat and how long ago; opening it opens the chat at that message.
 
+In both searches, a space before or after a word matches a space, a line break or the start or end of the text.
+For example, `" AI "` finds “AI tools” and “Ask AI” and skips “main” and “AI!”.
+Spaces inside the phrase match exactly.
+
 A search of one or two characters looks only through the latest 2,000 messages, and counts stop at 1,000.
 
 ![The search open on Messages, with three results showing their snippet, who wrote it and their chat](/screenshots/chats-search.png)

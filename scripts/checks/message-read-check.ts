@@ -34,6 +34,7 @@ export class MessageReadCheck implements ICheck {
     ["services/database-context.ts", ["selectVacuumInputs", "selectMessageRowidGaps"]],
     ["services/message-change-cut.ts", ["selectMessageChangeStepRows", "selectCopiedMessages"]],
     ["services/message-compaction.ts", ["selectCompactionStepRows", "selectCompactedMessages", "compactMessage"]],
+    ["services/messages/message-shortening.ts", ["selectUnshortenedMessage", "selectSameMessage", "compactMessage"]],
     ["services/search-index-rebuild.ts", ["selectIndexStepRows", "indexMessageTextRange"]],
     ["src/noldova.teamrun.runtime/src/services/large-database/large-database-seeder.ts", ["oweCompaction"]]
   ]);

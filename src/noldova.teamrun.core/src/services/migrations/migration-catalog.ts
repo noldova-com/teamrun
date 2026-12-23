@@ -54,8 +54,10 @@ import { RemovedApiKeyDigestsMigration } from "../../models/migrations/removed-a
 import { InstructionEditsMigration } from "../../models/migrations/instruction-edits-migration.js";
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
 import { LimitPoolsMigration } from "../../models/migrations/limit-pools-migration.js";
+import { KeptRepliesMigration } from "../../models/migrations/kept-replies-migration.js";
 import { MessageContentsMigration } from "../../models/migrations/message-contents-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
+import { OwedRemovalsMigration } from "../../models/migrations/owed-removals-migration.js";
 import { OwedReclaimsMigration } from "../../models/migrations/owed-reclaims-migration.js";
 import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
 import { HistoryIndexesMigration } from "../../models/migrations/history-indexes-migration.js";
@@ -64,6 +66,8 @@ import { OpenReplyStepsMigration } from "../../models/migrations/open-reply-step
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PersonFlagsMigration } from "../../models/migrations/person-flags-migration.js";
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
+import { ProviderUpdatesMigration } from "../../models/migrations/provider-updates-migration.js";
+import { SessionRemindersMigration } from "../../models/migrations/session-reminders-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
 export class MigrationCatalog {
@@ -83,5 +87,7 @@ export class MigrationCatalog {
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
     new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration(),
-    new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration()];
+    new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
+    new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
+    new KeptRepliesMigration()];
 }

@@ -23,6 +23,7 @@ import {
   Resources
 } from "@noldova/teamrun.providers";
 
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TimedCommandRunner } from "../../fixtures/timed-command-runner.fixture.js";
@@ -41,9 +42,11 @@ export class ClaudeInstallerTests {
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", ClaudeInstallerTests.versions(await installer.readVersions(true)));
       mkdirSync(directory.resolve("staging", ".teamrun-staging-left-by-a-stopped-install"), { recursive: true });
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal, () => undefined, t => chosen.push(t));
 
+      Assert.areEqual("2.1.212", chosen.join(","));
       Assert.areEqual(process.execPath, path);
       Assert.isTrue(installer.isInstalled);
       Assert.areEqual("2.1.212 2.1.212", ClaudeInstallerTests.versions(await installer.readVersions(true)));
@@ -51,6 +54,21 @@ export class ClaudeInstallerTests {
       Assert.areEqual(0, readdirSync(directory.resolve("staging")).length);
       Assert.areEqual("/c/latest,/c/2.1.212/manifest.json,/c/2.1.212/linux-x64/claude,/c/latest", ClaudeInstallerTests.paths(server));
       Assert.areEqual("/c/2.1.212/linux-x64/claude identity", server.requests[2]);
+    });
+  }
+
+  @TestMethod
+  public installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return Promise.resolve();
+    return ClaudeInstallerTests.withChannel(async (server, directory) => {
+      ClaudeInstallerTests.publish(server, "/c", "2.1.212", "linux-x64", "claude", ClaudeInstallerTests.program(directory, "2.1.212"));
+      await using left = await LeftStagingFolders.leaveAsync(directory.resolve("staging"));
+
+      const path = await ClaudeInstallerTests.installer(server.url("/c"), directory).install(() => undefined, new AbortController().signal);
+
+      Assert.areEqual(process.execPath, path);
+      Assert.areEqual(LeftStagingFolders.held, left.names);
     });
   }
 

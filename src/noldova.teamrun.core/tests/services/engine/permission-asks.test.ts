@@ -12,13 +12,14 @@ import { join, relative } from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, LimitedAccount, PermissionAnswer, PermissionAsk, QuestionAsk, Resources, type SendAsk, SignInCheck, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalQuestion,
+  ApprovalRefusal,
   ApprovalStatus,
   AttachmentInput,
   AuthStatus,
@@ -238,7 +239,36 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async withdrawsTheApprovalWhenTheRequestEndsAndALateAnswerCountsForNothing(): Promise<void> {
+  public async keepsTheExpiryWhenTheRequestEndsDuringInsertion(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
+    const expiry = new AbortController();
+    const insertAsync = host.approvals.insertAsync.bind(host.approvals);
+    let id = String.empty;
+    host.approvals.insertAsync = async (approval, transaction): Promise<void> => {
+      await insertAsync(approval, transaction);
+      id = approval.id;
+      expiry.abort("Expired");
+    };
+
+    const answer = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, expiry.signal);
+    const saved = await host.approvals.findAsync(id);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+    Assert.areEqual(ApprovalRefusal.Expired, saved?.refusal);
+  }
+
+  @TestMethod
+  @TestData(null, null)
+  @TestData("Unknown", null)
+  @TestData("Denied", null)
+  @TestData("Expired", ApprovalRefusal.Expired)
+  @TestData("Withdrawn", ApprovalRefusal.Withdrawn)
+  public async recordsOnlyConfirmedReasonsWhenTheRequestEndsAndALateAnswerCountsForNothing(reason: string | null, expected: ApprovalRefusal | null): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     const chat = await host.createChatAsync();
     const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
@@ -246,7 +276,7 @@ export class PermissionAsksTests {
 
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, expiry.signal);
     const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
-    expiry.abort();
+    expiry.abort(reason ?? undefined);
     const answer = await asking;
     const late = await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce")), ServiceException);
     const running = (await host.messages.findAsync(reply))?.status;
@@ -255,6 +285,7 @@ export class PermissionAsksTests {
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
+    Assert.areEqual(expected, (await host.approvals.findAsync(asked.id))?.refusal);
     Assert.areEqual(PermissionAnswer.Denied, answer);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(asked.id))?.status);
     Assert.areEqual(ErrorCode.Conflict, late.info.name);
@@ -810,6 +841,8 @@ export class PermissionAsksTests {
 
     Assert.areEqual(JSON.stringify(Array(3).fill([ErrorCode.Unauthorized, Resources.sendNotAllowed])),
       JSON.stringify([denied, withdrawn, ended].map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(ApprovalRefusal.Withdrawn, (await host.approvals.findAsync(withdrawnCard.id))?.refusal);
+    Assert.areEqual(ApprovalRefusal.Stopped, (await host.approvals.findAsync(endedCard.id))?.refusal);
     const statuses = await Promise.all([withdrawnCard, endedCard].map(async t => (await host.approvals.findAsync(t.id))?.status === ApprovalStatus.Pending));
     Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(statuses));
     Assert.areEqual(0, (await PermissionAsksTests.chatAsync(host, second.id)).length);

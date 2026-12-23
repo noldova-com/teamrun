@@ -145,11 +145,7 @@ export class PanelRequests {
   private async showChatPageAsync(conversationId: string, open: boolean): Promise<PanelOutcome> {
     if (this.isTyping())
       return PanelOutcome.Refused;
-    if (!open) {
-      this.context.closeDocument(Resources.browserPageDocumentName, conversationId);
-      return PanelOutcome.Done;
-    }
-    await this.store.showChatPageAsync(conversationId);
+    await (open ? this.store.showChatPageAsync(conversationId) : this.store.closeChatPageAsync(conversationId));
     return PanelOutcome.Done;
   }
 

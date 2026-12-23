@@ -18,6 +18,9 @@ on:
       runs-on:
         required: true
         type: string
+      merge-runs-on:
+        required: false
+        type: string
       checkout:
         required: true
         type: string
@@ -128,7 +131,7 @@ jobs:
     name: Angular tests' parts merged
     needs: test
     if: inputs.parts != '[1]'
-    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    runs-on: ${{ fromJSON(inputs.merge-runs-on || inputs.runs-on) }}
     timeout-minutes: 20
     env:
       npm_config_ignore_scripts: 'true'

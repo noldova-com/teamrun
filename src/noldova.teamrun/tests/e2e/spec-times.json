@@ -40,7 +40,9 @@
   "first-reply.spec.ts": { "darwin": 12, "linux": 5, "win32": 13 },
   "fixture-attach.spec.ts": { "darwin": 36, "linux": 26, "win32": 71 },
   "fixture-bounds.spec.ts": { "darwin": 2, "linux": 2, "win32": 2 },
+  "fixture-crash.spec.ts": { "darwin": 15, "linux": 10, "win32": 20 },
   "fixture-environment.spec.ts": { "darwin": 1, "linux": 1, "win32": 1 },
+  "fixture-leftovers.spec.ts": { "darwin": 45, "linux": 41, "win32": 61 },
   "fixture-trace.spec.ts": { "darwin": 23, "linux": 17, "win32": 65 },
   "git-teammate-commit.spec.ts": { "darwin": 13, "linux": 7, "win32": 17 },
   "git-view-commit.spec.ts": { "darwin": 15, "linux": 8, "win32": 16 },
@@ -61,5 +63,7 @@
   "stop-keeps-waiting.spec.ts": { "darwin": 9, "linux": 6, "win32": 14 },
   "teammate-pages.spec.ts": { "darwin": 38, "linux": 26, "win32": 47 },
   "teammate-sub-agent.spec.ts": { "darwin": 16, "linux": 10, "win32": 20 },
+  "unsaved-text.spec.ts": { "darwin": 60, "linux": 56, "win32": 57 },
+  "window-memory.spec.ts": { "darwin": 32, "linux": 35, "win32": 59 },
   "windows-process-scripts.spec.ts": { "darwin": 1, "linux": 1, "win32": 12 }
 }

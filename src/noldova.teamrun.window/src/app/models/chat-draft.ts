@@ -26,6 +26,7 @@ export class ChatDraft {
   private readonly store: ChatStoreService;
   private readonly clock: ClockService;
   private readonly saveInterval: number;
+  private readonly registerUnsaved: () => () => void;
   private readonly settled: () => void;
   private readonly tabs: Set<DraftTab> = new Set();
   private readonly edits: Set<Promise<void>> = new Set();
@@ -43,14 +44,17 @@ export class ChatDraft {
   private work: Promise<void> = Promise.resolve();
   private queuedWrite: Promise<void> | null = null;
   private cancelSave: (() => void) | null = null;
+  private releaseUnsaved: (() => void) | null = null;
 
   public readonly conversationId: string;
 
-  public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, settled: () => void) {
+  public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, registerUnsaved: () => () => void,
+    settled: () => void) {
     this.conversationId = conversationId;
     this.store = store;
     this.clock = clock;
     this.saveInterval = saveInterval;
+    this.registerUnsaved = registerUnsaved;
     this.settled = settled;
     this.content = this.empty();
     this.stored = this.content;
@@ -68,7 +72,11 @@ export class ChatDraft {
   }
 
   public get holdsUnsaved(): boolean {
-    return this.isUnsaved && !this.full.isEmpty || this.edits.size > 0 || this.writes > 0;
+    return this.holdsUnsavedText || this.writes > 0;
+  }
+
+  private get holdsUnsavedText(): boolean {
+    return this.isUnsaved && !this.full.isEmpty || this.edits.size > 0;
   }
 
   private get views(): readonly IDraftView[] {
@@ -174,6 +182,7 @@ export class ChatDraft {
       this.settle();
     });
     this.edits.add(watched);
+    this.reportUnsaved();
   }
 
   public async close(): Promise<boolean> {
@@ -422,6 +431,7 @@ export class ChatDraft {
   }
 
   private changed(): void {
+    this.reportUnsaved();
     if (this.isReading || !this.isUnsaved)
       return;
     if (this.full.isEmpty)
@@ -449,7 +459,17 @@ export class ChatDraft {
     return done;
   }
 
+  private reportUnsaved(): void {
+    if (this.holdsUnsavedText)
+      this.releaseUnsaved ??= this.registerUnsaved();
+    else {
+      this.releaseUnsaved?.();
+      this.releaseUnsaved = null;
+    }
+  }
+
   private settle(): void {
+    this.reportUnsaved();
     if (this.steps === 0 && this.tabs.size === 0 && this.edits.size === 0 && !this.isUnsaved)
       this.settled();
   }

@@ -8,8 +8,8 @@
 
 
 import "@noldova/context.core";
-import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer, type SteerOutcome,
-  TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskStart, TurnDetail, TurnReminder, TurnRetry,
+  type TurnStart, type TurnSteer, type SteerOutcome, TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalOption, HiddenRequest, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage, type SteerHold } from "@noldova/teamrun.protocol";
 
 import { ClaudeOutputScope } from "../../models/claude-output-scope.js";
@@ -145,6 +145,16 @@ export class ClaudeHiddenListener implements ITurnListener {
   public onPlanReturned(): void {
     if (!Object.isUndefined(this.#listener.onPlanReturned))
       this.#listener.onPlanReturned();
+  }
+
+  public async onRemindersAsync(report: ReminderReport): Promise<void> {
+    await this.#listener.onRemindersAsync?.(new ReminderReport(report.sessionId, report.openedAt, report.reportedAt, report.reminders.map(t =>
+      new TurnReminder(t.id, t.schedule, t.repeats, this.#diagnostics.hide(t.prompt), t.isRestored, t.dueAt, t.lifetime)),
+      report.readyAt, report.isWhole, report.removedIds));
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.#listener.onWorkingMode?.(mode);
   }
 
   public onWakeOwed(taskId: string | null): void {

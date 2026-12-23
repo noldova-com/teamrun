@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, InstructionKey, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
   MessagePageParams, MessageStatus, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
@@ -55,7 +56,7 @@ export class ParticipantContext {
     const lines = new Map<number, string>();
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
-    const steered = new Map<string, number[]>();
+    const took = new Map<string, boolean>();
     const waits = new Set<string>();
     let remaining = Resources.joinPreambleMaximumCharacters;
     let before = reply.sequence;
@@ -103,8 +104,6 @@ export class ParticipantContext {
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)
           && !Object.isNull(message.startedAt)) {
-          for (const sequence of steered.get(message.id) ?? [])
-            lines.delete(sequence);
           lateRead = true;
           const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked);
           const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
@@ -113,8 +112,12 @@ export class ParticipantContext {
           break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
-        if (!Object.isNull(into))
-          steered.set(into, [...steered.get(into) ?? [], message.sequence]);
+        if (!Object.isNull(into) && !Object.isNull(nativeSessionId)) {
+          const isTaken = took.get(into) ?? await this.hasTakenAsync(into, reply, nativeSessionId, forked);
+          took.set(into, isTaken);
+          if (isTaken)
+            continue;
+        }
         if (message.author === MessageAuthor.Provider && !Object.isNull(message.inReplyTo)) {
           if (ParticipantContext.waitsFor(message, reply.teammateId))
             waits.add(message.inReplyTo);
@@ -165,6 +168,10 @@ export class ParticipantContext {
     const transcript = omission + ordered();
     const opening = transcript.length === 0 ? [] : [Resources.formatParticipantContext(reply.teammateName, Object.isNull(nativeSessionId), transcript, edits)];
     return [...opening, ...closes].join(Resources.transcriptSeparator);
+  }
+
+  public async createUrgentAsync(message: Message): Promise<string> {
+    return this.prefixOf(message, await this.titlesAsync([message]), [], false, true) + this.textOf(message, await this.teammatesAsync());
   }
 
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
@@ -345,9 +352,22 @@ export class ParticipantContext {
     return Object.isString(prompt) ? prompt : null;
   }
 
-  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence): Promise<boolean> {
-    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note])))
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence,
+    transaction?: SqlTransaction): Promise<boolean> {
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply, transaction);
+    return (await messages.listAsync(new MessageListParams(reply.chatId, opener.sequence, [DetailKind.Note]), transaction))
       .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
+  }
+
+  public static async isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply);
+    return opener.id !== reply.id && await ParticipantContext.isResetSinceAsync(messages, opener);
+  }
+
+  private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message, transaction?: SqlTransaction): Promise<Message> {
+    const isWake = reply.details.some(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
+    const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo, transaction) : null;
+    return Object.isNull(source) ? reply : ParticipantContext.sessionOpenerOfAsync(messages, source, transaction);
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {
@@ -384,6 +404,11 @@ export class ParticipantContext {
       added.push(asked);
     }
     return [...ended, ...added].toSorted((t, u) => t.sequence - u.sequence);
+  }
+
+  private async hasTakenAsync(replyId: string, reply: Message, sessionId: string, forked: boolean): Promise<boolean> {
+    const into = await this.messages.findAsync(replyId);
+    return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, forked);
   }
 
   private static waitsFor(message: Message, teammateId: string | null): boolean {

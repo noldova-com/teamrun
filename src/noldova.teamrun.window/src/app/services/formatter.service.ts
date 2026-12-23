@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
-  TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
+  ShownSize, TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
@@ -27,6 +27,7 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
+import { SearchMatch } from "../models/search-match";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
@@ -136,11 +137,10 @@ export class FormatterService {
   }
 
   public textStepOf(message: Message, phrase: string | null): number | null {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-    if (wanted.length === 0)
+    if (String.isNullOrWhitespace(phrase))
       return null;
-    const text = message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted));
-    return (text ?? this.sentOf(message, this.activity(message)).find(t => t.text.toLowerCase().includes(wanted)))?.sequence ?? null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && !Object.isNull(SearchMatch.rangeOf(t.text, phrase)));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => !Object.isNull(SearchMatch.rangeOf(t.text, phrase))))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {
@@ -300,6 +300,14 @@ export class FormatterService {
     return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
+  public static isUrgent(message: Message): boolean {
+    return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.urgentField] === true);
+  }
+
+  public static steeredAtOf(message: Message): number {
+    return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -352,6 +360,10 @@ export class FormatterService {
 
   public offersNewSession(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  public offersSignIn(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.SignIn);
   }
 
   public failedSessionOf(detail: MessageDetail): string | null {
@@ -425,10 +437,10 @@ export class FormatterService {
     const savedPath = Object.isString(saved) ? saved : null;
     const stored = reader.storedPathOf(detail);
     if (!Object.isNull(stored))
-      return ViewedImage.stored(message.chatId, message.id, stored, savedPath);
+      return ViewedImage.stored(message.chatId, message.id, stored, savedPath, ShownSize.ofPayload(detail.payload));
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null, message.pictureSizeOf(path));
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)
@@ -601,8 +613,9 @@ export class FormatterService {
   }
 
   public screenshotOf(message: Message, sequence: number): ViewedImage | null {
-    const path = FormatterService.browserStepOf(message, sequence)?.storedPath ?? null;
-    return Object.isNull(path) ? null : ViewedImage.stored(message.chatId, message.id, path, null);
+    const step = FormatterService.browserStepOf(message, sequence);
+    return Object.isNull(step) || Object.isNull(step.storedPath) ? null
+      : ViewedImage.stored(message.chatId, message.id, step.storedPath, null, step.storedSize);
   }
 
   public pageOf(message: Message, sequence: number): string | null {

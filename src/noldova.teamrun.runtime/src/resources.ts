@@ -8,7 +8,7 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -49,6 +49,7 @@ export class Resources {
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
   public static readonly idleCompactionSetting: string = "teamrun.idleCompaction";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
   public static readonly claudeMemorySetting: string = "teamrun.claudeMemory";
   public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
@@ -163,6 +164,14 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
+  public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
+  public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
+  public static readonly showProvidersCommand: string = "showProviders";
+  public static readonly updateProviderCommand: string = "updateProvider";
+  public static readonly updateProviderAction: string = "Update";
+  public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
   public static readonly rewindWork: string = "A chat is rewinding.";
@@ -292,6 +301,7 @@ export class Resources {
   public static readonly listProvidersTool: string = "teamrun_list_providers";
   public static readonly checkProviderTool: string = "teamrun_check_provider";
   public static readonly listTeammatesTool: string = "teamrun_list_teammates";
+  public static readonly ownSettingsTool: string = "teamrun_own_settings";
   public static readonly readContentTool: string = "teamrun_read_content";
   public static readonly readCutTool: string = "teamrun_read_cut";
   public static readonly openPanelTool: string = "teamrun_open_panel";
@@ -337,20 +347,30 @@ export class Resources {
   public static readonly listProvidersTitle: string = "List providers";
   public static readonly checkProviderTitle: string = "Check a provider";
   public static readonly listTeammatesTitle: string = "List teammates";
+  public static readonly ownSettingsTitle: string = "Read your own settings";
   public static readonly readContentTitle: string = "Read a long string";
   public static readonly readCutTitle: string = "Read a cut list";
   public static readonly openPanelTitle: string = "Open a panel";
   public static readonly closePanelTitle: string = "Close a panel";
   public static readonly listProjectsDescription: string = "Lists each TeamRun project's id, name and folder.";
-  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, of every project and the chats without one, or of the project given.";
+  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, "
+    + "of every project and the chats without one, or of the project given. "
+    + "Each teammate's own provider, model, effort, speed, context window and mode stand once at the end, with its role, and one that isn't set is left out. "
+    + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
+    + "a teammate without such a line uses its own there. "
+    + "`last ran` gives the model and effort its last or running reply really used when they differ.";
   public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
     + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
     + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
-  public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
-    + "chats, usage, and its department and manager in each organization you are placed in.";
+  public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, own provider, model, effort, speed and mode, "
+    + "the chats where other ones are set instead, context window (null for the provider's own) and its model's bounds, chats, usage, "
+    + "and its department and manager in each organization you are placed in.";
+  public static readonly ownSettingsDescription: string = "Gives the provider, model, effort, speed and mode your running reply runs with, "
+    + "as the names a person sees, such as for the signature of an issue, a pull request or a commit. One that isn't set is left out.";
+  public static readonly ownSettingsNoRunningTurn: string = "This call's turn has ended, so it has no running reply to read.";
   public static readonly projectIdDescription: string = "The id of the project whose chats to list; every project's and the chats without one when left out.";
   public static readonly chatIdDescription: string = "The id of the chat.";
   public static readonly beforeDescription: string = "Lists only the messages before this sequence number.";
@@ -376,7 +396,8 @@ export class Resources {
     + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
-    + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
+    + "the person focused last. Page closes a chat's Browser page: close your own chat's once you no longer need it, never one the person is using; "
+    + "your next browser call opens it again. For a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
   public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Work, "
     + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Work the Work view of open pull requests and the chat's "
@@ -530,6 +551,7 @@ export class Resources {
   public static readonly speedArgument: string = "speed";
   public static readonly clearArgument: string = "clear";
   public static readonly wakeWhenDoneArgument: string = "wake_when_done";
+  public static readonly urgentArgument: string = "urgent";
   public static readonly contextWindowArgument: string = "context_window";
   public static readonly orderArgument: string = "order";
   public static readonly typeIdArgument: string = "type_id";
@@ -619,6 +641,21 @@ export class Resources {
     + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
+  public static readonly urgentNoteField: string = "urgentNote";
+  public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>> = {
+    [UrgentDelivery.Handing]: "The message is being handed to the running reply. TeamRun can't say yet that it was read.",
+    [UrgentDelivery.Waiting]: "The running reply takes no message now, because its provider can't, its version is too old, it is only starting, "
+      + "or a message from the person or an earlier urgent one goes first. "
+      + "The message waits before the other teammates' messages, and still goes in if the reply starts to take one.",
+    [UrgentDelivery.NoRunningReply]: "Its teammate writes no reply in that chat now, so the message starts one, before the other teammates' messages.",
+    [UrgentDelivery.NeedsPermission]: "Its teammate may do more than you without asking, so the message can't go into the running reply. "
+      + "It waits before the other teammates' messages, and the person is asked before it is answered.",
+    [UrgentDelivery.SeveralTeammates]: "The message addresses several teammates, so it goes into no running reply. "
+      + "Each answers it in a reply of its own, before the other teammates' messages; to reach a running reply, send it to one teammate."
+  };
+  public static readonly urgentDescription: string = "Whether the message goes into the reply its teammate is writing now, instead of waiting for that reply's end. "
+    + "Use it only to stop or correct work that is running; leave it out for new work, answers, reports and thanks, for which an ordinary message is right. "
+    + "When it can't go in, it waits before the other teammates' messages.";
   public static readonly teammateNameDescription: string = "The teammate's name.";
   public static readonly roleDescription: string = "The teammate's role, which its instructions start with.";
   public static readonly teammateProviderDescription: string = "The id of the provider the teammate answers with.";
@@ -1042,6 +1079,22 @@ export class Resources {
 
   public static formatReplyFailed(name: string | null): string {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
+  }
+
+  public static formatProviderUpdateAvailable(name: string, version: string): string {
+    return `${name} ${version} is available`;
+  }
+
+  public static formatProviderUpdated(name: string, version: string): string {
+    return `${name} updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdated(name: string, version: string): string {
+    return `${name} couldn't be updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdatedReason(reason: string): string {
+    return `The version you had stays in use, and TeamRun tries again later.\n${reason}`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

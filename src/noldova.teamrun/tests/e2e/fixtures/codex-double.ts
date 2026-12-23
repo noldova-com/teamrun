@@ -388,11 +388,12 @@ export class CodexDouble {
     this.answer(turn, "The command is running.");
   }
 
-  private async callBrowserAsync(turn: { threadId: string; turnId: string }, tool: string): Promise<void> {
+  private async callBrowserAsync(turn: { threadId: string; turnId: string }, prompt: string): Promise<void> {
+    const [tool = "", ...rest] = prompt.split(" ");
     const client = this.connect(turn.threadId);
     try {
       await client.startAsync();
-      await this.callAsync(client, turn, "browser", tool, {}).catch(() => null);
+      await this.callAsync(client, turn, "browser", tool, JSON.parse(rest.join(" ") || "{}")).catch(() => null);
     }
     finally {
       client.stop();
@@ -635,7 +636,10 @@ export class CodexDouble {
     CodexDouble.log(`scene: ${scripted.readString("asked")}`);
     for (const item of scripted.hasField("items") ? scripted.readObjectArray("items") : []) {
       const shown = item.toJson();
-      this.notify("item/started", { ...turn, item: { ...shown, status: "inProgress" } });
+      if (scripted.hasField("outputParts"))
+        this.streamOutput(turn, item, scripted.readInteger("outputParts"));
+      else
+        this.notify("item/started", { ...turn, item: { ...shown, status: "inProgress" } });
       this.notify("item/completed", { ...turn, item: shown });
     }
     const tools = scripted.hasField("tools") ? scripted.readObjectArray("tools") : [];
@@ -665,6 +669,16 @@ export class CodexDouble {
       }
     }
     this.answer(turn, scripted.readString("answer"));
+  }
+
+  private streamOutput(turn: { threadId: string; turnId: string }, item: JsonReader, parts: number): void {
+    if (parts < 1)
+      throw new Error(`The scene's outputParts must be at least 1, not ${parts}.`);
+    const output = item.readString("aggregatedOutput");
+    const size = Math.ceil(output.length / parts);
+    this.notify("item/started", { ...turn, item: { ...item.toJson(), status: "inProgress", aggregatedOutput: null, exitCode: null } });
+    for (let start = 0; start < output.length; start += size)
+      this.notify("item/commandExecution/outputDelta", { ...turn, itemId: item.readString("id"), delta: output.slice(start, start + size) });
   }
 
   private static askedOf(text: string): string {
