@@ -88,7 +88,7 @@ describe("HistoryComponent with a message sent into the second reply under a nam
     new SpaceAboveCase("a step row", false, ".run-toggle", minute => LineSteps.timed(LineSteps.ran, minute)),
     new SpaceAboveCase("a step row after a text", false, ".run-toggle", minute => [textAt(0, "Halfway.", minute), ...LineSteps.after(1, minute)]),
     new SpaceAboveCase("a card", false, ".reply-plan", minute => [textAt(0, "Halfway.", minute), planAt(1, minute)]),
-    new SpaceAboveCase("the name row", true, ".nol-message-header", minute => LineSteps.timed(LineSteps.ran, minute))
+    new SpaceAboveCase("the name row", true, ".nol-message-header", () => [])
   ])("keeps an ordinary message's space above a message sent into the reply under $name", async ({ lastTextOnly, above, detailsAt }) => {
     feed.set(Resources.showLastTextOnlySetting, lastTextOnly).own("Go.", 0).put(1, "m0", detailsAt(1), MessageStatus.Completed, 1, "Lead", 9)
       .own("Ordinary.", 12).put(3, "m2", detailsAt(13), MessageStatus.Completed, 13, "Lead", 9).steer("Steered.", 15, "m3");
@@ -115,19 +115,19 @@ describe("HistoryComponent with a message sent into the second reply under a nam
     });
   });
 
-  it.each([MessageStatus.Completed, MessageStatus.Running])("keeps the space over a %s reply's avatar under it too, before an ordinary message and before one sent into the reply", async status => {
-    const ran = (minute: number): readonly MessageDetail[] => LineSteps.timed(LineSteps.ran, minute);
-    feed.own("Go.", 0).put(1, "m0", ran(1), status, 1).own("Ordinary.", 12).put(3, "m2", ran(13), status, 13).steer("Steered.", 15, "m3");
+  it.each([MessageStatus.Completed, MessageStatus.Running])("keeps the space over a %s reply's avatar under it too, before a message sent into the reply and, once it ended, before an ordinary one", async status => {
+    feed.own("Go.", 0).put(1, "m0", [], MessageStatus.Completed, 1).own("Ordinary.", 12)
+      .put(3, "m2", LineSteps.timed(LineSteps.ran, 13), status, 13).steer("Steered.", 15, "m3");
     await feed.openAsync();
     const boxOf = (words: string): DOMRect =>
       feed.all(".nol-message-bubble .nol-message-content").find(t => t.checkVisibility() && t.textContent.trim() === words)?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN);
 
     await Wait.until(() => {
-      const [first, second] = feed.all(".nol-message-avatar").filter(t => t.checkVisibility()).map(t => t.getBoundingClientRect());
-      const over = (first?.top ?? Number.NaN) - boxOf("Go.").bottom;
+      const avatars = feed.all(".nol-message-avatar").filter(t => t.checkVisibility()).map(t => t.getBoundingClientRect());
+      const over = (avatars[0]?.top ?? Number.NaN) - boxOf("Go.").bottom;
+      const under = ["Ordinary.", "Steered."].map((t, index) => boxOf(t).top - (avatars[index]?.bottom ?? Number.NaN));
       expect(over).toBeGreaterThan(20);
-      expect(boxOf("Ordinary.").top - (first?.bottom ?? Number.NaN)).toBeCloseTo(over, 0);
-      expect(boxOf("Steered.").top - (second?.bottom ?? Number.NaN)).toBeCloseTo(over, 0);
+      expect(under).toEqual([expect.closeTo(over, 0), expect.closeTo(over, 0)]);
     });
   });
 });
