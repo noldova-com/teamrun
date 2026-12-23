@@ -2407,6 +2407,103 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async holdsAMessageWhileAnUpdateIsPreparedAndAnswersItOnceAfterTheRestartOnTheSameData(preparedAtStart: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const next = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const restarted = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", preparedAtStart);
+    await part.activateAsync(context);
+    if (!preparedAtStart) {
+      context.updates.answer("isPreparing", true);
+      context.updates.raiseChanged();
+    }
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    await part.deactivateAsync();
+    const before = adapter.turns;
+    const ended = next.whenRepliesEnd();
+    await restarted.activateAsync(next);
+    await ended;
+    const answered = JSON.stringify(await RuntimePartTests.callAsync(next, "teamrun.messageList", list));
+    await restarted.deactivateAsync();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, adapter.turns);
+    Assert.isFalse(answered.includes(`"status":"${MessageStatus.Pending}"`), answered);
+    Assert.isFalse(answered.includes(`"status":"${MessageStatus.Interrupted}"`), answered);
+  }
+
+  @TestMethod
+  public async answersAMessageThatWaitedAsSoonAsTheUpdateIsGivenUp(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const before = adapter.turns;
+    const ended = context.whenRepliesEnd();
+    context.updates.answer("isPreparing", false);
+    context.updates.raiseChanged();
+    await ended;
+    const listening = context.updates.activeCallsOf("onChanged").length;
+    await part.deactivateAsync();
+
+    Assert.isTrue(held.includes(`"status":"${MessageStatus.Pending}"`), held);
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, adapter.turns);
+    Assert.areEqual(1, listening);
+    Assert.areEqual(0, context.updates.activeCallsOf("onChanged").length);
+  }
+
+  @TestMethod
+  public async logsAnUpdateGivenUpThatItCannotFollowRatherThanLeavingItUnhandled(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    database.run("ALTER TABLE chatWakes RENAME TO chatWakesAway");
+    const resumed = RuntimeResources.formatResumeFailed("Error ERR_SQLITE_ERROR");
+
+    context.updates.answer("isPreparing", false);
+    context.updates.raiseChanged();
+    await context.whenLogged(resumed);
+    database.run("ALTER TABLE chatWakesAway RENAME TO chatWakes");
+    await part.deactivateAsync();
+
+    Assert.areEqual(1, context.lines.filter(t => t === resumed).length, context.lines.join("\n"));
+  }
+
+  @TestMethod
   public async logsAStopAndAResumeOfAgentsItCannotCarryOutRatherThanLeavingThemUnhandled(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -3746,6 +3843,7 @@ class ChangingAdapter implements IProviderAdapter {
   public calls: readonly [string, JsonObject][] = [];
   public steps: readonly ChangingStep[] = [];
   public holds: boolean = false;
+  public turns: number = 0;
   private readonly context: RecordingPartContext;
 
   public constructor(context: RecordingPartContext) {
@@ -3767,6 +3865,7 @@ class ChangingAdapter implements IProviderAdapter {
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const observed = new ObservedSettings(ChangingAdapter.id, "model", "high", "1.0.0");
+    this.turns++;
     await listener.onStartedAsync(new TurnStart("session-1", false));
     await listener.onObservedAsync(observed);
     if (this.holds) {
