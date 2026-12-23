@@ -65,9 +65,9 @@ describe("DailyBackupNote", () => {
 
     const last = "Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.";
     expect(seen).toEqual([
-      [`Some data is missing. 1 older backup is kept, 1.2 GB. ${last}`, "Let it go", "teamrun.letBackupsGo", true, true], [false, false],
-      [`Some data is missing. 3 older backups are kept, 3.6 GB together. ${last}`, "Let them go", "teamrun.letBackupsGo", true, true], [false, false],
-      [`Some data is missing. 1 older backup is kept, 1.2 GB. ${last}`, "Show in folder", "teamrun.showKeptBackup", false, true], [false, false],
+      [`Some data is missing. Kept: 1 older backup, 1.2 GB. ${last}`, "Let it go", "teamrun.letBackupsGo", true, true], [false, false],
+      [`Some data is missing. Kept: 3 older backups, 3.6 GB together. ${last}`, "Let them go", "teamrun.letBackupsGo", true, true], [false, false],
+      [`Some data is missing. Kept: 1 older backup, 1.2 GB. ${last}`, "Show in folder", "teamrun.showKeptBackup", false, true], [false, false],
       [last, undefined, undefined, false, false], [false, false]
     ]);
   });

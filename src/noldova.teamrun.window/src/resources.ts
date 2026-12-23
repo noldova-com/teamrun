@@ -3761,7 +3761,7 @@ export class Resources {
   }
 
   public static formatKeptBackups(count: number, size: string): string {
-    return count === 1 ? `1 older backup is kept, ${size}.` : `${count} older backups are kept, ${size} together.`;
+    return count === 1 ? `Kept: 1 older backup, ${size}.` : `Kept: ${count} older backups, ${size} together.`;
   }
 
   public static formatLetBackupsGoTitle(count: number): string {

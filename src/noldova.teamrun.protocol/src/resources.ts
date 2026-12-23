@@ -330,7 +330,6 @@ export class Resources {
   public static readonly fileField: string = "file";
   public static readonly madeAtField: string = "madeAt";
   public static readonly problemField: string = "problem";
-  public static readonly keptField: string = "kept";
   public static readonly stoppedSinceField: string = "stoppedSince";
   public static readonly backupIdsField: string = "backupIds";
   public static readonly homeFolderField: string = "homeFolder";

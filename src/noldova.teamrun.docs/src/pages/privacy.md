@@ -10,7 +10,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
   Before an update installs and before TeamRun changes its database's layout, it keeps a backup of the database, and keeps only the last one of each.
   With [Daily backup](settings.md#data) on, it also makes one a day and keeps the newest that passed its check.
-  When a saved message lost part of its data, the older daily backup stays until that is brought back, for a week at most.
+  When a saved message lost part of its data, the older daily backup stays until that is brought back or you let the backup go in Settings.
 - **Provider accounts.**
   Each provider's own tool keeps its sign-in.
   If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun supplies it to Claude Code on request.
@@ -24,12 +24,12 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
   Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
 - **Earlier copies:** deleted data can stay in the database file's free space until it's written over, and in its backups until newer ones replace them.
-  With the daily backup, that is a day or so while TeamRun runs, or a week when it is needed to repair a message; turned off, the last daily one stays until you delete it.
+  With the daily backup, that is a day or so while TeamRun runs, or longer while an older one is kept because part of a message is missing; turned off, the last daily one stays until you delete it.
 
 ### Where it's kept
 
 TeamRun's data folder, `.noldova/teamrun` in your home folder, holds the database, attachments, the folders of chats without a project, the pages teammates show you, the providers' profile folders, and the tools TeamRun installed.
-Its `backups` folder holds the database's backups: the last daily one, the last one taken before an update and the last one taken before a change to the database's layout.
+Its `backups` folder holds the database's backups: the last daily one with any older ones that are kept, the last one taken before an update and the last one taken before a change to the database's layout.
 Older ones are removed once TeamRun has started successfully, and the backup a start still needs is never removed.
 Secrets are in your system's secret store, as above.
 

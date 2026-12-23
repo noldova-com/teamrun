@@ -197,7 +197,9 @@ What TeamRun keeps there is on [Privacy and network](privacy.md).
 
 **Daily backup** is on unless you turn it off.
 Once a day, while TeamRun runs, it copies its database, checks the copy and then removes the older daily backup, so one good backup is always there.
-When the database lost part of a message since the older backup, TeamRun brings it back from there first, and the older backup may stay up to a week longer.
+When the database lost part of a message since the older backup, TeamRun brings it back from there, and the older backup stays until a new one has everything it has.
+The line then says how many older backups are kept and how large they are together, and **Let it go** deletes them after a question that names their dates.
+With three kept backups and one more needed, no new backup is made until you let them go, and a notification says so.
 The line under it says when the last backup was made and how large it is, or why the last try made none.
 A backup is about as large as the database; when the disk has no room for it, the older one stays.
 **Backups folder** shows the newest daily backup in your system's file manager.
