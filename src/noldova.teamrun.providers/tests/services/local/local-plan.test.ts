@@ -32,7 +32,7 @@ export class LocalPlanTests {
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(["early.txt", "page.txt"].map(t => existsSync(chat.directory.resolve(t)))));
-    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "submit_plan"]), JSON.stringify(chat.server.toolNames(0)));
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan", "submit_plan", "ask_person"]), JSON.stringify(chat.server.toolNames(0)));
     Assert.isTrue(chat.toldAt(0).startsWith("Go.\n\n[TeamRun] You're in plan mode"), chat.toldAt(0));
     Assert.areEqual("There's no tool write_file.", chat.toldAt(1));
     Assert.isFalse(chat.server.toolNames(2).includes("submit_plan"));
