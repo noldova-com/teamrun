@@ -8,34 +8,70 @@
 
 import "@noldova/context.core";
 
+import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
+import { RefusedProgram } from "../../models/refused-program.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 
-export class AgentStops {
+export class AgentStops implements IPreparedUpdates {
   private readonly asked: Set<string> = new Set();
   private readonly withdrawn: Set<string> = new Set();
   private readonly started: Set<string> = new Set();
   private resumed: PromiseWithResolvers<void> | null = null;
+  private stopped: boolean = false;
+  private updating: boolean = false;
+  private updates: number = 0;
+  private refused: RefusedProgram[] = [];
 
   public get isStopped(): boolean {
     return !Object.isNull(this.resumed);
   }
 
+  public get isStoppedByPerson(): boolean {
+    return this.stopped;
+  }
+
+  public get isUpdating(): boolean {
+    return this.updating;
+  }
+
+  public get lastUpdate(): number {
+    return this.updating ? this.updates - 1 : this.updates;
+  }
+
   public stop(): void {
-    if (Object.isNull(this.resumed))
-      this.resumed = Promise.withResolvers<void>();
+    this.stopped = true;
+    this.hold();
   }
 
   public resume(): void {
-    this.resumed?.resolve();
-    this.resumed = null;
-    this.asked.clear();
-    this.withdrawn.clear();
-    this.started.clear();
+    this.stopped = false;
+    this.release();
+  }
+
+  public prepareUpdate(): void {
+    if (this.updating)
+      return;
+    this.updating = true;
+    this.updates++;
+    this.refused = [];
+    this.hold();
+  }
+
+  public endUpdate(): void {
+    this.updating = false;
+    this.release();
+  }
+
+  public noteRefused(kind: string | null, providerId: string | null): void {
+    this.refused.push(new RefusedProgram(this.updates, kind, providerId));
+  }
+
+  public hasRefusedSince(update: number, kind: string, providerId: string | null): boolean {
+    return this.refused.some(t => t.update > update && t.mayBeOf(kind, providerId));
   }
 
   public async waitAsync(): Promise<void> {
-    while (!Object.isNull(this.resumed))
-      await this.resumed.promise;
+    await this.resumed?.promise;
   }
 
   public ask(id: string): void {
@@ -59,7 +95,7 @@ export class AgentStops {
   }
 
   public lets(id: string): boolean {
-    return !this.isStopped || this.asked.has(id);
+    return !this.isStopped || !this.updating && this.asked.has(id);
   }
 
   public hasStarted(replyId: string): boolean {
@@ -73,8 +109,8 @@ export class AgentStops {
   }
 
   public waits(item: ReplyWork): boolean {
-    return !item.isEnded && !item.run.isCancelled && !this.hasStarted(item.message.id) && !this.hasStarted(item.chain)
-      && !this.hasStarted(item.trigger.id);
+    return !item.isEnded && !item.run.isCancelled && (this.updating || !this.hasStarted(item.message.id) && !this.hasStarted(item.chain)
+      && !this.hasStarted(item.trigger.id));
   }
 
   public holds(item: ReplyWork): boolean {
@@ -83,5 +119,22 @@ export class AgentStops {
     if (!item.isEnded && !item.run.isCancelled && !this.hasStarted(item.message.id))
       this.started.add(item.message.id);
     return false;
+  }
+
+  private hold(): void {
+    if (Object.isNull(this.resumed))
+      this.resumed = Promise.withResolvers<void>();
+  }
+
+  private release(): void {
+    this.resumed?.resolve();
+    this.resumed = null;
+    if (this.stopped || this.updating)
+      this.hold();
+    if (this.stopped)
+      return;
+    this.asked.clear();
+    this.withdrawn.clear();
+    this.started.clear();
   }
 }

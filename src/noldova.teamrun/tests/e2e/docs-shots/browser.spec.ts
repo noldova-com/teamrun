@@ -18,6 +18,7 @@ import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
 import { DocsTool } from "../fixtures/docs-tool.ts";
+import { DocsWindow } from "../fixtures/docs-window.ts";
 import { LocalServer } from "../fixtures/local-server.ts";
 import { StoredFilters } from "../fixtures/stored-filters.ts";
 import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
@@ -65,11 +66,9 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     await app.nameLocalSitesAsync(News.SITES);
     const settings = page.locator("nol-settings");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await TeamRunApp.chooseSettingsPageAsync(page, "Browser");
-    await DocsShot.takeAroundAsync(page, "browser-ads-settings", settings.getByRole("region", { name: "Ads and trackers", exact: true }));
     await TeamRunApp.chooseSettingsPageAsync(page, "Filter lists");
     const lists = settings.locator("nol-browser-filter-lists");
-    await expect(lists.locator(".list")).toHaveCount(7, { timeout: 30_000 });
+    await expect(lists.locator(".list")).toHaveCount(8, { timeout: 30_000 });
     await expect(lists.getByRole("button", { name: "Update now", exact: true })).toBeEnabled();
     await expect(lists.locator(".failure")).toBeEmpty();
     await DocsShot.takeAroundAsync(page, "browser-filter-lists", lists);
@@ -87,8 +86,17 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     const shield = page.locator("button.nol-browser-toolbar-blocking");
     await expect(shield).toHaveAccessibleName(News.BLOCKED, { timeout: 60_000 });
     await shield.click();
-    await expect(page.locator(".nol-browser-site-details")).toContainText(News.BLOCKED);
+    const details = page.locator(".nol-browser-site-details");
+    await expect(details).toContainText(News.BLOCKED);
     await DocsShot.takeAsync(page, "browser-site-details");
+    await details.getByRole("button", { name: "Close site details", exact: true }).click();
+    await expect(details).toHaveCount(0);
+
+    await DocsWindow.sizeAsync(app, DocsWindow.TALL);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await TeamRunApp.chooseSettingsPageAsync(page, "Browser");
+    const ads = settings.getByRole("region", { name: "Ads and trackers", exact: true });
+    await DocsShot.takeAroundAsync(page, "browser-ads-settings", ads);
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {

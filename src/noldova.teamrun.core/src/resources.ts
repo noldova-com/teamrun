@@ -123,6 +123,8 @@ export class Resources {
   public static readonly handOffFromLabel: string = "From";
   public static readonly handOffToLabel: string = "To";
   public static readonly handOffModeUnknown: string = "its provider's default mode";
+  public static readonly handOffSenderUnknown: string = "a sender TeamRun couldn't read after its update";
+  public static readonly handOffSenderModeUnknown: string = "an unknown mode";
   public static readonly handOffPlanningFirst: string = "its plan mode, until its plan is approved";
   public static readonly commandLineHandOffSide: string =
     "teamrun send, from a command line or a teammate's command without a sender token, so no one checked who sent it";
@@ -884,6 +886,20 @@ export class Resources {
   public static readonly failedVersionField: string = "failedVersion";
   public static readonly cancelledVersionField: string = "cancelledVersion";
   public static readonly updatedVersionField: string = "updatedVersion";
+  public static readonly keptRepliesMigrationId: string = "20261222230000_KeptReplies";
+  public static readonly keptRepliesTable: string = "keptReplies";
+  public static readonly replyIdColumn: string = "replyId";
+  public static readonly hopColumn: string = "hop";
+  public static readonly turnsColumn: string = "turns";
+  public static readonly chainColumn: string = "chain";
+  public static readonly sendersColumn: string = "senders";
+  public static readonly handOffsField: string = "handOffs";
+  public static readonly standsForField: string = "standsFor";
+  public static readonly sentByField: string = "sentBy";
+  public static readonly hasUnknownField: string = "hasUnknown";
+  public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns, chain, senders) VALUES (?, ?, ?, ?, ?)";
+  public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns, chain, senders FROM keptReplies";
+  public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
@@ -1284,6 +1300,7 @@ export class Resources {
   public static readonly chatWakesMigrationId: string = "20261031220000_ChatWakes";
   public static readonly unnamedTask: string = "Background work";
   public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
+  public static readonly updatedTaskEnding: string = "ended while TeamRun prepared an update";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
@@ -1835,7 +1852,8 @@ export class Resources {
     + `WHERE f.hasRunningSubAgent = 1 AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' AND json_extract(d.value, '$.payload.status') = '${SubAgentStatus.Running}') `
     + "ORDER BY f.chatId, f.sequence";
-  public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply}`;
+  public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply} `
+    + "AND id NOT IN (SELECT value FROM json_each(?))";
   public static readonly selectOpenReplyByChat: string =
     `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
@@ -1960,7 +1978,9 @@ export class Resources {
   public static readonly failureLimitMismatch: string = "Only a failed turn reaches a usage limit.";
   public static readonly failureCodeMismatch: string = "Only a failed turn has an error code.";
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
+  public static readonly stoppedTurnKind: string = "stopped";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
+  public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
   public static readonly windowsPathSeparator: string = "\\";
@@ -3545,9 +3565,21 @@ export class Resources {
     return Object.isNullOrUndefined(told) ? Resources.unnamedTask : Resources.firstLineOf(told);
   }
 
-  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>): string {
+  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>, ending: string = Resources.stoppedTaskEnding): string {
     return `${Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
-      [Resources.commandIdVariable, taskId], [Resources.endingVariable, Resources.stoppedTaskEnding]]))}.`;
+      [Resources.commandIdVariable, taskId], [Resources.endingVariable, ending]]))}.`;
+  }
+
+  public static formatRepliesNotKept(failure: string): string {
+    return `The replies that wait for the update could not be kept for the next start: ${failure}.`;
+  }
+
+  public static formatReplyEndedByUpdate(kind: string, failure: string): string {
+    return `A reply of ${kind} ended because an update was being prepared: ${failure}.`;
+  }
+
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string {
+    return `The replies that waited for the update in chat ${chatId} could not start: ${failure}.`;
   }
 
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string {
