@@ -90,7 +90,7 @@ export class RunningWorkTests {
     };
     const asked = new Map([
       ["attach", new FolderChange(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, second).toJson(), second, Resources.chatAttachChange)],
-      ["detach", new FolderChange(MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson(), host.context.chatFolders.pathOf(chat.id),
+      ["detach", new FolderChange(MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, first).toJson(), host.context.chatFolders.pathOf(chat.id),
         Resources.chatDetachChange)],
       ["move", new FolderChange(MethodName.ChatMove, new ChatMoveParams(chat.id, to.id).toJson(), to.rootPath, Resources.chatMoveChange)]
     ]).get(change);
@@ -164,7 +164,7 @@ export class RunningWorkTests {
     await host.until("the running helper", async () => (await host.tasks.listAsync(new ChatIdParams(chat.id)))
       .some(t => !Object.isNull(t.subAgentId) && t.status === BackgroundTaskStatus.Running));
 
-    const refused = await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
+    const refused = await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, site).toJson());
     release();
     if (end === "held")
       await writing.promise;
@@ -172,7 +172,7 @@ export class RunningWorkTests {
     await host.until("the helper's end and the wake reply it starts", async () => (await host.tasks.listAsync(new ChatIdParams(chat.id)))
       .every(t => t.status !== BackgroundTaskStatus.Running) && RunningWorkTests.allEnded(await host.messages.listAsync(new MessageListParams(chat.id, null))));
     await host.engine.waitForIdle();
-    const detached = await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
+    const detached = await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, site).toJson());
 
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict,
       Resources.formatChatWorkRunning(Resources.chatDetachChange, [Resources.formatRunningHelper("Check the tests")]), chat.id]), JSON.stringify(refused));

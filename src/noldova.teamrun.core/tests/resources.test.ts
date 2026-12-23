@@ -372,6 +372,7 @@ export class ResourcesTests {
       Resources.formatSubAgentInstructions("Review.", scratch, extras));
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
     Assert.areEqual("The folder \"/gone\" is missing, can't be read or didn't answer in time, so it wasn't added.", Resources.formatFolderNotAdded("/gone"));
+    Assert.areEqual("This chat no longer works in the folder \"/site\" but in \"/docs\", so no folder was detached.", Resources.formatFolderNotDetached("/site", "/docs"));
   }
 
   @TestMethod
