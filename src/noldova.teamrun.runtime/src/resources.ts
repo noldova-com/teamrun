@@ -7,6 +7,7 @@
  */
 
 import { WorkKind } from "@noldova/desktop.protocol";
+import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
@@ -120,6 +121,8 @@ export class Resources {
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
   public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
+  public static readonly selectChangeCount: string = "SELECT total_changes() AS count";
+  public static readonly countColumn: string = "count";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -150,14 +153,6 @@ export class Resources {
   public static readonly wirePathField: string = "path";
   public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
     ProtocolResources.contentShortPreviewLength, 0];
-  public static readonly wireStepWholeLength: number = ProtocolResources.contentShortPreviewLength;
-  public static readonly wireWholeStepFields: readonly string[] = [ProtocolResources.titleField, ProtocolResources.commandField,
-    ProtocolResources.shellCommandField,
-    ProtocolResources.dataField, ProtocolResources.pathField, ProtocolResources.kindField, ProtocolResources.filePathField, ProtocolResources.notebookPathField,
-    ProtocolResources.scratchRootField, ProtocolResources.toolUseIdField];
-  public static readonly wireOwnToolPrefix: string = "teamrun_";
-  public static readonly firstHighSurrogate: number = 0xd800;
-  public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
@@ -168,6 +163,12 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly diskWaitNotice: string = "diskWaiting";
+  public static readonly diskWaitTitle: string = "Waiting for the disk";
+  public static readonly diskWaitText: string = "TeamRun can't save right now. It goes on by itself once the disk works again.";
+  public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
+  public static readonly diskWaitNoticeDelay: number = 5_000;
+  public static readonly diskRetryPause: number = 1_000;
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -585,6 +586,14 @@ export class Resources {
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
   public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
+  public static readonly answerPersonTitle: string = "Answer the person";
+  public static readonly answerPersonDescription: string = "Shows the person your answer to a message they sent while your reply runs, word for word, right away, "
+    + "under their message; the person doesn't get what you write between two steps otherwise. Use it only for that, once for each such message or once for several, "
+    + "never for progress. Without such a message it shows nothing, and the answer belongs in your reply's last text.";
+  public static readonly answerPersonTextDescription: string = "The answer as the person reads it, in Markdown.";
+  public static readonly answerPersonShown: string = "Shown to the person. Go on with the work.";
+  public static readonly answerPersonNoRunningTurn: string = "This call's turn has ended, so its answer wasn't shown.";
+  public static readonly alwaysLoadedMeta: JsonObject = { "anthropic/alwaysLoad": true };
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
@@ -1188,6 +1197,10 @@ export class Resources {
 
   public static formatSharedMcpRefreshFailed(reason: string): string {
     return `TeamRun couldn't renew its sign-in. ${reason}`;
+  }
+
+  public static formatBackgroundSavesNotStarted(reason: string): string {
+    return `TeamRun can't save in the background, so each save holds it until the disk has the change: ${reason}`;
   }
 
   public static formatLastingWorkUnread(reason: string): string {

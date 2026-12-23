@@ -62,6 +62,11 @@ export class MessageControlState {
       || [...this.sentChoices().values()].includes(true);
   }
 
+  public opensSteps(opensFailed: boolean): boolean {
+    return !Object.isNull(this.liveStep()) || [...this.runs().keys()].some(t => this.isRunOpen(t, opensFailed))
+      || this.expansion.handovers().size > 0 || [...this.sentChoices().values()].includes(true);
+  }
+
   public isRunOpen(key: number, opensFailed: boolean): boolean {
     const choice = this.runs().get(key);
     return choice === RunChoice.Opened || choice === RunChoice.OpenedItself && opensFailed;

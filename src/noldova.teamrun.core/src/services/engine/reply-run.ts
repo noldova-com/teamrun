@@ -95,6 +95,7 @@ import type { TurnWake } from "../../models/turn-wake.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
+import type { ReplyChange } from "../../models/reply-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { TimedText } from "../../models/timed-text.js";
@@ -111,6 +112,7 @@ import { ParticipantContext } from "./participant-context.js";
 import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import type { ModeGate } from "./mode-gate.js";
+import { ShownReply } from "./shown-reply.js";
 import { ToolWindows } from "./tool-windows.js";
 
 export class ReplyRun implements ITurnListener, IPermissionDecider {
@@ -119,6 +121,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly recordsByItem: Map<string, ToolCallRecord> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
   private readonly deniedCalls: Set<string> = new Set();
+  private readonly answerCalls: Set<string> = new Set();
   private readonly secretsByItem: Map<string, SecretMask> = new Map();
   private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
@@ -140,6 +143,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private provenance: Provenance;
   private readonly run: ActiveRun;
   private readonly messages: IMessagesService;
+  private readonly shown: ShownReply;
   private readonly approvals: IApprovalsService;
   private readonly events: IEventSink;
   private readonly imagesDirectory: string;
@@ -200,6 +204,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private provenanceStored: boolean;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
+  private hasUnansweredMessage: boolean = false;
+  private readonly queuedSteers: Map<TurnSteer, Promise<void>> = new Map();
 
   public readonly ceiling: ModeCeiling;
 
@@ -231,6 +237,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.pool = pool;
     this.keepReminders = keepReminders;
     this.message = message.withProvenance(provenance);
+    this.shown = new ShownReply(this.message);
     this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
     this.leaveGrant = ceiling.grantLeave();
@@ -316,7 +323,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (restricted) {
         this.refused = true;
         await this.appendDetailAsync(DetailKind.Note, Resources.planFirstBeforeLaunch, null);
-        await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
+        await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
         return;
       }
       const requested = request.requested;
@@ -326,6 +333,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.refuseAsync(refusal);
         return;
       }
+      this.run.signal.throwIfAborted();
       this.dispatched = true;
       this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
       const result = await adapter.runTurn(request, this, this.run.signal);
@@ -518,7 +526,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
     if (Object.isNull(verdict.refusal)) {
       if (this.plansAgain(helper)) {
-        await this.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.planApprovalWithdrawn, null, null, helper));
+        await this.recordDetailAsync(new TurnDetail(DetailKind.Note, Resources.planApprovalWithdrawn, null, null, helper));
         return false;
       }
       if (Object.isNull(helper))
@@ -605,7 +613,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async endStoppedAsync(): Promise<void> {
     await this.toolCalls;
     if (!this.run.isStoppedByUpdate || !await this.yieldToUpdateAsync(Resources.stoppedTurnKind))
-      await this.updateAsync(t => t.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+      await this.updateStatusAsync(MessageStatus.Cancelled, ReplyRun.now());
     this.finished = true;
   }
 
@@ -614,7 +622,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.startAsync();
     await this.noteMovedAsync(moved, { source: Resources.sustainSource }, early);
     await this.appendDetailAsync(DetailKind.Note, note, payload);
-    await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
+    await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
     this.finished = true;
     this.run.close();
   }
@@ -624,7 +632,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
-    await this.updateAsync(t => t.withProvenance(this.provenance));
+    await this.updateProvenanceAsync(false);
     const gate = this.startGate;
     if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
       return;
@@ -665,9 +673,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.startGate = gate;
   }
 
-  public async onDetailAsync(reported: TurnDetail): Promise<void> {
+  public onDetailAsync(reported: TurnDetail): Promise<void> {
+    return this.takeDetailAsync(reported, true);
+  }
+
+  public recordDetailAsync(detail: TurnDetail): Promise<void> {
+    return this.takeDetailAsync(detail, false);
+  }
+
+  private async takeDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<void> {
     if (!this.finished) {
-      await this.noteDetailAsync(reported);
+      await this.noteDetailAsync(reported, isStreamed);
       return;
     }
     const ending = ReplyRun.endedSubAgentOf(reported);
@@ -675,7 +691,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.endingSubAgents.add(ending);
     await this.followAfterTurnAsync(async () => {
       try {
-        await this.followDetailAsync(reported);
+        await this.followDetailAsync(reported, isStreamed);
       }
       finally {
         if (!Object.isNull(ending))
@@ -793,14 +809,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (this.finished)
       return;
     this.provenance = this.provenance.withObserved(observed);
-    await this.updateAsync(t => t.withProvenance(this.provenance));
+    await this.updateProvenanceAsync(true);
   }
 
   public async onUsageAsync(usage: ReplyUsage): Promise<void> {
     if (this.finished)
       return;
     this.provenance = this.provenance.withUsage(usage);
-    await this.updateAsync(t => t.withProvenance(this.provenance));
+    await this.updateProvenanceAsync(true);
   }
 
   public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void {
@@ -995,6 +1011,24 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.log?.write(Resources.formatSteerUnknown(this.message.id, Resources.formatFailureKind(error)));
       return SteerOutcome.Unknown;
     }
+  }
+
+  public onSteerQueued(steer: TurnSteer, read: Promise<void>): void {
+    this.queuedSteers.set(steer, read);
+  }
+
+  public async notePersonsMessageAsync(steer: TurnSteer): Promise<void> {
+    await this.queuedSteers.get(steer);
+    this.hasUnansweredMessage = true;
+  }
+
+  public async answerPersonAsync(text: string): Promise<boolean> {
+    if (this.finished || !this.hasUnansweredMessage)
+      return false;
+    this.hasUnansweredMessage = false;
+    this.thinkingReported = false;
+    await this.appendDetailAsync(DetailKind.Text, text, { [ProtocolResources.answersPersonField]: true });
+    return true;
   }
 
   private stampScratch(detail: TurnDetail): TurnDetail {
@@ -1381,7 +1415,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const started = this.provenance.nativeSessionId;
     this.provenance = result.isSent ? observed.withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId)
       : observed.withNativeSession(null, false, null);
-    this.message = this.message.withProvenance(this.provenance);
+    const provenance = this.provenance;
+    this.shown.note(t => t.withProvenance(provenance));
+    this.message = this.message.withProvenance(provenance);
     if (result.isSent)
       await this.saveMemberSessionAsync();
     else
@@ -1409,7 +1445,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const stopNote = this.run.stopNote;
     if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
       await this.appendDetailAsync(DetailKind.Note, stopNote, null);
-    await this.updateAsync(t => t.withStatus(status, ReplyRun.now()));
+    await this.updateStatusAsync(status, ReplyRun.now());
   }
 
   private async yieldToUpdateAsync(kind: string): Promise<boolean> {
@@ -1425,7 +1461,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
     await this.appendDetailAsync(DetailKind.Note, Resources.replyInterruptedByUpdate, null);
-    await this.updateAsync(t => t.withStatus(MessageStatus.Interrupted, ReplyRun.now()));
+    await this.updateStatusAsync(MessageStatus.Interrupted, ReplyRun.now());
     return true;
   }
 
@@ -1508,8 +1544,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async failAsync(text: string, kind: string, payload: JsonValue = null): Promise<void> {
     this.log?.write(Resources.formatReplyFailed(this.provenance.requested.kind, this.provenance.providerId, kind));
-    await this.appendDetailAsync(DetailKind.Error, text, payload);
-    await this.updateAsync(t => t.withStatus(MessageStatus.Failed, ReplyRun.now()));
+    await this.untilNotedAsync();
+    const now = ReplyRun.now();
+    const error = new MessageDetail(this.message.details.length, DetailKind.Error, text, payload, now, null, [], [], ReplyRun.endOf(DetailKind.Error, payload));
+    const change = this.shown.note(t => t.withDetail(error).withStatus(MessageStatus.Failed, now));
+    this.message = change.apply(this.message);
+    await this.saveAsync(this.message, false);
+    this.publishStep(EventName.DetailAppended, error, change, false);
+    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(change, true).toJson()));
   }
 
   private async hasLeftAsync(): Promise<boolean> {
@@ -1586,7 +1628,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return await decision;
     }
     if (this.isTurnOpen)
-      await this.updateAsync(t => t.withStatus(MessageStatus.AwaitingApproval, null));
+      await this.updateStatusAsync(MessageStatus.AwaitingApproval, null);
     this.events.publish(new Event(EventName.ApprovalCreated, approval.toJson()));
     const withdrawals: Promise<void>[] = [];
     const withdraw = (): void => {
@@ -1602,7 +1644,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     catch (error) {
       if (this.isTurnOpen && !this.run.isAwaitingDecision && this.message.status === MessageStatus.AwaitingApproval)
-        await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
+        await this.updateStatusAsync(MessageStatus.Running, null);
       throw error;
     }
     finally {
@@ -1610,7 +1652,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await Promise.all(withdrawals);
     }
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
-      await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
+      await this.updateStatusAsync(MessageStatus.Running, null);
     if (!ReplyRun.grants(approval, decided))
       return decided;
     const verdict = await this.decisionVerdictAsync(approval);
@@ -1665,7 +1707,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async refuseAsync(refusal: string): Promise<void> {
     await this.appendDetailAsync(DetailKind.Note, refusal, null);
-    await this.updateAsync(t => t.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+    await this.updateStatusAsync(MessageStatus.Cancelled, ReplyRun.now());
     this.finished = true;
     this.run.close();
   }
@@ -1689,7 +1731,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.approvals.updateAsync(cancelled);
     this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
-      await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
+      await this.updateStatusAsync(MessageStatus.Running, null);
   }
 
   public get isTurnOpen(): boolean {
@@ -1770,20 +1812,20 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async storeStoppedAsync(id: string, running: TurnDetail, stopped: TurnDetail): Promise<void> {
     while (this.isUnowned(id)) {
-      await this.storeDetailAsync(stopped);
+      await this.storeDetailAsync(stopped, false);
       if (this.isUnowned(id)) {
         this.markedStopped.set(id, running);
         await this.noteSubAgentAsync(stopped);
         return;
       }
-      await this.storeDetailAsync(running);
+      await this.storeDetailAsync(running, false);
     }
   }
 
   private async unmarkStoppedAsync(id: string): Promise<void> {
     const running = this.markedStopped.get(id);
     if (!Object.isUndefined(running) && await this.isFollowedAsync([id]) && this.hasTask(id) && !this.endingSubAgents.has(id))
-      await this.applyDetailAsync(running);
+      await this.applyDetailAsync(running, false);
   }
 
   private async releaseIfDoneAsync(): Promise<void> {
@@ -1802,9 +1844,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  private async followDetailAsync(reported: TurnDetail): Promise<void> {
+  private async followDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<void> {
     if (await this.followsSubAgentAsync(reported))
-      await this.noteDetailAsync(reported);
+      await this.noteDetailAsync(reported, isStreamed);
   }
 
   private ownsRunningTask(subAgentId: string): boolean {
@@ -1831,23 +1873,26 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return false;
     }
     this.message = stored;
+    this.shown.renew(stored);
     return true;
   }
 
-  private async noteDetailAsync(reported: TurnDetail): Promise<void> {
+  private async noteDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<void> {
+    if (this.isAnswerCall(reported))
+      return;
     await this.untilNotedAsync();
-    await this.applyDetailAsync(reported);
+    await this.applyDetailAsync(reported, isStreamed);
   }
 
-  private async applyDetailAsync(reported: TurnDetail): Promise<void> {
-    const detail = await this.storeDetailAsync(reported);
+  private async applyDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<void> {
+    const detail = await this.storeDetailAsync(reported, isStreamed);
     if (detail.kind === DetailKind.SubAgent && !Object.isNull(detail.providerItemId))
       this.markedStopped.delete(detail.providerItemId);
     await this.noteSubAgentAsync(detail);
     await this.notePlanApprovedAsync(detail);
   }
 
-  private async storeDetailAsync(reported: TurnDetail): Promise<TurnDetail> {
+  private async storeDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<TurnDetail> {
     this.windows.note(reported, Date.now());
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);
@@ -1862,15 +1907,26 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.thinkingReported = false;
     if (!Object.isUndefined(known)) {
       if (!moved.includes(prepared))
-        await this.replaceDetailAsync(known, detail);
+        await this.replaceDetailAsync(known, detail, isStreamed);
     }
     else {
       const parent = Object.isNull(detail.parentItemId) ? undefined : this.detailsByItem.get(detail.parentItemId);
-      await this.appendDetailAsync(detail.kind, detail.text, detail.payload, parent?.sequence ?? null, id);
+      await this.appendDetailAsync(detail.kind, detail.text, detail.payload, parent?.sequence ?? null, id, isStreamed);
     }
     if (detail.kind === DetailKind.Command)
       this.writes?.note(detail.payload);
     return detail;
+  }
+
+  private isAnswerCall(detail: TurnDetail): boolean {
+    const payload = ReplyRun.isJsonObject(detail.payload) ? detail.payload : {};
+    const ids = [detail.providerItemId, payload[ProtocolResources.toolUseIdField]].filter(t => Object.isString(t));
+    if (payload[ProtocolResources.servedToolField] === Resources.answerPersonTool)
+      for (const id of ids)
+        this.answerCalls.add(id);
+    else if (!ids.some(t => this.answerCalls.has(t)))
+      return false;
+    return true;
   }
 
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {
@@ -2037,6 +2093,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!await this.messages.updateEndedAsync(message))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = message;
+    this.shown.renew(message);
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
   }
 
@@ -2059,6 +2116,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!await this.messages.updateFoundAsync(this.message.withDetail(detail)))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = this.message.withDetail(detail);
+    this.shown.show(this.shown.note(t => t.withDetail(detail)), true);
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
   }
 
@@ -2115,15 +2173,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,
-    itemId: string | null = null): Promise<MessageDetail> {
+    itemId: string | null = null, isStreamed: boolean = false): Promise<MessageDetail> {
     await this.untilNotedAsync();
     const detail = new MessageDetail(this.message.details.length, kind, text, payload, ReplyRun.now(), parentSequence, [], [],
       ReplyRun.endOf(kind, payload));
     this.message = this.message.withDetail(detail);
     if (!Object.isNull(itemId))
       this.detailsByItem.set(itemId, detail);
-    await this.messages.updateAsync(this.message);
-    this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
+    const change = this.shown.note(t => t.withDetail(detail));
+    await this.saveAsync(this.message, isStreamed);
+    this.publishStep(EventName.DetailAppended, detail, change, isStreamed);
 
     return detail;
   }
@@ -2141,26 +2200,50 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved, payload, null));
   }
 
-  private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail): Promise<void> {
+  private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail, isStreamed: boolean = false): Promise<void> {
     if (this.notes > 0)
       await this.untilNotedAsync();
     const replaced = new MessageDetail(previous.sequence, detail.kind, detail.text, detail.payload, previous.createdAt, previous.parentSequence, [], [],
       previous.endedAt ?? ReplyRun.endOf(detail.kind, detail.payload));
-    const details = this.message.details.map(t => t.sequence === previous.sequence ? replaced : t);
-    this.message = this.message.withDetails(details);
+    this.message = ShownReply.withReplaced(this.message, replaced);
+    const change = this.shown.note(t => ShownReply.withReplaced(t, replaced));
     if (!Object.isNull(detail.providerItemId))
       this.detailsByItem.set(detail.providerItemId, replaced);
-    await this.messages.updateAsync(this.message);
-    this.events.publish(new Event(EventName.DetailUpdated, new DetailEventPayload(this.message.id, replaced).toJson()));
+    await this.saveAsync(this.message, isStreamed);
+    this.publishStep(EventName.DetailUpdated, replaced, change, isStreamed);
   }
 
-  private async updateAsync(change: (message: Message) => Message): Promise<void> {
+  private publishStep(name: EventName, step: MessageDetail, change: ReplyChange, isStreamed: boolean): void {
+    const shown = this.shown.show(change, !isStreamed).details.find(t => t.sequence === step.sequence);
+    if (!Object.isUndefined(shown))
+      this.events.publish(new Event(name, new DetailEventPayload(this.message.id, shown).toJson()));
+  }
+
+  private updateStatusAsync(status: MessageStatus, endedAt: string | null): Promise<void> {
+    return this.updateAsync(t => t.withStatus(status, endedAt));
+  }
+
+  private async updateProvenanceAsync(isStreamed: boolean): Promise<void> {
     if (this.notes > 0)
       await this.untilNotedAsync();
-    const message = change(this.message);
-    this.message = message;
-    await this.messages.updateAsync(message);
-    this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
+    const provenance = this.provenance;
+    await this.updateAsync(t => t.withProvenance(provenance), isStreamed);
+  }
+
+  private async updateAsync(apply: (message: Message) => Message, isStreamed: boolean = false): Promise<void> {
+    if (this.notes > 0)
+      await this.untilNotedAsync();
+    const change = this.shown.note(apply);
+    this.message = apply(this.message);
+    await this.saveAsync(this.message, isStreamed);
+    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(change, !isStreamed).toJson()));
+  }
+
+  private async saveAsync(message: Message, isStreamed: boolean): Promise<void> {
+    if (isStreamed)
+      await this.messages.updateStreamedAsync(message);
+    else
+      await this.messages.updateAsync(message);
   }
 
   private static subAgentDetail(id: string, row: MessageDetail, status: SubAgentStatus): TurnDetail {

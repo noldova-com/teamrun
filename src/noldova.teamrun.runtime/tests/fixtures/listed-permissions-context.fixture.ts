@@ -27,6 +27,10 @@ export class ListedPermissionsContext implements IPermissionsContext {
     return this.remembered.some(t => t.id === id);
   }
 
+  public savedAsync(): Promise<void> {
+    throw new Error("The list saves nothing, so nothing waits for its saves.");
+  }
+
   public onRevoked(_listener: (revocation: PermissionRevocation) => void): Registration {
     return new Registration(() => undefined);
   }

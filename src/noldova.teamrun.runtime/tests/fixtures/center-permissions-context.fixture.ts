@@ -39,6 +39,10 @@ export class CenterPermissionsContext implements IPermissionsContext {
     return this.center.revoke(this.moduleId, id);
   }
 
+  public savedAsync(): Promise<void> {
+    return this.center.savedAsync(this.moduleId);
+  }
+
   public onRevoked(listener: (revocation: PermissionRevocation) => void): Registration {
     return this.center.onRevoked(this.moduleId, listener, this.log);
   }

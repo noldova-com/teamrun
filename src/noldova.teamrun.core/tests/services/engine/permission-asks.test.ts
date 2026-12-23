@@ -815,6 +815,32 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async goesOnToTheReplysOwnAskOfASendThePersonAllowsAfterItsChatWasStoppedWhileItWaited(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.allowsSends = false;
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    const [bob] = await PermissionAsksTests.teamAsync(host, "Bob");
+    Assert.isDefined(bob);
+    const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
+    const sending = host.engine.sendAsync(PermissionAsksTests.from(host, second.id, "@Bob what changed?", [bob]));
+    const card = await PermissionAsksTests.pendingAsync(host, first.id);
+
+    const nothing = await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(second.id)), ServiceException);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const [reply] = (await sending).replies;
+    Assert.isDefined(reply);
+    const asked = await PermissionAsksTests.pendingAsync(host, second.id);
+    const status = (await host.messages.findAsync(reply.id))?.status;
+    await PermissionAsksTests.endAsync(host, turn, reply.id);
+
+    Assert.areEqual(ErrorCode.Conflict, nothing.info.name);
+    Assert.areEqual(reply.id, asked.messageId);
+    Assert.areEqual(MessageStatus.AwaitingApproval, status);
+  }
+
+  @TestMethod
   public async sendsNothingWhenThePersonDeniesTheSendOrItsWaitEndsByTheRequestOrTheSendingTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;

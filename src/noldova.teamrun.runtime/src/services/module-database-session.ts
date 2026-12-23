@@ -29,6 +29,10 @@ export class ModuleDatabaseSession extends SqlSession {
     return this.open;
   }
 
+  public get changeCount(): number {
+    return Number(this.database.read(Resources.selectChangeCount)?.[Resources.countColumn]);
+  }
+
   public override async executeAsync(query: SqlQuery): Promise<number> {
     return Number(this.database.run(query.text, ...query.parameters).changes);
   }

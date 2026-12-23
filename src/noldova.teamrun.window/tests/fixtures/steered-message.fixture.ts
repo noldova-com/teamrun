@@ -48,6 +48,11 @@ export class SteeredMessage {
       [...attachments]);
   }
 
+  public static said(id: string, sequence: number, body: string, seconds: number): Message {
+    return new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, body, { steeredInto: "s1" }, WakeChat.at(seconds))], null, WakeChat.at(seconds), null, WakeChat.at(seconds));
+  }
+
   public static urgent(replyId: string | null, readAfter: number): Message {
     const payload = Object.isNull(replyId) ? { urgent: true } : { urgent: true, steeredInto: replyId };
     return new Message("s2", "c3", 2, MessageAuthor.User, null, MessageStatus.Completed,
@@ -96,6 +101,10 @@ export class SteeredMessage {
 
   public partBox(selector: string): DOMRect {
     return this.part(selector)?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN);
+  }
+
+  public shownParts(bodies: readonly string[]): readonly string[] {
+    return bodies.filter(t => this.partOf(t)?.checkVisibility() === true);
   }
 
   public async openAsync(): Promise<void> {

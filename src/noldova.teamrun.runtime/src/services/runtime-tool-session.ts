@@ -19,7 +19,7 @@ import {
 } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type ITimer, type ITurnToolSession, NodeTimer, ToolCallImage, ToolCallPermission, ToolCallRecord } from "@noldova/teamrun.core";
+import { type ITimer, type ITurnToolSession, NodeTimer, Resources as CoreResources, ToolCallImage, ToolCallPermission, ToolCallRecord } from "@noldova/teamrun.core";
 import { McpServer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -162,7 +162,8 @@ export class RuntimeToolSession implements ITurnToolSession {
         readOnlyHint: tool.hints.isReadOnly === true,
         destructiveHint: tool.hints.isDestructive === true,
         openWorldHint: tool.hints.isOpenWorld === true
-      }
+      },
+      ...tool.name === CoreResources.answerPersonTool ? { _meta: Resources.alwaysLoadedMeta } : {}
     };
   }
 

@@ -50,6 +50,7 @@ export class KeptSessions {
   private readonly nativeSessions: Map<string, Map<string, Set<string>>> = new Map();
   private readonly forgotten: Set<string> = new Set();
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
+  private readonly findOpenReplyAsync: IEngineCallbacks["findOpenReplyAsync"];
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
 
@@ -65,6 +66,7 @@ export class KeptSessions {
     this.removals = new AttachmentRemovals(services.context, services.attachments, services.log);
     this.summaries = summaries;
     this.requireChatAsync = callbacks.requireChatAsync;
+    this.findOpenReplyAsync = callbacks.findOpenReplyAsync;
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
   }
@@ -72,7 +74,7 @@ export class KeptSessions {
   public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
     const chat = await this.requireChatAsync(params.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
-    if (!Object.isNull(await this.messages.findOpenReplyAsync(chat.id)))
+    if (!Object.isNull(await this.findOpenReplyAsync(chat.id)))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
     const target = await this.requireTargetAsync(chat, params.messageId);
 

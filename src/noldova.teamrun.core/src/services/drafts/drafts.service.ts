@@ -19,6 +19,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
+import { SaveUnfinishedException } from "../../exceptions/save-unfinished.exception.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import { Resources } from "../../resources.js";
@@ -64,7 +65,8 @@ export class DraftsService implements IDraftsService {
       });
     }
     catch (error) {
-      this.discardWritten(params.chatId, written);
+      if (!(error instanceof SaveUnfinishedException))
+        this.discardWritten(params.chatId, written);
       throw error;
     }
     await this.finishDraftAsync(params.chatId, dropped);

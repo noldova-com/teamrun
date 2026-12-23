@@ -11,7 +11,7 @@ import { DataDirectory, OwnershipLock, type PermissionCenter, RememberedPermissi
 import { RecordingOutput } from "./recording-output.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
-export class OpenPermissionCenter implements Disposable {
+export class OpenPermissionCenter implements AsyncDisposable {
   public readonly store: RememberedPermissionStore;
   private readonly folder: TemporaryDirectory;
   private readonly lock: OwnershipLock;
@@ -33,7 +33,8 @@ export class OpenPermissionCenter implements Disposable {
     return opened;
   }
 
-  public [Symbol.dispose](): void {
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await this.shell.shellSaves.endAsync();
     this.shell[Symbol.dispose]();
     this.lock[Symbol.dispose]();
     this.folder[Symbol.dispose]();

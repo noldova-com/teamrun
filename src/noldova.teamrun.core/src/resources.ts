@@ -95,6 +95,18 @@ export class Resources {
   public static readonly planToolInstructions: string = "When work takes several steps, keep them in your own plan tool, such as your task list, to-do list or plan, "
     + "and update each step's status as you go: TeamRun shows that list as your reply's one live plan. "
     + "Never repeat the plan as a typed checklist, such as `- [ ]` or `- [x]` lines, in your messages.";
+  public static readonly steeredInstructions: string = "When the person sends a message while your reply is running, answer it first, before your next step, "
+    + "in a short message of its own, then go on with the work; don't keep the answer for the reply's end. "
+    + "Write the answer as normal text: the person doesn't get what stays in your thinking, so an answer you only thought isn't given yet. "
+    + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes.";
+  public static readonly answerPersonTool: string = "teamrun_answer_person";
+  public static readonly steeredToolInstructions: string = "When the person sends a message while your reply is running, answer it first, before your next step, "
+    + `with \`${Resources.answerPersonTool}\`: the person doesn't get what you write between two steps, only what that tool shows and your reply's last text. `
+    + "Then go on with the work; don't keep the answer for the reply's end. "
+    + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes. "
+    + "Use the tool only for that, never for progress.";
+  public static readonly noMessageToAnswer: string = "No message from the person waits for an answer in this reply, so nothing was shown. "
+    + "Write it in your reply's last text.";
   public static readonly mcpTokenBytes: number = 32;
   public static readonly mcpTokenRefused: string = "This MCP token names no member of a chat: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted.";
   public static readonly sessionTokenLifetime: number = 12 * 60 * 60 * 1000;
@@ -552,6 +564,8 @@ export class Resources {
     InstructionKey.PiRefused, InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable]);
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Plan tool",
+    [InstructionKey.Steered]: "A message while a reply runs",
+    [InstructionKey.SteeredTool]: "A message while a reply runs, answered with a tool",
     [InstructionKey.Scratch]: "Scratch folder",
     [InstructionKey.ExtraFolders]: "Extra folders",
     [InstructionKey.HandOff]: "Handing work to a teammate",
@@ -660,6 +674,8 @@ export class Resources {
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
+    [InstructionKey.Steered]: "Every turn of providers that take a message while a reply runs",
+    [InstructionKey.SteeredTool]: "In its place on Claude Code and Pi, with TeamRun's tools",
     [InstructionKey.Scratch]: "Every turn, when the chat has a scratch folder",
     [InstructionKey.ExtraFolders]: "Every turn, when the chat has folders beside the working folder",
     [InstructionKey.HandOff]: "Every turn, with TeamRun's tools or command line",
@@ -1670,6 +1686,7 @@ export class Resources {
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
   public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly waitingMessageGoing: string = "TeamRun is sending this message right now, so it can't change, send or remove it.";
   public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
@@ -1723,12 +1740,6 @@ export class Resources {
   public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly beginEmptyStatement: string = "BEGIN";
-  public static readonly savepointStatement: string = "SAVEPOINT failed";
-  public static readonly rollbackStatement: string = "ROLLBACK";
-  public static readonly commitWithoutFlush: string = "PRAGMA synchronous = NORMAL";
-  public static readonly commitWithFlush: string = "PRAGMA synchronous = FULL";
-  public static readonly unflushedStepFailed: string = "A statement of the step failed, so nothing of it was kept.";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
@@ -1822,6 +1833,8 @@ export class Resources {
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly sqlitePrimaryCodes: number = 256;
   public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
+  public static readonly sqliteDiskCodes: readonly number[] = [10, 13];
+  public static readonly fullDiskCode: string = "ENOSPC";
   public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
   public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
   public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
@@ -1981,6 +1994,11 @@ export class Resources {
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
   public static readonly stoppedTurnKind: string = "stopped";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
+  public static readonly replyNotSent: string = "TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.";
+  public static readonly replyMaybeNotSent: string = "TeamRun stopped before this reply started, and it isn't known whether anyone got the message. Check the chat, then send it again if you still want an answer.";
+  public static readonly sendUndoPause: number = 1_000;
+  public static readonly slowSendDelay: number = 1_000;
+  public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
@@ -2804,6 +2822,14 @@ export class Resources {
     return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
   }
 
+  public static formatSaveUnfinished(reason: string): string {
+    return `TeamRun closed while a change waited for the disk: ${reason}.`;
+  }
+
+  public static formatSendNotTakenBack(chatId: string, reason: string): string {
+    return `A stopped message of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" won't be sent, but is still in the database until it can be removed: ${reason}.`;
+  }
+
   public static formatDiskRoomShort(needed: number, free: number): string {
     return `the disk has ${Resources.formatMegabytes(free)} free, and storing them needs ${Resources.formatMegabytes(needed)} left free`;
   }
@@ -3396,8 +3422,11 @@ export class Resources {
   }
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
-    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
+    takesSteers: boolean = false, answersByTool: boolean = false): string {
     const lines = [Resources.formatInstruction(InstructionKey.Plan, edits)];
+    if (takesSteers)
+      lines.push(Resources.formatInstruction(answersByTool ? InstructionKey.SteeredTool : InstructionKey.Steered, edits));
     if (!Object.isNull(scratch))
       lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
@@ -4544,6 +4573,10 @@ export class Resources {
     switch (key) {
       case InstructionKey.Plan:
         return Resources.planToolInstructions;
+      case InstructionKey.Steered:
+        return Resources.steeredInstructions;
+      case InstructionKey.SteeredTool:
+        return Resources.steeredToolInstructions;
       case InstructionKey.Scratch:
         return `Your scratch folder is ${Resources.formatVariableToken(Resources.scratchFolderVariable)}: keep the scripts, notes, probes and outputs you make `
           + "for yourself there, never in the working folder, and write there freely, since TeamRun removes it with the chat. "

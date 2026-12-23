@@ -306,6 +306,7 @@ Its arrow opens **Other ways to send**, which lists each way with its key.
 **Stop** stops the reply without sending what you wrote.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
+The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
 Claude Code takes one while it uses a tool.
 A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
 While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
@@ -347,7 +348,7 @@ When the provider names a task but gives no result, its row says **Finished** ab
 
 ![The failed build's row opened too, with the build's output under it](/screenshots/messages-notices-failed.png)
 
-Each one's menu, which shows when you point at the message, has:
+Each one's menu, which shows when you point at the message, and always when the message couldn't be sent, has:
 
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
@@ -446,6 +447,15 @@ A reply that waits for your answer isn't stopped with the others: answer it, or 
 A Claude teammate's [reminders](#reminders) start no reply after you stopped its reply, until its next one.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
+
+A message counts as sent once it is saved on the disk.
+When that takes longer than a second, **Stop** shows for it too: it takes the message back, and its text returns to the box.
+A message from the queue stays in sight above the box all the while, and after Stop it stands there as not sent.
+When a full disk stops it from going out, it waits there and goes out by itself once the disk works again.
+While a reply runs, that Stop takes back only the message; choose Stop again to stop the reply.
+A message you took back never goes out later.
+Only when a message from the queue can't be put back because the disk doesn't work, a restart may still send it; a notice says so until it is saved.
+
 A reply of a teammate you asked that waits for its turn says **Waiting** after its name.
 **Remove from queue**, the bin at the end of that row, takes it out of the queue, and stops it when it has started in the meantime.
 
@@ -556,6 +566,7 @@ While its replies' background work runs, the row keeps **Working for** whole bes
 These stay in view, whatever comes after them:
 
 - the last text of every finished reply, and the answer to your own message;
+- the first text a teammate writes after a message you sent into its running reply, and the answer it gives you, which stay under that message;
 - a question or a permission, an error, a plan, a page, an image, an attachment, and a message to another chat that wasn't sent;
 - a reply that still works, with its live step, which gives way to that reply's answer once it ends.
 

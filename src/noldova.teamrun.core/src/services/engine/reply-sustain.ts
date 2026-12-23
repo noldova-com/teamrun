@@ -242,7 +242,7 @@ export class ReplySustain {
       return null;
     const next = placed.work;
     this.places.tell(placed.moved, [next.message]);
-    this.state.runs.set(next.message.id, next.run);
+    this.state.follow(next);
     this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
     return next;
   }

@@ -59,7 +59,7 @@ LICENSE file in the root directory of this source tree.
         @let after = runBelow(item, rows);
         <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [headerGroups]="headerGroups()" [nameFolds]="nameFolds()" [rows]="rows" [noteRows]="noteRows()"
           [labelId]="labelId" [class.last-row]="item.id === lastRowId()" [class.after-line]="previousEnd !== null" [class.after-work]="isAfterWork(item, rows)" [class.before-work]="after !== null"
-          [class.before-own-line]="after !== null && headerGroups()?.spans(after) !== true"
+          [class.before-own-line]="after !== null && headerGroups()?.spans(after) !== true" [class.before-box]="isBeforeBox(item, rows)"
           [flashStart]="item.id === flashRowId() ? flashStart() : null"
           [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
           [revealsText]="item.id === flashRowId() ? flashText() : null"
