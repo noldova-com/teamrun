@@ -10,21 +10,28 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { RuntimeRequestException, type SearchSourceContribution, TextRange } from "@noldova/desktop.window";
 import {
+  Chat,
   ChatFindHit,
   ChatFindResult,
-  Chat,
   ChatIdParams,
   ChatListParams,
   ErrorCode,
   EventName,
+  Harness,
   MessageAuthor,
   MessageSearchHit,
   MessageSearchResult,
-  MethodName
+  MethodName,
+  Organization,
+  OrganizationChat,
+  OrganizationParent,
+  Teammate,
+  TeammatePlacement
 } from "@noldova/teamrun.protocol";
 
 import { MessageFocus } from "../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { OrganizationCatalog } from "../../../src/app/services/organization-catalog";
 import { TeamRunSearchSources } from "../../../src/app/services/teamrun-search-sources";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
@@ -149,6 +156,28 @@ describe("TeamRunSearchSources", () => {
     context.emit(EventName.ChatDeleted, new ChatIdParams("c3").toJson());
     await other?.openAsync();
     expect(context.openedDocuments.length).toBe(1);
+  });
+
+  it("shows an Organization chat's whole title among the latest and the found chats, and opens it with the tab of its teammate", async () => {
+    await load();
+    const builder = new Teammate("builder", "Builder", null, "a1", Harness.Provider, "gpt-5", "high", SampleData.timestamp, SampleData.timestamp);
+    const organization = new Organization("studio", "Sample Studio", null, 0, SampleData.timestamp, SampleData.timestamp, [], [],
+      [new TeammatePlacement("builder", OrganizationParent.person, 0)]);
+    const chat = new Chat("s1", null, "Organization · Builder", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+      false, null, new OrganizationChat("studio", "builder"));
+    context.answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [chat.toJson()] : [])
+      .answer(MethodName.TeammateList, () => [builder.toJson()])
+      .answer(MethodName.OrganizationList, () => [organization.toJson()])
+      .answer(MethodName.ChatFind, () => new ChatFindResult([new ChatFindHit("s1", null, chat.title, ["Builder"], SampleData.timestamp)], 1).toJson());
+    await store.initialize();
+    await Wait.until(() => expect(OrganizationCatalog.of(context).listed()).toBe(true));
+
+    const [recent, found] = [await sources().chats.recentAsync(signal), await sources().chats.searchAsync("builder", signal)];
+    await found.results[0]?.openAsync();
+
+    expect([...recent, ...found.results].map(t => [t.id, t.title])).toEqual([["s1", "Organization · Builder"], ["s1", "Organization · Builder"]]);
+    expect(context.openedDocuments.map(t => [t.instance, t.title, t.options?.tooltip])).toEqual([["s1", "Builder", "Organization · Sample Studio · Builder"]]);
+    OrganizationCatalog.release(context);
   });
 
   it("opens a found chat the lists don't hold under the name the search gave", async () => {
