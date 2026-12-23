@@ -1066,6 +1066,7 @@ export class SendPlannerTests {
     const other = await host.createProviderAsync("fake", "Other");
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, other.id, Harness.Provider, null, null));
+    const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", null, provider.id, Harness.Provider, null, null));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
     const signedIn = host.adapter.signInCheck;
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
@@ -1078,7 +1079,7 @@ export class SendPlannerTests {
     const responder = await refusal(new MessageSendParams(chat.id, "go", null, null, [], [], alice.id));
     const chosen = await refusal(new MessageSendParams(chat.id, "go", direct, provider.id));
     const stored = (await host.messages.listAsync(new MessageListParams(chat.id, null))).length;
-    const both = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice go", null, null, [], [bob.id, alice.id]));
+    const mixed = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice @Carol go", null, null, [], [bob.id, alice.id, carol.id]));
     await host.engine.waitForIdle();
     host.adapter.signInCheck = signedIn;
     await host.providers.checkAsync(new ProviderIdParams(provider.id));
@@ -1089,7 +1090,7 @@ export class SendPlannerTests {
     for (const refused of [mentioned, responder, chosen])
       Assert.areEqual(expected, JSON.stringify([refused.info.name, refused.info.message, refused.info.arguments]));
     Assert.areEqual(0, stored);
-    Assert.areEqual(bob.id, both.replies.map(t => t.teammateId).join());
+    Assert.areEqual(bob.id, mixed.replies.map(t => t.teammateId).join());
     Assert.areEqual(1, sent.replies.length);
   }
 
