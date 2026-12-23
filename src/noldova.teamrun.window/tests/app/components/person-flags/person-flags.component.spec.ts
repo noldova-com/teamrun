@@ -313,12 +313,26 @@ describe("PersonFlagsComponent", () => {
       const previews = (): readonly unknown[] => context.openedDocuments.map(t => t.options?.preview);
 
       await userEvent.dblClick(line);
-      const doubled = [previews(), context.keptDocuments.map(t => t.instance)];
+      const doubled = previews();
       line.focus();
       await userEvent.keyboard("{Control>}{Enter}{/Control}");
       await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
 
-      expect([doubled, previews().slice(1), [...new Set(context.openedDocuments.map(t => t.instance))]]).toEqual([[[true], ["c3"]], [false, false], ["c3"]]);
+      expect([doubled, previews().slice(2), [...new Set(context.openedDocuments.map(t => t.instance))]]).toEqual([[true, false], [false, false], ["c3"]]);
+    });
+
+    it("asks for the flag's message again on the second click, wherever it lands", async () => {
+      await renderAll(chats, ...many(2));
+      const store = ChatStoreService.of(context);
+      const asked = new MessageFocus("c3", "m-o2", 2);
+      await click(element().querySelector<HTMLButtonElement>(".elsewhere .line"));
+      await Wait.until(() => expect(store.focus()).toEqual(asked));
+      store.focusMessage(null);
+
+      document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+
+      await Wait.until(() => expect(store.focus()).toEqual(asked));
+      expect(context.openedDocuments.map(t => t.options?.preview)).toEqual([true, false]);
     });
 
     it("keeps Ctrl+Enter's and Cmd+Enter's own default from the page, and leaves Enter's alone", async () => {

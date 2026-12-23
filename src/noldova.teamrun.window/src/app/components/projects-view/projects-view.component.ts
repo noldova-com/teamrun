@@ -35,6 +35,7 @@ import { ChatAction } from "../../enums/chat-action";
 import { ProjectsGroup } from "../../enums/projects-group";
 import { TeammateStatus } from "../../enums/teammate-status";
 import { ConfirmRequest } from "../../models/confirm-request";
+import { KeepShortcut } from "../../models/keep-shortcut";
 import { OrganizationExplorer } from "../../models/organization-explorer";
 import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
 import { TreeFocus } from "../../models/tree-focus";
@@ -89,10 +90,8 @@ export class ProjectsViewComponent {
   protected readonly chatsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly organizationsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly moveShortcuts: string = navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts;
-  protected readonly keepShortcut: string = navigator.platform.startsWith(Resources.macPlatformPrefix)
-    ? Resources.macTreeKeepShortcut : Resources.treeKeepShortcut;
   protected readonly groups: typeof ProjectsGroup = ProjectsGroup;
-  protected readonly teammateShortcuts: string = `${this.moveShortcuts} ${this.keepShortcut}`;
+  protected readonly teammateShortcuts: string = `${this.moveShortcuts} ${KeepShortcut.current()}`;
   protected readonly rowShortcuts: string = `${this.teammateShortcuts} ${Resources.renameKey}`;
 
   protected readonly pinnedConversations: Signal<readonly Chat[]> = computed(() =>
