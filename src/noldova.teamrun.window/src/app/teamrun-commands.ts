@@ -60,6 +60,10 @@ export class TeamRunCommands {
       new CommandContribution(Resources.enableProviderCommand, Resources.enableProviderTitle, Resources.enableProviderIcon, null,
         t => done(() => TeamRunCommands.enableProvider(store(), TeamRunCommands.textOf(t, Resources.providerIdArgument))),
         t => !Object.isNull(TeamRunCommands.textOf(t, Resources.providerIdArgument))),
+      new CommandContribution(Resources.updateProviderCommand, Resources.updateProviderTitle, Resources.updateProviderIcon, null,
+        t => done(() => TeamRunCommands.updateProvider(store(), TeamRunCommands.textOf(t, Resources.providerKindArgument),
+          TeamRunCommands.textOf(t, Resources.providerVersionArgument))),
+        t => !Object.isNull(TeamRunCommands.textOf(t, Resources.providerKindArgument)) && !Object.isNull(TeamRunCommands.textOf(t, Resources.providerVersionArgument))),
       new CommandContribution(Resources.reloadCommand, Resources.reloadTitle, Resources.reloadIcon, null,
         t => done(() => store().reloadIn(TeamRunCommands.textOf(t, Resources.windowIdArgument), TeamRunCommands.textOf(t, Resources.noticeKeyArgument))),
         t => !Object.isNull(TeamRunCommands.textOf(t, Resources.windowIdArgument)) || store().hasFailedLoads())
@@ -90,6 +94,11 @@ export class TeamRunCommands {
   private static async enableProvider(store: ChatStoreService, providerId: string | null): Promise<void> {
     if (!Object.isNull(providerId))
       await store.setProviderEnabled(providerId, true);
+  }
+
+  private static async updateProvider(store: ChatStoreService, kind: string | null, version: string | null): Promise<void> {
+    if (!Object.isNull(kind) && !Object.isNull(version))
+      await store.updateKind(kind, version);
   }
 
   private static chatIdOf(commandArguments: JsonValue): string | null {

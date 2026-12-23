@@ -1246,6 +1246,16 @@ export class CodexAdapter implements IProviderAdapter {
     this.kept.delete(idle);
   }
 
+  public async retireProgramsAsync(): Promise<void> {
+    for (const idle of [...this.kept.keys()])
+      this.endKept(idle);
+    await Promise.all([...this.releases].map(t => t.done.promise));
+    const starting = [...this.clients.values()];
+    this.clients.clear();
+    await Promise.all(starting.map(t => this.retireStartedAsync(t)));
+    await this.joinStopsAsync(null);
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const [idle] of [...this.kept].filter(([, t]) => nativeSessionIds.includes(t.threadId)))
       this.endKept(idle);
@@ -1648,7 +1658,11 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isUndefined(moved))
       return;
     this.clients.delete(current);
-    void moved.then(client => this.retire(client), () => undefined);
+    void this.retireStartedAsync(moved);
+  }
+
+  private retireStartedAsync(starting: Promise<AppServerClient>): Promise<void> {
+    return starting.then(client => this.retire(client), () => undefined);
   }
 
   private retire(client: AppServerClient): void {

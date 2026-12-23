@@ -632,4 +632,9 @@ export class ResourcesTests {
       InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable
     ].map(t => Resources.lockedInstructions.has(t) ? Resources.instructionDefaultOf(t) : null)));
   }
+
+  @TestMethod
+  public readsAnErrorsMessageAndAnotherThrownValuesText(): void {
+    Assert.areEqual("npm took too long.|refused", [new Error("npm took too long."), "refused"].map(t => Resources.messageOf(t)).join("|"));
+  }
 }

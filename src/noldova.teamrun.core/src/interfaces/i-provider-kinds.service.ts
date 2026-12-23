@@ -10,6 +10,7 @@ import type {
   PlanUsage,
   PlanUsageParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderListModelsParams,
@@ -26,7 +27,7 @@ export interface IProviderKindsService extends IKnownModels {
   listInstallations(): Promise<readonly ProviderKindInstallation[]>;
   checkInstallationsAsync(): Promise<readonly ProviderKindInstallation[]>;
   listTools(): Promise<readonly ProviderTool[]>;
-  install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
   isInstalling(kind: string): boolean;
   cancelInstall(params: ProviderKindParams): void;
   readPlanUsageAsync(params: PlanUsageParams): Promise<PlanUsage | null>;

@@ -55,7 +55,8 @@ export class AntigravityInstallation implements IProviderKindInstallation {
     return this.installer.readVersions(checksLatest);
   }
 
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string> {
-    return this.installer.install(progress, signal, commit);
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen: (version: string, isWithdrawn?: boolean) => void): Promise<string> {
+    return this.installer.install(progress, signal, commit, chosen);
   }
 }

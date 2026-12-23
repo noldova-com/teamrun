@@ -692,6 +692,10 @@ export class AcpAdapter implements IProviderAdapter {
     }
   }
 
+  public retireProgramsAsync(): Promise<void> {
+    return this.closeSessions([...[...this.kept.values()].map(t => t.sessionId), ...this.runningSessions]);
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const kept of [...this.kept.values()].filter(t => nativeSessionIds.includes(t.sessionId)))
       kept.retire();
