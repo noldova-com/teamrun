@@ -741,27 +741,41 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(feed.element().querySelector(".reply-files .path")?.textContent).toContain("earlier.ts"));
     });
 
-    it.each([true, false])("keeps the earlier card on its reply when only a wake note precedes the steer with last text only: %s", async onlyLast => {
-      context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
-      const steer = joinedWake(false);
-      arrived[1] = Required.of(arrived[1]).withFiles([new FileChangeSummary("before.ts", "update", 1, 1, true)]);
-      const reply = Required.of(arrived[2]);
-      const wake = Required.of(reply.details[0]);
-      arrived[2] = reply.withDetails([wake]);
-      await feed.showAsync("c3");
-      const card = (): Element => Required.of(feed.element().querySelector(".reply-files"));
-      await Wait.until(() => expect(card().checkVisibility()).toBe(true));
-      await feed.settleAsync();
-      const top = card().getBoundingClientRect().top;
-      await steering.updateAsync(steer, EventName.MessageCreated);
-      await steering.updateAsync(reply.withDetails([wake, SteeredMessage.text(1, "After the steer.", 36)]), EventName.MessageUpdated);
-      await feed.settleAsync();
-      expect(Math.abs(card().getBoundingClientRect().top - top)).toBeLessThan(1);
-      const cards = feed.element().querySelectorAll(".reply-files");
-      expect(cards).toHaveLength(1);
-      expect(cards[0]?.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe("before");
-      expect(SteeredMessage.isAbove(cards[0], steering.steered())).toBe(true);
-    });
+    it.each([
+      { onlyLast: true, received: false, answered: false },
+      { onlyLast: false, received: false, answered: false },
+      { onlyLast: false, received: true, answered: true },
+      { onlyLast: false, received: true, answered: false }
+    ])("keeps the earlier files card still when steering a running reply (last text only $onlyLast, received $received, answered $answered)",
+      async ({ onlyLast, received, answered }) => {
+        context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
+        const steer = joinedWake(false);
+        arrived[1] = Required.of(arrived[1]).withFiles([new FileChangeSummary("before.ts", "update", 1, 1, true)]);
+        const reply = Required.of(arrived[2]);
+        const ending = answered ? { ending: "failed: The disk is full", reason: "The disk is full" } : {};
+        const failed = [{ name: "Bob", status: MessageStatus.Failed, text: null, ...ending }];
+        const wake = received ? new MessageDetail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c2", wakeReplies: failed }, WakeChat.at(2))
+          : Required.of(reply.details[0]);
+        arrived[2] = reply.withStatus(MessageStatus.Running, null).withDetails([wake]);
+        await feed.showAsync("c3");
+        const card = (): Element => Required.of(feed.element().querySelector(".reply-files"));
+        await Wait.until(() => expect(card().checkVisibility()).toBe(true));
+        await feed.settleAsync();
+        const top = card().getBoundingClientRect().top;
+        await steering.updateAsync(steer, EventName.MessageCreated);
+        await steering.updateAsync(reply.withDetails([wake, SteeredMessage.text(1, "After the steer.", 36)]), EventName.MessageUpdated);
+        await feed.settleAsync();
+        expect(Math.abs(card().getBoundingClientRect().top - top)).toBeLessThan(1);
+        const cards = feed.element().querySelectorAll(".reply-files");
+        expect(cards).toHaveLength(1);
+        expect(cards[0]?.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe("before");
+        expect(SteeredMessage.isAbove(cards[0], steering.steered())).toBe(true);
+        if (received && !answered) {
+          const line = feed.element().querySelector("nol-teamrun-wake-line");
+          expect(SteeredMessage.isAbove(cards[0], line)).toBe(true);
+          expect(SteeredMessage.isAbove(line, steering.steered())).toBe(true);
+        }
+      });
 
     it.each([true, false])("keeps each joined reply's files on its side of a steer with last text only: %s", async onlyLast => {
       context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
