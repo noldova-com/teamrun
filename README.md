@@ -877,6 +877,7 @@ The check reads each test file with the TypeScript parser and treats these as fi
 A providers test that waits for a real program it started doesn't judge by a clock, since a busy machine starts programs late.
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.
 `Wait.reachAsync`, from the `wait.fixture.ts` beside it, waits the same way where the test has no program to watch, such as for a process to be gone.
+The fake ACP agent, `fake-acp-agent.fixture.ts`, imports no TeamRun package, not even through another fixture: the adapter tests start it hundreds of times, and each start would load the package again, which takes about a second on Windows.
 If the runner's limit ends the test first, the run writes at its end what each open wait waited for, and whether its program still ran or how it ended, with its errors.
 
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.

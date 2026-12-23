@@ -21,6 +21,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { SessionCommandRunner } from "../../fixtures/session-command-runner.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
+import { WatchedTaskTree } from "../../fixtures/watched-task-tree.fixture.js";
 
 @TestClass
 export class ProcessTreeTests {
@@ -36,7 +37,7 @@ export class ProcessTreeTests {
   public async endsATreeWhoseParentStartsItsNextProcessWhenOneEndsAndLeavesNoneOfItRunning(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
-    const program = FakeTaskTree.watch(path, 1, "sequence");
+    const program = WatchedTaskTree.start(path, 1, "sequence");
     try {
       await program.untilAsync(() => FakeTaskTree.read(path).length === 2, "The task tree did not get both processes.");
       const [root, child] = FakeTaskTree.read(path) as [number, number];
@@ -116,7 +117,7 @@ export class ProcessTreeTests {
   public async endsATreeItStartedButNotAProcessThatStartedLaterIsGoneOrHasNoId(platform: string): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
-    const program = FakeTaskTree.watch(path, 1, "sequence");
+    const program = WatchedTaskTree.start(path, 1, "sequence");
     try {
       await program.untilAsync(() => FakeTaskTree.read(path).length === 2, "The task tree did not get its process and that one's child.");
       const [root = 0, child = 0] = FakeTaskTree.read(path);
@@ -224,7 +225,7 @@ export class ProcessTreeTests {
   public async endsTheGraceOnceTheTreeIsGone(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
-    const program = FakeTaskTree.watch(path, 2);
+    const program = WatchedTaskTree.start(path, 2);
     await program.untilAsync(() => FakeTaskTree.read(path).length === 2, "The task tree did not get both processes.");
     const [root, child] = FakeTaskTree.read(path) as [number, number];
     const runner = new ListingCommandRunner([], new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))));
@@ -300,7 +301,7 @@ export class ProcessTreeTests {
   public async endsEveryProcessUnderARunningProcessButThatProcessItself(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
-    const program = FakeTaskTree.watch(path, 3);
+    const program = WatchedTaskTree.start(path, 3);
     try {
       await program.untilAsync(() => FakeTaskTree.read(path).length === 3, "The task tree did not get its three processes.");
       const [root = 0, child = 0, grandchild = 0] = FakeTaskTree.read(path);
@@ -320,7 +321,7 @@ export class ProcessTreeTests {
   public async endsNothingUnderAProcessThatIsNotRunningOrThatRunsOnWindows(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
-    const program = FakeTaskTree.watch(path, 2);
+    const program = WatchedTaskTree.start(path, 2);
     try {
       await program.untilAsync(() => FakeTaskTree.read(path).length === 2, "The task tree did not get both processes.");
       const [root = 0, child = 0] = FakeTaskTree.read(path);
@@ -921,7 +922,7 @@ export class ProcessTreeTests {
   }
 
   private static async start(path: string, ...modes: FakeTaskTreeMode[]): Promise<number[]> {
-    const programs = modes.map(t => FakeTaskTree.watch(path, 1, t));
+    const programs = modes.map(t => WatchedTaskTree.start(path, 1, t));
     const missing = "The task tree did not get every mode's process.";
     await Wait.reachAsync(() => programs.map(t => t.hasReached(() => FakeTaskTree.read(path).length === modes.length, missing)).every(t => t), () => `${missing} ${programs.map(t => t.state).join(" ")}`);
     return FakeTaskTree.read(path);
