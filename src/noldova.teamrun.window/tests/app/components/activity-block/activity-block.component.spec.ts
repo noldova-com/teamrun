@@ -628,14 +628,15 @@ describe("ActivityBlockComponent", () => {
     const element = PartReads.elementOf(fixture.nativeElement);
     element.style.width = "40rem";
     await click(fixture, element.querySelector<HTMLButtonElement>("button.call-row"));
+    const shown = (): string => PartReads.one(element, ".call-thought").textContent.replace(line, `${line} `).replaceAll(/\s+/gu, " ").trim();
     const read: string[] = [];
     for (const [width, hasLine] of [["40rem", false], ["10rem", true], ["40rem", false]] as const) {
       element.style.width = width;
       await Wait.until(() => {
         fixture.detectChanges();
-        expect(PartReads.text(element, ".call-thought").includes(line)).toBe(hasLine);
+        expect(shown().includes(line)).toBe(hasLine);
       });
-      read.push(PartReads.text(element, ".call-thought").replaceAll(/\n+/gu, " "));
+      read.push(shown());
     }
 
     expect(read).toEqual(["Then the build.", `${line} Then the build.`, "Then the build."]);

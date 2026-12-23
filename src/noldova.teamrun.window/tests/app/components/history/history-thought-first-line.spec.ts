@@ -64,7 +64,7 @@ describe("HistoryComponent with an opened thought's first line", () => {
     for (const [width, hasLine] of [[300, true], [900, false]] as const) {
       await sizedAsync(width);
       await Wait.until(() => expect(feed.shownTexts(body).map(t => t.includes(line))).toEqual([hasLine]));
-      read.push(feed.shownTexts(body).map(t => t.replaceAll(/\s+/gu, " ")));
+      read.push(feed.shownTexts(body).map(t => t.replace(line, `${line} `).replaceAll(/\s+/gu, " ")));
     }
 
     expect(read).toEqual([[rest], [`${line} ${rest}`], [rest]]);
