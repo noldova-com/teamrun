@@ -15,7 +15,6 @@ export interface IDraftsService {
   readStateAsync(params: DraftReadParams): Promise<DraftState>;
   discardAsync(params: DraftDiscardParams): Promise<DraftState>;
   forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
-  removeFiles(chatId: string): void;
-  removeChatFiles(chatId: string): void;
-  removeSentFiles(chatId: string, paths: readonly string[]): void;
+  removeChatFilesAsync(chatId: string): Promise<void>;
+  removeSentFilesAsync(chatId: string, paths: readonly string[]): Promise<void>;
 }

@@ -936,6 +936,31 @@ describe("ActivityBlockComponent", () => {
       expect(titles(fixture)).toEqual(["Build the app", "List all files"]);
     });
 
+    it("finishes a thought still coming when the reply ends, and shows the rest of a finished thought whole in the first frame that has it", () => {
+      stepFrames();
+      const body = "Then the build. Then the tests on every machine.";
+      const text = `Weighing a temporary project. ${body}`;
+      const completed = (shown: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [thought(shown)]);
+      const fixture = live(working(thought(first)), false, true, opened());
+      fixture.componentRef.setInput("compact", true);
+      const root = PartReads.elementOf(fixture.nativeElement);
+      show(fixture, working(thought(text)));
+      fixture.componentRef.setInput("streaming", false);
+      show(fixture, completed(text));
+      const seen = [PartReads.text(root, ".step-thought")];
+      for (let frame = 0; frame < 600 && seen.at(-1) !== body; frame++) {
+        vi.advanceTimersToNextFrame();
+        fixture.detectChanges();
+        seen.push(PartReads.text(root, ".step-thought"));
+      }
+      expect(seen[0]).toBe("Then the build.");
+      expect(new Set(seen).size).toBeGreaterThan(2);
+      expect(seen.at(-1)).toBe(body);
+
+      show(fixture, completed(`${text} Then the release.`));
+      expect(PartReads.text(root, ".step-thought")).toBe(`${body} Then the release.`);
+    });
+
     it("titles the newest thought by its step title once the person opens it, or when it is not the reply's newest step", () => {
       expect(titles(live(working(thought(grown)), false))).toEqual(["Checking the build first."]);
       TestBed.resetTestingModule();

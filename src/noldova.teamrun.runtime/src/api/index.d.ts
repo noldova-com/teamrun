@@ -81,7 +81,10 @@ import type {
   ISharedMcpSignIn,
   ITeammatesService,
   ITimer,
+  IProviderUpdateNotices,
   IToolUpdateChecks,
+  IProviderUpdateSettings,
+  ProviderUpdateChoice,
   ITurnToolSession,
   ITurnToolSessions,
   IWindowsService,
@@ -93,6 +96,7 @@ import type {
   TeammateCommand,
   ToolCallRecord,
   IPushRemotes,
+  OwedRemovalStore,
   PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
@@ -867,6 +871,14 @@ export declare class Resources {
   public static readonly checkProviderDescription: string;
   /** A tool's description, for the agent. */
   public static readonly listTeammatesDescription: string;
+  /** The name of the tool that reads the caller's own running settings. */
+  public static readonly ownSettingsTool: string;
+  /** Its title. */
+  public static readonly ownSettingsTitle: string;
+  /** Its description. */
+  public static readonly ownSettingsDescription: string;
+  /** Its refusal once the calling turn has ended. */
+  public static readonly ownSettingsNoRunningTurn: string;
   /** A tool's description, for the agent. */
   public static readonly readContentDescription: string;
   /** A tool's description, for the agent. */
@@ -1658,6 +1670,25 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of a provider's new version, without the module's id. */
+  public static readonly providerUpdateAvailableNotice: string;
+  /** The notice kind of an update that ended well, without the module's id. */
+  public static readonly providerUpdatedNotice: string;
+  /** The notice kind of an update that failed, without the module's id. */
+  public static readonly providerUpdateFailedNotice: string;
+  /** The window command that shows the Providers page, without the module's id. */
+  public static readonly showProvidersCommand: string;
+  /** The window command that updates a provider, without the module's id. */
+  public static readonly updateProviderCommand: string;
+  public static readonly updateProviderAction: string;
+  public static readonly providerKindArgument: string;
+  public static readonly providerVersionArgument: string;
+  /** The setting that says whether TeamRun updates the providers by itself. */
+  public static readonly providerUpdatesSetting: string;
+  public static formatProviderUpdateAvailable(name: string, version: string): string;
+  public static formatProviderUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdatedReason(reason: string): string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
   public static readonly openChatCommand: string;
   /** The argument naming the chat `openChat` opens: `chatId`. */
@@ -2203,6 +2234,11 @@ export declare class TeamRunTools {
   public static readonly openPanel: IToolDescriptor;
   /** `teamrun_close_panel`: closes a panel, with the same arguments, risk and deadline as `openPanel`. */
   public static readonly closePanel: IToolDescriptor;
+  /**
+   * `teamrun_own_settings`, which reads what the caller's running reply runs with.
+   */
+  public static readonly ownSettings: IToolDescriptor;
+
   /**
    * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
    * read-only, with no arguments, and refused to the default teammate.
@@ -2807,6 +2843,27 @@ export declare class PersonFlagTool implements IToolHandler {
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_own_settings`: reads what the calling turn's reply runs with, through `MethodName.RunningSettingsRead`, and asks no one.
+ */
+export declare class OwnSettingsTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.RunningSettingsRead`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Reads the settings.
+   * @param call The call, which takes no arguments.
+   * @returns The provider, model, effort, speed and mode as JSON, without those that aren't set.
+   * @throws ToolFailureException `Refused` when the calling turn has ended.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -3457,14 +3514,15 @@ export declare class ChatPagesRemover implements IEventListener {
 
 /**
  * TeamRun's side of the Pages API: a call's chat and teammate come from its scope, `<chatId>/<teammateId>` or `<chatId>/default` for the
- * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; a chat exists while TeamRun finds it.
+ * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; the deleted chats come from `owedRemovals`.
  */
 export declare class TeamRunPagesHost implements IPagesHost {
   /**
    * Initializes the host.
    * @param chats The chats.
+   * @param removals The files each delete left to remove.
    */
-  public constructor(chats: IChatLookup);
+  public constructor(chats: IChatLookup, removals: OwedRemovalStore);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -3482,7 +3540,16 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
+  public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /** @inheritdoc */
   public hasChatAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
+  public deletedChatsAsync(): Promise<readonly string[]>;
+
+  /** @inheritdoc */
+  public pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -3605,6 +3672,62 @@ export declare class IdleCompactionSetting {
 }
 
 /**
+ * Follows `teamrun.providerUpdates`, whether TeamRun updates the providers by itself, the default, or asks, and whether the update checks are off.
+ */
+export declare class ProviderUpdatesSetting implements IProviderUpdateSettings {
+  /**
+   * @param settings The module's settings.
+   * @param checks What follows the Check for updates setting.
+   */
+  public constructor(settings: IModuleSettings, checks: ToolUpdateChecks);
+
+  /**
+   * @inheritdoc
+   */
+  public get choice(): ProviderUpdateChoice;
+
+  /**
+   * @inheritdoc
+   */
+  public get allowsUnasked(): boolean;
+
+  /**
+   * @inheritdoc
+   */
+  public onChanged(listener: () => void): void;
+}
+
+/**
+ * Posts the notices about the providers' updates, keyed by the provider's kind; each opens the Providers page.
+ */
+export declare class ProviderUpdateNotices implements IProviderUpdateNotices {
+  /**
+   * @param context The part's context, which posts the notices and logs one it refuses.
+   */
+  public constructor(context: INotificationContext);
+
+  /**
+   * @inheritdoc
+   */
+  public offer(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public withdraw(kind: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public updated(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public failed(kind: string, name: string, version: string, reason: string): void;
+}
+
+/**
  * Reads `teamrun.claudeMemory`, whether a teammate's Claude Code memory follows the teammate into its own folder, the default, or stays in
  * Claude Code's usual folder.
  */
@@ -3661,6 +3784,11 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
   public constructor(settings: IModuleSettings);
 
   /**
+   * Whether the person checks for updates only by hand: `OnRequest`.
+   */
+  public get isOff(): boolean;
+
+  /**
    * `true` for `Automatic`, and for `AtStart` until the first check; `false` for `OnRequest`. The choice is the value `read` gives at
    * construction, and then each change; a value that isn't a string, such as a reset's, counts as the default, `Automatic`. The runtime
    * reads the default until it knows its device (noldova-com/desktop#96), so until a change brings a stored choice it counts as `Automatic`.
@@ -3672,6 +3800,12 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
    * @param listener What to call.
    */
   public onAllowed(listener: () => void): void;
+
+  /**
+   * Calls `listener` each time the setting changes.
+   * @param listener What to call.
+   */
+  public onChosen(listener: () => void): void;
 }
 
 /**
@@ -4420,8 +4554,9 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param context The part's context.
    * @param workFolder The working folder of a program that names none.
    * @param platform The platform the programs run on, as `process.platform`.
+   * @param onRefused Told whose program it was when Noldova Desktop refuses a start because it prepares an update; no one by default.
    */
-  public constructor(context: IRuntimePartContext, workFolder: string, platform: string);
+  public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused?: ((origin: ProcessOrigin | null) => void) | null);
 
   /**
    * Starts the program with the environment's variables as the request's own.
@@ -4535,8 +4670,8 @@ export declare class WorkingMethod implements IMethodHandler {
 }
 
 /**
- * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which chats
- * still exist. Pages takes nothing else from the app.
+ * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which
+ * deleted chats still have pages to remove. Pages takes nothing else from the app.
  */
 export interface IPagesHost {
   /**
@@ -4569,11 +4704,31 @@ export interface IPagesHost {
   authorOf(call: ToolCall): PageAuthor;
 
   /**
-   * Whether a chat still exists; Pages removes the pages of one that doesn't when it sweeps.
+   * Finds files Pages may remove: a plain place in the data folder, whose top folder may be a link the person made.
+   * @param dataDirectory The data folder.
+   * @param names The names below it, the top folder first.
+   * @returns The path; `null` when it is missing.
+   * @throws {Error} When a name leads out of the folder, or a link stands on the way below the top folder.
+   */
+  findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /**
+   * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.
    * @param chatId The chat's id.
-   * @returns `true` while the chat exists.
    */
   hasChatAsync(chatId: string): Promise<boolean>;
+
+  /**
+   * The chats deleted whose pages may still be there, as each delete wrote them down; Pages removes only these when it sweeps.
+   * @returns The chats' ids.
+   */
+  deletedChatsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Notes that a deleted chat's pages are gone.
+   * @param chatId The chat's id.
+   */
+  pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -4699,13 +4854,13 @@ export declare class Pages {
   public closeAsync(): Promise<void>;
 
   /**
-   * Removes a chat's pages, their versions and their copies.
+   * Removes a chat's pages, their versions and their copies, then tells the host they are gone.
    * @param chatId The chat's id.
    */
   public removeChatAsync(chatId: string): Promise<void>;
 
   /**
-   * Removes the pages of every chat the host no longer has, such as one deleted while Pages couldn't hear it; a chat it can't sweep is
+   * Removes the pages of the deleted chats the host names, such as one deleted right before a crash, and no other; a chat it can't sweep is
    * logged with the failure's kind, and the rest are still swept; a listing of the chats that fails is logged and ends the sweep.
    */
   public sweepAsync(): Promise<void>;

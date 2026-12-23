@@ -20,6 +20,9 @@ If a save fails, for example because TeamRun is offline or the disk is full, the
 Copy the text if you need it, then close again: the second close tries once more and then quits without it.
 If you type again after the error, the next close starts over.
 
+If the window has stopped responding and holds text that isn't saved yet, TeamRun waits 5 seconds and then asks whether to close it.
+**Keep open** keeps the window and your text, and **Close anyway** closes without that text.
+
 ## Who answers
 
 - **Mention a teammate:** type `@` and the start of its name, and pick it from the list.
@@ -57,6 +60,10 @@ If the teammate has its own model, choose that model again to follow the teammat
 
 **Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
 Without a teammate, the picker also lets you switch to another provider.
+
+Your message only ever goes to the teammate you chose.
+When that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message, says why and offers **Providers**.
+Fix the provider there, or choose **Answer without a teammate**, and send it again.
 
 TeamRun keeps no model list of its own: what each menu offers is what your provider offers you.
 Next to the picker, a gauge such as `Context 64%` shows how full the teammate's session is, and its tooltip says when it compacts.
@@ -320,6 +327,7 @@ A message that couldn't be sent shows why in its place.
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
 Each has a row at the end of the chat that says it waits, such as **From Mira · waiting · The patch for item 2 is ready**, until its turn comes.
+What's answered or steered before it goes above it, so the chat always reads in the order things happened.
 The rows show while the line or name row they belong to is open.
 While it's closed, it counts them and says whose they are, such as **2 waiting from Mira and Bob**; click the count to show only the waiting ones, and again to hide them.
 In a narrow chat, or with more than two senders, it shows only the number, and pointing at it names the senders.
@@ -351,6 +359,21 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 **Edit** is unavailable so the preview can't replace the full text.
 
 Waiting messages stay through a restart.
+
+### Reminders
+
+A Claude teammate can set itself a reminder, such as to look at a build again in an hour.
+When it's due, the teammate starts a new reply, also after a long pause.
+A reminder that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and tells the teammate the time it was due.
+
+When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
+A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.
+
+![A reply that says 1 reminder on the line under the teammate's name, and a row that says Reminder for 12:08 PM and that its provider is turned off](/screenshots/messages-reminders-closed.png)
+
+Open a row to read the reminder's words.
+
+![A reminder's row that says Reminder for 12:05 PM above the reply it started, and a second row for 12:08 PM that says its provider is turned off, each opened on its own words](/screenshots/messages-reminders-opened.png)
 
 ### A message with a red note
 
@@ -417,6 +440,7 @@ A teammate has at most five open flags, and can take one back once it no longer 
 Replies that wait for their turn keep their place, and the next one starts.
 When a reply ends just as you choose Stop, the one that starts after it runs on.
 A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
+A Claude teammate's [reminders](#reminders) start no reply after you stopped its reply, until its next one.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 A reply of a teammate you asked that waits for its turn says **Waiting** after its name.

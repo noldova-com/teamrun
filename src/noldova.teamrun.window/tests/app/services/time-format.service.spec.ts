@@ -9,6 +9,7 @@
 import { computed } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
+import { WakeTask } from "../../../src/app/models/wake-task";
 import { TimeFormatService } from "../../../src/app/services/time-format.service";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 
@@ -67,6 +68,16 @@ describe("TimeFormatService", () => {
       .toEqual([
         ["Oct 22, 1:05 PM", "Oct 22"], ["22 Oct, 13:05", "22 Oct"], ["10-22 13:05", "10-22"], ["22/10 at 13:05", "22/10"], ["13:05, 22 October", "22 October"],
         ["13:05", "22 Oct"]]);
+  });
+
+  it("writes a reminder's due time alone on the day its message was sent and with its date on another, and leaves other names as they are", () => {
+    const times = TestBed.inject(TimeFormatService);
+    const due = new Date(at).toISOString();
+    const named = (kind: string, name: string | null, days: number): string | null =>
+      times.wakeTaskName(new WakeTask(kind, name, null, null), new Date(2026, 9, 22 + days, 23, 50).toISOString());
+
+    expect([named("reminder", due, 0), named("reminder", due, 1), named("reminder", null, 0), named("command", "npm test", 0)])
+      .toEqual(["1:05 PM", "Oct 22, 1:05 PM", null, "npm test"]);
   });
 
   it("keeps the defaults for a blank or missing format, and goes back to them and stops listening once released", () => {

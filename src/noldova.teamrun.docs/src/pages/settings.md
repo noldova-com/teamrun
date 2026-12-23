@@ -128,6 +128,9 @@ The default teammate also answers a message sent from the [command line](command
   Each teammate's own settings, such as what happens [when usage runs out](sustain.md), are in its dialog.
 - **Manage providers** opens the providers TeamRun uses on this computer.
   See [Providers](providers.md).
+- **Update providers** says what TeamRun does with a provider's new version once it has been the newest one for a day.
+  **Automatically**, the default, installs it and shows a notification; **Ask** shows a notification with **Update** and installs nothing on its own.
+  See [Automatic updates](providers.md#automatic-updates).
 - **Manage MCP servers** opens the shared MCP servers you add, and the ones each provider's own configuration names, which stay off until you switch them on for that provider.
   See [MCP servers](mcp-servers.md).
 - **Manage computer use** lists the apps, and the screen, you allowed a chat to control.
@@ -254,6 +257,8 @@ See [What each provider can do](provider-features.md).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).
+- **Stop cross-site tracking**, on by default, keeps sites from following you from one site to the next; **Don't stop tracking on these sites** lists the sites it's off on.
+  See [Cross-site tracking](browser.md#cross-site-tracking).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.

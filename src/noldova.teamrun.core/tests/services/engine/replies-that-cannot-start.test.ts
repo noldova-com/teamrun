@@ -18,7 +18,7 @@ import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 @TestClass
 export class RepliesThatCannotStartTests {
   @TestMethod
-  @TestData("damage", "database disk image is malformed")
+  @TestData("damage", "TeamRun's database is damaged.")
   @TestData("program", "The provider's turn failed: spawn fake ENOENT")
   @TestData("tools", "No tools today.")
   public async keepTheSentMessageAndShowTheError(reason: string, error: string): Promise<void> {

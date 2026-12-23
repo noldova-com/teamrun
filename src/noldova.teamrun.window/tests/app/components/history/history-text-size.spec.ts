@@ -31,6 +31,21 @@ describe.each([false, true])("the chat's text size, with only a reply's last tex
     expect(chat.read().flatMap((t, index) => t.notGrownFrom(Required.of(before[index]), size / 13))).toEqual([]);
   });
 
+  it.runIf(isLastTextOnly)("restores the name row and its separators after larger text has shortened it at the same width", async () => {
+    const words = (): readonly string[] => chat.all(".name-text").map(t => t.innerText);
+    const separators = (): number => chat.all(".name-text > span").length;
+    const before = words();
+    const count = separators();
+    expect(count).toBeGreaterThan(0);
+
+    await chat.paintAsync(TextSizeCase.default.withMessage(18));
+    await Wait.until(() => expect(separators()).toBeLessThan(count));
+
+    await chat.paintAsync(TextSizeCase.default);
+    await Wait.until(() => expect(words()).toEqual(before));
+    expect(separators()).toBe(count);
+  });
+
   it.each([
     TextSizeCase.default.withInterface(12),
     TextSizeCase.default,

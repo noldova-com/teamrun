@@ -19,6 +19,7 @@ import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
+import { TimeFormatService } from "../services/time-format.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { FoundRuns } from "./found-runs";
@@ -37,8 +38,10 @@ import { WorkEntry } from "./work-entry";
 import { WorkRun } from "./work-run";
 
 export class WorkLines {
+  private static readonly times: TimeFormatService = new TimeFormatService();
   private readonly entriesHeld: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
     ChatDetails.emptyReplies();
+    TimeFormatService.formats();
     return new WeakMap();
   });
   private readonly heads: Set<string> = new Set();
@@ -105,16 +108,16 @@ export class WorkLines {
   private readonly followerIds: Signal<ReadonlySet<string>> = computed(() =>
     new Set([...this.found().followers].filter(([run]) => WorkLines.drawsHead(run)).map(([, follower]) => follower.id)));
 
-  private readonly direct: Signal<Message | null> = computed(() => {
+  private readonly directId: Signal<string | null> = computed(() => {
     this.source.revision();
-    let direct: Message | null = null;
+    let direct: string | null = null;
     for (const message of this.source.held)
       if (message.author === MessageAuthor.Provider && this.formatter.isActive(message) && !this.formatter.isWaitingForTurn(message) && Object.isNull(this.runOf(message)))
-        direct = message;
+        direct = message.id;
     return direct;
   });
-  private readonly lastDirect: Signal<Message | null> = linkedSignal<Message | null, Message | null>({
-    source: () => this.direct(),
+  private readonly lastDirectId: Signal<string | null> = linkedSignal<string | null, string | null>({
+    source: () => this.directId(),
     computation: (direct, previous) => direct ?? previous?.value ?? null
   });
   private readonly isDirectOpen: Signal<boolean> = computed(() => {
@@ -329,6 +332,19 @@ export class WorkLines {
     this.store.rememberMessageControls(message.id, controls, message.chatId);
   }
 
+  private direct(): Message | null {
+    return this.heldBy(this.directId());
+  }
+
+  private lastDirect(): Message | null {
+    return this.heldBy(this.lastDirectId());
+  }
+
+  private heldBy(id: string | null): Message | null {
+    this.source.revision();
+    return Object.isNull(id) ? null : this.source.find(id);
+  }
+
   private startsOnReplyAbove(run: WorkRun): boolean {
     const replies = run.messages.filter(t => !WorkLines.isNote(t));
     const active = replies.filter(t => this.formatter.isActive(t));
@@ -481,6 +497,9 @@ export class WorkLines {
   }
 
   private static taskEntry(message: Message, task: WakeTask, end: string | null, key: string): WorkEntry {
+    if (task.kind === ProtocolResources.wakeReminderTask)
+      return new WorkEntry(`${message.id}:${key}`, WorkEntryKind.Notice, message, message.createdAt,
+        Resources.formatTaskWakeLabel(task.kind, WorkLines.times.wakeTaskName(task, message.createdAt), task.ending), String.empty, task.text);
     const isCommand = task.kind === ProtocolResources.wakeCommandTask;
     const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
     const id = `${message.id}:${key}`;

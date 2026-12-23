@@ -76,6 +76,7 @@ export class ActivityBlockComponent implements OnInit {
   private readonly roster: Signal<StepRoster> = computed(() => this.formatter.rosterOf(this.message(), this.teammates()));
   private initial: ReadonlySet<number> = new Set();
   private initialTitles: ReadonlySet<string> = new Set();
+  private wasStreaming: boolean = false;
   private sizing: ResizeObserver | null = null;
 
   public readonly message: InputSignal<Message> = input.required<Message>();
@@ -374,7 +375,7 @@ export class ActivityBlockComponent implements OnInit {
         reveal = new TextReveal(streaming && !this.initial.has(detail.sequence) ? 0 : text.count, () => this.frame.update(t => t + 1));
         this.reveals.set(detail.sequence, reveal);
       }
-      reveal.follow(text.count, !streaming, motionAllowed && (streaming || reveal.count < text.count));
+      reveal.follow(text.count, !streaming, motionAllowed && (streaming || this.wasStreaming || text === known));
     }
     for (const [sequence, reveal] of this.reveals)
       if (!current.has(sequence)) {
@@ -382,6 +383,7 @@ export class ActivityBlockComponent implements OnInit {
         this.reveals.delete(sequence);
         this.texts.delete(sequence);
       }
+    this.wasStreaming = streaming;
     this.frame.update(t => t + 1);
   }
 

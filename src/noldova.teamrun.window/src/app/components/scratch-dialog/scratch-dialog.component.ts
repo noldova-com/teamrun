@@ -49,17 +49,20 @@ export class ScratchDialogComponent {
   protected readonly isMoving: WritableSignal<boolean> = signal(false);
   protected readonly refused: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly limit: WritableSignal<number> = signal(Resources.scratchRowLimit);
-  private readonly isCounting: WritableSignal<boolean> = signal(false);
   private readonly counted: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
+  private readonly uncounted: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly picked: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly announcer: Announcer = inject(Announcer);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly leaving: AbortController = new AbortController();
+  private readonly isReplying: Signal<boolean> = computed(() => this.store().isWorking(this.conversationId()));
   private reading: AbortController = new AbortController();
-  private isDestroyed: boolean = false;
+  private outdated: Set<string> = new Set();
+  private isCountRunning: boolean = false;
 
   protected readonly runningNote: Signal<string | null> = computed(() => {
-    if (!this.store().isWorking(this.conversationId()))
+    if (!this.isReplying())
       return null;
     return Resources.formatScratchRunning(this.store().runningReplyOf(this.conversationId())?.teammateName ?? Resources.scratchDefaultTeammate);
   });
@@ -69,7 +72,7 @@ export class ScratchDialogComponent {
   protected readonly shown: Signal<readonly ScratchRow[]> = computed(() => this.rows().slice(0, this.limit()));
   protected readonly chosen: Signal<readonly ScratchRow[]> = computed(() => this.rows().filter(t => this.picked().has(t.name)));
   protected readonly summary: Signal<string> = computed(() => {
-    const total = Resources.formatScratchSize(ScratchRow.sizeOf(this.rows()), this.isCounting());
+    const total = Resources.formatScratchSize(ScratchRow.sizeOf(this.rows()), this.rows().some(t => this.isWaiting(t)));
     return this.chosen().length === 0 ? Resources.formatScratchSummary(this.rows().length, total)
       : Resources.formatScratchChoice(this.chosen().length, this.rows().length, Resources.formatFileSize(ScratchRow.sizeOf(this.chosen())), total);
   });
@@ -77,16 +80,16 @@ export class ScratchDialogComponent {
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => {
-      this.isDestroyed = true;
+      this.leaving.abort();
       this.reading.abort();
     });
     effect(() => {
       this.context();
-      if (this.store().isWorking(this.conversationId()) && !Object.isNull(untracked(this.scratch)))
+      if (this.isReplying() && !Object.isNull(untracked(this.scratch)))
         return;
       untracked(() => {
         this.error.set(null);
-        void this.readAsync(new Map());
+        void this.readAsync(true);
       });
     });
   }
@@ -113,7 +116,9 @@ export class ScratchDialogComponent {
   protected sizeOf(row: ScratchRow): string {
     if (row.isLink)
       return Resources.scratchLinkLabel;
-    return Object.isNull(row.size) ? this.isCounting() ? Resources.scratchCountingLabel : Resources.scratchUnknownSize : Resources.formatFileSize(row.size);
+    if (!Object.isNull(row.size))
+      return Resources.formatFileSize(row.size);
+    return this.isWaiting(row) ? Resources.scratchCountingLabel : Resources.scratchUnknownSize;
   }
 
   protected changeOf(row: ScratchRow): string {
@@ -164,24 +169,30 @@ export class ScratchDialogComponent {
     catch (error) {
       this.error.set(OrganizationStoreService.messageOf(error));
     }
-    if (!this.isDestroyed)
-      await this.readAsync(this.counted());
+    if (!this.leaving.signal.aborted)
+      await this.readAsync(false);
     this.isMoving.set(false);
   }
 
-  private async readAsync(counted: ReadonlyMap<string, number>): Promise<void> {
+  private isWaiting(row: ScratchRow): boolean {
+    return Object.isNull(row.size) && !this.uncounted().has(row.name);
+  }
+
+  private async readAsync(isChanged: boolean): Promise<void> {
     this.reading.abort();
     const reading = new AbortController();
     this.reading = reading;
-    const folders = new ScratchFolders(this.context());
     try {
-      const scratch = await folders.readAsync(this.conversationId(), reading.signal);
+      const scratch = await new ScratchFolders(this.context()).readAsync(this.conversationId(), reading.signal);
       reading.signal.throwIfAborted();
       const names = new Set(scratch.items.map(t => t.name));
-      this.counted.set(new Map([...counted].filter(t => names.has(t[0]))));
+      this.counted.update(t => new Map([...t].filter(u => names.has(u[0]))));
+      this.uncounted.set(new Set());
+      if (isChanged)
+        this.outdated = new Set(scratch.items.filter(t => Object.isNull(t.size)).map(t => t.name));
       this.picked.update(t => new Set([...t].filter(u => names.has(u))));
       this.scratch.set(scratch);
-      void this.countAsync(folders, reading.signal);
+      void this.countAsync();
     }
     catch (error) {
       if (!reading.signal.aborted)
@@ -189,18 +200,31 @@ export class ScratchDialogComponent {
     }
   }
 
-  private async countAsync(folders: ScratchFolders, signal: AbortSignal): Promise<void> {
-    this.isCounting.set(true);
-    for (const row of this.rows().filter(t => Object.isNull(t.size)))
+  private async countAsync(): Promise<void> {
+    if (this.isCountRunning)
+      return;
+    this.isCountRunning = true;
+    const folders = new ScratchFolders(this.context());
+    for (let name = this.nextToCount(); !Object.isNull(name); name = this.nextToCount()) {
+      const counting = name;
+      this.outdated.delete(counting);
       try {
-        const size = await folders.measureAsync(this.conversationId(), row.name, signal);
-        this.counted.update(t => new Map(t).set(row.name, size));
+        const size = await folders.measureAsync(this.conversationId(), counting, this.leaving.signal);
+        this.counted.update(t => new Map(t).set(counting, size));
       }
       catch (error) {
-        if (signal.aborted)
+        if (this.leaving.signal.aborted)
           return;
+        this.uncounted.update(t => new Set(t).add(counting));
         this.error.set(OrganizationStoreService.messageOf(error));
       }
-    this.isCounting.set(false);
+    }
+    this.isCountRunning = false;
+  }
+
+  private nextToCount(): string | null {
+    const waiting = this.rows().find(t => this.isWaiting(t));
+    const next = waiting ?? (this.isReplying() ? undefined : this.rows().find(t => this.outdated.has(t.name)));
+    return next?.name ?? null;
   }
 }

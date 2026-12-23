@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel,
+  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -29,6 +29,9 @@ import { HeldCut } from "../../models/held-cut.js";
 import { MessagePageRead } from "../../models/message-page-read.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
+import { MessageRow } from "../../models/message-row.js";
+import { MovedMessages } from "../../models/moved-messages.js";
+import { WaitingPlace } from "../../models/waiting-place.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
@@ -298,7 +301,7 @@ export class MessagesService implements IMessagesService {
 
   public async findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null> {
     const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectResumableSession,
-      [chatId, kind, providerId, providerId, chatId], MessageReach.ofChat(chatId)), transaction);
+      [chatId, kind, providerId, providerId, chatId, chatId, chatId], MessageReach.ofChat(chatId)), transaction);
     return Object.isUndefined(record) ? null : record.readString(Resources.nativeSessionIdColumn);
   }
 
@@ -333,6 +336,11 @@ export class MessagesService implements IMessagesService {
       t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn),
       t.readNullableString(Resources.startedAtColumn), t.readNullableString(Resources.endedAtColumn),
       ReplyUsage.fromJson(JsonReader.parse(t.readString(Resources.usageColumn)).toJson())));
+  }
+
+  public async findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastProvenance, [chatId, teammateId, chatId, teammateId], MessageReach.none));
+    return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
   }
 
   public async listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]> {
@@ -397,8 +405,8 @@ export class MessagesService implements IMessagesService {
     return this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplies, [], MessageReach.all), transaction));
   }
 
-  public async endUnreadAsync(transaction: SqlTransaction): Promise<void> {
-    await this.table.executeAsync(new MessageQuery(Resources.endUnreadReplies, [], MessageReach.none), transaction);
+  public async endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void> {
+    await this.table.executeAsync(new MessageQuery(Resources.endUnreadReplies, [JSON.stringify(keptIds)], MessageReach.none), transaction);
   }
 
   public async listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]> {
@@ -427,6 +435,45 @@ export class MessagesService implements IMessagesService {
     return record.readInteger(Resources.sequenceColumn) + 1;
   }
 
+  public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace> {
+    const waiting = new Map<string, number>();
+    const starting = new Set<string>();
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId], MessageReach.none), transaction);
+    const hasStarted = (id: string): boolean => startedIds.includes(id) && id !== startingId;
+    const answered = new Set(records.filter(t => hasStarted(t.readString(Resources.idColumn))).map(t => t.readNullableString(Resources.triggerIdColumn)));
+    for (const record of records) {
+      const id = record.readString(Resources.idColumn);
+      const triggerId = record.readNullableString(Resources.triggerIdColumn);
+      if (hasStarted(id))
+        continue;
+      waiting.set(id, record.readInteger(Resources.sequenceColumn));
+      if (id === startingId)
+        starting.add(id);
+      if (Object.isNull(triggerId) || answered.has(triggerId))
+        continue;
+      waiting.set(triggerId, record.readInteger(Resources.triggerSequenceColumn));
+      if (id === startingId)
+        starting.add(triggerId);
+    }
+    if (waiting.size === 0)
+      return new WaitingPlace(chatId, await this.nextSequenceAsync(chatId, transaction));
+    const first = Math.min(...waiting.values());
+    const rows = (await this.table.queryAsync(new MessageQuery(Resources.selectRowsFromSequence, [chatId, first], MessageReach.none), transaction))
+      .map(t => new MessageRow(t.readString(Resources.idColumn), t.readInteger(Resources.sequenceColumn)));
+    return new WaitingPlace(chatId, first, [...rows.filter(t => !waiting.has(t.messageId)), ...rows.filter(t => starting.has(t.messageId))],
+      rows.filter(t => waiting.has(t.messageId) && !starting.has(t.messageId)));
+  }
+
+  public async makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages> {
+    const moves = place.movesFor(count);
+    if (moves.length === 0)
+      return new MovedMessages(place.chatId, [], []);
+    this.forgetHeld();
+    await this.table.moveAsync(place.chatId, moves, transaction);
+    return new MovedMessages(place.chatId, moves, this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectMessagesByChat,
+      [place.chatId, Math.min(...moves.map(t => t.to)) - 1], MessageReach.ofChat(place.chatId)), transaction)));
+  }
+
   public async insertAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.insertAsync(message, t));
@@ -450,6 +497,18 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     return this.table.updateAsync(message, json, transaction);
+  }
+
+  public async updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
+    if (Object.isUndefined(transaction))
+      return this.table.runInTransactionAsync(t => this.updateEndedAsync(message, t));
+    const stored = await this.findOneAsync(new MessageQuery(Resources.selectMessageById, [message.id], MessageReach.ofMessage(message.id)), transaction);
+    return !Object.isNull(stored) && this.updateFoundAsync(message.withPictureSizes(stored.pictureSizes), transaction);
+  }
+
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean> {
+    return Object.isUndefined(transaction) ? this.table.runInTransactionAsync(t => this.table.addPictureSizesAsync(messageId, sizes, t))
+      : this.table.addPictureSizesAsync(messageId, sizes, transaction);
   }
 
   public async setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void> {

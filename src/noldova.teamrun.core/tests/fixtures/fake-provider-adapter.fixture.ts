@@ -25,6 +25,7 @@ import {
   type SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
+  type TurnReminder,
   type TurnRequest,
   TurnResult,
   TurnRetry,
@@ -53,6 +54,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public refreshDescriptorAsync?: () => Promise<void>;
   public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
+  public retireProgramsAsync?: () => Promise<void>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
   public isMovingModel?: (provider: Provider, model: string) => boolean;
   public compactsOwnSessionAt?: (windowTokens: number) => boolean;
@@ -98,6 +100,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public leavesPlanMode: boolean = true;
   public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
+  public observesRequested: boolean = false;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
@@ -144,6 +147,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public listOwnMcpServers?: (provider: Provider | null) => Promise<readonly OwnMcpServer[] | null>;
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
+  public openSessionAsync?: (request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal) => Promise<void>;
+  public sessionOpenedAt?: (nativeSessionId: string) => number | null;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
   public refusedPlans: readonly string[] = [];
   public planFailure: Error | null = null;
@@ -267,7 +272,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const sessionId = Object.isNull(resume) ? `session-${this.requests.length}`
       : Object.isNull(request.resumeAt) ? resume : `fork-of-${resume}-at-${request.resumeAt}`;
     const turnId = this.reportsTurnIds ? `turn-${this.requests.length}` : null;
-    const observed = new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
+    const observed = this.observesRequested
+      ? new ObservedSettings(this.descriptor.id, request.requested.model, request.requested.effort, "1.0.0", false, request.requested.speed)
+      : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
     await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);

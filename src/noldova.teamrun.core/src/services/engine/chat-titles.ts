@@ -117,7 +117,8 @@ export class ChatTitles {
       const adapter = this.registry.has(t.kind) ? this.registry.get(t.kind) : null;
       if (Object.isNull(adapter) || Object.isUndefined(adapter.askIsolated))
         return [];
-      return [new TitleAsker(t, (request: TurnRequest, signal: AbortSignal): Promise<string | null> => TitleTurn.ask(adapter, request, signal))];
+      return [new TitleAsker(t, (request: TurnRequest, signal: AbortSignal): Promise<string | null> =>
+        this.registry.usingAsync(adapter, () => TitleTurn.ask(adapter, request, signal), signal))];
     });
   }
 

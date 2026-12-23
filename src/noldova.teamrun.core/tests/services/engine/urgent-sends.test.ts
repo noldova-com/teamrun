@@ -666,7 +666,7 @@ export class UrgentSendsTests {
     await chat.startAsync("n");
     await host.engine.waitForIdle();
 
-    Assert.isTrue((message?.sequence ?? reader.sequence) < reader.sequence);
+    Assert.isTrue((message?.sequence ?? 0) > reader.sequence);
     Assert.isTrue(JSON.stringify(message?.details).includes(reader.id));
     Assert.isFalse(chat.requestOf("n").prompt.includes("#u"), chat.requestOf("n").prompt);
   }

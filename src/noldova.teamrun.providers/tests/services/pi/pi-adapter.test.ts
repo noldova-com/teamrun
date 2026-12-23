@@ -654,6 +654,20 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  @TestData(null, false)
+  @TestData("none", true)
+  public async saysSignedOutOnlyWhenPiListsNoModelItHasAKeyForWhateverItsDefaultProviderLacks(models: string | null, expected: boolean): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "not_ready", ...Object.isNull(models) ? {} : { TEAMRUN_FAKE_PI_MODELS: models } });
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
+
+    Assert.areEqual(`${AuthStatus.LoggedOut} ${expected}`, `${check.authStatus} ${list.saysSignedOut}`);
+  }
+
+  @TestMethod
   public async doesNotKeepAnEmptyModelList(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_MODELS: "none" });
     const adapter = host.createAdapter();
@@ -1556,6 +1570,34 @@ export class PiAdapterTests {
 
     const [keptPi, , runningPi] = host.programs.started.map(t => t.processId);
     Assert.areEqual(JSON.stringify([[keptPi], [keptPi, runningPi], TurnOutcome.Completed]), JSON.stringify([first, host.programs.ended, result.outcome]));
+  }
+
+  @TestMethod
+  public async closesEachKeptPiNowAndTheRunningOneAfterItsTurnForAnUpdate(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const adapter = host.createAdapter();
+    const turnAsync = async (): Promise<() => Promise<TurnResult>> => {
+      const listener = new RecordingTurnListener();
+      const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+      listener.onSteerable = t => offers.push(t);
+      const running = adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      return async () => {
+        await offers[0]?.(new TurnSteer("Done", []));
+        return running;
+      };
+    };
+    await (await turnAsync())();
+    const finishAsync = await turnAsync();
+
+    await adapter.retireProgramsAsync();
+    await host.programs.endedAt(1);
+    const first = [...host.programs.ended];
+    const result = await finishAsync();
+    await host.programs.endedAt(2);
+
+    const [kept, running] = host.programs.started.map(t => t.processId);
+    Assert.areEqual(JSON.stringify([[kept], [kept, running], TurnOutcome.Completed]), JSON.stringify([first, host.programs.ended, result.outcome]));
   }
 
   @TestMethod

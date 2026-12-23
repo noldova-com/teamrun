@@ -90,7 +90,7 @@ export class LargeDatabaseSeeder {
     const drafts = new DraftsService(context, attachments, this.output);
     const chats = new ChatsService(context, drafts);
     const projects = new ProjectsService(context, chats, drafts, null, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), this.output);
-    const pages = new LargeDatabasePages(context.database.connection, folder, chats, this.output);
+    const pages = new LargeDatabasePages(context, folder, chats, this.output);
     const templates: TemplateChat[] = [];
     for (const shape of this.shapes)
       for (let index = 0; index < shape.chats; index++) {

@@ -80,6 +80,8 @@ export { RuntimeAppDescriptions } from "../services/runtime-app-descriptions.js"
 export { RuntimeRememberedAppGrants } from "../services/runtime-remembered-app-grants.js";
 export { ProviderKindRegistryFactory } from "../services/provider-kind-registry-factory.js";
 export { ReplyFailureNotices } from "../services/reply-failure-notices.js";
+export { ProviderUpdateNotices } from "../services/provider-update-notices.js";
+export { ProviderUpdatesSetting } from "../services/provider-updates-setting.js";
 export { LastingWorkReport } from "../services/lasting-work-report.js";
 export { ReplyWork } from "../services/reply-work.js";
 export { WaitingAnswers } from "../services/waiting-answers.js";
@@ -102,6 +104,7 @@ export type { ICreatedPullRequestStore } from "../interfaces/i-created-pull-requ
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
 export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
+export { OwnSettingsTool } from "../services/own-settings-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
 export { CommandMoveTool } from "../services/command-move-tool.js";
 export { PersonFlagTool } from "../services/person-flag-tool.js";

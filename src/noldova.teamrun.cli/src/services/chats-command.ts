@@ -8,8 +8,10 @@
 
 import type { JsonObject } from "@noldova/context.json";
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { Chat, ChatIdParams, ChatListParams, ChatMember, Message, MethodName, NameOrder, ProjectListing, Teammate } from "@noldova/teamrun.protocol";
+import { Chat, ChatIdParams, ChatListParams, ChatMember, ChatReplySettings, Message, MethodName, NameOrder, ProjectListing, Provider,
+  Teammate } from "@noldova/teamrun.protocol";
 
+import { ListedReplySettings } from "../models/listed-reply-settings.js";
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
 import type { RuntimeClient } from "./runtime-client.js";
@@ -28,8 +30,13 @@ export class ChatsCommand extends TeamRunCommand {
     const roots = new Map(projects.map(t => [t.id, t.rootPath]));
     const projectIds: readonly (string | null)[] = Object.isNull(project) ? [...projects.map(t => t.id), null] : [project];
     const chats: Chat[] = [];
-    for (const projectId of projectIds)
-      chats.push(...await this.client.listAsync(MethodName.ChatList, new ChatListParams(projectId).toJson(), signal, t => Chat.fromJson(t)));
+    const settings: ChatReplySettings[] = [];
+    for (const projectId of projectIds) {
+      const params = new ChatListParams(projectId).toJson();
+      chats.push(...await this.client.listAsync(MethodName.ChatList, params, signal, t => Chat.fromJson(t)));
+      settings.push(...await this.client.listAsync(MethodName.ChatReplySettingsList, params, signal, t => ChatReplySettings.fromJson(t)));
+    }
+    const providers = await this.client.listAsync(MethodName.ProviderList, null, signal, t => Provider.fromJson(t));
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
     const rows: JsonObject[] = [];
@@ -38,11 +45,16 @@ export class ChatsCommand extends TeamRunCommand {
       const members = await this.client.listAsync(MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson(), signal,
         t => ChatMember.fromJson(t));
       const names = NameOrder.sort(members.map(t => teammates.find(u => u.id === t.teammateId)?.name ?? t.teammateId), t => t);
+      const used = NameOrder.sort(settings.filter(t => t.chatId === chat.id).map(t => new ListedReplySettings(t, teammates, providers)), t => t.name);
       const replying = open.some(t => t.chatId === chat.id);
       const main = roots.get(chat.projectId ?? String.empty) ?? chat.folder;
-      rows.push({ ...chat.toJson(), [Resources.mainFolderField]: main, [Resources.teammatesField]: names, [Resources.replyingField]: replying });
-      lines.push(Resources.formatChat(chat, main, names, replying));
+      rows.push({ ...chat.toJson(), [Resources.mainFolderField]: main, [Resources.teammatesField]: names, [Resources.replyingField]: replying,
+        [Resources.settingsField]: used.map(t => t.toJson()) });
+      lines.push(Resources.formatChat(chat, main, names, replying), ...used.filter(t => !t.isOwn).map(t => t.toString()));
     }
+    const named = teammates.filter(t => settings.some(u => u.teammateId === t.id));
+    lines.push(...NameOrder.sort(named, t => t.name)
+      .map(t => Resources.formatOwnSettings(t, providers.find(u => u.id === t.providerId)?.label ?? t.providerId)));
     return new CliCommandResult(rows, Resources.formatList(lines));
   }
 }

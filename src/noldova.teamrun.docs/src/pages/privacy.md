@@ -19,6 +19,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
   When you remove an API key, TeamRun's database keeps its length and two one-way fingerprints of the whole key, on this computer only and for good, so the key stays hidden where Claude Code quoted it; [API keys](settings.md#api-keys) says what that covers.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
+- **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
+  Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
 - **Earlier copies:** deleted data can stay in the database file's free space until it's written over, and in its backups until newer ones replace them.
 
 ### Where it's kept
@@ -65,6 +67,8 @@ It leaves out other providers' settings and variables such as `DB_PASS`, `MYSQL_
 
 The same **Check for updates** setting also lets TeamRun check for newer versions of Claude Code, Codex and GitHub Copilot, whether TeamRun or npm installed them, of OpenCode and Pi installed with npm, of Antigravity, and of the ACP agents you added from the registry.
 Until Noldova Desktop has read your choice as the app starts, TeamRun counts it as **Automatically**, so these checks can run at start-up; set it to **Only when I ask** and they run only when you choose **Check for updates** or refresh **Your providers** in Settings' Providers tab.
+With **Automatically**, they run every 6 hours too, and TeamRun then downloads a provider's new version by itself unless Settings' [**Update providers**](settings.md#teammates-and-providers) is **Ask**.
+Where it downloads from is in the next section's table.
 
 | What TeamRun checks | TeamRun connects to |
 |---|---|
@@ -82,6 +86,7 @@ While **Block ads and trackers** is on, as it is by default, TeamRun's browser a
 |---|---|---|
 | EasyList and EasyPrivacy | as TeamRun starts for the first time, even if you never open the browser, then once a day, and when you choose **Update now** | `easylist.to` |
 | uBlock Origin's five filter lists | at the same moments | `ublockorigin.github.io` |
+| AdGuard's list of disguised trackers | at the same moments | `raw.githubusercontent.com` |
 | One fixed release of uBlock Origin, for its scriptlets | once, with the first lists while **Run scriptlets on pages** is on, and again only when TeamRun moves to another release of it | `addons.mozilla.org`, or `github.com` and GitHub's release file hosts if that fails |
 
 When a list or the scriptlets can't be downloaded, TeamRun tries again within an hour.
