@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SetPageTime } from "./set-page-time.fixture";
 import { Wait } from "./wait.fixture";
 
 describe("Wait", () => {
@@ -16,46 +17,33 @@ describe("Wait", () => {
   };
 
   describe("until", () => {
-    it("doesn't count the time the page is held, so what it shows a few frames later still passes", async () => {
+    it("goes on after a hold longer than its limit until the page has had a frame and a turn", async () => {
+      const page = new SetPageTime();
       let shown = "";
-      const showAfter = (frames: number): void => {
-        if (frames === 0)
+      let checks = 0;
+      const waited = Wait.until(() => {
+        if (++checks === 4) {
           shown = "Ready";
-        else
-          requestAnimationFrame(() => showAfter(frames - 1));
-      };
-      const waited = Wait.until(() => expect(shown).toBe("Ready"), { timeout: 500 });
+          page.draw();
+          page.turn();
+        }
+        expect(shown).toBe("Ready");
+      }, { timeout: 1, page });
 
-      hold(700);
-      showAfter(3);
+      page.pass(400);
       await waited;
 
-      expect(shown).toBe("Ready");
+      expect(checks).toBe(4);
     });
 
-    it("gives the page a frame and a turn after a hold before it gives up, also when its bound has passed by then", async () => {
-      let shown = "";
-      const waited = Wait.until(() => expect(shown).toBe("Ready"), { timeout: 1 });
+    it("says in its failure how long the page was held, after the check's own error", async () => {
+      const waited = Wait.until(() => {
+        throw new DOMException("Not there.");
+      }, { timeout: 50 });
 
-      hold(400);
-      requestAnimationFrame(() => setTimeout(() => shown = "Ready"));
-      await waited;
+      hold(100);
 
-      expect(shown).toBe("Ready");
-    });
-
-    it("says in its failure how long the page was held", async () => {
-      const failureOf = (work: Promise<unknown>): Promise<string> => work.then(() => "It passed.", (t: unknown) => t instanceof Error ? t.message : String(t));
-      const waited = failureOf(Wait.until(() => {
-        throw new Error("Not yet.");
-      }, { timeout: 50 }));
-
-      hold(400);
-      const lines = (await waited).split("\n");
-      const held = Number(/^The page was held for (\d+) ms of this wait\.$/u.exec(lines[1] ?? "")?.[1]);
-
-      expect([lines[0], lines.length]).toEqual(["Not yet.", 2]);
-      expect(held).toBeGreaterThanOrEqual(400);
+      await expect(waited).rejects.toThrow(/^Not there\.\nThe page was held for \d+ ms of this wait\.$/u);
     });
 
     it("fails with the last error of its check once its bound passes, whether the check answers at once or later", async () => {

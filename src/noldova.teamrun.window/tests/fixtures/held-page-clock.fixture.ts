@@ -6,47 +6,68 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { PageTime } from "./page-time.fixture";
+
 export class HeldPageClock {
   private static readonly INTERVAL: number = 1;
   private static readonly LONGEST_COUNTED: number = 20;
   private static readonly SHORTEST_HOLD: number = 50;
-  private static readonly now: () => number = performance.now.bind(performance);
-  private static readonly onFrame: (run: () => void) => number = window.requestAnimationFrame.bind(window);
-  private static readonly onTurn: (run: () => void) => number = window.setTimeout.bind(window);
-  private static readonly repeat: (run: () => void, interval: number) => number = window.setInterval.bind(window);
-  private static readonly end: (timer: number) => void = window.clearInterval.bind(window);
 
-  private readonly timer: number = HeldPageClock.repeat(() => this.tick(), HeldPageClock.INTERVAL);
-  private last: number = HeldPageClock.now();
+  public readonly stop: () => void;
+  private readonly page: PageTime;
+  private last: number;
   private counted: number = 0;
   private held: number = 0;
   private holds: number = 0;
   private drawnHolds: number = 0;
+  private awaitedHold: number | null = null;
+  private checks: number = 0;
+
+  public constructor(page: PageTime = PageTime.shared) {
+    this.page = page;
+    this.last = page.now();
+    this.stop = page.repeat(() => this.tick(), HeldPageClock.INTERVAL);
+  }
+
+  public run<T>(check: () => T): T {
+    this.tick();
+    this.checks++;
+    try {
+      return check();
+    }
+    finally {
+      this.counted += this.takeGap();
+    }
+  }
 
   public hasPassed(duration: number): boolean {
     this.tick();
-    return this.counted >= duration && this.drawnHolds === this.holds;
+    if (this.checks < 2 || this.counted < duration)
+      return false;
+    this.awaitedHold ??= this.holds;
+    return this.drawnHolds >= this.awaitedHold;
   }
 
   public explain(error: unknown): void {
     this.tick();
     if (this.held > 0 && error instanceof Error)
-      error.message += `\nThe page was held for ${Math.round(this.held)} ms of this wait.`;
-  }
-
-  public stop(): void {
-    HeldPageClock.end(this.timer);
+      Reflect.defineProperty(error, "message", { configurable: true, writable: true, value: `${error.message}\nThe page was held for ${Math.round(this.held)} ms of this wait.` });
   }
 
   private tick(): void {
-    const now = HeldPageClock.now();
-    const gap = now - this.last;
-    this.last = now;
+    const gap = this.takeGap();
     this.counted += Math.min(gap, HeldPageClock.LONGEST_COUNTED);
     if (gap <= HeldPageClock.SHORTEST_HOLD)
       return;
     this.held += gap;
     const hold = ++this.holds;
-    HeldPageClock.onFrame(() => HeldPageClock.onTurn(() => this.drawnHolds = hold));
+    this.page.onFrame(() => this.page.onTurn(() => this.drawnHolds = hold));
+  }
+
+  private takeGap(): number {
+    const now = this.page.now();
+    const gap = now - this.last;
+    this.last = now;
+    return gap;
   }
 }

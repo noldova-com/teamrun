@@ -1,0 +1,91 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { HeldPageClock } from "./held-page-clock.fixture";
+import { SetPageTime } from "./set-page-time.fixture";
+
+describe("HeldPageClock", () => {
+  let page: SetPageTime;
+  let clock: HeldPageClock;
+
+  const check = (duration: number = 0): void => clock.run(() => page.pass(duration));
+
+  beforeEach(() => {
+    page = new SetPageTime();
+    clock = new HeldPageClock(page);
+  });
+
+  it("never passes on the first check, however long that takes", () => {
+    check(5_000);
+    const passed = [clock.hasPassed(1)];
+    check();
+    passed.push(clock.hasPassed(1));
+
+    expect(passed).toEqual([false, true]);
+  });
+
+  it("counts a hold for 20 ms, so a page held for longer than the limit doesn't use it up", () => {
+    check();
+    page.pass(5_000);
+    check();
+    page.draw();
+    page.turn();
+
+    expect([clock.hasPassed(21), clock.hasPassed(20)]).toEqual([false, true]);
+  });
+
+  it("passes after a hold only once the page has had a frame and then a turn", () => {
+    check();
+    page.pass(51);
+    check();
+    const passed = [clock.hasPassed(1)];
+    page.turn();
+    passed.push(clock.hasPassed(1));
+    page.draw();
+    passed.push(clock.hasPassed(1));
+    page.turn();
+    passed.push(clock.hasPassed(1));
+
+    expect(passed).toEqual([false, false, false, true]);
+  });
+
+  it("isn't put off by holds that come after the one at which the limit passed", () => {
+    check();
+    page.pass(400);
+    check();
+    const passed = [clock.hasPassed(1)];
+    page.draw();
+    page.pass(400);
+    check();
+    page.turn();
+    page.pass(400);
+    passed.push(clock.hasPassed(1));
+
+    expect(passed).toEqual([false, true]);
+  });
+
+  it("counts the whole time of the wait's own checks, and as no hold", () => {
+    check(60);
+    check(60);
+    const error = new Error("Not yet.");
+    clock.explain(error);
+
+    expect([clock.hasPassed(121), clock.hasPassed(120), error.message]).toEqual([false, true, "Not yet."]);
+  });
+
+  it("adds the time the page was held to the check's own error, also when its message is read-only", () => {
+    page.pass(400);
+    check();
+    page.pass(300);
+    const errors = [new Error("Not yet."), new DOMException("Not there.")];
+    for (const error of errors)
+      clock.explain(error);
+
+    expect(errors.map(t => t.message)).toEqual(["Not yet.\nThe page was held for 700 ms of this wait.", "Not there.\nThe page was held for 700 ms of this wait."]);
+  });
+});
