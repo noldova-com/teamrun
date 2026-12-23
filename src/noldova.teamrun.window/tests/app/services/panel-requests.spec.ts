@@ -129,9 +129,13 @@ describe("PanelRequests", () => {
   });
 
   it("lets go of the messages of the chat whose tab it closes, of which its window hears no close", async () => {
-    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson()]);
-    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
-    await store.initialize();
+    PanelRequests.release(context);
+    ChatStoreService.release(context);
+    context = SampleData.createContext().answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null)
+      .answer(MethodName.PanelAnswered, () => null);
+    store = ChatStoreService.of(context);
+    PanelRequests.register(context, store);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView("c1");
     expect(store.isHistoryLoaded("c1")).toBe(true);
 
