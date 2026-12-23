@@ -65,7 +65,7 @@ export class CommandWritesTests {
 
     const targets = CommandWrites.targetsOf(step, root, "win32");
     Assert.areEqual("|/tmp|\\|/tmp/x", CommandWritesTests.render(targets));
-    const paths = new ToolPaths(root);
+    const paths = new ToolPaths([root]);
     Assert.isTrue(targets.unnamedIn.every(t => CommandWrites.isOutside(CommandWrites.folderKey(root, paths), CommandWrites.folderKey(t, paths))));
     Assert.areEqual(`${resolve(root, "/tmp/a.txt")}|${resolve(root, "/tmp/x")}`,
       CommandWritesTests.render(CommandWrites.targetsOf({ writes: ["/tmp/a.txt"], unnamedWrites: ["/tmp/x"] }, root, "linux")));

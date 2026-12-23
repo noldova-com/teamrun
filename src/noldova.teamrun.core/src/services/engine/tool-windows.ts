@@ -65,7 +65,7 @@ export class ToolWindows {
       this.stop(key, at);
   }
 
-  public covers(path: string, root: string, paths: ToolPaths = new ToolPaths(root)): boolean {
+  public covers(path: string, root: string, paths: ToolPaths = new ToolPaths([root])): boolean {
     this.reportedKeys ??= this.reported(root, paths);
     const key = ToolWindows.keyOf(path, paths);
     if (this.reportedKeys.some(t => key === t || key.startsWith(`${t}${sep}`)))

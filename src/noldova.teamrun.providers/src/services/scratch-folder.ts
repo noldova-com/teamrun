@@ -20,7 +20,7 @@ export class ScratchFolder {
     if (Object.isNull(scratch) || !Object.isString(path) || !isAbsolute(path) || path.includes(Resources.nulCharacter))
       return false;
     try {
-      const reached = new ToolPaths(scratch).reach(resolve(path));
+      const reached = new ToolPaths([scratch]).reach(resolve(path));
       if (Object.isNull(reached))
         return false;
       const target = ScratchFolder.statOf(reached);

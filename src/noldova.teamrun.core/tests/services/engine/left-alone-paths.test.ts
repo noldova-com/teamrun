@@ -14,8 +14,11 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CommandWrites, Resources, ToolPaths, ToolWindows, TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind, type Message, type MessageDetail, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
+import { CommandWrites, Resources, ToolPaths, ToolWindows, TurnDetail, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import {
+  ChatFolderAttachParams, DetailKind, type Message, type MessageDetail, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings,
+  RequestedSettings
+} from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
@@ -55,9 +58,12 @@ class LeftAloneFolder implements Disposable {
   private readonly reach: ReturnType<typeof mock.method>;
   private readonly disk: DiskLooks = new DiskLooks();
 
-  public constructor(path: string) {
+  public constructor(path: string, near: string | null = null) {
     this.path = path;
-    this.reach = mock.method(ToolPaths.prototype, "reach", (t: string): string | null => this.holds(t) ? null : t);
+    const holds = (t: string): boolean => this.holds(t);
+    this.reach = mock.method(ToolPaths.prototype, "reach", function(this: ToolPaths, t: string): string | null {
+      return holds(t) && !this.folders.some(u => u === near) ? null : t;
+    });
   }
 
   public get looks(): string {
@@ -83,7 +89,7 @@ export class LeftAlonePathsTests {
     const outside = LeftAlonePathsTests.folder(join(directory.path, "out"));
     using away = new LeftAloneFolder(LeftAlonePathsTests.folder(join(directory.path, "away")));
     const writes = new CommandWrites(root, Date.now());
-    const paths = new ToolPaths(root);
+    const paths = new ToolPaths([root]);
 
     writes.note({ writes: [join(away.path, "a.txt"), join(outside, "b.txt")], unnamedWrites: [] });
     writeFileSync(join(away.path, "a.txt"), "a\n");
@@ -172,9 +178,42 @@ export class LeftAlonePathsTests {
 
     const reply = await LeftAlonePathsTests.send(host, chat.id);
 
-    Assert.areEqual(Resources.incompleteWorkingTreeEvidence, reply.details.filter(t => t.kind === DetailKind.Note && t.text.length > 0).map(t => t.text).join("|"));
+    Assert.areEqual(Resources.incompleteWorkingTreeEvidence, LeftAlonePathsTests.notes(reply));
     Assert.areEqual([file, join(project.rootPath, "new.txt")].join("|"), LeftAlonePathsTests.changedFiles(reply));
     Assert.areEqual(String.empty, away.looks);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async comparesAFileOnTheShareOfAnExtraFolderForASentMessageAndAWokenReply(isExtra: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("repo");
+    const chat = await host.createChatAsync(project);
+    const extra = LeftAlonePathsTests.folder(join(host.directory.path, "extra"));
+    if (isExtra)
+      await host.chats.addFolderAsync(new ChatFolderAttachParams(chat.id, extra), t => host.projects.checkFolderAsync(t, null));
+    using away = new LeftAloneFolder(LeftAlonePathsTests.folder(join(host.directory.path, "away")), extra);
+    const file = join(away.path, "a.txt");
+    const { open, close } = LeftAlonePathsTests.tool("claude", { writes: [file], unnamedWrites: [] });
+    host.adapter.steps = [open, () => writeFileSync(file, "a\n"), close];
+
+    const reply = await LeftAlonePathsTests.send(host, chat.id);
+    const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    Assert.isNotNull(wake);
+    await wake.onDetailAsync(open);
+    await wake.onDetailAsync(close);
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    const woken = (await host.messages.listAsync(new MessageListParams(chat.id, null))).at(-1) ?? null;
+    Assert.isNotNull(woken);
+
+    const incomplete = isExtra ? String.empty : Resources.incompleteWorkingTreeEvidence;
+    Assert.areNotEqual(reply.id, woken.id);
+    Assert.areEqual(MessageStatus.Completed, woken.status);
+    Assert.areEqual(`${incomplete}|${incomplete}`, [reply, woken].map(t => LeftAlonePathsTests.notes(t)).join("|"));
+    Assert.areEqual(isExtra ? file : String.empty, LeftAlonePathsTests.changedFiles(reply));
+    Assert.areEqual(isExtra, away.looks.length > 0);
   }
 
   @TestMethod
@@ -231,6 +270,10 @@ export class LeftAlonePathsTests {
         return new ToolCall(new TurnDetail(DetailKind.Command, "bash", { tool: "bash", input: { command: "true" }, toolUseId: "pi-1", ...reports }, "pi-1"),
           new TurnDetail(DetailKind.Command, "bash", { tool: "bash", input: { command: "true" }, toolUseId: "pi-1", output: String.empty, isError: false, ...reports }, "pi-1"));
     }
+  }
+
+  private static notes(reply: Message): string {
+    return reply.details.filter(t => t.kind === DetailKind.Note && t.text.length > 0).map(t => t.text).join("|");
   }
 
   private static changedFiles(reply: Message): string {

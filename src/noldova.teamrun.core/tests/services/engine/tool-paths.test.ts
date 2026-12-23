@@ -21,7 +21,7 @@ export class ToolPathsTests {
   @TestData("linux")
   public givesEveryPathAsItIsOffWindowsAndReadsNoLink(platform: string): void {
     const read: string[] = [];
-    const paths = new ToolPaths("/repo", platform, ToolPathsTests.links({}, read));
+    const paths = new ToolPaths(["/repo"], platform, ToolPathsTests.links({}, read));
 
     Assert.areEqual("//server/share/a.txt|/repo/a.txt", ["//server/share/a.txt", "/repo/a.txt"].map(t => paths.reach(t)).join("|"));
     Assert.areEqual(0, read.length);
@@ -37,7 +37,7 @@ export class ToolPathsTests {
   public leavesANetworkPathAloneOnWindowsInEachOfItsForms(path: string): void {
     const read: string[] = [];
 
-    Assert.isNull(new ToolPaths("C:\\repo", "win32", ToolPathsTests.links({}, read)).reach(path));
+    Assert.isNull(new ToolPaths(["C:\\repo"], "win32", ToolPathsTests.links({}, read)).reach(path));
     Assert.areEqual(0, read.length);
   }
 
@@ -47,14 +47,14 @@ export class ToolPathsTests {
   @TestData("\\\\.\\d:\\a.txt", "\\\\.\\d:\\a.txt")
   @TestData("\\\\?\\Volume{1b3f}\\a.txt", "\\\\?\\Volume{1b3f}\\a.txt")
   public reachesAPathOfThisComputerOnWindows(path: string, reached: string): void {
-    Assert.areEqual(reached, new ToolPaths("C:\\repo", "win32", ToolPathsTests.links({})).reach(path));
+    Assert.areEqual(reached, new ToolPaths(["C:\\repo"], "win32", ToolPathsTests.links({})).reach(path));
   }
 
   @TestMethod
   @TestData("\\\\Server\\Share\\repo")
   @TestData("\\\\?\\UNC\\Server\\Share\\repo")
   public reachesOnlyTheShareThatHoldsTheFolderWhateverItsCaseAndForm(root: string): void {
-    const paths = new ToolPaths(root, "win32", ToolPathsTests.links({}));
+    const paths = new ToolPaths([root], "win32", ToolPathsTests.links({}));
 
     for (const path of ["\\\\server\\share\\repo\\a.txt", "//SERVER/share/other/a.txt", "\\\\?\\UNC\\server\\SHARE\\a.txt", "C:\\out\\a.txt"])
       Assert.isNotNull(paths.reach(path));
@@ -67,7 +67,7 @@ export class ToolPathsTests {
   @TestData("C:\\linked")
   public reachesTheShareThatTheFolderReallyLiesOnAndResolvesTheFolderOnce(root: string): void {
     const resolved: string[] = [];
-    const paths = new ToolPaths(root, "win32", ToolPathsTests.links({ [`${root}\\up`]: "\\\\nas\\work\\up" }), t => {
+    const paths = new ToolPaths([root], "win32", ToolPathsTests.links({ [`${root}\\up`]: "\\\\nas\\work\\up" }), t => {
       resolved.push(t);
       return "\\\\nas\\work\\repo";
     });
@@ -81,9 +81,26 @@ export class ToolPathsTests {
   }
 
   @TestMethod
+  public reachesTheShareOfEachFolderAsWrittenAndAsItReallyLiesAndResolvesEachOnce(): void {
+    const resolved: string[] = [];
+    const paths = new ToolPaths(["C:\\repo", "\\\\nas\\docs\\notes", "Z:\\work"], "win32", ToolPathsTests.links({ "Z:\\work\\on": "\\\\nas\\docs" }), t => {
+      resolved.push(t);
+      return t === "Z:\\work" ? "\\\\files\\team\\work" : t;
+    });
+
+    Assert.areEqual("\\\\NAS\\Docs\\a.txt", paths.reach("\\\\NAS\\Docs\\a.txt"));
+    Assert.areEqual("\\\\nas\\docs\\a.txt", paths.reach("Z:\\work\\on\\a.txt"));
+    Assert.areEqual(0, resolved.length);
+    Assert.areEqual("\\\\files\\team\\b.txt", paths.reach("\\\\files\\team\\b.txt"));
+    Assert.isNull(paths.reach("\\\\files\\other\\a.txt"));
+    Assert.isNull(paths.reach("\\\\other\\docs\\a.txt"));
+    Assert.areEqual("C:\\repo|\\\\nas\\docs\\notes|Z:\\work", resolved.join("|"));
+  }
+
+  @TestMethod
   public comparesWithTheFolderAsWrittenWhenItCannotBeResolvedAndRethrowsAnyOtherFailure(): void {
     const missing = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT", syscall: "realpath" });
-    const failing = (error: Error): ToolPaths => new ToolPaths("Z:\\repo", "win32", ToolPathsTests.links({}), () => {
+    const failing = (error: Error): ToolPaths => new ToolPaths(["Z:\\repo"], "win32", ToolPathsTests.links({}), () => {
       throw error;
     });
 
@@ -94,7 +111,7 @@ export class ToolPathsTests {
   @TestMethod
   public followsEachLinkItselfAndStopsBeforeOneThatLeadsToTheNetwork(): void {
     const read: string[] = [];
-    const paths = new ToolPaths("C:\\repo", "win32", ToolPathsTests.links({
+    const paths = new ToolPaths(["C:\\repo"], "win32", ToolPathsTests.links({
       "C:\\repo\\away": "\\\\server\\share\\d", "C:\\repo\\data": "D:\\data", "C:\\repo\\near": "sub\\real", "D:\\data\\on": "\\\\server\\share", "C:\\repo\\round": "round"
     }, read));
 
@@ -110,7 +127,7 @@ export class ToolPathsTests {
   @TestMethod
   public trustsTheFolderItselfAndReadsEachFolderOnce(): void {
     const read: string[] = [];
-    const paths = new ToolPaths("C:\\work\\repo", "win32", ToolPathsTests.links({ "C:\\work\\repo": "\\\\server\\share" }, read));
+    const paths = new ToolPaths(["C:\\work\\repo"], "win32", ToolPathsTests.links({ "C:\\work\\repo": "\\\\server\\share" }, read));
 
     Assert.areEqual("C:\\work\\repo\\sub\\a.txt", paths.reach("C:\\work\\repo\\sub\\a.txt"));
     Assert.areEqual("C:\\work\\repo\\sub\\b.txt", paths.reach("C:\\work\\repo\\sub\\b.txt"));
@@ -120,13 +137,13 @@ export class ToolPathsTests {
   @TestMethod
   public leavesAPathItCannotReadAloneAndRethrowsAnyOtherFailure(): void {
     const refused = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM", syscall: "lstat" });
-    const failing = (error: Error): ToolPaths => new ToolPaths("C:\\repo", "win32", () => {
+    const failing = (error: Error): ToolPaths => new ToolPaths(["C:\\repo"], "win32", () => {
       throw error;
     });
 
     Assert.isNull(failing(refused).reach("C:\\repo\\a.txt"));
     Assert.throws(() => failing(new TypeError("other")).reach("C:\\repo\\a.txt"), TypeError);
-    Assert.isNull(new ToolPaths("C:\\repo", "win32").reach("C:\\repo\\bad\0name.txt"));
+    Assert.isNull(new ToolPaths(["C:\\repo"], "win32").reach("C:\\repo\\bad\0name.txt"));
   }
 
   @TestMethod
@@ -136,7 +153,7 @@ export class ToolPathsTests {
     const targets = mock.method(fs, "readlinkSync", () => "D:\\data");
     syncBuiltinESMExports();
     try {
-      const paths = new ToolPaths("C:\\repo", "win32");
+      const paths = new ToolPaths(["C:\\repo"], "win32");
       Assert.areEqual("D:\\data\\a.txt|C:\\repo\\gone", ["C:\\repo\\link\\a.txt", "C:\\repo\\gone"].map(t => paths.reach(t)).join("|"));
     }
     finally {

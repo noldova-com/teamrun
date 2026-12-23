@@ -15812,8 +15812,9 @@ export declare class CommandWrites {
    * @param since When the turn started, in milliseconds since the epoch: a named file modified since then that looks the same both times
    * was written before its first read, and is listed without a diff.
    * @param platform The platform the commands ran on, as `process.platform` names it, which it is by default.
+   * @param extraFolders The chat's other folders, whose shares count as its own for `ToolPaths`; none by default.
    */
-  public constructor(root: string, since: number, platform?: string);
+  public constructor(root: string, since: number, platform?: string, extraFolders?: readonly string[]);
 
   /**
    * Reads the state of each file a command's step names as written outside the chat's folder, the first time a step names it, for the
@@ -15870,22 +15871,27 @@ export declare class CommandWrites {
 }
 
 /**
- * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as the folder the
- * paths belong to, as written or in its real path, and so is a path that reaches one through a link. Elsewhere every path may be looked at.
- * It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
+ * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as one of the
+ * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link. Elsewhere every path may be
+ * looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
  */
 export declare class ToolPaths {
   /**
-   * @param root The folder the paths belong to, such as the chat's, itself trusted with the folders above it.
-   * @param platform The platform, as `process.platform` names it, which it is by default.
-   * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
-   * @param realPathOf Resolves the root folder's links and mapped drive, called at most once, and only for a path on another share than the root
-   * as written; `realpathSync.native` by default.
+   * The folders the paths belong to, resolved on Windows.
    */
-  public constructor(root: string, platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string);
+  public readonly folders: readonly string[];
 
   /**
-   * Follows a path's links one by one, from the root folder or the path's drive down, and compares the server and share of each target as
+   * @param folders The folders the paths belong to, such as the chat's main and extra folders, themselves trusted with the folders above them.
+   * @param platform The platform, as `process.platform` names it, which it is by default.
+   * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
+   * @param realPathOf Resolves a folder's links and mapped drive, called at most once for each, and only for a path whose share none of the
+   * folders names; `realpathSync.native` by default.
+   */
+  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string);
+
+  /**
+   * Follows a path's links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each target as
    * text, without case, before anything looks at it.
    * @param path The absolute path.
    * @returns The path to look at, with its links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, it has more
@@ -16543,7 +16549,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param wake The turn.
    * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    */
-  public followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[]): Promise<void>;
 
   /**
    * The reply's id.

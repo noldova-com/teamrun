@@ -25,6 +25,7 @@ import { ToolPaths } from "./tool-paths.js";
 
 export class CommandWrites {
   public readonly root: string;
+  private readonly folders: readonly string[];
   private readonly rootKey: string;
   private readonly since: number;
   private readonly platform: string;
@@ -32,15 +33,16 @@ export class CommandWrites {
   private budget: number = Resources.maximumEvidenceDiffBytes;
   private isCut: boolean = false;
 
-  public constructor(root: string, since: number, platform: string = process.platform) {
+  public constructor(root: string, since: number, platform: string = process.platform, extraFolders: readonly string[] = []) {
     this.root = root;
-    this.rootKey = CommandWrites.folderKey(root, new ToolPaths(root, platform));
+    this.folders = [root, ...extraFolders];
+    this.rootKey = CommandWrites.folderKey(root, new ToolPaths(this.folders, platform));
     this.since = since;
     this.platform = platform;
   }
 
   public note(payload: JsonValue): void {
-    const paths = new ToolPaths(this.root, this.platform);
+    const paths = new ToolPaths(this.folders, this.platform);
     for (const path of CommandWrites.targetsOf(payload, this.root, this.platform).files) {
       if (Object.isNull(paths.reach(path))) {
         this.isCut = true;
@@ -59,7 +61,7 @@ export class CommandWrites {
 
   public changesSince(isReported: (path: string) => boolean): ReplyEvidence {
     const changes: WorkingTreeChange[] = [];
-    const paths = new ToolPaths(this.root, this.platform);
+    const paths = new ToolPaths(this.folders, this.platform);
     let isComplete = !this.isCut;
     for (const { path, before } of this.tracked.values()) {
       if (isReported(path))

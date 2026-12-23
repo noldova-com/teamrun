@@ -15,16 +15,16 @@ import { Resources } from "../../resources.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 
 export class ToolPaths {
-  private readonly root: string;
+  public readonly folders: readonly string[];
   private readonly platform: string;
   private readonly linkOf: (path: string) => string | null;
   private readonly realPathOf: (path: string) => string;
   private readonly plain: Set<string> = new Set();
-  private realRoot: string | null = null;
+  private readonly realShares: Map<string, string | null> = new Map();
 
-  public constructor(root: string, platform: string = process.platform, linkOf: (path: string) => string | null = ToolPaths.readLink,
+  public constructor(folders: readonly string[], platform: string = process.platform, linkOf: (path: string) => string | null = ToolPaths.readLink,
     realPathOf: (path: string) => string = realpathSync.native) {
-    this.root = platform === Resources.windowsPlatform ? win32.resolve(root) : root;
+    this.folders = platform === Resources.windowsPlatform ? folders.map(t => win32.resolve(t)) : [...folders];
     this.platform = platform;
     this.linkOf = linkOf;
     this.realPathOf = realPathOf;
@@ -59,7 +59,7 @@ export class ToolPaths {
   }
 
   private pastFirstLink(path: string): string | null {
-    let current = this.isUnderRoot(path) ? this.root : win32.parse(path).root;
+    let current = this.folders.find(t => ToolPaths.isUnder(t, path)) ?? win32.parse(path).root;
     const parts = win32.relative(current, path).split(win32.sep).filter(t => t.length > 0);
     for (const [index, part] of parts.entries()) {
       const folder = current;
@@ -74,30 +74,34 @@ export class ToolPaths {
     return null;
   }
 
-  private isUnderRoot(path: string): boolean {
-    const away = win32.relative(this.root, path);
-    return !win32.isAbsolute(away) && !Resources.parentPathPattern.test(away);
-  }
-
   private isNear(path: string): boolean {
     const share = ToolPaths.shareOf(path);
-    return Object.isNull(share) || share === ToolPaths.shareOf(this.root) || share === ToolPaths.shareOf(this.realRootPath());
+    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share) || this.folders.some(t => this.realShareOf(t) === share);
   }
 
-  private realRootPath(): string {
-    this.realRoot ??= this.readRealRoot();
-    return this.realRoot;
+  private realShareOf(folder: string): string | null {
+    const known = this.realShares.get(folder);
+    if (!Object.isUndefined(known))
+      return known;
+    const share = this.readRealShare(folder);
+    this.realShares.set(folder, share);
+    return share;
   }
 
-  private readRealRoot(): string {
+  private readRealShare(folder: string): string | null {
     try {
-      return win32.resolve(this.realPathOf(this.root));
+      return ToolPaths.shareOf(win32.resolve(this.realPathOf(folder)));
     }
     catch (error) {
       if (!FileSystemErrors.isFileSystemError(error))
         throw error;
-      return this.root;
+      return null;
     }
+  }
+
+  private static isUnder(folder: string, path: string): boolean {
+    const away = win32.relative(folder, path);
+    return !win32.isAbsolute(away) && !Resources.parentPathPattern.test(away);
   }
 
   private static shareOf(path: string): string | null {

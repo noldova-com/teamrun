@@ -46,7 +46,7 @@ export class CursorImageReader implements ISavedImageReader {
       return Object.isNull(real) ? [] : [{ written: t, real, shared: index > 0 }];
     });
     const holder = folders.flatMap(t => [t.written, t.real]).find(t => SavedImageFile.isInside(t, path));
-    if (Object.isUndefined(holder) || Object.isNull(new ToolPaths(holder).reach(path)))
+    if (Object.isUndefined(holder) || Object.isNull(new ToolPaths([holder]).reach(path)))
       return null;
     const allowed = (realPath: string, owner: number): boolean => folders.some(t => SavedImageFile.isInside(t.real, realPath)
       && (!t.shared || Object.isNull(this.userId) || owner === this.userId));

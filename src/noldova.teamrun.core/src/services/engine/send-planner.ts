@@ -521,7 +521,7 @@ export class SendPlanner {
   public async askOfAsync(plan: SendPlan, params: MessageSendParams, transaction?: SqlTransaction): Promise<SendAsk> {
     const starts: string[] = [];
     const responders: string[] = [];
-    const folder = CommandWrites.folderKey(plan.folder.path, new ToolPaths(plan.folder.path));
+    const folder = CommandWrites.folderKey(plan.folder.path, new ToolPaths([plan.folder.path]));
     const bound: JsonValue[] = [plan.chat.id, folder, plan.stopped];
     if (plan.stopped)
       starts.push(Resources.sendStopsAtLimit);

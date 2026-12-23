@@ -279,7 +279,7 @@ export class AcpTerminals {
 
 
   private holds(directory: string): boolean {
-    const reached = new ToolPaths(this.directory).reach(directory);
+    const reached = new ToolPaths([this.directory]).reach(directory);
     if (Object.isNull(reached))
       return false;
     const real = SavedImageFile.realPathOf(reached);

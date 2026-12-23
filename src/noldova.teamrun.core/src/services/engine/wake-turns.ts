@@ -93,6 +93,7 @@ export class WakeTurns {
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
@@ -139,6 +140,7 @@ export class WakeTurns {
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
@@ -326,7 +328,8 @@ export class WakeTurns {
       resume();
     try {
       await wake.useToolsAsync(tools);
-      await run.followAsync(wake, this.registry.get(requested.kind));
+      const chat = await this.chats.findAsync(item.message.chatId);
+      await run.followAsync(wake, this.registry.get(requested.kind), Object.isNull(chat) ? [] : await this.extraFoldersOfAsync(chat, folder.path));
       const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }

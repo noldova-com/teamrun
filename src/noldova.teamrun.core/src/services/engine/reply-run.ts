@@ -162,6 +162,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly sharedFailures: ReportedSharedMcpFailures;
   private readonly titles: ChatTitles | null;
   private writes: CommandWrites | null = null;
+  private extraFolders: readonly string[] = [];
   private turnStarted: number = 0;
   private readonly windows: ToolWindows = new ToolWindows();
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
@@ -310,6 +311,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes: readonly string[] = [], moved: string | null = null,
     handover: HandoverNote | null = null, early: number | null = null): Promise<void> {
+    this.extraFolders = request.extraDirectories;
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -372,7 +374,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  public async followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void> {
+  public async followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders: readonly string[] = []): Promise<void> {
+    this.extraFolders = extraFolders;
     this.keepUse(this.uses.use(adapter.descriptor.id));
     this.followsWake = true;
     try {
@@ -1258,7 +1261,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async reportChangesAsync(checkpoint: string | null, signal: AbortSignal): Promise<boolean> {
     if (Object.isNull(checkpoint) || Object.isNull(this.checkpoints) || Object.isNull(this.folder))
       return false;
-    const paths = new ToolPaths(this.folder.path);
+    const paths = this.toolPathsOf(this.folder.path);
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t, paths)));
     let evidence: ReplyEvidence;
     try {
@@ -1316,7 +1319,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     }
     const root = this.folder.path;
-    const paths = new ToolPaths(root);
+    const paths = this.toolPathsOf(root);
     const rootKey = CommandWrites.folderKey(root, paths);
     const scratchKey = CommandWrites.folderKey(this.scratchDirectory, paths);
     const folders = new Map<string, string>();
@@ -1335,14 +1338,18 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private startWrites(): CommandWrites | null {
     this.turnStarted = Date.now();
-    return Object.isNull(this.folder) ? null : new CommandWrites(this.folder.path, this.turnStarted);
+    return Object.isNull(this.folder) ? null : new CommandWrites(this.folder.path, this.turnStarted, process.platform, this.extraFolders);
+  }
+
+  private toolPathsOf(root: string): ToolPaths {
+    return new ToolPaths([root, ...this.extraFolders]);
   }
 
   private async reportDatedImagesAsync(compared: boolean): Promise<void> {
     if (compared || Object.isNull(this.folder))
       return;
     const root = this.folder.path;
-    const paths = new ToolPaths(root);
+    const paths = this.toolPathsOf(root);
     const reader = new WrittenImageReader();
     const written = new Set(reader.pathsOf(this.message, root).map(t => CommandWrites.pathKey(t, paths)));
     const since = this.turnStarted - Resources.toolWindowSlackMilliseconds;
@@ -1381,7 +1388,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.writes = null;
     if (Object.isNull(writes))
       return;
-    const paths = new ToolPaths(writes.root);
+    const paths = this.toolPathsOf(writes.root);
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t, paths)));
     const evidence = writes.changesSince(t => reported.has(CommandWrites.pathKey(t, paths)));
     if (!evidence.isComplete)
