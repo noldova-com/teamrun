@@ -1,0 +1,44 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import "@noldova/context.core";
+import { type Locator, expect } from "playwright/test";
+
+import { CodexDouble } from "./fixtures/codex-double.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
+
+test("a message that came while the runtime was gone shows in the window that stayed open", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const replyOf = (text: string): Locator => page.locator("nol-teamrun-history-message").filter({ has: page.getByText(text, { exact: true }) });
+  await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Before the restart`);
+  await expect(replyOf("Before the restart")).toHaveCount(1, { timeout: 60_000 });
+  const listMessages = (chatId: string): string => app.run(["teamrun", "list-messages", chatId, "--json"]);
+  const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
+  await expect.poll(() => listMessages(chatId), TeamRunApp.pollOf(60_000)).not.toMatch(/"status":"(?:Pending|Running)"/);
+  const held = path.join(app.dataFolder, "main-process-held");
+  const sent = path.join(app.dataFolder, "message-sent");
+
+  const holding = app.electronApp.evaluate((_, files) => {
+    const { existsSync: exists, writeFileSync: write } = process.getBuiltinModule("node:fs");
+    write(files.held, "");
+    for (const end = Date.now() + 60_000; !exists(files.sent) && Date.now() < end;);
+  }, { held, sent });
+  await expect.poll(() => existsSync(held), TeamRunApp.pollOf(10_000)).toBe(true);
+  TeamRunApp.stopAlive(app.runtimeProcesses());
+  const answer = app.run(["teamrun", "send", chatId, `${CodexDouble.REPLY_PREFIX}Sent meanwhile`]);
+  writeFileSync(sent, "");
+  await holding;
+
+  expect(answer).toMatch(/^0 /);
+  await expect(replyOf("Sent meanwhile")).toHaveCount(1, { timeout: 60_000 });
+  await app.sendAsync(`${CodexDouble.REPLY_PREFIX}After the restart`);
+  await expect(replyOf("After the restart")).toHaveCount(1, { timeout: 60_000 });
+});
