@@ -672,6 +672,19 @@ describe("WorkViewComponent", () => {
       RowSize.expectGap(Listed.at(rows, 0), Listed.at(rows, 1));
     });
 
+    it.each(["20rem", "70rem"])("colors the added and removed lines of a pull request and of the uncommitted changes, and nothing beside them, in a panel of %s", async width => {
+      const shown = await showAsync();
+      shown.element.style.width = width;
+      await Wait.until(() => expect(placesOf(shown)).toEqual(["app #7 +12 −4", "web #5", "web #6"]));
+      await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]));
+      const colorOf = (selector: string): string => getComputedStyle(PartReads.one(shown.element, selector)).color;
+      const token = (name: string, within: string): string => forcedColors === "active" ? colorOf(within) : TokenColor.read(name, shown.element);
+
+      for (const place of [".lines", ".totals"])
+        expect([place, `${place} .added`, `${place} .removed`].map(colorOf))
+          .toEqual([token("--nol-text-muted", place), token("--nol-added", place), token("--nol-removed", place)]);
+    });
+
     it("puts a chat's sign in the place of a teammate's avatar, as wide, centred on its line and muted, or in the text's colour when forced", async () => {
       const shown = await showAsync();
       await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));

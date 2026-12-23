@@ -74,8 +74,8 @@ LICENSE file in the root directory of this source tree.
       @for (repository of lines(); track repository.folder) {
         <li class="repository">
           <span class="repository-name" [nolTooltip]="repository.folder">{{ nameOf(repository.folder) }}</span>
-          @if (totalsOf(repository); as totals) {
-            <span class="totals">{{ totals }}</span>
+          @if (repository.totals; as totals) {
+            <span class="totals">{{ resources.formatUncommittedFiles(totals.files) }}@if (totals.added + totals.removed > 0) {, <nol-teamrun-line-totals [added]="totals.added" [removed]="totals.removed" />}</span>
           } @else {
             <span class="is-failure">{{ resources.chatLinesUnreadText }}
               <button type="button" class="action" [attr.aria-label]="resources.formatTryAgain(repository.folder)"
