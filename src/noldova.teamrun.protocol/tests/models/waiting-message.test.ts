@@ -135,6 +135,16 @@ export class WaitingMessageTests {
   }
 
   @TestMethod
+  public saysOnlyWhileAMessageThatLeftTheQueueWaitsLongThatItSends(): void {
+    const sending = new WaitingMessagesPayload("chat-1", [], false, [], true);
+
+    Assert.isTrue(WaitingMessagesPayload.fromJson(sending.toJson()).isSending);
+    Assert.isTrue(sending.after(null).isSending);
+    Assert.areEqual(`{"chatId":"chat-1","messages":[]}`, JSON.stringify(new WaitingMessagesPayload("chat-1", []).toJson()));
+    Assert.isFalse(WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [] }).isSending);
+  }
+
+  @TestMethod
   public saysWhetherLaterMessagesFollowAndGivesThoseAfterAnId(): void {
     const messages = ["w1", "w2", "w3"].map(t => new WaitingMessage(t, MessageDelivery.Queue, WaitingMessageTests.send, "2026-11-02T20:00:00.000Z"));
     const cut = WaitingMessagesPayload.fromJson(new WaitingMessagesPayload("chat-1", messages.slice(0, 1), true).toJson());

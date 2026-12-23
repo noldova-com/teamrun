@@ -1042,6 +1042,7 @@ export class ClaudeAdapterTests {
     using host = new ClaudeTestHost();
 
     Assert.isTrue(host.createAdapter().takesTeamRunTools);
+    Assert.isTrue(host.createAdapter().answersPersonByTool);
   }
 
   @TestMethod
@@ -3211,6 +3212,25 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(runs, follower.texts.includes("The server stopped"));
     Assert.areEqual(!runs, follower.texts.includes(CoreResources.wakeExceedsLaunch));
+  }
+
+  @TestMethod
+  public async tellsClaudeToAnswerAMessageSentWhileItRepliesInItsSystemInstructions(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    try {
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("steer-rule", "none", null, []), SdkMessages.success("steer-rule", "ok")]);
+      const request = host.createRequest("task");
+      const instructions = CoreResources.formatTeammateInstructions(null, null, false, null, null, [], CoreResources.noInstructionEdits,
+        adapter.descriptor.takesSteers);
+      await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], instructions),
+        new RecordingTurnListener(), new AbortController().signal);
+
+      const prompt = host.factory.lastOptions?.systemPrompt;
+      Assert.areEqual(`${CoreResources.planToolInstructions}\n${CoreResources.steeredInstructions}`,
+        typeof prompt === "object" && !Array.isArray(prompt) && prompt.type === "preset" ? prompt.append : undefined);
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

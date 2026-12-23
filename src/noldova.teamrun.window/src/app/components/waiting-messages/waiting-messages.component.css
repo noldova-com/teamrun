@@ -16,7 +16,7 @@
   margin: var(--nol-message-block-gap) auto;
   overflow: hidden auto;
   color: var(--nol-text);
-  container-type: scroll-state;
+  container-type: scroll-state inline-size;
   scroll-padding-block-end: var(--nol-teamrun-waiting-strip);
 }
 
@@ -91,15 +91,12 @@
 }
 
 .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-state.failed {
-  max-width: calc(50% - var(--nol-button-height) - var(--nol-icon-button-target));
+  max-width: calc(50% - var(--nol-button-height) / 2 - var(--nol-icon-button-target) - var(--nol-space-1) - var(--nol-space-2));
 }
 
 .nol-teamrun-waiting-files {
+  flex: none;
   margin-inline-end: auto;
-}
-
-.nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-files {
-  margin-inline-end: 0;
 }
 
 .nol-teamrun-waiting-state[tabindex] {
@@ -117,11 +114,44 @@
   }
 }
 
+.nol-teamrun-waiting-foot:has(.failed) {
+  align-items: flex-start;
+}
+
+.nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-files,
 .nol-teamrun-waiting-state.failed {
-  order: -1;
-  margin-inline-end: auto;
+  padding-block-start: max(0px, (var(--nol-icon-button-target) - 1lh) / 2);
+}
+
+.nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-menu {
+  order: 1;
+}
+
+.nol-teamrun-waiting-state.failed {
   color: var(--nol-error);
   overflow-wrap: anywhere;
+  text-align: end;
+}
+
+@container (width < 40rem) {
+  .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot:has(.failed) {
+    display: grid;
+    grid-template: auto max(var(--nol-icon-button-target), var(--nol-button-height)) / minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-state.failed {
+    grid-area: 1 / 1;
+    max-width: none;
+  }
+
+  .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-menu {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-files {
+    grid-area: 2 / 1;
+  }
 }
 
 .nol-teamrun-waiting-menu {
@@ -130,6 +160,7 @@
 
 .nol-teamrun-waiting-row:hover .nol-teamrun-waiting-menu,
 .nol-teamrun-waiting-row:focus-within .nol-teamrun-waiting-menu,
+.nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-menu,
 .nol-teamrun-waiting-menu[aria-expanded="true"] {
   opacity: 1;
 }

@@ -19,7 +19,7 @@ interface IBox {
 
 const ACTION: string = "nol-window-row [data-nol-item=\"teamrun.chatPage\"]";
 const END_ACTIONS: string = "nol-window-row .nol-window-row-actions";
-const CONTROLS: string = "nol-window-row nol-window-controls";
+const AFTER_ACTIONS: string = "nol-window-row .nol-window-row-elevated, nol-window-row nol-window-controls";
 const SEARCH_FIELD: string = "nol-window-row .nol-window-row-search";
 const SEARCH_PANE: string = ".cdk-overlay-container .nol-search-pane";
 const OFFERED: string = "Open the chat's Browser page";
@@ -46,11 +46,11 @@ const expectAt = (actual: number, expected: number, what: string): void => {
 const rowEndOf = (page: Page): Promise<number> => page.evaluate(selector => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const row = document.querySelector("nol-window-row");
-  const controls = document.querySelector(selector);
+  const next = document.querySelector(selector);
   if (row === null)
     throw new Error("The window row isn't shown.");
-  return (controls === null ? row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight) : controls.getBoundingClientRect().left) / rem;
-}, CONTROLS);
+  return (next === null ? row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight) : next.getBoundingClientRect().left) / rem;
+}, AFTER_ACTIONS);
 
 const focusLookOf = (locator: Locator): Promise<string[]> => locator.evaluate((t, properties) => [getComputedStyle(t), getComputedStyle(t, "::before")]
   .flatMap(u => properties.map(v => u.getPropertyValue(v))), FOCUS_PROPERTIES);
@@ -131,7 +131,7 @@ test("the top bar's Browser button stands alone at the row's end, sized and focu
       expectAt(mine.right - mine.left, theirs.right - theirs.left, `${look.name}: the Browser button's width`);
       expectAt(mine.bottom - mine.top, theirs.bottom - theirs.top, `${look.name}: the Browser button's height`);
       expectAt(mine.top, theirs.top, `${look.name}: the Browser button's top`);
-      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end or its window controls`);
+      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end, its Administrator mark or its window controls`);
       const unfocused = await focusLookOf(action);
       await page.locator(SEARCH_FIELD).focus();
       await page.keyboard.press("Tab");
@@ -191,7 +191,7 @@ test("at 200% zoom the top bar's Browser button keeps its place at the row's end
       expectAt(mine.right - mine.left, theirs.right - theirs.left, `${look.name}: the Browser button's width`);
       expectAt(mine.bottom - mine.top, theirs.bottom - theirs.top, `${look.name}: the Browser button's height`);
       expectAt(mine.top, theirs.top, `${look.name}: the Browser button's top`);
-      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end or its window controls`);
+      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end, its Administrator mark or its window controls`);
       expect([mine.left >= -TOLERANCE_REM, mine.top >= -TOLERANCE_REM, mine.right <= shown.width + TOLERANCE_REM, mine.bottom <= shown.height + TOLERANCE_REM,
         shown.buttons.filter(t => overlaps(t, mine)).length], `${look.name}: the Browser button inside the window on all four edges, over only itself`).toEqual([true, true, true, true, 1]);
       await testInfo.attach(`top-bar-200-${look.name.replace(" ", "-")}`, { body: await page.screenshot(), contentType: "image/png" });

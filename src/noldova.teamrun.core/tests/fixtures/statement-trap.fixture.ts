@@ -11,13 +11,13 @@ import { type SqlConnection, type SqlQuery, SqlTransaction } from "@noldova/cont
 export class StatementTrap implements Disposable {
   public readonly statements: string[] = [];
   private readonly connection: SqlConnection;
-  private readonly replace: (statement: SqlQuery) => SqlQuery;
+  private readonly replace: (statement: SqlQuery, transaction: SqlTransaction | null) => SqlQuery;
   private readonly connectionExecute: SqlConnection["executeAsync"];
   private readonly connectionQuery: SqlConnection["queryAsync"];
   private readonly transactionExecute: SqlTransaction["executeAsync"];
   private readonly transactionQuery: SqlTransaction["queryAsync"];
 
-  public constructor(connection: SqlConnection, replace: (statement: SqlQuery) => SqlQuery = StatementTrap.keep) {
+  public constructor(connection: SqlConnection, replace: (statement: SqlQuery, transaction: SqlTransaction | null) => SqlQuery = StatementTrap.keep) {
     this.connection = connection;
     this.replace = replace;
     this.connectionExecute = connection.executeAsync;
@@ -29,13 +29,13 @@ export class StatementTrap implements Disposable {
     const connectionQuery = this.connectionQuery;
     const transactionExecute = this.transactionExecute;
     const transactionQuery = this.transactionQuery;
-    connection.executeAsync = async (statement: SqlQuery) => connectionExecute.call(connection, pass(statement));
-    connection.queryAsync = async (statement: SqlQuery) => connectionQuery.call(connection, pass(statement));
+    connection.executeAsync = async (statement: SqlQuery) => connectionExecute.call(connection, pass(statement, null));
+    connection.queryAsync = async (statement: SqlQuery) => connectionQuery.call(connection, pass(statement, null));
     SqlTransaction.prototype.executeAsync = async function (this: SqlTransaction, statement: SqlQuery) {
-      return transactionExecute.call(this, pass(statement));
+      return transactionExecute.call(this, pass(statement, this));
     };
     SqlTransaction.prototype.queryAsync = async function (this: SqlTransaction, statement: SqlQuery) {
-      return transactionQuery.call(this, pass(statement));
+      return transactionQuery.call(this, pass(statement, this));
     };
   }
 
@@ -54,9 +54,9 @@ export class StatementTrap implements Disposable {
     SqlTransaction.prototype.queryAsync = this.transactionQuery;
   }
 
-  private pass(statement: SqlQuery): SqlQuery {
+  private pass(statement: SqlQuery, transaction: SqlTransaction | null): SqlQuery {
     this.statements.push(statement.text);
-    return this.replace(statement);
+    return this.replace(statement, transaction);
   }
 
   private static keep(statement: SqlQuery): SqlQuery {

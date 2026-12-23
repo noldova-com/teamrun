@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingChange, SettingKey, type SettingScope } from "@noldova/desktop.protocol";
-import type { IModuleSettings } from "@noldova/desktop.runtime";
+import { ChangesNotSavedException, type IModuleSettings } from "@noldova/desktop.runtime";
 
 import { SettingDeclaration } from "./setting-declaration.fixture.js";
 
@@ -27,8 +27,11 @@ export class DeclaredSettings implements IModuleSettings {
 
   public readonly device: string;
   public readonly isDeviceKnown: boolean = true;
+  public saving: Promise<string | null> = Promise.resolve(null);
   private readonly declarations: ReadonlyMap<string, SettingDeclaration>;
   private readonly values: Map<string, JsonValue> = new Map();
+  private readonly saved: Map<string, JsonValue> = new Map();
+  private readonly saves: Map<string, Promise<string | null>> = new Map();
   private readonly listeners: Map<string, ((change: SettingChange) => void)[]> = new Map();
 
   public constructor(device: string = "device-1") {
@@ -55,8 +58,8 @@ export class DeclaredSettings implements IModuleSettings {
       throw new Error(`${name} takes ${declaration.minimum} to ${declaration.maximum}, not ${value}.`);
 
     this.values.set(this.keyOf(name, device), value);
-    for (const listener of this.listeners.get(name) ?? [])
-      listener(new SettingChange(new SettingKey(QualifiedName.parse(name), null, device), value, true));
+    this.save(name, device);
+    this.notify(name, device);
   }
 
   public writeFromWindow(name: string, value: JsonValue): void {
@@ -69,6 +72,7 @@ export class DeclaredSettings implements IModuleSettings {
 
   public reset(name: string, _scope: SettingScope | null = null, device: string | null = null): void {
     this.values.delete(this.keyOf(name, device));
+    this.save(name, device);
   }
 
   public onChanged(name: string, listener: (change: SettingChange) => void): void {
@@ -85,6 +89,41 @@ export class DeclaredSettings implements IModuleSettings {
 
   public removeScope(_scope: SettingScope): void {
     throw new Error("The fixture keeps no scopes.");
+  }
+
+  public async savedAsync(): Promise<void> {
+    for (const saving of [...this.saves.values()]) {
+      const failure = await saving;
+      if (!Object.isNull(failure))
+        throw new ChangesNotSavedException(failure);
+    }
+  }
+
+  private save(name: string, device: string | null): void {
+    const key = this.keyOf(name, device);
+    const value = this.values.get(key);
+    const ended = this.saving.then(failure => {
+      if (Object.isNull(failure))
+        DeclaredSettings.keep(this.saved, key, value);
+      else if (this.saves.get(key) === ended) {
+        DeclaredSettings.keep(this.values, key, this.saved.get(key));
+        this.notify(name, device);
+      }
+      return failure;
+    });
+    this.saves.set(key, ended);
+  }
+
+  private notify(name: string, device: string | null): void {
+    for (const listener of this.listeners.get(name) ?? [])
+      listener(new SettingChange(new SettingKey(QualifiedName.parse(name), null, device), this.read(name, null, device), this.values.has(this.keyOf(name, device))));
+  }
+
+  private static keep(values: Map<string, JsonValue>, key: string, value: JsonValue | undefined): void {
+    if (Object.isUndefined(value))
+      values.delete(key);
+    else
+      values.set(key, value);
   }
 
   private declare(name: string): SettingDeclaration {

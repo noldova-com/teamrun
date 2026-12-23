@@ -92,10 +92,10 @@ describe("WorkLines", () => {
     const before = work.expansionOf(entry);
     const seen = [true, false].map(() => {
       work.toggleEntry(entry, entries);
-      return [...Required.of(work.expansionOf(entry)).activity()];
+      return [[...Required.of(work.expansionOf(entry)).activity()], work.choices.opens("m1"), kept.get("m1")?.opensSteps(true)];
     });
 
-    expect([before, ...seen]).toEqual([null, [0], []]);
+    expect([before, ...seen]).toEqual([null, [[0], true, true], [[], false, false]]);
   });
 
   it("lists the messages steered into a line's message after its own entries", () => {
