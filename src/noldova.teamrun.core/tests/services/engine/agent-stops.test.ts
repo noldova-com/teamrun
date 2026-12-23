@@ -12,14 +12,16 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, QuestionAsk, Resources, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import {
   ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, type Chat, ChatIdParams, CommandStartParams, EventName,
-  Harness, type Message, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, QuestionAnswer, QuestionOption,
+  Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, QuestionAnswer, QuestionOption,
   RequestedSettings, SenderEnvironment, SubAgentStartParams, type Teammate, TeammateCreateParams, WaitingMessageAddParams, WaitingMessageEditParams,
   WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
+import { BoundedWait } from "../../fixtures/bounded-wait.fixture.js";
 import { CommitGap } from "../../fixtures/commit-gap.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
+import { HeldSave } from "../../fixtures/held-save.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
@@ -153,6 +155,145 @@ export class AgentStopsTests {
     Assert.areEqual("3,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Second in the queue"));
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes("First in the queue"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAMessageWaitingUntilResumeWhenItsSendNowFailsOrAnotherStopComesAsItIsSaved(isStoppedAgain: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.holdUntilAbort = true;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    const other = await AgentStopsTests.waitAsync(host, chat, "Other");
+    const chosen = new WaitingMessageIdParams(await AgentStopsTests.waitAsync(host, chat, "Chosen"));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+
+    if (isStoppedAgain) {
+      using held = new HeldSave(host.context.database.connection, "UPDATE waitingMessages");
+      const sending = host.engine.sendWaitingNowAsync(chosen);
+      await BoundedWait.endAsync(held.reached.promise);
+      await BoundedWait.endAsync(host.engine.stopAgentsAsync());
+      held.release();
+      await BoundedWait.endAsync(sending);
+    }
+    else {
+      using failed = new FailedCommit("UPDATE waitingMessages", () => undefined);
+      await Assert.throwsAsync(() => host.engine.sendWaitingNowAsync(chosen), Error);
+      Assert.isTrue(failed.isHit);
+    }
+    await host.engine.removeWaitingAsync(new WaitingMessageIdParams(other));
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Chosen", stopped);
+    Assert.areEqual("2,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Chosen"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAMessageAClientOutsideTheWindowEditsWaitingUntilResumeWhileItsSendNowIsSaved(isBeforeTheSave: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    host.adapter.holdUntilAbort = true;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    const other = await AgentStopsTests.waitAsync(host, chat, "Other");
+    const chosen = new WaitingMessageIdParams(await AgentStopsTests.waitAsync(host, chat, "Chosen"));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+    const replaced = new WaitingMessageEditParams(chosen.id,
+      new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+
+    if (isBeforeTheSave) {
+      const { connection } = host.context.database;
+      const { runInTransactionAsync } = connection;
+      connection.runInTransactionAsync = async work => {
+        connection.runInTransactionAsync = runInTransactionAsync;
+        await host.engine.editWaitingAsync(replaced, true);
+        return connection.runInTransactionAsync(work);
+      };
+      await BoundedWait.endAsync(host.engine.sendWaitingNowAsync(chosen));
+    }
+    else {
+      using held = new HeldSave(host.context.database.connection, "UPDATE waitingMessages");
+      const sending = host.engine.sendWaitingNowAsync(chosen);
+      await BoundedWait.endAsync(held.reached.promise);
+      await BoundedWait.endAsync(host.engine.editWaitingAsync(replaced, true));
+      held.release();
+      await BoundedWait.endAsync(sending);
+    }
+    await host.engine.removeWaitingAsync(new WaitingMessageIdParams(other));
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Replaced", stopped);
+    Assert.areEqual("2,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Replaced"));
+  }
+
+  @TestMethod
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async sendsAMessageNowOnceWhenAnotherClientsEditOfItFailsWhileTheSendIsSavedUnlessAnotherStopComes(isSavedFirst: boolean, isStoppedAgain: boolean)
+    : Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    await host.engine.stopAgentsAsync();
+    const chosen = new WaitingMessageIdParams(await AgentStopsTests.waitAsync(host, chat, "Chosen", true));
+    const replaced = new WaitingMessageEditParams(chosen.id,
+      new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const { connection } = host.context.database;
+    using held = new HeldSave(connection, "UPDATE waitingMessages");
+    const sending = host.engine.sendWaitingNowAsync(chosen);
+    await BoundedWait.endAsync(held.reached.promise);
+    const { runInTransactionAsync } = connection;
+    connection.runInTransactionAsync = async work => {
+      connection.runInTransactionAsync = runInTransactionAsync;
+      const refused = await Assert.throwsAsync(() => connection.runInTransactionAsync(async transaction => {
+        await work(transaction);
+        throw new RangeError("The disk is full.");
+      }), RangeError);
+      if (isSavedFirst) {
+        held.release();
+        await BoundedWait.endAsync(sending);
+      }
+      if (isStoppedAgain)
+        await BoundedWait.endAsync(host.engine.stopAgentsAsync());
+      throw refused;
+    };
+
+    await Assert.throwsAsync(() => BoundedWait.endAsync(host.engine.editWaitingAsync(replaced, true)), RangeError);
+    held.release();
+    await BoundedWait.endAsync(sending);
+    await host.adapter.requested(isStoppedAgain ? 0 : 1);
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(1);
+    await host.engine.waitForIdle();
+    const sent = (await AgentStopsTests.chatAsync(host, chat)).filter(t => t.author === MessageAuthor.User).map(t => t.details.at(0)?.text);
+
+    Assert.areEqual(isStoppedAgain ? "0,Chosen" : "1,", stopped);
+    Assert.areEqual("1,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
+    Assert.areEqual("Chosen", sent.join());
   }
 
   @TestMethod
@@ -398,6 +539,34 @@ export class AgentStopsTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsEachKindWhenTwoProviderTasksEndWhileAgentsAreStopped(bothAgents: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await AgentStopsTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    await host.engine.stopAgentsAsync();
+    const ids = ["first", "second"];
+    const wake = new TurnWake(null, null, false, null, false, false, ids, false, bothAgents ? ids : ["second"],
+      new Map([["second", "Search docs"], ["first", "Check links"]]));
+
+    Assert.isNull(await listener.onWakeAsync(wake));
+    const query = new SqlQuery("SELECT json_extract(json, '$.watchedIds[0]') AS id, json_extract(json, '$.kind') AS kind, "
+      + "json_extract(json, '$.view.kind') AS shown, json_extract(json, '$.view.name') AS name FROM chatWakes ORDER BY id");
+    const rows = await host.context.database.connection.queryAsync(query);
+    const kept = rows.map(t => [t.readString("id"), t.readString("kind"), t.readString("shown")].join());
+    Assert.areEqual(bothAgents ? "first,SubAgent,subAgent" : "first,Command,command", kept[0]);
+    Assert.areEqual("second,SubAgent,subAgent", kept[1]);
+    Assert.areEqual("Check links,Search docs", rows.map(t => t.readString("name")).join());
+    await host.engine.resumeAgentsAsync();
+    await host.until("both delivered wakes", async () => await AgentStopsTests.wakesAsync(host) === "Delivered,Delivered");
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
   public async keepsTheEndsOfAProvidersOwnTasksUntilResumeExceptThoseOfASubAgentItStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -510,7 +679,9 @@ export class AgentStopsTests {
   }
 
   @TestMethod
-  public async answersAMessageThePersonSendsWhileAgentsAreStoppedWithItsHandOffAndItsOwnLaterTurn(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async answersAMessageThePersonSendsWhileAgentsAreStoppedWithItsHandOffAndItsOwnLaterTurn(isSubAgent: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -530,7 +701,8 @@ export class AgentStopsTests {
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
-    const woken = [await listener?.onWakeAsync(new TurnWake(null, null, true)), await listener?.onWakeAsync(new TurnWake("task-1", "npm test"))];
+    const reason = isSubAgent ? TurnWake.subAgent("task-1", "Check tests") : new TurnWake("task-1", "npm test");
+    const woken = [await listener?.onWakeAsync(new TurnWake(null, null, true)), await listener?.onWakeAsync(reason)];
     await host.engine.waitForIdle();
     const held = [host.adapter.requests.length, await AgentStopsTests.noticesAsync(host, chat)].join();
     const statuses = (await AgentStopsTests.chatAsync(host, chat)).slice(2).map(t => t.status).join();
@@ -542,8 +714,8 @@ export class AgentStopsTests {
 
     Assert.areEqual("[null,null]", JSON.stringify(woken));
     Assert.areEqual("Completed,Completed,Completed", statuses);
-    Assert.areEqual("3,Command npm test", held);
-    Assert.isTrue(prompts.includes('"npm test" (task-1) ended while agents were stopped.'), prompts);
+    Assert.areEqual(isSubAgent ? "3,SubAgent Check tests" : "3,Command npm test", held);
+    Assert.isTrue(prompts.includes(`"${reason.command}" (task-1) ended while agents were stopped.`), prompts);
     Assert.isTrue(prompts.includes("Waited"), prompts);
     Assert.areEqual("Delivered", await AgentStopsTests.wakesAsync(host));
   }

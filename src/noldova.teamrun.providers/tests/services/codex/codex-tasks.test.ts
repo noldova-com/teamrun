@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { TurnOutcome, TurnRequest, type TurnResult, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, RequestedSettings } from "@noldova/teamrun.protocol";
-import { type CodexAdapter, Resources } from "@noldova/teamrun.providers";
+import { AppServerException, type CodexAdapter, CodexTasks, Resources } from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
@@ -716,6 +716,19 @@ export class CodexTasksTests {
     finally { await adapter.shutdown(); }
 
     Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status])));
+  }
+
+  @TestMethod
+  public async asksForNoFurtherPageOnceTheListNoLongerMattersAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "broken" });
+    await client.start();
+    const tasks = new CodexTasks(client, "thread-1", new RecordingTurnListener(), 5_000, () => Promise.resolve());
+
+    const listed = await tasks.readListedAsync(AbortSignal.abort());
+
+    Assert.areEqual(0, listed?.size);
+    await Assert.throwsAsync(() => tasks.readListedAsync(new AbortController().signal), AppServerException);
   }
 
   @TestMethod

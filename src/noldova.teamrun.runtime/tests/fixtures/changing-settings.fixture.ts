@@ -48,6 +48,10 @@ export class ChangingSettings implements IModuleSettings {
     ChangingSettings.unused("removeScope");
   }
 
+  public savedAsync(): Promise<void> {
+    return ChangingSettings.unused("savedAsync");
+  }
+
   private static unused(member: string): never {
     throw new Error(`The fake settings only read, so nothing calls their ${member}.`);
   }
