@@ -433,7 +433,7 @@ describe("ConversationComponent", () => {
         expect(card?.width).toBeLessThan(column);
     });
 
-    it.each([1_400, 600])("ends each waiting bubble and its Waiting at the reply column's end, and starts a file count at the message box's, %d px wide",
+    it.each([1_400, 700, 560, 544, 543, 478, 400, 320])("ends sent and waiting messages, Waiting and a failed one's menu at the message box's end, and starts a file count at its start, %d px wide",
       async width => {
         element().style.width = `${width}px`;
         shown.set(true);
@@ -442,22 +442,47 @@ describe("ConversationComponent", () => {
         context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
           new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1", [file]),
             SampleData.timestamp),
-          new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
+          new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp),
+          new WaitingMessage("w3", MessageDelivery.Queue, new MessageSendParams("c1", "and the map", SampleData.provenance.requested, "a1"), SampleData.timestamp,
+            "The message was stopped before it was sent.")
         ]).toJson());
-        await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
+        await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(3));
         await settle();
         const end = WaitingListEdges.replyColumnEndOf(element());
         const start = WaitingListEdges.startsOf(element(), ".nol-teamrun-composer-card");
         const ends = [...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-bubble .nol-message-content"),
-          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-state")];
+          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-state:not(.failed)"),
+          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-row:has(.failed) .nol-teamrun-waiting-menu"),
+          ...WaitingListEdges.endsOf(element(), ".history .nol-message-bubble .nol-message-content"),
+          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-composer-card")];
         const starts = WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-files");
 
         for (const edge of ends)
           AppearanceFixture.expectPixels(edge, end);
         for (const edge of starts)
           AppearanceFixture.expectPixels(edge, start[0] ?? Number.NaN);
-        expect([ends.length, starts.length, start.length]).toEqual([4, 1, 1]);
+        expect([ends.length, starts.length, start.length]).toEqual([8, 1, 1]);
       });
+
+    it("starts the message box at the avatar below 34 rem and at the text from 34 rem up, and ends it with the messages at both", async () => {
+      shown.set(true);
+      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+      const only = (edges: readonly number[]): number => {
+        expect(edges).toHaveLength(1);
+        return edges[0] ?? Number.NaN;
+      };
+      const card = ".nol-teamrun-composer-card";
+      const sent = ".history .nol-message-bubble .nol-message-content";
+
+      for (const width of ["33.9rem", "34rem", "33.9rem"]) {
+        element().style.width = width;
+        await settle();
+        const avatar = only(WaitingListEdges.startsOf(element(), ".history .nol-avatar"));
+        AppearanceFixture.expectPixels(only(WaitingListEdges.startsOf(element(), card)), width === "34rem" ? WaitingListEdges.replyTextStartOf(element()) : avatar);
+        AppearanceFixture.expectPixels(only(WaitingListEdges.endsOf(element(), card)), WaitingListEdges.replyColumnEndOf(element()));
+        AppearanceFixture.expectPixels(only(WaitingListEdges.endsOf(element(), sent)), WaitingListEdges.replyColumnEndOf(element()));
+      }
+    });
   });
 
   it("shows its conversation while its tab is open, even while another document covers it, and no longer once the tab closes", async () => {

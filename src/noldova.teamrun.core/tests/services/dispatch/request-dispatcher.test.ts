@@ -2830,6 +2830,80 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async answersARevokeOnlyOnceItIsSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const save = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope("c1", null),
+      new Date("2026-10-29T10:00:00.000Z"))];
+    host.rememberedGrants.saveAsync = () => save.promise;
+
+    const revoking = host.dispatcher.dispatch(new Request("r1", MethodName.ComputerUseGrantRevoke, new ComputerUseGrantIdParams("g1").toJson())).then(t => {
+      steps.push("answered");
+      return t;
+    });
+    await host.until("the revoke", () => host.rememberedGrants.revoked.length === 1);
+    await new Promise(resolve => setImmediate(resolve));
+    steps.push("saved");
+    save.resolve();
+    const answer = await revoking;
+
+    Assert.areEqual("saved,answered", steps.join(","));
+    Assert.isFalse(answer.hasErrors);
+  }
+
+  @TestMethod
+  public async tellsOfADeletedChatAndReleasesItsFolderWhileItsRevokedGrantsAreSavedAndAnswersOnceTheyAre(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const engine = RecordingEngine.of(host);
+    const log = new RecordingLog();
+    const dispatcher = RequestDispatcherTests.cleaningDispatcher(host, engine, log);
+    const chat = await host.createChatAsync();
+    const save = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null),
+      new Date("2026-10-29T10:00:00.000Z"))];
+    host.rememberedGrants.saveAsync = () => save.promise;
+
+    const deleting = dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson())).then(t => {
+      steps.push("answered");
+      return t;
+    });
+    await host.until("the revoke", () => host.rememberedGrants.revoked.length === 1);
+    await new Promise(resolve => setImmediate(resolve));
+    const whileSaving = [host.rememberedGrants.grants.length, host.listener.count(EventName.ChatDeleted), engine.released.length];
+    steps.push("saved");
+    save.resolve();
+    const deletion = await deleting;
+
+    Assert.areEqual("0,1,1", whileSaving.join(","));
+    Assert.areEqual("saved,answered", steps.join(","));
+    Assert.isFalse(deletion.hasErrors);
+    Assert.areEqual("", log.lines.join(" | "));
+  }
+
+  @TestMethod
+  public async deletesAChatAndLogsTheFailureWhenTheWaitForItsRevokedGrantsFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const engine = RecordingEngine.of(host);
+    const log = new RecordingLog();
+    const dispatcher = RequestDispatcherTests.cleaningDispatcher(host, engine, log);
+    const chat = await host.createChatAsync();
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null),
+      new Date("2026-10-29T10:00:00.000Z"))];
+    host.rememberedGrants.saveAsync = () => Promise.reject(new RangeError("The wait failed."));
+
+    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
+
+    Assert.isFalse(deletion.hasErrors);
+    Assert.isNull(await host.chats.findAsync(chat.id));
+    Assert.areEqual(0, host.rememberedGrants.grants.length);
+    Assert.areEqual(1, host.listener.count(EventName.ChatDeleted));
+    Assert.areEqual(chat.id, engine.released.join(","));
+    Assert.areEqual(Resources.formatDeleteCleanupFailed("RangeError"), log.lines.join(" | "));
+  }
+
+  @TestMethod
   public async stopsTheRunningTasksOfATeammateRemovedFromAChatThroughItsProviderAndLeavesItsOtherChatsAndOtherTeammates(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, other, ada, stopped } = await RequestDispatcherTests.teamWithTasks(host);

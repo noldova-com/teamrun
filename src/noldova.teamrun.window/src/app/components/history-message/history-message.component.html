@@ -6,6 +6,12 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
+@for (earlier of earlierSections(); track earlier.end?.id) {
+  <nol-teamrun-history-message class="earlier-section" [message]="earlier.reply" [section]="earlier" [sectionFolds]="nameFolds()"
+    [joinedGroup]="$first ? groupBeforeSteer() : null" [class.after-work]="$first && rows()?.work.isAfterRun(sourceMessage())" [isReaderAtEnd]="isReaderAtEnd()"
+    [flashedSteerId]="flashedSteerId()" [revealsStep]="targetStep()" [revealsPlan]="revealsPlan()"
+    [flashStart]="flashedSteerId() !== null || targetStep() !== null || revealsPlan() ? flashStart() : null" />
+}
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="hasFooter() || holdsToolsOnly() || endsPart()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
   [nolVirtualRowEnd]="rowEnd()"
   [timeFormat]="clockTime" [timeTooltipSide]="timeTooltipSide()" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
@@ -14,7 +20,7 @@ LICENSE file in the root directory of this source tree.
   (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
   [shellRunOutputs]="bodyRunOutputs()" [shellRunStates]="bodyRunStates()">
   <ng-template nolShellRunOutput let-block>
-    <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="resources.runBodySite" [block]="block" />
+    <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="bodySite()" [block]="block" />
   </ng-template>
   @if (senderChat(); as chat) {
     <button type="button" nolMessageHeader class="sender-place sent-chat" [nolTooltip]="resources.formatOpenSenderChat(chat.title)" [nolTooltipSide]="below"
@@ -70,7 +76,8 @@ LICENSE file in the root directory of this source tree.
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }
   @if (hasRunningWork()) {
-    <nol-teamrun-running-work nolMessageHeader nolTeamrunRowStart class="nol-teamrun-running-tasks" [replies]="workingMembers()" />
+    <nol-teamrun-running-work nolMessageHeader nolTeamrunRowStart class="nol-teamrun-running-tasks"
+      [replies]="workingMembers()" [section]="currentPart()" [joinedStart]="joinedStart()" />
   }
   @if (footerLabelled(); as labelled) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" nolTeamrunStatsWidth [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
@@ -233,7 +240,7 @@ LICENSE file in the root directory of this source tree.
           </button>
         }
         @if (isRunOpen(segment.key)) {
-          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
+          <nol-teamrun-activity-block [message]="callSource()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
             [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
@@ -307,7 +314,7 @@ LICENSE file in the root directory of this source tree.
     @if (planSegment(); as segment) {
       <ng-template [nolMessageSlot]="planSlotOf(segment.key)">
         @if (areSlotsShown()) {
-          <nol-teamrun-plan-card class="reply-plan" [plan]="plan" [open]="isPlanOpen()" [revealStart]="revealsPlan() ? flashStart() : null" [revealRow]="message().sequence" [mentions]="mentions()"
+          <nol-teamrun-plan-card class="reply-plan" [plan]="plan" [open]="isPlanOpen()" [revealStart]="ownsPlanFocus() ? flashStart() : null" [revealRow]="message().sequence" [mentions]="mentions()"
             [fileLinks]="true" [shellRuns]="runsShell()" (toggled)="togglePlan()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
             [shellRunOutputs]="planRunOutputs()" [shellRunStates]="planRunStates()" [terminalOwner]="terminalOwner()" [messageId]="message().id" (shellRun)="runShell($event, resources.runPlanSite)" [approvable]="awaitsPlanApproval()" [approving]="approvingPlan()" (approve)="approvePlan()" />
         }

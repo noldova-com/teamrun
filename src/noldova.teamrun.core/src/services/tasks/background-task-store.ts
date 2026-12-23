@@ -9,7 +9,8 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { BackgroundTask, BackgroundTaskStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, ErrorCode } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../../interfaces/i-log.js";
 import { Resources } from "../../resources.js";
@@ -62,6 +63,7 @@ export class BackgroundTaskStore {
     }
     catch (error) {
       this.log?.write(Resources.formatBackgroundTasksNotDeleted(Resources.formatFailureKind(error)));
+      throw new ServiceException(ErrorCode.Internal, Resources.formatFinishedTasksNotDeleted(Resources.messageOf(error)), [], { cause: error });
     }
   }
 }

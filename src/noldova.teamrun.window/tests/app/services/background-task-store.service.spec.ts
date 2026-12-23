@@ -367,6 +367,51 @@ describe("BackgroundTaskStoreService", () => {
       .toEqual([["t2", "t5"], 2, new BackgroundTaskClearParams("c1", at).toJson()]);
   });
 
+  it("drops a refused clear's error once another window cleared its tasks, and keeps it while only older ones are gone", async () => {
+    const newer = new BackgroundTask("t5", "c1", "r1", "codex", "npm run build", BackgroundTaskStatus.Completed, 0, at, SampleData.touchedAt, null);
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, newer, done])).fail(MethodName.BackgroundTaskClearFinished, "Not cleared");
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    await tasks.clearFinished("c1", SampleData.touchedAt);
+
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", at, 1).toJson());
+    const older = [tasks.clearErrors().has("c1"), tasks.tasksOf("c1").map(t => t.id)];
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", SampleData.touchedAt, 1).toJson());
+
+    expect([older, tasks.clearErrors().has("c1"), tasks.tasksOf("c1").map(t => t.id)]).toEqual([[true, ["t2", "t5"]], false, ["t2"]]);
+  });
+
+  it("shows no error for a clear refused after another window cleared its tasks", async () => {
+    const clears = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, done])).answer(MethodName.BackgroundTaskClearFinished, () => clears.next());
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(2));
+
+    const clearing = tasks.clearFinished("c1", at);
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", at, 1).toJson());
+    clears.reject(0, "Not cleared");
+    await clearing;
+
+    expect([tasks.clearErrors().has("c1"), tasks.clearing().has("c1"), tasks.tasksOf("c1").map(t => t.id)]).toEqual([false, false, ["t2"]]);
+  });
+
+  it("drops a refused clear's error once a new reading of the chat lists its tasks no more, and keeps it while it does", async () => {
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, done])).fail(MethodName.BackgroundTaskClearFinished, "Not cleared");
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(2));
+    await tasks.clearFinished("c1", at);
+
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, agent, done]));
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    const still = tasks.clearErrors().has("c1");
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(1));
+
+    expect([still, tasks.clearErrors().has("c1")]).toEqual([true, false]);
+  });
+
   it("keeps the older tasks it held when it reads a chat again, as many as the chat still has, and goes on after the last of them", async () => {
     const held = Array.from({ length: 5 }, (_, i) => new BackgroundTask(`h${i}`, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null));
     context.answer(MethodName.BackgroundTaskList, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId)

@@ -109,7 +109,9 @@ describe("HistoryComponent with a message sent into the second reply under a nam
     await feed.openAsync();
 
     await Wait.until(() => {
-      expect(feed.all(".nol-message-header").filter(t => t.checkVisibility() && !t.closest(".from-person")).length).toBe(2);
+      const headers = feed.all(".nol-message-header").filter(t => t.checkVisibility() && !t.closest(".from-person"));
+      const box = feed.all(".steered-message .nol-message-content").find(t => t.textContent.trim() === "Steered.")?.getBoundingClientRect();
+      expect(headers.map(t => t.getBoundingClientRect().top >= (box?.bottom ?? Number.NaN))).toEqual([false, false, true]);
       expect(spaceAbove(above, "Ordinary.")).toBeGreaterThan(20);
       expect(spaceAbove(above, "Steered.")).toBeCloseTo(spaceAbove(above, "Ordinary."), 0);
     });

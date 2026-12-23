@@ -16,13 +16,13 @@ export class ReplyGroups {
   private readonly heldAt: (sequence: number) => Message | null;
   private readonly revision: Signal<unknown>;
   private readonly isHidden: (message: Message) => boolean;
-  private readonly keepsName: (before: Message, message: Message) => boolean;
+  private readonly keepsName: (before: Message, message: Message, beforeSteer: boolean) => boolean;
   private readonly isQuiet: (message: Message) => boolean;
   private readonly linked: Map<string, boolean> = new Map();
   private seen: unknown = null;
 
   public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<unknown>, isHidden: (message: Message) => boolean,
-    keepsName: (before: Message, message: Message) => boolean, isQuiet: (message: Message) => boolean) {
+    keepsName: (before: Message, message: Message, beforeSteer: boolean) => boolean, isQuiet: (message: Message) => boolean) {
     this.heldAt = heldAt;
     this.revision = revision;
     this.isHidden = isHidden;
@@ -30,14 +30,14 @@ export class ReplyGroups {
     this.isQuiet = isQuiet;
   }
 
-  public continues(message: Message): boolean {
+  public continues(message: Message, beforeSteer: boolean = false): boolean {
     const before = this.isLinked(message) ? this.shownBefore(message.sequence, null) : null;
-    return !Object.isNull(before) && !this.keepsName(before, message);
+    return !Object.isNull(before) && !this.keepsName(before, message, beforeSteer);
   }
 
-  public earlierOf(message: Message): Message | null {
+  public earlierOf(message: Message, beforeSteer: boolean = false): Message | null {
     this.revision();
-    return this.continues(message) ? this.shownBefore(message.sequence, null) : null;
+    return this.continues(message, beforeSteer) ? this.shownBefore(message.sequence, null) : null;
   }
 
   public followersOf(message: Message): readonly Message[] {

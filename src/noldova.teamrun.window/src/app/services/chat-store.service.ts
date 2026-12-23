@@ -1714,11 +1714,16 @@ export class ChatStoreService {
     if (Object.isNull(conversationId))
       return false;
 
+    let replies: readonly Message[] = [];
     this.takenBack.delete(conversationId);
     const succeeded = await this.perform(async () => {
-      await this.sendThrough(MethodName.MessageSend,
-        ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson());
+      replies = (await this.sendThrough(MethodName.MessageSend,
+        ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson())).replies;
     }, (message, error) => this.notSent(conversationId, message, error), conversationId);
+    if (succeeded && this.takenBack.delete(conversationId))
+      await this.perform(async () => {
+        await Promise.all(replies.map(t => this.stopReply(t.id)));
+      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
     if (succeeded && mentionedTeammateIds.length > 0)
@@ -1911,7 +1916,7 @@ export class ChatStoreService {
       return this.takeBack(conversationId);
     const running = this.runningRepliesOf(conversationId).map(t => t.id);
     if (running.length === 0 && this.slowQueuesSignal().has(conversationId))
-      return this.stop(conversationId, this.openRepliesOf(conversationId).length > 0);
+      return this.stop(conversationId, true);
     if (this.isStopping(conversationId) || running.length === 0)
       return false;
     this.stoppingSignal.update(t => new Map([...t, [conversationId, running]]));
@@ -1929,7 +1934,7 @@ export class ChatStoreService {
       return false;
     this.takingBackSignal.update(t => new Set([...t, conversationId]));
     this.takenBack.add(conversationId);
-    const params = new ChatCancelParams(conversationId, this.openRepliesOf(conversationId).length > 0);
+    const params = new ChatCancelParams(conversationId, true);
     try {
       const isAsked = await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(() => this.cancelChat(params),
         () => Promise.resolve())), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
@@ -3564,8 +3569,11 @@ export class ChatStoreService {
   }
 
   private opensSteps(message: Message): boolean {
-    return this.messageIndexes.get(message.chatId)?.find(message.id)?.controls?.opensSteps(ChatDetails.openFailedSteps()) === true
-      || this.sourceChoices.get(message.chatId)?.opens(message.id) === true;
+    const index = this.messageIndexes.get(message.chatId);
+    const choices = this.sourceChoices.get(message.chatId);
+    const opened = (id: string): boolean => index?.find(id)?.controls?.opensSteps(ChatDetails.openFailedSteps()) === true
+      || choices?.opens(id) === true;
+    return opened(message.id) || this.steersSignal().some(t => FormatterService.steeredIntoOf(t) === message.id && opened(t.id));
   }
 
   private windowOf(conversationId: string | null): ConversationWindow | null {

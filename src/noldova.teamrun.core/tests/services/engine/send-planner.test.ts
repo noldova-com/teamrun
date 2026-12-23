@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, DefaultTeammate,
+import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, type ChatStoppedReply, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
   MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams,
   ProviderEnabledParams, ProviderIdParams,
@@ -461,7 +461,7 @@ export class SendPlannerTests {
     const dana = Listed.at(team, 2);
     const bobHeld = Promise.withResolvers<void>();
     host.adapter.holdTurn = request => request === host.adapter.requests[0] ? bobHeld.promise : Promise.resolve();
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = () => {
       if (host.adapter.requests.length === 2 && crossed.length === 0)
@@ -485,7 +485,7 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(MessageStatus.Cancelled, (await SendPlannerTests.messageAsync(host, carolReply.id)).status);
-    Assert.areEqual(`${Listed.at(started.replies, 0).id},${carolReply.id}|`, `${before.map(t => t.id).join(",")}|${after.map(t => t.id).join(",")}`);
+    Assert.areEqual(`${Listed.at(started.replies, 0).id},${carolReply.id}|`, `${before.map(t => t.reply.id).join(",")}|${after.map(t => t.reply.id).join(",")}`);
   }
 
   @TestMethod

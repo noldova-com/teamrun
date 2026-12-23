@@ -422,7 +422,7 @@ export class HistoryComponent implements IRowReveal {
     const headers = new MessageHeaders(this.store, this.formatter, this.tasks);
     const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
       || !Object.isNull(this.replyBefore(t)),
-      (before, t) => rows.leavesLine(t) || headers.keepsName(before, t), t => rows.work.isOnReplyAbove(t));
+      (before, t, beforeSteer) => rows.leavesLine(t) || headers.keepsName(before, t, beforeSteer), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);
     const headerGroups = new HeaderGroups(rows, groups, headers, this.formatter, this.isHidden);
     this.headerGroups.set(headerGroups);

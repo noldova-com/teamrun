@@ -3904,7 +3904,11 @@ export class Resources {
   }
 
   public static formatBackgroundTasksNotDeleted(reason: string): string {
-    return `A chat's cleared background tasks couldn't be deleted, so they return after a restart: ${reason}`;
+    return `A chat's finished background tasks couldn't be deleted, so they stay listed: ${reason}`;
+  }
+
+  public static formatFinishedTasksNotDeleted(reason: string): string {
+    return `The finished tasks couldn't be deleted, so they're still listed: ${reason}`;
   }
 
   public static formatWakeNotStarted(reason: string): string {
@@ -4136,7 +4140,7 @@ export class Resources {
   }
 
   public static formatNoReplyInProgress(chatId: string): string {
-    return `The chat "${chatId}" has no reply in progress.`;
+    return `No reply or helper was working in the chat "${chatId}".`;
   }
 
   public static formatUnreadReplyInProgress(chatTitle: string): string {
