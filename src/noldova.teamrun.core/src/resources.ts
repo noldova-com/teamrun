@@ -2099,7 +2099,7 @@ export class Resources {
   public static readonly scratchInUse: string = "A reply is using this chat's scratch folder. Wait for it to end or stop it, then try again.";
   public static readonly scratchTrashUnavailable: string = "This app can't move files to the Trash.";
   public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
-  public static readonly scratchReadsAtOnce: number = 8;
+  public static readonly scratchReadsAtOnce: number = 256;
   public static readonly scratchSizeKeptTime: number = 60_000;
   public static readonly scratchStuckTime: number = 30_000;
   public static readonly scratchCountStuck: string = "Counting a folder stopped, since its disk didn't answer for 30 seconds.";

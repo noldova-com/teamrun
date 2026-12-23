@@ -142,7 +142,7 @@ export class ScratchMeterTests {
   @TestMethod
   public async handsOverAFoldersNamesAFewAtATimeAndPassesOnWhatTheTakerThrows(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    for (let index = 0; index < 20; index++)
+    for (let index = 0; index < 600; index++)
       writeFileSync(join(directory.path, `${index}.txt`), String.empty);
     const counts: number[] = [];
     const takeAsync = (names: readonly string[]): Promise<void> => {
@@ -153,7 +153,7 @@ export class ScratchMeterTests {
     await ScratchMeter.readNamesAsync(directory.path, takeAsync);
     await ScratchMeter.readNamesAsync(join(directory.path, "gone"), takeAsync);
 
-    Assert.areEqual("8,8,4", counts.join());
+    Assert.areEqual("256,256,88", counts.join());
     await Assert.throwsAsync(() => ScratchMeter.readNamesAsync(directory.path, () => Promise.reject(new RangeError("taker"))), RangeError);
   }
 

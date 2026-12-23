@@ -7112,7 +7112,7 @@ export declare class Resources {
    */
   public static readonly scratchNameInvalid: string;
   /**
-   * How many items of a scratch folder are read at a time: 8.
+   * How many items of a scratch folder are read at a time: 256.
    */
   public static readonly scratchReadsAtOnce: number;
   /**
