@@ -20,6 +20,7 @@ import { SharedMcpLauncher } from "@noldova/teamrun.providers";
 
 import { FakeLauncherHost } from "../../fixtures/fake-launcher-host.fixture.js";
 import { LaunchRecorder } from "../../fixtures/launch-recorder.fixture.js";
+import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -36,8 +37,6 @@ export class SharedMcpLauncherTests {
   private static readonly EXITED: string = "4321\nexited\n";
   private static readonly SELF_LISTED: string = "$self = ";
   private static readonly MODULES: string = "modules ";
-  private static readonly UNBOUNDED: number = Number.POSITIVE_INFINITY;
-  private static readonly ENDING: number = 30_000;
   private static readonly END_LOOP: string = "foreach ($process in $ending)";
   private static readonly CIM_SESSION: string = "$cim = ";
   private static readonly LEAVING_SCRIPT: string = "const child = require(\"node:child_process\").spawn(process.execPath, [\"-e\", process.argv[2]], "
@@ -50,7 +49,7 @@ export class SharedMcpLauncherTests {
     + "require(\"node:fs\").writeFileSync(process.argv[1], String(child.pid)); setInterval(() => undefined, 1000)";
   private static readonly LAUNCHER_SCRIPT: string = "const [file, keep, server] = process.argv.slice(1); const { spawn } = require(\"node:child_process\"); "
     + "const watch = spawn(process.execPath, [\"-e\", keep], { stdio: \"ignore\", detached: true }); "
-    + "const child = spawn(process.execPath, [\"-e\", server, `${file}.server`, keep], { stdio: \"ignore\" }); "
+    + "const child = spawn(process.execPath, [\"-e\", server, `${file}.server`, keep], { stdio: [\"ignore\", \"ignore\", \"inherit\"] }); child.once(\"exit\", t => process.exit(t ?? 1)); "
     + "require(\"node:fs\").writeFileSync(file, `${watch.pid} ${child.pid}${String.fromCharCode(10)}`); setInterval(() => undefined, 1000)";
 
   @TestMethod
@@ -356,9 +355,10 @@ export class SharedMcpLauncherTests {
     using directory = new TemporaryDirectory();
     const ids = directory.resolve("ids.txt");
     const launcher = spawn(process.execPath, ["-e", SharedMcpLauncherTests.LAUNCHER_SCRIPT, ids, SharedMcpLauncherTests.KEEP_SCRIPT, SharedMcpLauncherTests.SERVER_SCRIPT],
-      { stdio: "ignore", windowsHide: true });
-    await Wait.until(() => existsSync(ids) && readFileSync(ids, "utf8").endsWith("\n"), "The launcher did not write its process ids.", SharedMcpLauncherTests.UNBOUNDED);
-    await Wait.until(() => existsSync(`${ids}.server`) && readFileSync(`${ids}.server`, "utf8").length > 0, "The server did not write its process ids.", SharedMcpLauncherTests.UNBOUNDED);
+      { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    const program = new RealProgram(launcher);
+    await program.untilAsync(() => existsSync(ids) && readFileSync(ids, "utf8").endsWith("\n"), "The launcher did not write its process ids.");
+    await program.untilAsync(() => existsSync(`${ids}.server`) && readFileSync(`${ids}.server`, "utf8").length > 0, "The server did not write its process ids.");
     const [watchId = 0, serverId = 0] = readFileSync(ids, "utf8").trimEnd().split(" ").map(Number);
     const [watch, server, startedByServer] = await Promise.all([watchId, serverId, Number(readFileSync(`${ids}.server`, "utf8"))].map(t => ProcessIdentity.readAsync(t)));
     const died = once(launcher, "exit");
@@ -372,8 +372,8 @@ export class SharedMcpLauncherTests {
       const running = new SharedMcpLauncher("win32", { ...process.env }, "node", "launch.js", host).runAsync(true, ["--watch"]);
       host.stdin.end();
       await running;
-      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(server), "The server process still ran.", SharedMcpLauncherTests.ENDING);
-      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(startedByServer), "The process the server started still ran.", SharedMcpLauncherTests.ENDING);
+      await Wait.reachAsync(async () => !await SharedMcpLauncherTests.holdsAsync(server), "The server process still ran.");
+      await Wait.reachAsync(async () => !await SharedMcpLauncherTests.holdsAsync(startedByServer), "The process the server started still ran.");
 
       Assert.isTrue(await SharedMcpLauncherTests.holdsAsync(watch));
     }
@@ -574,7 +574,7 @@ export class SharedMcpLauncherTests {
 
       const answer = spawnSync(String(powershell?.command), ["-NoProfile", "-NonInteractive", "-Command",
         `${script}; [Console]::Out.Write('${SharedMcpLauncherTests.MODULES}' + @(Get-Module).Count)`], { encoding: "utf8" });
-      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(child), "The exited server's child still ran.", SharedMcpLauncherTests.ENDING);
+      await Wait.reachAsync(async () => !await SharedMcpLauncherTests.holdsAsync(child), "The exited server's child still ran.");
 
       Assert.areEqual(JSON.stringify([0, true, 0, `${SharedMcpLauncherTests.MODULES}0`]), JSON.stringify([server.status, kept, answer.status, answer.stdout.trim()]));
     }

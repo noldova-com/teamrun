@@ -10,6 +10,7 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { RealProgram } from "./real-program.fixture.js";
 import { TestProgram } from "./test-program.fixture.js";
 
 export type FakeTaskTreeMode = "follow" | "sequence" | "stay";
@@ -18,6 +19,11 @@ export class FakeTaskTree {
   public static start(pidFile: string, depth: number, mode: FakeTaskTreeMode = "follow", outlivesOnWindows: boolean = false): ChildProcess {
     return spawn(process.execPath, [fileURLToPath(import.meta.url), pidFile, String(depth), mode],
       { cwd: fileURLToPath(new URL(".", import.meta.url)), stdio: "ignore", detached: outlivesOnWindows && process.platform === "win32" });
+  }
+
+  public static watch(pidFile: string, depth: number, mode: FakeTaskTreeMode = "follow"): RealProgram {
+    return new RealProgram(spawn(process.execPath, [fileURLToPath(import.meta.url), pidFile, String(depth), mode],
+      { cwd: fileURLToPath(new URL(".", import.meta.url)), stdio: ["ignore", "ignore", "pipe"] }));
   }
 
   public static read(pidFile: string): number[] {

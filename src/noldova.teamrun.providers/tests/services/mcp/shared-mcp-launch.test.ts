@@ -16,6 +16,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SharedMcpLaunch, SharedMcpLauncher } from "@noldova/teamrun.providers";
 
+import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -32,8 +33,6 @@ export class SharedMcpLaunchTests {
     + "setInterval(() => undefined, 1000);\n";
   private static readonly ARGUMENTS: readonly string[] = ["a b", "x&y", "say \"hi\"", "a\"b", "&echo injected", "50%", "%PATH%", "a^b", "(paren)", "<in>|out",
     "back\\"];
-  private static readonly END_DEADLINE: number = 28_000;
-  private static readonly POLL: number = 50;
 
   @TestMethod
   public startsTheLauncherWithTeamRunsRuntimeAsNodeAndPutsNoValueInItsArguments(): void {
@@ -131,7 +130,6 @@ export class SharedMcpLaunchTests {
 
   @TestMethod
   public async endsTheServerAndWhatItStartedWhenTheLauncherIsEndedWithoutWarning(): Promise<void> {
-    const deadline = Date.now() + SharedMcpLaunchTests.END_DEADLINE;
     using directory = new TemporaryDirectory();
     const windows = process.platform === SharedMcpLaunchTests.WINDOWS;
     const probe = SharedMcpLaunchTests.write(directory, "staying.mjs", SharedMcpLaunchTests.STAYING_PROBE);
@@ -139,34 +137,37 @@ export class SharedMcpLaunchTests {
     const command = windows ? [SharedMcpLaunchTests.write(directory, "staying.cmd", `@"${process.execPath}" "${probe}" %*\r\n`), pidFile]
       : [process.execPath, probe, pidFile];
     const launcher = SharedMcpLaunchTests.launch(command, [], {});
+    const program = new RealProgram(launcher);
     let errors = "";
     launcher.stderr?.on("data", (chunk: Buffer) => errors += chunk.toString());
     const ended = new Promise<void>(resolve => launcher.once("exit", () => resolve()));
 
-    await Wait.until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").length > 0, "The server did not write its process id.");
+    await program.untilAsync(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").length > 0, "The server did not write its process id.");
     const serverId = Number(readFileSync(pidFile, "utf8"));
     launcher.kill("SIGKILL");
     await ended;
 
-    Assert.isTrue(await SharedMcpLaunchTests.endsAsync(serverId, deadline), `The server still ran; the launcher's errors: "${errors}"`);
+    await Wait.reachAsync(() => !SharedMcpLaunchTests.runs(serverId), () => `The server still ran; the launcher's errors: "${errors}"`);
+    Assert.isFalse(SharedMcpLaunchTests.runs(serverId));
   }
 
   @TestMethod
   public async passesSigtermToTheServerAndExitsWithItsSignalOutsideWindows(): Promise<void> {
     if (process.platform === SharedMcpLaunchTests.WINDOWS)
       return;
-    const deadline = Date.now() + SharedMcpLaunchTests.END_DEADLINE;
     using directory = new TemporaryDirectory();
     const probe = SharedMcpLaunchTests.write(directory, "ending.mjs", SharedMcpLaunchTests.ENDING_PROBE);
     const pidFile = directory.resolve("server.pid");
     const launcher = SharedMcpLaunchTests.launch([process.execPath, probe, pidFile], [], {});
+    const program = new RealProgram(launcher);
 
-    await Wait.until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").length > 0, "The server did not write its process id.");
+    await program.untilAsync(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").length > 0, "The server did not write its process id.");
     const serverId = Number(readFileSync(pidFile, "utf8"));
     launcher.kill("SIGTERM");
     const [code] = await SharedMcpLaunchTests.finishAsync(launcher);
 
-    Assert.areEqual(JSON.stringify([128 + constants.signals.SIGTERM, true]), JSON.stringify([code, await SharedMcpLaunchTests.endsAsync(serverId, deadline)]));
+    await Wait.reachAsync(() => !SharedMcpLaunchTests.runs(serverId), "The server still ran.");
+    Assert.areEqual(128 + constants.signals.SIGTERM, code);
   }
 
   private static launch(command: readonly string[], variables: readonly string[], values: Readonly<Record<string, string>>): ChildProcess {
@@ -181,15 +182,6 @@ export class SharedMcpLaunchTests {
     child.stdout?.on("data", (chunk: Buffer) => output += chunk.toString());
     const code = await new Promise<number>(resolve => child.once("close", (exit: number | null) => resolve(Number(exit))));
     return [code, output];
-  }
-
-  private static async endsAsync(processId: number, deadline: number): Promise<boolean> {
-    while (SharedMcpLaunchTests.runs(processId)) {
-      if (Date.now() > deadline)
-        return false;
-      await Wait.delay(SharedMcpLaunchTests.POLL);
-    }
-    return true;
   }
 
   private static runs(processId: number): boolean {

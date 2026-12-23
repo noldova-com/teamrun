@@ -429,7 +429,7 @@ export class LocalMcpServersTests {
     const stop = new AbortController();
 
     const running = chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.DEAF)], { mode: "allow-all", signal: stop.signal });
-    await Wait.until(() => existsSync(`${chat.record}.told`), "The call didn't reach the server.", 20_000);
+    await chat.starter.untilAsync(0, () => existsSync(`${chat.record}.told`), "The call didn't reach the server.");
     stop.abort();
 
     Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
@@ -586,7 +586,7 @@ export class LocalMcpServersTests {
     const starts = (): readonly number[] => StdioMcpServer.startsOf(chat.record);
 
     await LocalMcpServersTests.runPastLimitAsync(chat, [StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)], () => starts().length === 1);
-    await Wait.until(() => starts().length === 2, "The second try didn't start.", 20_000);
+    await chat.starter.untilAsync(1, () => starts().length === 2, "The second try didn't start.");
     const wasRunning = chat.lives.isRunning(1);
     LocalMcpServersTests.passLimit(chat);
     await chat.lives.endedAsync(1);
@@ -619,7 +619,7 @@ export class LocalMcpServersTests {
     const stop = new AbortController();
 
     const running = chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)], { signal: stop.signal });
-    await Wait.until(() => StdioMcpServer.startsOf(chat.record).length === 1, "The server didn't start.", 20_000);
+    await chat.starter.untilAsync(0, () => StdioMcpServer.startsOf(chat.record).length === 1, "The server didn't start.");
     stop.abort();
 
     Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);

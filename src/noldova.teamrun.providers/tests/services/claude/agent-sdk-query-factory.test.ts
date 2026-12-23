@@ -27,7 +27,6 @@ export class AgentSdkQueryFactoryTests {
   public async startsARealQueryThatFailsWithoutAnExecutable(): Promise<void> {
     using directory = new TemporaryDirectory();
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 10_000);
     const query = new AgentSdkQueryFactory(new NodeProcessStarter(new ProcessTerminator(process.platform))).start("hello", {
       cwd: directory.path,
       env: { PATH: process.env["PATH"] ?? "" },
@@ -42,7 +41,6 @@ export class AgentSdkQueryFactoryTests {
       await Assert.throwsAsync(() => AgentSdkQueryFactoryTests.drain(query), Error);
     }
     finally {
-      clearTimeout(timer);
       query.close();
     }
   }
@@ -50,7 +48,6 @@ export class AgentSdkQueryFactoryTests {
   @TestMethod
   public async startsClaudeCodeThroughTheStarterWithItsErrorOutputInTheStderrOption(): Promise<void> {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 10_000);
     const errors: string[] = [];
     const closed = Promise.withResolvers<void>();
     const starter = new WatchingProcessStarter((_command, started) => started.once("close", () => closed.resolve()));
@@ -70,7 +67,6 @@ export class AgentSdkQueryFactoryTests {
       await Assert.throwsAsync(() => AgentSdkQueryFactoryTests.drain(query), Error);
     }
     finally {
-      clearTimeout(timer);
       query.close();
     }
     await closed.promise;
@@ -84,7 +80,6 @@ export class AgentSdkQueryFactoryTests {
   @TestMethod
   public async handsTheSettingsToClaudeCodeOnItsCommandLineWhichEveryVersionReads(): Promise<void> {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 10_000);
     const starter = new WatchingProcessStarter(() => undefined);
     const query = new AgentSdkQueryFactory(starter).start("hello", {
       env: { ...process.env },
@@ -100,7 +95,6 @@ export class AgentSdkQueryFactoryTests {
       await Assert.throwsAsync(() => AgentSdkQueryFactoryTests.drain(query), Error);
     }
     finally {
-      clearTimeout(timer);
       query.close();
     }
 
@@ -146,7 +140,6 @@ export class AgentSdkQueryFactoryTests {
     using directory = new TemporaryDirectory();
     const received = directory.resolve("stdin.jsonl");
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 10_000);
     const starter = new WatchingProcessStarter(() => undefined);
     const closed = Promise.withResolvers<void>();
     const prompt: AsyncIterable<SDKUserMessage> = {
@@ -168,7 +161,6 @@ export class AgentSdkQueryFactoryTests {
     }
     finally {
       closed.resolve();
-      clearTimeout(timer);
       query.close();
     }
 
