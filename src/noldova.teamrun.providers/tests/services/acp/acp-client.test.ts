@@ -230,7 +230,9 @@ export class AcpClientTests {
     const prompt = client.request(Resources.acpSessionPrompt, {}, null).catch(() => undefined);
     started.end(0, null);
     const exited = Date.now();
-    await Wait.until(() => Date.now() > exited, "The clock did not pass the agent's exit.");
+    let now = exited;
+    while (now === exited)
+      now = Date.now();
     output.end();
     errors.end();
     await prompt;

@@ -5299,6 +5299,8 @@ export declare class Resources {
   public static readonly closeEvent: string;
   public static readonly exitEvent: string;
   public static readonly endEvent: string;
+  public static readonly drainEvent: string;
+  public static readonly pauseEvent: string;
   public static readonly abortEvent: string;
   public static readonly pathVariable: string;
   public static readonly parentDirectory: string;
@@ -14901,6 +14903,12 @@ export declare class StartedProcess extends EventEmitter {
   public get isOutputHeld(): boolean;
 
   /**
+   * When the program ended, in milliseconds since the epoch, once it has. `exit` comes later, after the program's last output was read, so
+   * whoever tells the program's own children from later programs goes by this time.
+   */
+  public get endedAt(): number | null;
+
+  /**
    * Whether the program has ended.
    */
   public get hasExited(): boolean;
@@ -14943,8 +14951,12 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once all that the program itself wrote has been read and every stop asked for before
-   * has finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
+   * Reports that the program ended. {@link StartedProcess.hasExited} is `true` at once; `exit` comes once all that the program wrote has been
+   * given, in order, to whoever reads its output, so a consumer that acts on `exit` has the program's last words. An output nobody reads, or whose
+   * reader has paused, holds up neither: what the program wrote waits there for its reader. Both outputs then end, so nothing that a program it
+   * left behind writes later reaches them.
+   * `close` follows once every stop asked for before has finished, also when it failed, so that on Windows each `taskkill` that was to end the
+   * program has ended too, and once each output that was being read when the program ended has been read to its end.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
