@@ -42,6 +42,7 @@ export class UpdateDataMaker {
     "teamrun.outsidePort": 47392,
     "teamrun.outsideSessions": false,
     "teamrun.preventSleep": false,
+    "teamrun.providerUpdates": "Ask",
     "teamrun.replyStepLimit": 900,
     "teamrun.runOpensIn": "Panel",
     "teamrun.sendKey": "ModEnter",

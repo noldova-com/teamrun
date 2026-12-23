@@ -15,7 +15,7 @@ import { PageCardComponent } from "../components/pages/page-card/page-card.compo
 import { SegmentKind } from "../enums/segment-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
-import type { FormatterService } from "../services/formatter.service";
+import { FormatterService } from "../services/formatter.service";
 import { ReplyFacts } from "./reply-facts";
 import type { ReplySegment } from "./reply-segment";
 import { SentMessage } from "./sent-message";
@@ -38,8 +38,12 @@ export class ReplyReasons {
   }
 
   public needsPerson(reply: Message): boolean {
-    return !ReplyReasons.quietStatuses.has(reply.status) || this.store.hasAsked(reply) || this.store.steersOf(reply.id).some(t => ReplyReasons.isPersons(t))
+    return !ReplyReasons.quietStatuses.has(reply.status) || this.store.hasAsked(reply) || this.store.steersOf(reply.id).some(t => FormatterService.isPersonsSteer(t))
       || this.factsOf(reply).showsSomething;
+  }
+
+  public steersOf(reply: Message): readonly Message[] {
+    return this.store.steersOf(reply.id);
   }
 
   public hasResult(reply: Message): boolean {
@@ -97,10 +101,6 @@ export class ReplyReasons {
       return false;
     const root = folder.replaceAll(Resources.backslash, Resources.slash).replace(Resources.lastSlashPattern, String.empty);
     return slashed.toLowerCase().startsWith(`${root}${Resources.slash}`.toLowerCase());
-  }
-
-  private static isPersons(steer: Message): boolean {
-    return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
   }
 
   private static isText(segment: ReplySegment): boolean {

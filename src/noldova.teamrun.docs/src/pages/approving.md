@@ -291,7 +291,7 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, Codex and Grok, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.
+On Claude Code, Codex, Grok and Local models, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.
 
 ![A running npm run dev step with Move to background at its end](/screenshots/approving-move.png)
 
@@ -449,7 +449,7 @@ A secret answer shows as hidden and is never stored.
 
 Which providers ask this way:
 
-- **Claude Code**, **Codex**, **Grok**, **Antigravity** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
+- **Claude Code**, **Codex**, **Grok**, **Antigravity**, **Local models** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
   Antigravity asks each question as one choice, with an optional answer in your own words beside it.
 - **GitHub Copilot**, **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
 - **Cursor** sends no questions today.

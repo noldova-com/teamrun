@@ -49,6 +49,7 @@ Only providers that can name a chat are offered.
 Each switch changes how replies show, in every chat at once, a running reply included.
 
 - **Show only a reply's last text**, on by default, shows one answer under each name: the last text of each finished reply, with their steps and earlier texts folded under the name row.
+  The answer to a message you sent into a running reply also stays, under that message.
   The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
   The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
@@ -128,6 +129,9 @@ The default teammate also answers a message sent from the [command line](command
   Each teammate's own settings, such as what happens [when usage runs out](sustain.md), are in its dialog.
 - **Manage providers** opens the providers TeamRun uses on this computer.
   See [Providers](providers.md).
+- **Update providers** says what TeamRun does with a provider's new version once it has been the newest one for a day.
+  **Automatically**, the default, installs it and shows a notification; **Ask** shows a notification with **Update** and installs nothing on its own.
+  See [Automatic updates](providers.md#automatic-updates).
 - **Manage MCP servers** opens the shared MCP servers you add, and the ones each provider's own configuration names, which stay off until you switch them on for that provider.
   See [MCP servers](mcp-servers.md).
 - **Manage computer use** lists the apps, and the screen, you allowed a chat to control.

@@ -223,7 +223,7 @@ describe("WaitingMessagesComponent", () => {
       const row = Waiting.present(list.rows[0]);
       const [bubble, foot, files, menu, state] = ["nol-message", ".nol-teamrun-waiting-foot", ".nol-teamrun-waiting-files", ".nol-teamrun-waiting-menu",
         ".nol-teamrun-waiting-state"].map(t => Waiting.box(row.querySelector(t)));
-      const box = Waiting.box(list.section);
+      const box = Waiting.contentOf(list.section);
 
       AppearanceFixture.expectPixels(box.width, Math.min(AppearanceFixture.toPixels(width), AppearanceFixture.toPixels(Resources.columnWidth)));
       AppearanceFixture.expectPixels(box.left - Waiting.box(list.root).left, (Waiting.box(list.root).width - box.width) / 2);
@@ -258,7 +258,7 @@ describe("WaitingMessagesComponent", () => {
       await list.renderAsync();
       await list.listAsync("c1", ...Array.from({ length: 30 }, (_, i) => Waiting.waiting(`w${i}`, `message ${i}`)));
       const section = Waiting.present(list.section);
-      AppearanceFixture.expectPixels(section.getBoundingClientRect().height, window.innerHeight * 0.4);
+      AppearanceFixture.expectPixels(section.getBoundingClientRect().height + Number.parseFloat(getComputedStyle(section).marginTop), window.innerHeight * 0.4);
       expect(section.scrollHeight).toBeGreaterThan(section.clientHeight);
     });
 
@@ -324,7 +324,7 @@ describe("WaitingMessagesComponent", () => {
       const failure = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
       await list.listAsync("c1", Waiting.waiting("w1", "look again", MessageDelivery.Steer, [], failure),
         Waiting.waiting("w2", "then the docs", MessageDelivery.Queue, [], failure));
-      const box = Waiting.box(list.section);
+      const box = Waiting.contentOf(list.section);
       const [first, last] = list.states.map(t => Waiting.box(t));
       const menus = list.rows.map(t => Waiting.box(t.querySelector(".nol-teamrun-waiting-menu")));
 

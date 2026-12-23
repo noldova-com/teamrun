@@ -1766,7 +1766,7 @@ export class ChatsServiceTests {
 
     Assert.isNull(record?.readNullableString("projectId"));
     Assert.areEqual(chat.folder, Chat.fromJson(JsonReader.parse(record?.readString("json") ?? String.empty).toJson()).folder);
-    Assert.isTrue(reopened.chatFolders.exists(chat.id));
+    Assert.isNotNull(reopened.chatFolders.find(chat.id));
   }
 
   @TestMethod

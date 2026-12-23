@@ -1926,6 +1926,25 @@ describe("ProvidersViewComponent", () => {
     expect(context.count(MethodName.ProviderCheck)).toBe(0);
   });
 
+  it("says an added provider isn't signed in once its terminal sign-in is cancelled, and signs in the same way from its Sign in", async () => {
+    await withTerminalKinds();
+    expect(await store.addProvider("claude", "Studio", null, () => undefined, false)).toBe(true);
+    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+    await settle();
+    context.answer(MethodName.ProviderCheck, () => store.providers().filter(t => t.label === "Studio")
+      .map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson()).at(0) ?? null);
+
+    await cancelSignIn(row("Studio"));
+    await Wait.until(() => expect(statusOf("Studio")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]));
+    await settle();
+    await startSignIn(row("Studio"));
+    await Wait.until(() => expect(terminals.launches).toHaveLength(2));
+
+    const [first, second] = terminals.launches.map(t => t.request);
+    expect(context.count(MethodName.ProviderCheck)).toBe(1);
+    expect([second?.folder, second?.title, second?.opensTab]).toEqual([first?.folder, first?.title, first?.opensTab]);
+  });
+
   it("adds Claude Code in a new folder and opens its sign-in terminal there, in a Terminals tab unless the form shows it", async () => {
     await withTerminalKinds();
 
@@ -2844,6 +2863,18 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect([await offOf([".nol-teamrun-sign-out"], row("Lounge")), await offOf([".nol-teamrun-sign-out"], row("Wing"))]).toEqual([[false], [false]]);
+  });
+
+  it("says on a kind's heading that an update waits until nothing uses it, then what TeamRun last updated it to and when", async () => {
+    const at = new Date(2026, 11, 22, 10, 30).toISOString();
+    await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.3.0", null, true, null, null, null, true));
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([["Updating once nothing uses it"], ["Cancel"]]);
+    context.emit(EventName.ProviderKindInstallationChanged,
+      new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.4.0", null, true, null, null, null, false, "1.4.0", at).toJson());
+    await settle();
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[`updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`], []]);
   });
 
   it("shows a kind's update on its heading, then why it failed in its providers' account place until a later state clears it", async () => {

@@ -82,6 +82,7 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
   ChatResponder,
@@ -125,6 +126,7 @@ import {
   ProviderCreateParams,
   ProviderIdParams,
   ProviderProfileDiscoverParams,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindListParams,
   ProviderUpdateParams,
@@ -544,7 +546,7 @@ export class RequestDispatcher {
       case MethodName.ProviderToolList:
         return (await this.kinds.listTools()).map(t => t.toJson());
       case MethodName.ProviderKindInstall:
-        return (await this.kinds.install(ProviderKindParams.fromJson(payload))).toJson();
+        return (await this.kinds.install(ProviderKindInstallParams.fromJson(payload))).toJson();
       case MethodName.ProviderKindInstallCancel:
         this.kinds.cancelInstall(ProviderKindParams.fromJson(payload));
         return null;
@@ -771,6 +773,10 @@ export class RequestDispatcher {
         return (await this.messages.listTeammateLastRepliesAsync()).map(t => t.toJson());
       case MethodName.TeammateChatSettingsList:
         return (await this.chats.listTeammateSettingsAsync(TeammateIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ChatReplySettingsList:
+        return (await this.engine.listReplySettingsAsync(ChatListParams.fromJson(payload), this.kinds)).map(t => t.toJson());
+      case MethodName.RunningSettingsRead:
+        return (await this.engine.readRunningSettingsAsync(RunningSettingsParams.fromJson(payload), this.kinds)).toJson();
       case MethodName.TeammateWorkRead:
         return (await this.messages.readTeammateWorkAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.BackgroundTaskList:

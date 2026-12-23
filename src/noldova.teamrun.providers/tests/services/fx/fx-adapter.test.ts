@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { AbilityAnswer, AbilitySource, AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -147,6 +147,19 @@ export class FxAdapterTests {
       signInVariables: {}, signInValues: {}, personFolders: [join(host.home, ".fx")] }), JSON.stringify(descriptor.profile?.toJson()));
     const refused = await Assert.throwsAsync(() => host.createAdapter().signIn(host.provider, new AbortController().signal), SignInException);
     Assert.areEqual(Resources.fxSignInUnavailable, refused.message);
+  }
+
+  @TestMethod
+  @TestData("loggedOut", true)
+  @TestData("text", false)
+  public async saysSignedOutOnlyWhenFxAlsoRefusesASessionWithoutASignIn(init: string, expected: boolean): Promise<void> {
+    await using host = new FxTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_FX_STATUS: "missing", TEAMRUN_FAKE_ACP_INIT: init });
+
+    const check = await adapter.checkSignIn(host.provider);
+    const list = await adapter.listModels(host.provider);
+
+    Assert.areEqual(`${AuthStatus.LoggedOut} ${expected}`, `${check.authStatus} ${list.saysSignedOut}`);
   }
 
   @TestMethod

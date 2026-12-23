@@ -32,7 +32,7 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
+  ApprovalKind, ApprovalStatus, AuthStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
   type Message, type MessageAttachment, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
   AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
   WrittenImageReader
@@ -330,7 +330,7 @@ export class HistoryMessageComponent implements OnInit {
     const folds = this.nameFolds();
     return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
-  private readonly foldable: Signal<ReplyFold> = computed(() => this.formatter.foldOf(this.message(), this.segments()));
+  private readonly foldable: Signal<ReplyFold> = computed(() => this.formatter.foldOf(this.message(), this.segments(), this.steers()));
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
     source: () => new ReplyFoldSource(this.message().id, this.foldable(), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id
@@ -372,8 +372,10 @@ export class HistoryMessageComponent implements OnInit {
       return this.stepEntries();
 
     const emptyText = this.tools.emptyTextIn(running);
-    return this.formatter.segments(running).filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
-      : this.isFolded() && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []);
+    const segments = this.formatter.segments(running);
+    const { foldedKeys } = this.formatter.foldOf(running, segments, this.store.steersOf(running.id));
+    return segments.filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
+      : this.isFolded() && foldedKeys.has(t.key) ? [new ActivityEntry(t.requiredDetail, null)] : []);
   });
   private readonly isLineYielded: Signal<boolean> = computed(() => {
     const message = this.message();
@@ -470,7 +472,8 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
-      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
+      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages)
+        .map(t => ViewedImage.written(message.chatId, message.id, t, null, message.pictureSizeOf(t)));
   });
   private readonly otherFolders: Signal<readonly string[]> = computed(() => this.store.otherFoldersOf(this.message().chatId));
   private readonly hasOutsideImage: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive()
@@ -481,7 +484,8 @@ export class HistoryMessageComponent implements OnInit {
     const reader = new WrittenImageReader();
     return this.isPerson() || this.isActive() ? [] : reader.markdownImageSourcesOf(message).flatMap((t, i) => {
       const path = Object.isNull(rootPath) ? null : reader.markdownImagePathIn(t, rootPath, this.otherFolders());
-      const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t) : ViewedImage.written(message.chatId, message.id, path);
+      const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t)
+        : ViewedImage.written(message.chatId, message.id, path, null, message.pictureSizeOf(path));
       return Object.isNull(image) ? [] : [new MarkdownImageSource(t, image)];
     });
   });
@@ -663,6 +667,8 @@ export class HistoryMessageComponent implements OnInit {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, ...counted, ...isTimed ? times : []];
   });
+  protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
+    this.nameTexts().slice(-1).flatMap(t => t.split(Resources.workSeparator)));
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)
@@ -1494,6 +1500,15 @@ export class HistoryMessageComponent implements OnInit {
   protected newSessionOf(segment: ReplySegment): MessageDetail | null {
     const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
     return offered ? segment.detail : null;
+  }
+
+  protected offersSignIn(segment: ReplySegment): boolean {
+    const provider = this.store.providers().find(t => t.id === this.message().provenance?.providerId);
+    return this.store.loaded() && !Object.isNull(segment.detail) && this.formatter.offersSignIn(segment.detail) && provider?.authStatus !== AuthStatus.LoggedIn;
+  }
+
+  protected showProviders(): void {
+    this.store.openProviders();
   }
 
   protected startNewSession(detail: MessageDetail): void {

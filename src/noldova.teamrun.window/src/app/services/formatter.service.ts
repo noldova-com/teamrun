@@ -308,6 +308,10 @@ export class FormatterService {
     return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
   }
 
+  public static isPersonsSteer(steer: Message): boolean {
+    return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -360,6 +364,10 @@ export class FormatterService {
 
   public offersNewSession(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  public offersSignIn(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.SignIn);
   }
 
   public failedSessionOf(detail: MessageDetail): string | null {
@@ -436,7 +444,7 @@ export class FormatterService {
       return ViewedImage.stored(message.chatId, message.id, stored, savedPath, ShownSize.ofPayload(detail.payload));
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null, message.pictureSizeOf(path));
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)
@@ -1297,12 +1305,14 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
+  public foldOf(message: Message, segments: readonly ReplySegment[], steers: readonly Message[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
-    const answer = this.isActive(message) ? null : result ?? null;
+    const said = texts.filter(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const steered = steers.filter(t => FormatterService.isPersonsSteer(t)).map(t => FormatterService.steeredAtOf(t))
+      .flatMap(at => said.filter(t => Date.parse(t.requiredDetail.createdAt) > at).slice(0, 1));
+    const answers = new Set([...steered, ...this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
     const isLastTextOnly = ChatDetails.lastTextOnly();
 
-    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.map(t => t.key).filter(t => !answers.has(t)) : []), answers);
   }
 }

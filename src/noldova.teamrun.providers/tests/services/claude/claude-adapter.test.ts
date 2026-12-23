@@ -3645,6 +3645,25 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async leavesItOpenWhetherASignedOutClaudeCanAnswerInAProjectWhoseOwnSettingsMayBringAKey(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const [plain, keyed] = [host.directory.resolve("plain"), host.directory.resolve("keyed")];
+    mkdirSync(join(plain, ".claude"), { recursive: true });
+    mkdirSync(join(keyed, ".claude"), { recursive: true });
+    writeFileSync(join(keyed, ".claude", "settings.json"), JSON.stringify({ apiKeyHelper: "./key.sh" }));
+    const read: string[] = [];
+
+    for (const folder of [null, plain, keyed]) {
+      host.factory.next.accountInfoResult = { tokenSource: "none", apiProvider: "firstParty" };
+      const list = await adapter.listModels(host.createProvider(), false, folder);
+      read.push(`${list.signedIn} ${list.saysSignedOut}`);
+    }
+
+    Assert.areEqual("false true,false true,null false", read.join(","));
+  }
+
+  @TestMethod
   public async readsWhetherItsAccountAnswerSaysItIsSignedIn(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -5276,6 +5295,97 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData("before", "default")
+  @TestData("after", "default")
+  @TestData("never", "")
+  @TestData("kept", "")
+  public async namesTheModeClaudeLeftAPlanChosenDirectlyForOnceItsPlanIsApprovedWithoutReportingAConfirmedLeave(told: string, expected: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(told === "kept" ? "deny" : "allow");
+    const plan = { plan: "# Move the cache" };
+    const status = SdkMessages.modeStatus("s-direct", "default");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-direct", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told === "before" || told === "kept" ? [status] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Answered.", told === "kept")]),
+      ...told === "after" ? [status] : [], SdkMessages.success("s-direct", "Done.")]);
+
+    const result = await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), null, [], null, null), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(`${expected}|`, `${listener.workingModes.join(",")}|${listener.leftPlans.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("before", "default")
+  @TestData("after", "default")
+  @TestData("never", "")
+  @TestData("always", "default,plan,default,default")
+  public async returnsAPlanChosenDirectlyToPlanEachTimePlanFirstIsTurnedOnAfterClaudeLeftIt(told: string, expected: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow", "allow");
+    const plan = { plan: "# Move the cache" };
+    const left = SdkMessages.modeStatus("s-again", "default");
+    const first = new GateStep();
+    const second = new GateStep();
+    const query = new FakeClaudeQuery([SdkMessages.init("s-again", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told === "before" || told === "always" ? [left] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Approved.")]), ...told === "after" ? [left] : [], first,
+      ...told === "always" ? [SdkMessages.modeStatus("s-again", "plan")] : [],
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-2"), ...told === "always" ? [left] : [],
+      SdkMessages.user("44444444-4444-4444-4444-444444444444", [SdkMessages.toolResult("tu-2", "Approved.")]), second,
+      SdkMessages.success("s-again", "Done.")]);
+    host.factory.next = query;
+
+    const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), null, [], null, null), listener, new AbortController().signal);
+    for (const gate of [first, second]) {
+      await gate.reached;
+      await adapter.plansFirst(["s-again"]);
+      gate.open();
+    }
+    const result = await running;
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify(["plan,plan", 2, expected, []]), JSON.stringify([query.permissionModes.join(","), listener.planReturns,
+      listener.workingModes.join(","), listener.leftPlans]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async returnsAQueryClaudeLeftAPlanChosenDirectlyInToPlanForItsNextTurn(told: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const plan = { plan: "# Move the cache" };
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-next", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told ? [SdkMessages.modeStatus("s-next", "default")] : [],
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Approved.")]),
+      new StampedStep(SdkMessages.success("s-next", "Done.")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-next", "Again.")),
+      new WaitForCloseStep()]);
+    host.factory.next = query;
+    const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Plan",
+      new RequestedSettings("claude", null, null, null, "plan"), resume, [], null, null);
+
+    await adapter.runTurn(request(null), listener, new AbortController().signal);
+    const before = query.permissionModes.join(",");
+    const next = await adapter.runTurn(request("s-next"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "", "plan", 1]), JSON.stringify([next.outcome, before, query.permissionModes.join(","),
+      host.factory.queries.length]));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async liftsTheRepliesCeilingWithTheReportedLeaveOnlyWhenPlanFirstWasNotTurnedOnAgainWhileTheSwitchWasPendingAndThenReturnsItToPlan(replanned: boolean): Promise<void> {
@@ -5328,9 +5438,12 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async leavesPlanForTheTurnsModeAndReportsItOnceItsPlanIsApprovedAfterPlanFirstReturnedItsRunningQueryToPlan(refused: boolean): Promise<void> {
+  @TestData(false, false)
+  @TestData(false, true)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async leavesPlanForTheTurnsModeAndReportsItOnceItsPlanIsApprovedAfterPlanFirstReturnedItsRunningQueryToPlan(refused: boolean,
+    told: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
@@ -5339,7 +5452,7 @@ export class ClaudeAdapterTests {
     const plan = { plan: "# Move the cache" };
     const query = new FakeClaudeQuery([SdkMessages.init("s-mid", "none", null, []), gate,
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", plan)], "claude-opus-5"),
-      new ToolAskStep("ExitPlanMode", plan, "tu-1"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-1"), ...told ? [SdkMessages.modeStatus("s-mid", "default")] : [],
       SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "User has approved your plan.")]),
       SdkMessages.success("s-mid", "Done.")]);
     host.factory.next = query;
@@ -5858,15 +5971,19 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async sendsPlanAgainOnceItsChatPlansFirstAfterASwitchBackClaudeDidntAnswerInTimeSinceItMayStillLandAndLeavesPlanForTheModeItLeft(pushed: boolean): Promise<void> {
+  @TestData(true, false)
+  @TestData(false, false)
+  @TestData(true, true)
+  @TestData(false, true)
+  public async sendsPlanAgainOnceItsChatPlansFirstAfterASwitchBackClaudeDidntAnswerInTimeSinceItMayStillLandAndLeavesPlanForTheModeItLeft(pushed: boolean,
+    toldLate: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
     const gate = new GateStep();
     const warm = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-unsure", "none", null, []),
       SdkMessages.taskStarted("s-unsure", "server", undefined, true, "npm start"),
-      new StampedStep(SdkMessages.success("s-unsure", "Started")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-unsure", "Again")), gate,
+      new StampedStep(SdkMessages.success("s-unsure", "Started")), new WaitForInputStep(),
+      ...toldLate ? [SdkMessages.modeStatus("s-unsure", "plan")] : [], new StampedStep(SdkMessages.success("s-unsure", "Again")), gate,
       SdkMessages.taskNotification("s-unsure", "server", "completed", host.directory.resolve("missing.output")),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Restart" })], "claude-opus-5"),
       new ToolAskStep("ExitPlanMode", { plan: "# Restart" }, "tu-1"),

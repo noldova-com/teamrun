@@ -121,6 +121,13 @@ export class MessageChangeHost implements AsyncDisposable {
     return (await this.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence"))).map(t => t.readString(Resources.jsonColumn));
   }
 
+  public async readKeptValuesAsync(): Promise<string> {
+    const statement = "SELECT (SELECT count(*) FROM messageContents) || ' values, ' || (SELECT count(*) FROM messageContentUses WHERE contentId > 0) || ' uses: ' "
+      + "|| (SELECT coalesce(group_concat(id), '') FROM (SELECT m.id FROM messages m JOIN messageContentUses u ON u.messageId = m.id "
+      + "JOIN messageContents c ON c.id = u.contentId WHERE instr(m.json, c.hash) > 0 ORDER BY m.sequence)) AS text";
+    return (await this.connection.queryAsync(new SqlQuery(statement))).map(t => t.readString(Resources.textColumn)).join();
+  }
+
   public async readOwedAsync(): Promise<string> {
     return (await this.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).map(t => t.readString(Resources.workColumn)).sort().join();
   }

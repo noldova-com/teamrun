@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { SharedMcpSelection, SharedMcpValues, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, Provider, RequestedSettings, type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
-import { AppServerClientInfo, LocalAdapter } from "@noldova/teamrun.providers";
+import { AppServerClientInfo, type ILeftoverSweep, type IProcessTree, LocalAdapter } from "@noldova/teamrun.providers";
 
 import type { ILocalChatServerAnswer } from "../interfaces/i-local-chat-server-answer.js";
 import type { ISharedTurnOptions } from "../interfaces/i-shared-turn-options.js";
@@ -30,10 +30,11 @@ export class SharedChat implements AsyncDisposable {
   public readonly adapter: LocalAdapter;
   public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
 
-  private constructor(server: LocalChatServer, connectTimeout: number | undefined, commandTimeout: number | undefined = undefined) {
+  private constructor(server: LocalChatServer, connectTimeout: number | undefined, commandTimeout: number | undefined = undefined,
+    tree: (IProcessTree & ILeftoverSweep) | null = null) {
     this.server = server;
     this.adapter = new LocalAdapter({ ...process.env, NOLDOVA_MODELS_DIR: this.models.path, UNSHARED_PROBE: "kept back", SHARED_TEAM: "blue" }, this.starter,
-      new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), undefined, undefined, undefined, commandTimeout, connectTimeout, this.timer);
+      new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), undefined, undefined, undefined, commandTimeout, connectTimeout, this.timer, undefined, tree);
   }
 
   public get record(): string {
@@ -50,6 +51,10 @@ export class SharedChat implements AsyncDisposable {
 
   public static async startWithCommandLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
     return new SharedChat((await LocalChatServer.start()).answer(...answers), undefined, limit);
+  }
+
+  public static async startWithTreeAsync(tree: IProcessTree & ILeftoverSweep, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
+    return new SharedChat((await LocalChatServer.start()).answer(...answers), undefined, undefined, tree);
   }
 
   public static call(name: string, input: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {
