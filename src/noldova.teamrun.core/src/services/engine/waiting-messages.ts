@@ -28,8 +28,8 @@ export class WaitingMessages {
     this.log = log;
   }
 
-  public async addAsync(message: WaitingMessage, transaction?: SqlTransaction): Promise<void> {
-    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.insertWaitingMessage,
+  public async addAsync(message: WaitingMessage, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.insertWaitingMessage,
       [message.id, message.chatId, JSON.stringify(message.toJson()), new Date().toISOString()]));
   }
 

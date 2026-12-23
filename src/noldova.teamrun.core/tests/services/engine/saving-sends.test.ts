@@ -88,24 +88,69 @@ export class SavingSendsTests {
   }
 
   @TestMethod
-  public async asksTheFlagAgainThatAMessageItTookBackAnswered(): Promise<void> {
+  public async takesAMessageBackOnceWhenItsRequestEndsAsItsChatIsStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const first = await host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat));
-    await host.engine.waitForIdle();
-    const flag = await host.personFlags.addAsync(await SavingSendsTests.messageAsync(host, Listed.at(first.replies, 0).id), "Which branch?");
     using held = SavingSendsTests.holdSend(host);
-    const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat, flag)), ServiceException);
+    const request = new AbortController();
+    const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat), request.signal), ServiceException);
     await held.reached.promise;
-    const during = (await host.personFlags.listAsync()).length;
+    const undone = host.listener.next(EventName.StateResyncRequested);
+
+    const stopping = host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    request.abort();
+    await stopping;
+    await refused;
+    await undone;
+    held.release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, host.listener.count(EventName.StateResyncRequested));
+    Assert.areEqual(0, (await SavingSendsTests.listAsync(host, chat)).length);
+  }
+
+  @TestMethod
+  public async takesAMessageBackWhoseFileCantBeRemovedAndSaysSo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    using held = SavingSendsTests.holdSend(host);
+    const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat)), ServiceException);
+    await held.reached.promise;
+    const failure = new RangeError("The folder is busy.");
+    host.attachments.remove = () => {
+      throw failure;
+    };
     const undone = host.listener.next(EventName.StateResyncRequested);
 
     await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
     await refused;
     await undone;
 
-    Assert.areEqual(0, during);
-    Assert.areEqual(flag.id, (await host.personFlags.listAsync()).map(t => t.id).join());
+    const line = Resources.formatSentFilesNotRemoved(chat.id, Resources.formatFailureReason(failure));
+    Assert.areEqual(1, host.log.lines.filter(t => t === line).length);
+    Assert.areEqual(0, (await SavingSendsTests.listAsync(host, chat)).length);
+  }
+
+  @TestMethod
+  public async asksTheFlagAgainThatAMessageItTookBackAnswered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const first = await host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat));
+    await host.engine.waitForIdle();
+    const flag = await host.personFlags.addAsync(await SavingSendsTests.messageAsync(host, Listed.at(first.replies, 0).id), "Which branch?");
+    const other = await host.personFlags.addAsync(await SavingSendsTests.messageAsync(host, Listed.at(first.replies, 0).id), "Which version?");
+    using held = SavingSendsTests.holdSend(host);
+    const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat, flag)), ServiceException);
+    await held.reached.promise;
+    const during = (await host.personFlags.listAsync()).map(t => t.id).join();
+    const undone = host.listener.next(EventName.StateResyncRequested);
+
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await refused;
+    await undone;
+
+    Assert.areEqual(other.id, during);
+    Assert.areEqual([flag.id, other.id].toSorted().join(), (await host.personFlags.listAsync()).map(t => t.id).toSorted().join());
     Assert.areEqual(2, (await SavingSendsTests.listAsync(host, chat)).length);
   }
 
@@ -240,6 +285,26 @@ export class SavingSendsTests {
     Assert.areEqual("1,1", [kept, SavingSendsTests.sentFiles(host).length].join());
     Assert.areEqual(2, (await SavingSendsTests.listAsync(host, chat)).length);
     Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async removesTheFileOfAnAddedMessageTheDatabaseRefused(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.holdUntilAbort = true;
+    await host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat));
+    await host.adapter.requested(1);
+    const before = SavingSendsTests.sentFiles(host).length;
+    await host.context.database.connection.executeAsync(new SqlQuery(
+      "CREATE TEMP TRIGGER refused BEFORE INSERT ON main.waitingMessages BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"));
+
+    await Assert.throwsAsync(async () => host.engine.addWaitingAsync(new WaitingMessageAddParams(await SavingSendsTests.paramsAsync(host, chat),
+      MessageDelivery.Queue)), Error);
+
+    Assert.areEqual(before, SavingSendsTests.sentFiles(host).length);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await host.engine.waitForIdle();
   }
 
   private static holdSend(host: CoreHost): HeldSave {

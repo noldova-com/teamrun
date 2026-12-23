@@ -2161,6 +2161,37 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async keepsAMovesNoteThatIsStillBeingSavedWhenItsReplyEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+    run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+    const update = host.messages.updateFoundAsync.bind(host.messages);
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    host.messages.updateFoundAsync = async (message, transaction) => {
+      reached.resolve();
+      await held.promise;
+      return await update(message, transaction);
+    };
+
+    const moving = run.moveCommandAsync(0, null);
+    await reached.promise;
+    const ending = run.endStoppedAsync();
+    held.resolve();
+    await moving;
+    await ending;
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(MessageStatus.Cancelled, stored?.status);
+    Assert.areEqual([DetailKind.Command, DetailKind.Note].join(), stored?.details.map(t => t.kind).join());
+  }
+
+  @TestMethod
   public async leavesNoMoveNoteOrEventWhenTheRunningReplyIsRemovedBeforeTheNoteSaves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const update = host.messages.updateFoundAsync.bind(host.messages);
