@@ -22,7 +22,8 @@ const registryUrl = "https://cdn.agentclientprotocol.com/registry/v1/latest/regi
 const antigravityFeedHost = "antigravity-cli-auto-updater-974169037036.us-central1.run.app";
 const antigravityManifest = /^\/manifests\/([a-z0-9_]+)\.json$/u;
 const antigravityVersion = "1.5.28";
-const filterDownloads: readonly string[] = ["https://easylist.to/", "https://ublockorigin.github.io/uAssets/", "https://addons.mozilla.org/firefox/downloads/",
+const filterDownloads: readonly string[] = ["https://easylist.to/", "https://ublockorigin.github.io/uAssets/",
+  "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/", "https://addons.mozilla.org/firefox/downloads/",
   "https://github.com/gorhill/uBlock/releases/download/"];
 const registry = readFileSync(path.join(import.meta.dirname, "acp-registry.json"), "utf8");
 const icon = readFileSync(path.join(import.meta.dirname, "acp-registry-icon.svg"), "utf8");

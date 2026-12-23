@@ -69,7 +69,7 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     await DocsShot.takeAroundAsync(page, "browser-ads-settings", settings.getByRole("region", { name: "Ads and trackers", exact: true }));
     await TeamRunApp.chooseSettingsPageAsync(page, "Filter lists");
     const lists = settings.locator("nol-browser-filter-lists");
-    await expect(lists.locator(".list")).toHaveCount(7, { timeout: 30_000 });
+    await expect(lists.locator(".list")).toHaveCount(8, { timeout: 30_000 });
     await expect(lists.getByRole("button", { name: "Update now", exact: true })).toBeEnabled();
     await expect(lists.locator(".failure")).toBeEmpty();
     await DocsShot.takeAroundAsync(page, "browser-filter-lists", lists);
