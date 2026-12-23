@@ -90,7 +90,8 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
 
     await once(flood, "end");
 
-    Assert.isTrue(turns.every((t, index) => t <= (index + 1) * 3), `The first turn came after ${String(turns[0])} pieces.`);
+    Assert.isTrue(turns.length >= ProgramOutputTests.WRITES && turns.every((t, index) => t <= (index + 1) * 3),
+      `${turns.length} turns came in ${flood.pieces} pieces, the first after ${String(turns[0])}.`);
     Assert.areEqual(Array.from({ length: flood.pieces }, (_, index) => `${index} `).join(String.empty), output);
   }
 
