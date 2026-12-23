@@ -34,10 +34,11 @@ import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { TimeFormatService } from "../../services/time-format.service";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 
 @Component({
   selector: "nol-teamrun-reply-line",
-  imports: [ButtonComponent, EmptyReplyCheckComponent, MarkdownViewComponent],
+  imports: [ButtonComponent, EmptyReplyCheckComponent, KeepsTabDirective, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./reply-line.component.css"],
@@ -145,7 +146,11 @@ export class ReplyLineComponent {
   }
 
   protected open(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keep(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected clippedNoteOf(part: MessageDetail | MessageText): ClippedNote | undefined {

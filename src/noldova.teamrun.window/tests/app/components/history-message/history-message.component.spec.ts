@@ -97,6 +97,7 @@ import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { Clock } from "../../../fixtures/clock.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -158,6 +159,7 @@ import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { RunChoice } from "../../../../src/app/enums/run-choice";
 import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
@@ -2966,6 +2968,23 @@ describe("HistoryMessageComponent", () => {
     expect(header()).toEqual(["Code Reviewer", Resources.senderChatGone]);
     expect(element().querySelector("button.sender-place")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
+  });
+
+  it("previews the sender's chat on a click on its place and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    const place = one("button.sender-place");
+
+    expect(await new ChatNameWalk(context).openAsync(place)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(place.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
+  });
+
+  it("previews a chat a text links to on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, `See [the chat](${Resources.chatLinkPrefix}c1).`)]));
+    await Wait.until(() => expect(element().querySelector("a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect(await new ChatNameWalk(context).openAsync(one("a.nol-markdown-link"))).toEqual([ChatNameWalk.previews, ["c1"]]);
   });
 
   it.each([
