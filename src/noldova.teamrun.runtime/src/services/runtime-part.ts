@@ -72,7 +72,7 @@ import {
 } from "@noldova/teamrun.core";
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
+import { DataFolder, Event, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
   WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
@@ -296,14 +296,16 @@ export class RuntimePart implements IRuntimePart {
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
-    const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
+    RuntimePart.startSaves(context);
+    const events = new EventHub(context.log);
+    const provider = new ModuleDatabaseProvider(context.database, () => events.publish(new Event(EventName.StateResyncRequested, null)));
+    const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
       ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
-    const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
     const chats = new ChatsService(database, drafts, context.log);
@@ -483,6 +485,15 @@ export class RuntimePart implements IRuntimePart {
     if (Object.isUndefined(handler))
       throw new RuntimePartException(Resources.formatHandlerMissing(name));
     return handler;
+  }
+
+  private static startSaves(context: IRuntimePartContext): void {
+    try {
+      context.database.backgroundSaves?.start();
+    }
+    catch (error) {
+      context.log.write(Resources.formatBackgroundSavesNotStarted(CoreResources.formatFailureKind(error)));
+    }
   }
 
   private static registerAnswerer(context: IRuntimePartContext, engine: ChatEngine, calls: ServedCalls): Registration | null {

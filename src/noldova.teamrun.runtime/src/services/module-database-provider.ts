@@ -14,14 +14,16 @@ import { ModuleDatabaseConnection } from "./module-database-connection.js";
 
 export class ModuleDatabaseProvider extends SqlProvider {
   private readonly database: IModuleDatabase;
+  private readonly onNotFlushed: (() => void) | null;
 
-  public constructor(database: IModuleDatabase) {
+  public constructor(database: IModuleDatabase, onNotFlushed: (() => void) | null = null) {
     super();
 
     this.database = database;
+    this.onNotFlushed = onNotFlushed;
   }
 
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection {
-    return new ModuleDatabaseConnection(dataSource, this.database);
+    return new ModuleDatabaseConnection(dataSource, this.database, this.onNotFlushed);
   }
 }

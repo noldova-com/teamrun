@@ -202,6 +202,64 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async waitsForTheDiskWithEverySaveButWhatItsProviderStreams(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const holding = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => {
+      holding.resolve();
+      return Promise.resolve();
+    };
+    const streamed = mock.method(host.messages, "updateStreamedAsync");
+    const waited = mock.method(host.messages, "updateAsync");
+    const { active, listener, executed } = await ReplyRunTests.hold(host);
+    await holding.promise;
+    const before = waited.mock.callCount();
+    const started = streamed.mock.callCount();
+
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Hello", null, "t1"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Hello there", null, "t1"));
+    await listener.onUsageAsync(new ReplyUsage(5, 10, null, null));
+    await listener.onObservedAsync(new ObservedSettings("fake-model", null, null, null));
+    const meanwhile = waited.mock.callCount() - before;
+    await ReplyRunTests.askAsync(host, listener);
+    active.cancel();
+    await executed;
+    streamed.mock.restore();
+    waited.mock.restore();
+
+    Assert.areEqual(0, meanwhile);
+    Assert.areEqual(Array(4).fill(MessageStatus.Running).join(), streamed.mock.calls.slice(started).map(t => t.arguments[0].status).join());
+    Assert.isTrue(waited.mock.calls.some(t => t.arguments[0].status === MessageStatus.AwaitingApproval));
+    Assert.areEqual(MessageStatus.Cancelled, waited.mock.calls.at(-1)?.arguments[0].status);
+  }
+
+  @TestMethod
+  public async waitsForTheDiskWithAStepOfTeamRunsOwnThatAProviderWouldStream(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("own-steps", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const saves: string[] = [];
+    const update = host.messages.updateAsync.bind(host.messages);
+    const updateStreamed = host.messages.updateStreamedAsync.bind(host.messages);
+    host.messages.updateAsync = async (message, transaction) => {
+      saves.push(`waits ${message.details.at(-1)?.text ?? ""}`);
+      await update(message, transaction);
+    };
+    host.messages.updateStreamedAsync = async message => {
+      saves.push(`streams ${message.details.at(-1)?.text ?? ""}`);
+      await updateStreamed(message);
+    };
+
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "provider", null, "n1"));
+    await run.recordDetailAsync(new TurnDetail(DetailKind.Note, "started", null, "n2"));
+    await run.recordDetailAsync(new TurnDetail(DetailKind.Note, "stopped", null, "n2"));
+
+    Assert.areEqual("streams provider,waits started,waits stopped", saves.join());
+  }
+
+  @TestMethod
   public async deniesAnAllowedAskWhoseTurnIsStoppedBeforeTheDecisionReachesTheProvider(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const held = Promise.withResolvers<void>();
@@ -2108,6 +2166,7 @@ export class ReplyRunTests {
       await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
       await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e", { toolUseId: "tu2" }, "item-2"));
       const update = host.messages.updateAsync.bind(host.messages);
+      const updateStreamed = host.messages.updateStreamedAsync.bind(host.messages);
       const reached = Promise.withResolvers<void>();
       const go = Promise.withResolvers<void>();
       const writes: string[] = [];
@@ -2117,6 +2176,10 @@ export class ReplyRunTests {
         if (Object.isUndefined(transaction))
           writes.push(ReplyRunTests.stepsOf(message));
         await update(message, transaction);
+      };
+      host.messages.updateStreamedAsync = async message => {
+        writes.push(ReplyRunTests.stepsOf(message));
+        await updateStreamed(message);
       };
       host.messages.updateFoundAsync = async (message, transaction) => {
         if (!Object.isUndefined(transaction))
@@ -2143,6 +2206,7 @@ export class ReplyRunTests {
       const result = await moving;
       await Promise.all([building, using, replacing]);
       host.messages.updateAsync = update;
+      host.messages.updateStreamedAsync = updateStreamed;
       host.messages.updateFoundAsync = updateFound;
       const stored = await host.messages.findAsync(reply.id);
       const published = host.listener.events.slice(seen).map(t => t.name === EventName.MessageUpdated

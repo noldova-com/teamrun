@@ -116,6 +116,8 @@ export class Resources {
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
   public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
+  public static readonly selectChangeCount: string = "SELECT total_changes() AS count";
+  public static readonly countColumn: string = "count";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -1181,6 +1183,10 @@ export class Resources {
 
   public static formatSharedMcpRefreshFailed(reason: string): string {
     return `TeamRun couldn't renew its sign-in. ${reason}`;
+  }
+
+  public static formatBackgroundSavesNotStarted(reason: string): string {
+    return `TeamRun can't save in the background, so each save holds it until the disk has the change: ${reason}`;
   }
 
   public static formatLastingWorkUnread(reason: string): string {

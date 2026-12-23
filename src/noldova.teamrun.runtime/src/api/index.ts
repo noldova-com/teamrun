@@ -74,6 +74,7 @@ export { ProviderCreateMethod } from "../services/provider-create-method.js";
 export { ProviderUpdateMethod } from "../services/provider-update-method.js";
 export { ModuleDatabaseConnection } from "../services/module-database-connection.js";
 export { ModuleDatabaseSession } from "../services/module-database-session.js";
+export { ModuleDatabaseTransaction } from "../services/module-database-transaction.js";
 export { ModuleDatabaseProvider } from "../services/module-database-provider.js";
 export { PermissionAnswerer } from "../services/permission-answerer.js";
 export { RuntimeAppDescriptions } from "../services/runtime-app-descriptions.js";

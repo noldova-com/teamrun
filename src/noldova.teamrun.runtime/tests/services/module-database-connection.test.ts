@@ -15,7 +15,7 @@ import { DataException, DataSource, DbContextOptionsBuilder } from "@noldova/con
 import { SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
-import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources } from "@noldova/teamrun.core";
+import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ChatCreateParams, ChatIdParams, ChatSearchParams, Message } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
@@ -28,6 +28,8 @@ import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 
 @TestClass
 export class ModuleDatabaseConnectionTests {
+  private static readonly CHANGES: number = 20;
+
   @TestMethod
   public async writesAndReadsTheModulesDatabaseWithForeignKeysAndSecureDeleteOn(): Promise<void> {
     using database = new MemoryModuleDatabase();
@@ -64,6 +66,115 @@ export class ModuleDatabaseConnectionTests {
 
     Assert.areEqual(1, rows.length);
     Assert.areEqual(1, rows[0]?.readInteger("id"));
+  }
+
+  @TestMethod
+  public async settlesAChangeOnceItIsOnTheDiskWhileReadsAndOtherWorkGoOn(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const flush = Promise.withResolvers<void>();
+    database.backgroundSaves.flush = flush.promise;
+    const settled: string[] = [];
+
+    const changes = [
+      connection.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)")).then(() => settled.push("execute")),
+      connection.insertAsync(new SqlQuery("INSERT INTO notes (id) VALUES (2)")).then(() => settled.push("insert")),
+      connection.runInTransactionAsync(t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (3)"))).then(() => settled.push("transaction"))
+    ];
+    const rows = await connection.runInTransactionAsync(t => t.queryAsync(new SqlQuery("SELECT id FROM notes")));
+    await connection.executeAsync(new SqlQuery("DELETE FROM notes WHERE id = 9"));
+    const before = settled.join();
+    flush.resolve();
+    await Promise.all(changes);
+
+    Assert.areEqual(3, rows.length);
+    Assert.areEqual(String.empty, before);
+    Assert.areEqual("execute,insert,transaction", settled.join());
+    Assert.areEqual(3, database.backgroundSaves.flushes);
+  }
+
+  @TestMethod
+  public async asksForTheFlushOfEachChangeBeforeTheNextTransactionBegins(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const output = new RecordingOutput();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(directory.path), "teamrun", [], new Date(), output);
+    database.backgroundSaves.start();
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", directory.path), database);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+
+    await Promise.all(Array.from({ length: ModuleDatabaseConnectionTests.CHANGES }, (_, i) => {
+      const insert = new SqlQuery("INSERT INTO notes (id) VALUES (?)", [i]);
+      return i % 2 === 0 ? connection.runInTransactionAsync(t => t.executeAsync(insert)) : connection.executeAsync(insert);
+    }));
+    const rows = await connection.queryAsync(new SqlQuery("SELECT id FROM notes"));
+
+    Assert.areEqual(ModuleDatabaseConnectionTests.CHANGES, rows.length);
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async startsTheFlushOfAnUnflushedTransactionWithoutWaitingForItOrItsFailure(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const flush = Promise.withResolvers<void>();
+    database.backgroundSaves.flush = flush.promise;
+
+    await UnflushedTransaction.runAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)")));
+    const failure = Assert.throwsAsync(() => connection.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (2)")), Error);
+    flush.reject(new Error("The disk is full."));
+
+    Assert.areEqual("The disk is full.", (await failure).message);
+    Assert.areEqual(3, database.backgroundSaves.flushes);
+    Assert.areEqual(2, (await connection.queryAsync(new SqlQuery("SELECT id FROM notes"))).length);
+  }
+
+  @TestMethod
+  public async asksOnceMoreForAFlushThatFailedAndTellsOnlyWhenThatFailsToo(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    let told = 0;
+    await using connection = new ModuleDatabaseProvider(database, () => told++).openConnection(new DataSource("teamrun", "/module"));
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const insert = (id: number): Promise<number> => connection.runInTransactionAsync(t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (?)", [id])));
+
+    database.backgroundSaves.failures = 1;
+    await insert(1);
+    const before = told;
+    database.backgroundSaves.failures = 2;
+    const failure = await Assert.throwsAsync(() => insert(2), Error);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, told);
+    Assert.areEqual("The disk is full.", failure.message);
+    Assert.areEqual(2, (await connection.queryAsync(new SqlQuery("SELECT id FROM notes"))).length);
+  }
+
+  @TestMethod
+  public async holdsNewChangesBackWhileTheLogStartsAnew(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const ready = Promise.withResolvers<void>();
+    database.backgroundSaves.ready = ready.promise;
+    const before = database.statements.length;
+
+    const change = connection.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)"));
+    await new Promise(resolve => setImmediate(resolve));
+    const held = database.statements.length;
+    ready.resolve();
+    await change;
+    const next = Promise.withResolvers<void>();
+    database.backgroundSaves.ready = next.promise;
+    const transaction = connection.runInTransactionAsync(t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (2)")));
+    await new Promise(resolve => setImmediate(resolve));
+    const heldNext = database.statements.length;
+    next.resolve();
+    await transaction;
+
+    Assert.areEqual(before, held);
+    Assert.areEqual(before + 1, heldNext);
+    Assert.areEqual(before + 4, database.statements.length);
   }
 
   @TestMethod

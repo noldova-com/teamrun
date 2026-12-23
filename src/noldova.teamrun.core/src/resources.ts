@@ -1698,12 +1698,6 @@ export class Resources {
   public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly beginEmptyStatement: string = "BEGIN";
-  public static readonly savepointStatement: string = "SAVEPOINT failed";
-  public static readonly rollbackStatement: string = "ROLLBACK";
-  public static readonly commitWithoutFlush: string = "PRAGMA synchronous = NORMAL";
-  public static readonly commitWithFlush: string = "PRAGMA synchronous = FULL";
-  public static readonly unflushedStepFailed: string = "A statement of the step failed, so nothing of it was kept.";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;

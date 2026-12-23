@@ -100,7 +100,7 @@ import type {
   PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
-import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
+import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
   Chat,
@@ -615,6 +615,8 @@ export declare class Resources {
   public static formatSharedMcpSignInFailed(reason: string): string;
   /** Why a shared MCP server has no access token when its refresh failed, with why. */
   public static formatSharedMcpRefreshFailed(reason: string): string;
+  /** The log line for background saves that couldn't start, with why. */
+  public static formatBackgroundSavesNotStarted(reason: string): string;
   /** The log line for lasting work that couldn't be read, with why. */
   public static formatLastingWorkUnread(reason: string): string;
   /** The log line for waiting answers that couldn't be read, with why. */
@@ -1644,6 +1646,8 @@ export declare class Resources {
   public static readonly databaseFileExtension: string;
   public static readonly foreignKeysStatement: string;
   public static readonly secureDeleteStatement: string;
+  public static readonly selectChangeCount: string;
+  public static readonly countColumn: string;
   public static readonly requestId: string;
   public static readonly nameSeparator: string;
   public static readonly migrationIdSeparator: string;
@@ -3972,19 +3976,61 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
  * The chat engine's SQL connection over the module's database.
  * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
+ * Once the database saves in the background, a disk that stalls doesn't hold the runtime. A statement or a transaction that changed something
+ * settles only once the change is on the disk, outside the connection's turn, so other work goes on meanwhile; only an `UnflushedTransaction`
+ * doesn't wait. A flush that fails is asked for once more, in a turn of its own, since the database then flushes all it owes. When that fails too, the
+ * promise is rejected although the change is in the database.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**
    * Initializes the connection and turns on foreign keys.
    * @param dataSource The data source it names.
    * @param database The module's database.
+   * @param onNotFlushed Runs when a change that is in the database couldn't be flushed, before its promise is rejected.
    */
-  public constructor(dataSource: DataSource, database: IModuleDatabase);
+  public constructor(dataSource: DataSource, database: IModuleDatabase, onNotFlushed?: (() => void) | null);
 
   /**
    * The SQLite dialect.
    */
   public override get dialect(): SqlDialect;
+
+  /**
+   * Runs a statement, once the log takes new saves.
+   * @param query The statement.
+   * @returns A promise of how many rows it changed, once a change is on the disk.
+   */
+  public override executeAsync(query: SqlQuery): Promise<number>;
+
+  /**
+   * Runs an insert, once the log takes new saves.
+   * @param query The statement.
+   * @returns A promise of the inserted row's id, once it is on the disk.
+   */
+  public override insertAsync(query: SqlQuery): Promise<number>;
+
+  /**
+   * Runs an action in a transaction, once the log takes new saves. A transaction that changed nothing doesn't wait for the disk.
+   * @param action Runs the statements.
+   * @returns A promise of the action's result, once its changes are on the disk, or committed for an `UnflushedTransaction`.
+   */
+  public override runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+
+  protected override beginTransactionCoreAsync(): Promise<SqlTransaction>;
+}
+
+/**
+ * A transaction of `ModuleDatabaseConnection` that says when it has committed a change, for the flush of that change to begin.
+ */
+export declare class ModuleDatabaseTransaction extends SqlTransaction {
+  /**
+   * Begins to count its changes.
+   * @param statements The session it runs on, its transaction already begun.
+   * @param onChangeCommitted Runs right after a commit that changed something, still in the connection's turn, so no other transaction is open yet.
+   */
+  public constructor(statements: ModuleDatabaseSession, onChangeCommitted: (transaction: SqlTransaction) => void);
+
+  protected override commitCoreAsync(): Promise<void>;
 }
 
 /**
@@ -3996,6 +4042,11 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * @param database The module's database.
    */
   public constructor(database: IModuleDatabase);
+
+  /**
+   * How many rows the database's connection has changed since it opened, to tell whether a piece of work changed any.
+   */
+  public get changeCount(): number;
 
   /**
    * Whether the session is open; closing leaves the database to its host.
@@ -4037,8 +4088,9 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
   /**
    * Initializes the provider.
    * @param database The module's database.
+   * @param onNotFlushed What its connections run when a change that is in the database couldn't be flushed.
    */
-  public constructor(database: IModuleDatabase);
+  public constructor(database: IModuleDatabase, onNotFlushed?: (() => void) | null);
 
   /**
    * Opens a connection over the module's database.

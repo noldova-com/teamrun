@@ -2595,6 +2595,14 @@ export interface IMessagesService {
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
+   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply runs, the promise
+   * resolves before the change is on the disk, so a power loss may undo the last of them; its end, and any other save, waits for the disk.
+   * Nothing the person did may be saved this way.
+   * @param message The message.
+   */
+  updateStreamedAsync(message: Message): Promise<void>;
+
+  /**
    * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
    * update and no logged change.
    * @param message The message.
@@ -6424,17 +6432,6 @@ export declare class Resources {
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
-  /** Begins a transaction that takes no lock, for the connection to commit or roll back as it ends its turn. */
-  public static readonly beginEmptyStatement: string;
-  /** Starts a savepoint, and a transaction with it when SQLite has already rolled a failed one back, so `rollbackStatement` always has one to end. */
-  public static readonly savepointStatement: string;
-  /** Rolls back the transaction of a step that failed, inside its turn. */
-  public static readonly rollbackStatement: string;
-  /** Lets the connection's commits return before the disk has the log. SQLite refuses it inside a transaction. */
-  public static readonly commitWithoutFlush: string;
-  /** Makes each commit wait until the disk has the whole log again, as every save of TeamRun's does. SQLite refuses it inside a transaction. */
-  public static readonly commitWithFlush: string;
-  public static readonly unflushedStepFailed: string;
   /**
    * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
@@ -11475,21 +11472,34 @@ export declare class MessageChangeCut extends SteppedWork {
 }
 
 /**
- * A transaction whose commit doesn't wait for the disk, for work that can be taken again. SQLite's log is one sequence in which each frame is checked
- * against all before it, so a power loss loses the end of it and nothing in between. Any later commit flushes the whole log, this one included.
+ * A transaction that settles before its changes are on the disk, for what a provider streams into a running reply, for a read that writes such saved
+ * steps into the reply, and for background work that can be taken again. SQLite's log is one sequence in which each frame is checked against all
+ * before it, so a power loss loses the end of it and nothing in between. A later save that waits for the disk waits for this one too.
  */
 export declare class UnflushedTransaction {
   /**
-   * Runs an action in such a transaction, in one turn of the connection, so no other statement or transaction runs while its commits don't wait for
-   * the disk. They wait again before that turn ends, whether the action succeeds, throws or its commit fails. When the log has grown enough for
-   * SQLite to copy it into the file, the commit still waits for the disk.
-   * @param connection The connection to run it on.
+   * Runs an action in such a transaction.
+   * @param connection The connection to run it on. One that saves in the background, as the runtime's does, starts the flush without waiting for it;
+   * on any other each commit waits for the disk itself.
    * @param action Runs the statements. It doesn't begin or end a transaction.
    * @returns A promise of the action's result, once it's committed.
    * @throws What the action threw, or DataException when a statement failed even though the action caught that, or when the commit fails; nothing of
    * it is kept then.
    */
   public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+
+  /**
+   * Makes an open transaction one that settles before its changes are on the disk.
+   * @param transaction The transaction.
+   */
+  public static mark(transaction: SqlTransaction): void;
+
+  /**
+   * Whether a transaction settles before its changes are on the disk.
+   * @param transaction The transaction.
+   * @returns Whether it was marked.
+   */
+  public static isMarked(transaction: SqlTransaction): boolean;
 }
 
 /**
@@ -13540,6 +13550,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public updateStreamedAsync(message: Message): Promise<void>;
 
   /**
    * @inheritdoc
@@ -16279,6 +16294,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Once the reply has ended, the details of its running sub-agents are stored one at a time, in the order they come, each over the reply as stored.
    */
   public onDetailAsync(detail: TurnDetail): Promise<void>;
+
+  /**
+   * Stores a step of TeamRun's own as `onDetailAsync` stores a provider's, such as a sub-agent's start, end or stop, or a note.
+   * It isn't streamed, so the promise settles only once the step is on the disk.
+   * @param detail The step.
+   */
+  public recordDetailAsync(detail: TurnDetail): Promise<void>;
 
   /**
    * @inheritdoc
@@ -19209,6 +19231,11 @@ export declare class MessageTable {
    */
   public runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
   /**
+   * Runs an action that only reads as `runInTransactionAsync` does, in an `UnflushedTransaction`: all it can write is a running reply's saved steps
+   * into the reply, so a read never waits for the disk.
+   */
+  public readInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+  /**
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
@@ -19247,8 +19274,10 @@ export declare class MessageTable {
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
    * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * @param message The reply.
+   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
    */
-  public updateOpenAsync(message: Message): Promise<void>;
+  public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
   /**
    * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.

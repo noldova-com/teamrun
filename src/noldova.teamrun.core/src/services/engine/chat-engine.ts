@@ -1625,7 +1625,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const run = this.state.replyRuns.get(item);
     try {
       if (!Object.isUndefined(run))
-        await run.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.wentAheadNote, { source: Resources.wentAheadSource }, null));
+        await run.recordDetailAsync(new TurnDetail(DetailKind.Note, Resources.wentAheadNote, { source: Resources.wentAheadSource }, null));
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingNotTold(item.message.chatId, Resources.formatFailureKind(error)));

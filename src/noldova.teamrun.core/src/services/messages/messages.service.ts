@@ -82,7 +82,7 @@ export class MessagesService implements IMessagesService {
   public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal: AbortSignal = new AbortController().signal): Promise<MessagePage> {
     if (Object.isUndefined(transaction)) {
       await StepPace.hearStopAsync(signal);
-      return DatabaseDamage.recoverAsync(() => this.context.database.connection.runInTransactionAsync(t => this.readPageAsync(params, t, signal)),
+      return DatabaseDamage.recoverAsync(() => this.table.readInTransactionAsync(t => this.readPageAsync(params, t, signal)),
         () => this.readPageAsync(params, undefined, signal));
     }
     return this.readPageAsync(params, transaction, signal);
@@ -150,7 +150,7 @@ export class MessagesService implements IMessagesService {
 
   public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {
     if (Object.isUndefined(transaction))
-      return this.table.runInTransactionAsync(t => this.readContentAsync(params, t));
+      return this.table.readInTransactionAsync(t => this.readContentAsync(params, t));
     const [stamp] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageUpdatedAt, [params.messageId],
       MessageReach.ofMessage(params.messageId)), transaction);
     const writes = this.writes;
@@ -184,7 +184,7 @@ export class MessagesService implements IMessagesService {
 
   public async readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange> {
     if (Object.isUndefined(transaction))
-      return this.table.runInTransactionAsync(t => this.readCutAsync(params, t));
+      return this.table.readInTransactionAsync(t => this.readCutAsync(params, t));
     const [stamp] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageUpdatedAt, [params.messageId],
       MessageReach.ofMessage(params.messageId)), transaction);
     const writes = this.writes;
@@ -265,7 +265,7 @@ export class MessagesService implements IMessagesService {
 
   public async replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.replyPageAsync(params, panel, t));
+      return this.table.readInTransactionAsync(t => this.replyPageAsync(params, panel, t));
     const ascending = !Object.isNull(params.afterSequence);
     const records = await this.table.queryAsync(new MessageQuery(Resources.formatReplyPageQuery(panel, ascending),
       [params.chatId, params.beforeSequence ?? Resources.maximumReplySequence, params.afterSequence ?? -1, params.limit + 1],
@@ -415,7 +415,7 @@ export class MessagesService implements IMessagesService {
 
   public async listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]> {
     if (Object.isUndefined(transaction))
-      return this.table.runInTransactionAsync(t => this.listChangesAsync(sequence, limit, t));
+      return this.table.readInTransactionAsync(t => this.listChangesAsync(sequence, limit, t));
     const changes = await this.context.database.changeFeed.readAfterAsync(sequence, limit, transaction);
     const changed = [...new Set(changes.filter(t => MessagesService.holdsMessage(t)).map(t => t.entityId))];
     if (changed.length === 0)
@@ -484,11 +484,17 @@ export class MessagesService implements IMessagesService {
 
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction) && MessagesService.openStatuses.includes(message.status)) {
-      await this.table.updateOpenAsync(message);
-      this.forgetHeld();
+      await this.updateOpenAsync(message, false);
       return;
     }
     await this.updateFoundAsync(message, transaction);
+  }
+
+  public async updateStreamedAsync(message: Message): Promise<void> {
+    if (MessagesService.openStatuses.includes(message.status))
+      await this.updateOpenAsync(message, true);
+    else
+      await this.updateFoundAsync(message);
   }
 
   public async updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
@@ -517,6 +523,11 @@ export class MessagesService implements IMessagesService {
 
   public async setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void> {
     await this.table.executeAsync(new MessageQuery(Resources.updateMessageCheckpointFolder, [folderId, messageId], MessageReach.none), transaction);
+  }
+
+  private async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
+    await this.table.updateOpenAsync(message, isStreamed);
+    this.forgetHeld();
   }
 
   private forgetHeld(): void {

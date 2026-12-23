@@ -754,7 +754,7 @@ export class ChatsService implements IChatsService {
   }
 
   public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
-    return this.context.database.connection.runInTransactionAsync(async transaction => {
+    return this.table.readInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
       const word = params.query.trim();
       const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)
