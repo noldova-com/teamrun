@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 export class TestProgram {
-  public static readId(path: string): number {
-    return TestProgram.idOf(readFileSync(path, "utf8"));
+  public static readIds(path: string): readonly number[] {
+    return existsSync(path) ? readFileSync(path, "utf8").split("\n").slice(0, -1).map(t => TestProgram.idOf(t)) : [];
   }
 
   public static idOf(text: string | undefined): number {

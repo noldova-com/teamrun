@@ -26,9 +26,22 @@ export class TestProgramTests {
   @TestData("undefined")
   public refusesAFileThatHoldsNoIdOfAProgram(text: string): void {
     using directory = new TemporaryDirectory();
-    writeFileSync(directory.resolve("id"), text);
+    writeFileSync(directory.resolve("id"), `${text}\n`);
 
-    Assert.throws(() => TestProgram.readId(directory.resolve("id")), RangeError);
+    Assert.throws(() => TestProgram.readIds(directory.resolve("id")), RangeError);
+  }
+
+  @TestMethod
+  public readsAnIdOnceItsLineIsWrittenWhole(): void {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("id");
+    const read = [TestProgram.readIds(path)];
+    for (const text of ["", "41", "4172\n", "4172\n53"]) {
+      writeFileSync(path, text);
+      read.push(TestProgram.readIds(path));
+    }
+
+    Assert.areEqual(JSON.stringify([[], [], [], [4172], [4172]]), JSON.stringify(read));
   }
 
   @TestMethod

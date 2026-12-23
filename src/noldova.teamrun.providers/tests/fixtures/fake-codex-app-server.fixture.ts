@@ -7,7 +7,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -119,10 +119,7 @@ export class FakeCodexAppServer {
       const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { cwd: tmpdir(), detached: true,
         stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
       holder.unref();
-      const holders = join(process.env["CODEX_HOME"] ?? ".", "holders");
-      mkdirSync(holders, { recursive: true });
-      writeFileSync(join(holders, `${holder.pid}.part`), String(holder.pid));
-      renameSync(join(holders, `${holder.pid}.part`), join(holders, `${holder.pid}.id`));
+      appendFileSync(join(process.env["CODEX_HOME"] ?? ".", "holders"), `${holder.pid}\n`);
     }
 
     const lines = createInterface({ input: process.stdin });

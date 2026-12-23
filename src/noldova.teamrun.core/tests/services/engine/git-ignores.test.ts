@@ -216,17 +216,17 @@ export class GitIgnoresTests {
     const programs = join(directory.path, "programs");
     const holder = join(directory.path, "holder");
     mkdirSync(programs);
-    writeFileSync(join(programs, "git"), `#!/bin/sh\nsleep 90 &\nprintf %s $! > "${holder}.part"\nmv "${holder}.part" "${holder}"\necho 0123456789\n`, { mode: 0o755 });
+    writeFileSync(join(programs, "git"), `#!/bin/sh\nsleep 90 &\necho $! > "${holder}"\necho 0123456789\n`, { mode: 0o755 });
 
     let isBefore: boolean;
     let isHeld: boolean;
     try {
       isBefore = await GitIgnoresTests.withVariableAsync("PATH", [programs, process.env["PATH"]].join(delimiter),
         () => new GitIgnores().hasHistoryBeforeAsync(directory.path, Date.UTC(2100, 0), new AbortController().signal));
-      isHeld = TestProgram.runs(TestProgram.readId(holder));
+      isHeld = TestProgram.readIds(holder).some(t => TestProgram.runs(t));
     }
     finally {
-      TestProgram.end(TestProgram.readId(holder));
+      TestProgram.readIds(holder).forEach(t => TestProgram.end(t));
     }
 
     Assert.areEqual("true true", `${isBefore} ${isHeld}`);

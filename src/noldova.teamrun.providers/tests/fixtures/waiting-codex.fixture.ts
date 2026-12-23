@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type TurnResult, WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, type Provider } from "@noldova/teamrun.protocol";
@@ -34,9 +34,8 @@ export class WaitingCodex implements AsyncDisposable {
   private constructor(model: ScriptedResponsesServer, isPolled: boolean) {
     this.model = model;
     this.isPolled = isPolled;
-    writeFileSync(this.host.directory.resolve("wait.cjs"), "const { existsSync, renameSync, writeFileSync } = require('node:fs');\n"
-      + "writeFileSync('pid.part', String(process.pid));\n"
-      + "renameSync('pid.part', 'pid');\n"
+    writeFileSync(this.host.directory.resolve("wait.cjs"), "const { existsSync, writeFileSync } = require('node:fs');\n"
+      + "writeFileSync('pid', process.pid + '\\n');\n"
       + "const wait = setInterval(() => { if (existsSync('release')) { console.log('Command done'); clearInterval(wait); } }, 50);\n");
     model.answer = (_tools, conversation) => this.answerAsync(conversation);
     this.provider = this.host.createProvider().withServerAddress(model.address);
@@ -56,8 +55,11 @@ export class WaitingCodex implements AsyncDisposable {
   }
 
   public get isCommandRunning(): boolean {
-    const id = this.host.directory.resolve("pid");
-    return existsSync(id) && TestProgram.runs(TestProgram.readId(id));
+    return this.commandIds.some(t => TestProgram.runs(t));
+  }
+
+  private get commandIds(): readonly number[] {
+    return TestProgram.readIds(this.host.directory.resolve("pid"));
   }
 
   public run(signal: AbortSignal): Promise<TurnResult> {
@@ -68,7 +70,7 @@ export class WaitingCodex implements AsyncDisposable {
     await Wait.untilOrSettled(() => {
       if (this.listener.taskStarts.length > 0)
         this.host.idleTimer.advance(Resources.codexPollQuiet);
-      return existsSync(this.host.directory.resolve("pid")) && this.listener.movables.length > (this.isPolled ? 1 : 0);
+      return this.commandIds.length > 0 && this.listener.movables.length > (this.isPolled ? 1 : 0);
     }, running);
   }
 

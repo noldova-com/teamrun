@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -4499,16 +4499,16 @@ export class CodexAdapterTests {
       const atOnce = held().length;
       threads.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
       const results = await running;
-      const areHeld = CodexAdapterTests.idsIn(holders).every(t => TestProgram.runs(t));
+      const areHeld = TestProgram.readIds(holders).every(t => TestProgram.runs(t));
 
       Assert.areEqual(Resources.codexTrialLimit, atOnce);
       Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
-      Assert.areEqual(6, CodexAdapterTests.idsIn(holders).length);
+      Assert.areEqual(6, TestProgram.readIds(holders).length);
       Assert.isTrue(areHeld);
     }
     finally {
       await adapter.shutdown();
-      CodexAdapterTests.idsIn(holders).forEach(t => TestProgram.end(t));
+      TestProgram.readIds(holders).forEach(t => TestProgram.end(t));
     }
   }
 
@@ -6363,10 +6363,6 @@ export class CodexAdapterTests {
 
   private static triedAsync(provider: Provider, threadId: string, times: number, work: Promise<unknown>): Promise<void> {
     return Wait.untilOrSettled(() => existsSync(join(provider.profileDir, `${threadId}.${times}`)), work);
-  }
-
-  private static idsIn(path: string): readonly number[] {
-    return existsSync(path) ? readdirSync(path).filter(t => t.endsWith(".id")).map(t => TestProgram.readId(join(path, t))) : [];
   }
 
   private static resumeNotesOf(listener: RecordingTurnListener): readonly string[] {
