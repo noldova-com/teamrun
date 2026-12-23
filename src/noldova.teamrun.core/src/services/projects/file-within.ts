@@ -11,14 +11,15 @@ import "@noldova/context.core";
 import { lstat, readlink, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
 import { FileSystemErrors } from "../engine/file-system-errors.js";
 
 export class FileWithin {
-  public static async findAsync(root: string, path: string): Promise<string | null> {
+  public static async findAsync(root: string, path: string, progress: ReadProgress = new ReadProgress()): Promise<string | null> {
     try {
-      const target = await FileWithin.resolveAsync(await realpath(root), root, path);
-      return !Object.isNull(target) && (await lstat(target)).isFile() ? target : null;
+      const target = await FileWithin.resolveAsync(await progress.afterAsync(realpath(root)), root, path, progress);
+      return !Object.isNull(target) && (await progress.afterAsync(lstat(target))).isFile() ? target : null;
     }
     catch (error) {
       if (!FileSystemErrors.isFileSystemError(error))
@@ -32,7 +33,7 @@ export class FileWithin {
     return !isAbsolute(away) && !Resources.parentPathPattern.test(away);
   }
 
-  private static async resolveAsync(real: string, root: string, path: string): Promise<string | null> {
+  private static async resolveAsync(real: string, root: string, path: string, progress: ReadProgress): Promise<string | null> {
     const parts = [path];
     let current = real;
     let links = 0;
@@ -46,14 +47,14 @@ export class FileWithin {
         continue;
       }
       const next = join(current, part);
-      if (!(await lstat(next)).isSymbolicLink()) {
+      if (!(await progress.afterAsync(lstat(next))).isSymbolicLink()) {
         current = next;
         continue;
       }
       links += 1;
       if (links > Resources.maximumLinkHops)
         return null;
-      parts.unshift(resolve(current, await readlink(next)));
+      parts.unshift(resolve(current, await progress.afterAsync(readlink(next))));
     }
     return current;
   }

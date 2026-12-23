@@ -524,6 +524,10 @@ export class ChatStoreService {
     return ChatStoreService.refusedIds(error, ErrorCode.NotFound);
   }
 
+  public static isUnanswered(error: unknown): boolean {
+    return ChatStoreService.refusedIds(error, ErrorCode.Unavailable).length > 0;
+  }
+
   public static refusesAttachmentLink(error: unknown): boolean {
     return error instanceof RuntimeRequestException && ChatStoreService.refusedArguments(error).includes(ProtocolResources.attachmentLinkRefusal);
   }

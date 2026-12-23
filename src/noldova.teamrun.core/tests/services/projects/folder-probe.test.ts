@@ -11,7 +11,7 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FolderCheckTimings, FolderProbe, FolderState, PictureRead } from "@noldova/teamrun.core";
+import { FolderCheckTimings, FolderProbe, FolderState, PictureRead, type ReadProgress } from "@noldova/teamrun.core";
 import { LinkedFile, ShownSize } from "@noldova/teamrun.protocol";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 
@@ -370,6 +370,166 @@ export class FolderProbeTests {
     Assert.isTrue([...ended, refused].every(t => t === PictureRead.unread));
     Assert.areEqual("/dead/a.png,/gone/b.png", reads.paths.join());
     Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async readsOneWholeFileAtATimeAndKeepsWaitingForOneThatAdvances(): Promise<void> {
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createPictures(new HeldPictureReads(), timer);
+    const stopping = new AbortController();
+    const slow = Promise.withResolvers<Buffer>();
+    const progress: ReadProgress[] = [];
+    let isNextStarted = false;
+
+    const read = probe.readFileInTurnAsync("/slow", t => {
+      progress.push(t);
+      return slow.promise;
+    }, stopping.signal);
+    const next = probe.readFileInTurnAsync("/app", () => {
+      isNextStarted = true;
+      return Promise.reject(new RangeError("broken"));
+    }, stopping.signal);
+    for (let step = 0; step < 4; step++) {
+      await FolderProbeTests.settle();
+      progress[0]?.advance();
+      timer.advance(1_000);
+    }
+    await FolderProbeTests.settle();
+    const wasNextStarted = isNextStarted;
+    const bytes = Buffer.from("whole");
+    slow.resolve(bytes);
+
+    Assert.isTrue(await read === bytes);
+    await Assert.throwsAsync(() => next, RangeError);
+    Assert.areEqual("false,true", [wasNextStarted, isNextStarted].join());
+    Assert.isNull(await probe.readFileInTurnAsync("/app", () => Promise.resolve(null), stopping.signal));
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async startsNoReadInAFolderWhoseFileIsStuckNorAnyBehindTwoAndReadsAgainOnceTheyAnswer(): Promise<void> {
+    const reads = new HeldPictureReads();
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createPictures(reads, timer);
+    const stopping = new AbortController();
+    const [dead, gone] = [Promise.withResolvers<Buffer>(), Promise.withResolvers<Buffer>()];
+    const bytes = Buffer.from("whole");
+    const started: string[] = [];
+    const readAsync = (folder: string, answer: Promise<Buffer>): Promise<Buffer | undefined> => probe.readFileInTurnAsync(folder, () => {
+      started.push(folder);
+      return answer;
+    }, stopping.signal);
+
+    const first = readAsync("/dead", dead.promise);
+    const behind = readAsync("/dead", Promise.resolve(bytes));
+    const other = readAsync("/app", Promise.resolve(bytes));
+    await FolderProbeTests.settle();
+    timer.advance(1_000);
+    const answers = [await first, await behind, await other];
+    const picture = await probe.readPictureAsync("/dead/a.png", "/dead", stopping.signal);
+    const second = readAsync("/gone", gone.promise);
+    await FolderProbeTests.settle();
+    timer.advance(1_000);
+    answers.push(await second, await readAsync("/app", Promise.resolve(bytes)));
+    dead.resolve(bytes);
+    gone.reject(new Error("The drive is gone."));
+    await FolderProbeTests.settle();
+    answers.push(await readAsync("/dead", Promise.resolve(bytes)), await readAsync("/gone", Promise.resolve(bytes)));
+
+    Assert.areEqual("none,none,whole,none,none,whole,whole", answers.map(t => t?.toString() ?? "none").join());
+    Assert.areEqual("/dead,/app,/gone,/dead,/gone", started.join());
+    Assert.isTrue(picture === PictureRead.unread);
+    Assert.areEqual("", reads.paths.join());
+  }
+
+  @TestMethod
+  public async readsNoWholeFileOfAFolderWhosePictureIsStuckAndEndsAWaitOnceTheRuntimeStops(): Promise<void> {
+    const reads = new HeldPictureReads();
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createPictures(reads, timer);
+    const stopping = new AbortController();
+    const bytes = Buffer.from("whole");
+    reads.hold("/dead/a.png");
+    const picture = probe.readPictureAsync("/dead/a.png", "/dead", stopping.signal);
+    await FolderProbeTests.settle();
+    timer.advance(1_000);
+    await picture;
+
+    const refused = await probe.readFileInTurnAsync("/dead", () => Promise.resolve(bytes), stopping.signal);
+    const held = probe.readFileInTurnAsync("/app", () => Promise.withResolvers<Buffer>().promise, stopping.signal);
+    const waiting = probe.readFileInTurnAsync("/other", () => Promise.resolve(bytes), stopping.signal);
+    await FolderProbeTests.settle();
+    stopping.abort();
+
+    Assert.isTrue([refused, await held, await waiting].every(t => Object.isUndefined(t)));
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async startsAWholeFileInOneOfTheTwoLinkedTurnsAloneAndGivesUpWaitingForOneAfterTheDeadline(): Promise<void> {
+    const reads = new HeldLinkedFileReads();
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createReading(reads, timer);
+    const stopping = new AbortController();
+    const bytes = Buffer.from("whole");
+    const started: string[] = [];
+    const readAsync = (folder: string): Promise<Buffer | undefined> => probe.readFileInTurnAsync(folder, () => {
+      started.push(folder);
+      return Promise.resolve(bytes);
+    }, stopping.signal);
+
+    const checks = [probe.readLinkedFileAsync("/app/a.md", "/app"), probe.readLinkedFileAsync("/app/b.md", "/app")];
+    const waiting = readAsync("/first");
+    await FolderProbeTests.settle();
+    const beside = started.join();
+    reads.release("/app/a.md", null);
+    const read = await waiting;
+    checks.push(probe.readLinkedFileAsync("/app/c.md", "/app"));
+    timer.advance(500);
+    const refused = readAsync("/second");
+    await FolderProbeTests.settle();
+    timer.advance(1_000);
+    const late = await refused;
+    reads.release("/app/b.md", null);
+    reads.release("/app/c.md", null);
+    await Promise.all(checks);
+    await FolderProbeTests.settle();
+    const after = [await readAsync("/third"), await readAsync("/fourth")];
+
+    Assert.areEqual("", beside);
+    Assert.isTrue([read, ...after].every(t => t === bytes) && Object.isUndefined(late));
+    Assert.areEqual("/first,/third,/fourth", started.join());
+  }
+
+  @TestMethod
+  public async startsNoWholeFileOnceItsTurnComesInAFolderThatGotStuckMeanwhile(): Promise<void> {
+    const reads = new HeldPictureReads();
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createPictures(reads, timer);
+    const stopping = new AbortController();
+    const bytes = Buffer.from("whole");
+    const started: string[] = [];
+    const readAsync = (folder: string): Promise<Buffer | undefined> => probe.readFileInTurnAsync(folder, () => {
+      started.push(folder);
+      return Promise.resolve(bytes);
+    }, stopping.signal);
+    reads.hold("/dead/a.png", "/app/b.png");
+
+    const dead = probe.readPictureAsync("/dead/a.png", "/dead", stopping.signal);
+    await FolderProbeTests.settle();
+    timer.advance(500);
+    const other = probe.readPictureAsync("/app/b.png", "/app", stopping.signal);
+    const waiting = readAsync("/dead");
+    await FolderProbeTests.settle();
+    timer.advance(500);
+    await dead;
+    reads.release("/app/b.png", FolderProbeTests.picture);
+    const refused = await waiting;
+    const next = await readAsync("/app");
+
+    Assert.isTrue(await other === FolderProbeTests.picture);
+    Assert.isTrue(Object.isUndefined(refused) && next === bytes);
+    Assert.areEqual("/app", started.join());
   }
 
   @TestMethod

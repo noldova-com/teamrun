@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FileSaveOutcome, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AttachmentContent, AttachmentReadParams, AttachmentShare, ChatIdParams, EventName, MessageAttachment, MethodName, WrittenImageReadParams
+  AttachmentContent, AttachmentReadParams, AttachmentShare, ChatIdParams, ErrorCode, EventName, MessageAttachment, MethodName, WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import type { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -149,6 +149,44 @@ describe("ImageViewerService", () => {
     expect(await viewer.readAsync(written("chart"))).toBe(`desktop-file://${grant(9)}/`);
     expect(context.parametersOf(MethodName.WrittenImageShare)).toEqual(new WrittenImageReadParams("c1", "m4", "D:/work/app/chart.png").toJson());
     expect([context.count(MethodName.WrittenImageShare), context.count(MethodName.WrittenImageRead)]).toEqual([2, 1]);
+  });
+
+  it("asks once for an image on a drive that doesn't answer, however often it is drawn, and again after a minute", async () => {
+    let now = 0;
+    const viewer = ImageViewerService.of(context, null, () => now);
+    const images = Array.from({ length: Resources.imageReadLimit + 4 }, (_, t) => written(`p${t}`));
+    context.refuse(MethodName.WrittenImageShare, ErrorCode.Unavailable, "The drive didn't answer.", "D:/work/app/p0.png");
+
+    const drawn = [...await Promise.all(images.map(t => viewer.loadAsync(t))), ...await Promise.all(images.map(t => viewer.loadAsync(t)))];
+    now = Resources.unansweredImageLifetime - 1;
+    drawn.push(await viewer.loadAsync(images[0]!));
+    const asked = [context.count(MethodName.WrittenImageShare), context.count(MethodName.WrittenImageRead)];
+    now = Resources.unansweredImageLifetime;
+    context.answer(MethodName.WrittenImageShare, () => context.share(`data:image/png;base64,${pixels()}`));
+
+    expect(drawn.every(t => Object.isNull(t))).toBe(true);
+    expect(asked).toEqual([images.length, 0]);
+    expect((await viewer.loadAsync(images[0]!))?.naturalWidth).toBe(3);
+    expect([context.count(MethodName.WrittenImageShare), Resources.unansweredImageLifetime]).toEqual([images.length + 1, 60 * 1000]);
+  });
+
+  it("asks again for an image whose drive didn't answer once Copy read it, and drops what it knew with the image's chat alone", async () => {
+    const viewer = ImageViewerService.of(context, { writeImageAsync: () => Promise.resolve(true) });
+    const other = ViewedImage.written("c2", "m9", "D:/work/app/other.png");
+    context.fail(MethodName.WrittenImageShare, "The copies are full.");
+    context.refuse(MethodName.WrittenImageRead, ErrorCode.Unavailable, "The drive didn't answer.", "D:/work/app/chart.png");
+    const unread = [await viewer.readAsync(written("chart")), await viewer.readAsync(written("chart")), await viewer.readAsync(other)];
+    const asked = [context.count(MethodName.WrittenImageShare), context.count(MethodName.WrittenImageRead)];
+
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    unread.push(await viewer.readAsync(written("chart")), await viewer.readAsync(other));
+    const askedAgain = context.count(MethodName.WrittenImageShare);
+    writeBack();
+    const copied = await viewer.copyAsync(written("chart"));
+
+    expect(unread).toEqual([null, null, null, null, null]);
+    expect([asked, askedAgain, copied]).toEqual([[2, 2], 3, true]);
+    expect(await viewer.readAsync(written("chart"))).toBe(`data:image/png;base64,${pixels()}`);
   });
 
   it("loads an image a reply wrote from its share, and from its bytes when the page can't load the address or the share is refused", async () => {

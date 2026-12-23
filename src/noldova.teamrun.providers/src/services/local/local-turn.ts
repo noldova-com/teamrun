@@ -40,6 +40,7 @@ import type { LocalHistoryCut } from "./local-history-cut.js";
 import type { LocalMcpTool } from "./local-mcp-tool.js";
 import type { LocalModel } from "./local-model.js";
 import { LocalPlan } from "./local-plan.js";
+import { LocalQuestions } from "./local-questions.js";
 import { LocalRepeats } from "./local-repeats.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalRoom } from "./local-room.js";
@@ -72,6 +73,7 @@ export class LocalTurn {
   private readonly repeats: LocalRepeats = new LocalRepeats();
   private readonly history: LocalChatMessage[] = [];
   private readonly plan: LocalPlan;
+  private readonly questions: LocalQuestions;
   private mode: string;
   private shared: readonly LocalMcpTool[];
   private serves: boolean;
@@ -106,6 +108,7 @@ export class LocalTurn {
     this.usage = new LocalTurnUsage(window);
     this.room = new LocalRoom(window);
     this.plan = new LocalPlan(listener, signal);
+    this.questions = new LocalQuestions(listener, signal);
     this.mode = request.requested.planFirst || request.requested.mode === LocalResources.planMode ? LocalResources.planMode : this.workingMode;
     this.serves = this.mode !== LocalResources.planMode;
   }
@@ -121,13 +124,12 @@ export class LocalTurn {
       if (answer.toolCalls.length === 0 || this.request.isolated)
         return;
       const results: LocalToolResult[] = [];
-      for (const call of answer.toolCalls)
+      for (const call of answer.toolCalls) {
         results.push(await this.callAsync(call));
+        this.save(LocalTurn.imagesOf(results));
+      }
+      this.history.push(...LocalTurn.imagesOf(results));
       const times = this.repeats.add(answer.toolCalls, results);
-      const images = results.flatMap(t => t.images);
-      if (images.length > 0)
-        this.history.push(LocalChatMessage.user(LocalResources.toolImagesIntro, images));
-      this.save();
       if (times >= LocalResources.maxRepeats) {
         await this.endAsync(LocalResources.formatRepeated(answer.toolCalls.map(t => t.name), times));
         return;
@@ -190,7 +192,7 @@ export class LocalTurn {
     this.own = LocalTools.definitions(readOnly, this.sources.platform);
     const approved = Object.isNull(this.request.tools) ? [] : this.request.tools.approvedTools;
     this.free = new Set([...approved, ...this.listed.filter(t => t.readOnly).map(t => t.name)]);
-    this.tools = [...this.own, ...LocalPlan.definitions(planning), ...this.listed.filter(t => !readOnly || t.readOnly).map(t => t.tool),
+    this.tools = [...this.own, ...LocalPlan.definitions(planning), LocalQuestions.definition, ...this.listed.filter(t => !readOnly || t.readOnly).map(t => t.tool),
       ...readOnly ? [] : this.shared.map(t => t.tool)];
     this.room.offer(this.tools);
   }
@@ -367,12 +369,11 @@ export class LocalTurn {
     this.listener.onPlanLeft?.();
   }
 
-  private tell(call: LocalToolCall, output: string): void {
+  private tell(call: LocalToolCall, result: LocalToolResult): void {
     const length = this.room.charactersFor(this.history, this.id);
     const notes = [this.takeEnds(length), this.modeNote].filter(t => !Object.isNull(t));
     this.modeNote = null;
-    const left = notes.reduce((total, note) => total - note.length - 2, length);
-    this.history.push(LocalChatMessage.tool(call.id, [this.room.fit(output, Math.max(0, left)), ...notes].join("\n\n")));
+    this.history.push(LocalChatMessage.tool(call.id, result.textWithin(this.room.limitOf(length), notes)));
   }
 
   private takeEnds(length: number): string | null {
@@ -380,9 +381,14 @@ export class LocalTurn {
   }
 
   private async callAsync(call: LocalToolCall): Promise<LocalToolResult> {
+    if (call.name === LocalQuestions.askPerson) {
+      const answered = await this.questions.askAsync(call);
+      this.tell(call, answered);
+      return answered;
+    }
     if (LocalPlan.owns(call.name) && this.tools.some(t => t.name === call.name)) {
       const planned = await this.planAsync(call);
-      this.tell(call, planned.output);
+      this.tell(call, planned);
       return planned;
     }
     const input = call.input;
@@ -417,7 +423,7 @@ export class LocalTurn {
         { toolUseId: call.id, ...served, ...denied }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
         isError: result.isError, ...denied }, itemId, null, typed.text));
-    this.tell(call, result.output);
+    this.tell(call, result);
     return result;
   }
 
@@ -465,11 +471,16 @@ export class LocalTurn {
     return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories, ...this.history.flatMap(t => t.files)];
   }
 
-  private save(): void {
+  private save(coming: readonly LocalChatMessage[] = []): void {
     if (this.request.isolated)
       return;
-    LocalSession.save(this.file, this.history);
+    LocalSession.save(this.file, [...this.history, ...coming]);
     this.commands.noteSaved();
+  }
+
+  private static imagesOf(results: readonly LocalToolResult[]): readonly LocalChatMessage[] {
+    const images = results.flatMap(t => t.images);
+    return images.length === 0 ? [] : [LocalChatMessage.user(LocalResources.toolImagesIntro, images)];
   }
 
   private static textOf(reader: JsonReader, field: string): string {
