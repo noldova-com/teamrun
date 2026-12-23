@@ -663,6 +663,8 @@ export class HistoryMessageComponent implements OnInit {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, ...counted, ...isTimed ? times : []];
   });
+  protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
+    this.nameTexts().slice(-1).flatMap(t => t.split(Resources.workSeparator)));
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)

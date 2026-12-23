@@ -234,20 +234,35 @@
 }
 
 .name-fit {
+  --nol-teamrun-separator-width: calc(var(--nol-teamrun-running-dot) + 2 * var(--nol-teamrun-running-dot-gap));
+
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
 
+.name-minimum,
 .name-fit::before {
-  display: block;
   height: 0;
   overflow: hidden;
   visibility: hidden;
   white-space: nowrap;
-  content: attr(data-shortest);
+}
+
+.name-minimum {
+  display: flex;
+  gap: var(--nol-teamrun-separator-width);
+}
+
+.name-minimum > span::before {
+  content: attr(data-words);
+}
+
+.name-work.activity-line:has(~ .nol-teamrun-running-tasks) .name-minimum {
+  display: none;
 }
 
 .name-work.activity-line:has(~ .nol-teamrun-running-tasks) .name-fit::before {
+  display: block;
   content: attr(data-worked);
 }
 
@@ -285,7 +300,7 @@
 
 .name-text ::ng-deep > span {
   display: inline-block;
-  width: calc(var(--nol-teamrun-running-dot) + 2 * var(--nol-teamrun-running-dot-gap));
+  width: var(--nol-teamrun-separator-width);
   text-align: center;
   white-space: pre;
 }
