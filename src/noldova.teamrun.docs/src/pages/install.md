@@ -120,7 +120,7 @@ If you chose **Install command in PATH**, its link stays; remove it with `sudo r
 
 ### Uninstall on Linux
 
-First choose **Quit TeamRun** in the menu of TeamRun's tray icon.
+First choose **File › Quit** in TeamRun's window, or **Quit TeamRun** in the menu of its tray icon.
 
 - **.deb:** run `sudo apt remove teamrun`.
 - **AppImage:** delete the file.
