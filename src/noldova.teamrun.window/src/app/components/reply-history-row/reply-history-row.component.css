@@ -41,7 +41,7 @@ nol-teamrun-activity-block {
 }
 
 nol-teamrun-activity-block ::ng-deep .calls > .call > .call-thought {
-  margin-block: calc((var(--nol-icon-button-target) - 1lh) / 2) 0;
+  margin-block-end: 0;
 }
 
 nol-teamrun-activity-block ::ng-deep .calls > .call:not(:last-child) > .call-body,
