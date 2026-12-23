@@ -90,7 +90,7 @@ Send the message again to run in a mode that fits.
 
 ## When a turn stops at a limit
 
-A turn that reaches a limit keeps what it wrote and ends with a line such as "Stopped: Claude Code · Work reached its usage limit", then "It resets at 18:00" when the provider says when.
+A turn that reaches a limit keeps what it wrote and ends with a line such as "Stopped: Claude Code · Work reached its usage limit", then "It resets at 6:00 PM" when the provider says when.
 
 A continuation then runs at once, before any reply already waiting, on the next entry with usage left.
 It answers the same message and goes on from what the stopped reply wrote.
@@ -100,7 +100,7 @@ A message you sent while the stopped turn ran gets its own reply after the conti
 - Each entry is tried once for the same piece of work, so a teammate never goes round the list twice.
 - Quitting TeamRun ends a continuation that hasn't started yet, like any reply still waiting.
 
-When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 18:00, Claude Code · Personal at 21:30, Codex · Team on Nov 14 at 09:00".
+When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
 An entry passed over for its mode says so on that line, such as "Claude Code · Work has no mode that stays within Reviewer's own".
 
 ## Same session or a handover

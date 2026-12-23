@@ -117,6 +117,15 @@ describe("FormatterService", () => {
     expect(FormatterService.wakeReceivedOf(received("Bob"))).toBeNull();
   });
 
+  it("writes the reset's time in why a watched reply failed in the person's format, and keeps the words of one stored without it", () => {
+    const at = new Date(new Date(SampleData.timestamp).setHours(18, 0, 0, 0)).toISOString();
+    const failed = { name: "Bob", status: MessageStatus.Failed, text: null, ending: "failed: It resets at 18:00", reason: "It resets at 18:00" };
+    const read = FormatterService.wakeReceivedOf(reply([detail(0, DetailKind.Note, "Received a message.",
+      { source: "wakeReceived", wakeChatId: "c2", wakeReplies: [{ ...failed, times: [{ start: 10, text: "at 18:00", at }] }, failed] })]));
+
+    expect(read?.replies.map(t => t.ending?.reason)).toEqual(["It resets at 6:00 PM", "It resets at 18:00"]);
+  });
+
   it("reads the chats a folded wake lists, from no one chat, and leaves out an entry without a chat, a count or an end", () => {
     const read = FormatterService.wakeReceivedOf(new Message("w1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed,
       [detail(0, DetailKind.Text, "2 chats you sent work to sent no result back.", {

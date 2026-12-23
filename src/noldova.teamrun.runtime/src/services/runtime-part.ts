@@ -148,6 +148,7 @@ import { Pages } from "./pages/pages.js";
 import { PersonFlagTool } from "./person-flag-tool.js";
 import { TeamRunTools } from "./teamrun-tools.js";
 import { WorkingMethod } from "./working-method.js";
+import { WrittenTimes } from "./written-times.js";
 
 export class RuntimePart implements IRuntimePart {
   private static readonly WORK: ReadonlyMap<string, string> = new Map([
@@ -436,7 +437,7 @@ export class RuntimePart implements IRuntimePart {
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
-    const failures = new ReplyFailureNotices(context, windows);
+    const failures = new ReplyFailureNotices(context, windows, new WrittenTimes(context.settings));
     this.failures = failures;
     const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
       new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
