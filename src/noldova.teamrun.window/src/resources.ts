@@ -13,7 +13,7 @@ import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -1792,7 +1792,7 @@ export class Resources {
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
-  public static readonly taskHeaderSelector: string = ".nol-tool-call-quiet-header";
+  public static readonly taskTitleLength: number = 200;
   public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
@@ -5031,6 +5031,11 @@ export class Resources {
   public static cutNamesOf(names: readonly string[]): readonly string[] {
     return names.map((_, index) => index === 0 ? names.join(Resources.wakeNamesSeparator)
       : `${names.slice(0, names.length - index).join(Resources.wakeNamesSeparator)}${Resources.cutNamesMark}`);
+  }
+
+  public static formatTaskTitle(command: string): string {
+    const title = TextCut.toPoints(command, Resources.taskTitleLength);
+    return title.length === command.length ? command : title.trimEnd() + Resources.ellipsis;
   }
 
   public static leastCutOf(text: string): string {
