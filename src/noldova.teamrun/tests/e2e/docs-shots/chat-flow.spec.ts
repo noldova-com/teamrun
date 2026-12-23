@@ -70,6 +70,16 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     }).toPass({ timeout: 30_000 });
     await expect(pane.getByRole("option")).toHaveCount(3);
     await DocsShot.takeAsync(page, "chats-search", pane);
+    const pasted = `${ChatFlow.BUILD} ${ChatFlow.BUILT} ${ChatFlow.REVIEW} ${ChatFlow.REVIEWED} ${ChatFlow.TESTS} ${ChatFlow.BUILD}`;
+    await search.fill(pasted);
+    await expect(pane.getByRole("alert")).toHaveText("Search takes up to 256 characters.");
+    await expect(pane.locator(".nol-quick-input-empty")).toBeVisible();
+    await expect(pane.getByRole("option")).toHaveCount(0);
+    await expect(search).toHaveValue(pasted);
+    await search.hover();
+    await DocsShot.takeAsync(page, "chats-search-too-long", pane);
+    await search.fill(ChatFlow.WORD);
+    await expect(pane.getByRole("option")).toHaveCount(3, { timeout: 60_000 });
     await expect(async () => {
       await page.keyboard.press("Escape");
       await expect(search).toBeHidden({ timeout: 1_000 });

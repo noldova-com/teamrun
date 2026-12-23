@@ -40,6 +40,11 @@ In both searches, a space before or after a word matches a space, a line break o
 For example, `" AI "` finds “AI tools” and “Ask AI” and skips “main” and “AI!”.
 Spaces inside the phrase match exactly.
 
+A search takes up to 256 characters.
+When you paste more, it says so and looks for nothing; your text stays in the field, and the search goes on once you shorten it.
+
+![The search open with a long paste in its field, and below it: Search takes up to 256 characters](/screenshots/chats-search-too-long.png)
+
 A search of one or two characters looks only through the latest 2,000 messages, and counts stop at 1,000.
 
 ![The search open on Messages, with three results showing their snippet, who wrote it and their chat](/screenshots/chats-search.png)

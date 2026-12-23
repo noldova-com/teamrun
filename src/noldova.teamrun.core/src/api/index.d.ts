@@ -2275,6 +2275,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * conversation first.
    * @param params The text and the most hits.
    * @returns The hits.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
   /**
@@ -2283,6 +2284,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The text, possibly blank, and the most chats.
    * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
@@ -2291,6 +2293,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The text and the most messages.
    * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
@@ -5701,6 +5704,8 @@ export declare class Resources {
   public static readonly selectMessageRowidGaps: string;
   /** The message of a search refused while the search index is owed, which says it isn't ready yet and to try again in a few minutes. */
   public static readonly searchNotReady: string;
+  /** The message of a search refused because its pattern would be over `maximumSearchPatternBytes`, which says to search for a shorter part. */
+  public static readonly searchTooLong: string;
   /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim makes the search index again. */
   public static readonly messagesRenumbered: string;
   /** The log line for a reclaim that made the search index again. */
@@ -13338,6 +13343,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text and the most hits.
    * @returns The hits.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
@@ -13348,6 +13354,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text, possibly blank, and the most chats.
    * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
@@ -13365,6 +13372,7 @@ export declare class ChatsService implements IChatsService {
    * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
