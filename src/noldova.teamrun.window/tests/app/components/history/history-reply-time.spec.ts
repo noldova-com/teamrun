@@ -119,6 +119,15 @@ describe("HistoryComponent with a later reply's time", () => {
         await Wait.until(() => expect(rowOf("m2").textContent).toContain(Required.of(details.at(-1)).text), MarkdownWait.coldImport);
         await Wait.until(() => expect(rowOf("m2").querySelectorAll(".steered-message .nol-markdown-paragraph")).toHaveLength(isSteered ? 1 : 0));
         await feed.view.settleAsync();
+        if (isSteered && (isLastTextOnly || Required.of(details.at(0)).createdAt >= OtherChatsFeed.at(4))) {
+          const header = PartReads.one(rowOf("m2"), ":scope > nol-message .nol-message-header");
+          await userEvent.hover(header);
+          const time = PartReads.one(header, ".nol-message-time").getBoundingClientRect();
+          const bounds = header.getBoundingClientRect();
+          expect(time.width).toBeGreaterThan(0);
+          expect([time.top >= bounds.top, time.bottom <= bounds.bottom, shown()]).toEqual([true, true, []]);
+          return;
+        }
         const own = Required.of([...rowOf("m2").querySelectorAll<HTMLElement>(".nol-message-part")]
           .find(t => t.closest(".steered-message") === null && t.querySelector(".steered-message") === null && t.getBoundingClientRect().height > 0));
         await userEvent.hover(own);

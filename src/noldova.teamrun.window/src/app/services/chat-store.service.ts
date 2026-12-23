@@ -3569,8 +3569,11 @@ export class ChatStoreService {
   }
 
   private opensSteps(message: Message): boolean {
-    return this.messageIndexes.get(message.chatId)?.find(message.id)?.controls?.opensSteps(ChatDetails.openFailedSteps()) === true
-      || this.sourceChoices.get(message.chatId)?.opens(message.id) === true;
+    const index = this.messageIndexes.get(message.chatId);
+    const choices = this.sourceChoices.get(message.chatId);
+    const opened = (id: string): boolean => index?.find(id)?.controls?.opensSteps(ChatDetails.openFailedSteps()) === true
+      || choices?.opens(id) === true;
+    return opened(message.id) || this.steersSignal().some(t => FormatterService.steeredIntoOf(t) === message.id && opened(t.id));
   }
 
   private windowOf(conversationId: string | null): ConversationWindow | null {

@@ -8,6 +8,7 @@
 
 import type { Message } from "@noldova/teamrun.protocol";
 
+import type { ReplySection } from "./reply-section";
 import type { WorkRun } from "./work-run";
 
 export class ReplyPart {
@@ -17,7 +18,8 @@ export class ReplyPart {
 
   public constructor(public readonly members: readonly Message[], public readonly workers: readonly Message[], public readonly isUnderLine: boolean = false,
     public readonly unreadBefore: number | null = null, public readonly unreadAfter: number | null = null, groupEnd: number | null = null,
-    public readonly lines: readonly WorkRun[] = [], public readonly counted: readonly Message[] = members) {
+    public readonly lines: readonly WorkRun[] = [], public readonly counted: readonly Message[] = members,
+    public readonly joinedStart?: ReplySection) {
     this.first = members.reduce(first => first);
     this.last = members.reduce((_, member) => member);
     this.groupEnd = groupEnd ?? this.last.sequence;
