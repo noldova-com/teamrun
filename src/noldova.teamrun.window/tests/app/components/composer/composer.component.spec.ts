@@ -3587,6 +3587,7 @@ describe("ComposerComponent", () => {
       const marks = (): (string | null)[] => [...root().querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.replaceAll("\u200b", "").trim() ?? null);
 
       await quote();
+      box().focus();
       document.execCommand("insertText", false, "@Ali");
       await Wait.until(() => expect(names()).toContain("Alice"));
       await key("Enter");
