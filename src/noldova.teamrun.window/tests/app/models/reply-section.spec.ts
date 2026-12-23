@@ -29,6 +29,12 @@ describe("ReplySection", () => {
     expect(parts.map(t => t.key)).toEqual(["s1", "s4", "s2"]);
   });
 
+  it("places each approval only where it was asked, including one simultaneous with the steer", () => {
+    const parts = ReplySection.of(SteeredMessage.ended, [SteeredMessage.steer(), SteeredMessage.said("s4", 4, "Wait.", 25)]);
+    const times = [2, 12, 18, 26];
+    expect(parts.map(part => times.filter(t => part.containsTime(Date.parse(WakeChat.at(t)))))).toEqual([[2, 12], [18], [26]]);
+  });
+
   it("keeps nested steps and a late result with their original calls at every depth", () => {
     const reply = SteeredMessage.reply(MessageStatus.Running, [
       new MessageDetail(0, DetailKind.SubAgent, "Search", null, WakeChat.at(3)),

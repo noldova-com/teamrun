@@ -16,6 +16,7 @@ import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
 import { ApprovalPermission } from "./approval-permission";
+import type { ReplySection } from "./reply-section";
 import { RunningWork } from "./running-work";
 
 export class MessageHeaders {
@@ -51,8 +52,10 @@ export class MessageHeaders {
     return this.authorOf(before).id === this.authorOf(message).id;
   }
 
-  public runningWorkOf(members: readonly Message[]): readonly RunningWork[] {
-    const tasks = members.reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
+  public runningWorkOf(members: readonly Message[], section?: ReplySection): readonly RunningWork[] {
+    const tasks = members.reduce((sum, t) => sum + (section?.reply.id === t.id
+      ? this.tasks.runningOf(t.chatId).filter(task => task.messageId === t.id && section.containsTime(Date.parse(task.startedAt))).length
+      : this.tasks.runningCountOf(t.chatId, t.id)), 0);
     const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
     const running = Resources.formatRunningTasks(tasks);
     const runningAgents = Resources.formatRunningAgents(agents);

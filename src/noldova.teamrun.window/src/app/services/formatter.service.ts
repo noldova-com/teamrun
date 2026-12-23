@@ -351,7 +351,7 @@ export class FormatterService {
 
   private isNoteAlone(detail: MessageDetail): boolean {
     return detail.kind === DetailKind.Note && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
-      && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
+      && Object.isNull(FormatterService.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }
 
   public changesNotesOf(message: Message): readonly string[] {
@@ -978,12 +978,12 @@ export class FormatterService {
   }
 
   private answerCall(detail: MessageDetail, activities: readonly ActivityEntry[][], steps: ActivityEntry[]): boolean {
-    const id = Object.isNull(this.toolName(detail)) ? this.toolUseIdOf(detail) : null;
+    const id = Object.isNull(this.toolName(detail)) ? FormatterService.toolUseIdOf(detail) : null;
     if (Object.isNull(id))
       return false;
     for (let index = activities.length; index >= 0; index--) {
       const entries = activities[index] ?? steps;
-      const answered = entries.findLastIndex(t => Object.isNull(t.result) && this.toolUseIdOf(t.detail) === id);
+      const answered = entries.findLastIndex(t => Object.isNull(t.result) && FormatterService.toolUseIdOf(t.detail) === id);
       const entry = entries[answered];
       if (!Object.isUndefined(entry)) {
         entries[answered] = new ActivityEntry(entry.detail, detail);
@@ -994,7 +994,7 @@ export class FormatterService {
   }
 
   private isTracked(detail: MessageDetail): boolean {
-    return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
+    return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(FormatterService.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
   }
 
   private ownToolTitleOf(entry: ActivityEntry, status: ToolCallStatus, roster: StepRoster): string | null {
@@ -1080,7 +1080,7 @@ export class FormatterService {
     return Object.isString(status) ? status : null;
   }
 
-  private toolUseIdOf(detail: MessageDetail): string | null {
+  public static toolUseIdOf(detail: MessageDetail): string | null {
     const id = FormatterService.payloadOf(detail)?.[Resources.toolUseIdField];
     return Object.isString(id) ? id : null;
   }
@@ -1305,13 +1305,13 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldOf(message: Message, segments: readonly ReplySegment[], steers: readonly Message[], isFinal = true): ReplyFold {
+  public foldOf(message: Message, segments: readonly ReplySegment[], steers: readonly Message[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
     const said = texts.filter(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
     const steered = steers.filter(t => FormatterService.isPersonsSteer(t)).map(t => FormatterService.steeredAtOf(t))
       .flatMap(at => said.filter(t => Date.parse(t.requiredDetail.createdAt) > at).slice(0, 1));
     const given = said.filter(t => FormatterService.payloadOf(t.requiredDetail)?.[ProtocolResources.answersPersonField] === true);
-    const answers = new Set([...steered, ...given, ...!isFinal || this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
+    const answers = new Set([...steered, ...given, ...this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
     const isLastTextOnly = ChatDetails.lastTextOnly();
 
     return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.map(t => t.key).filter(t => !answers.has(t)) : []), answers);

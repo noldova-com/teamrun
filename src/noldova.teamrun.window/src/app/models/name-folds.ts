@@ -95,11 +95,11 @@ export class NameFolds {
 
   public holdsMore(message: Message): boolean {
     const part = this.groups.partOf(message);
-    return this.countsIn(part).length > 0 || part.members.some(t => !this.kept().has(t.id) || this.foldsText(t));
+    return this.countsIn(part, message).length > 0 || part.members.some(t => !this.kept().has(t.id) || this.foldsText(t.id === message.id ? message : t));
   }
 
-  public countsOf(message: Message): readonly string[] {
-    return this.countsIn(this.groups.partOf(message));
+  public countsOf(message: Message, part: ReplyPart = this.groups.partOf(message)): readonly string[] {
+    return this.countsIn(part, message);
   }
 
   public repliesInView(message: Message): readonly Message[] {
@@ -132,9 +132,9 @@ export class NameFolds {
     return this.formatter.foldOf(message, this.formatter.segments(message).filter(t => t.key !== unshown), this.rows.reasons.steersOf(message)).foldedKeys.size > 0;
   }
 
-  private countsIn(part: ReplyPart): readonly string[] {
+  private countsIn(part: ReplyPart, message: Message): readonly string[] {
     const lines = part.lines.filter(t => !this.staysInView(t));
-    const messages = [...part.members, ...lines.flatMap(t => t.messages)];
+    const messages = [...part.members, ...lines.flatMap(t => t.messages)].map(t => t.id === message.id ? message : t);
     const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? []);
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
     const reminders = tasks.filter(t => t.kind === ProtocolResources.wakeReminderTask).length;

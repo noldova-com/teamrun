@@ -259,6 +259,8 @@ export class HistoryMessageComponent implements OnInit {
     return steers.length === 0 ? [] : ReplySection.of(source, steers);
   });
   protected readonly earlierSections: Signal<readonly ReplySection[]> = computed(() => this.sections().slice(0, -1));
+  protected readonly currentPart: Signal<ReplySection | undefined> = computed(() => this.section() ?? this.sections().at(-1));
+  protected readonly callSource: Signal<Message> = computed(() => this.currentPart()?.source ?? this.message());
   public readonly message: Signal<Message> = computed(() => this.sections().at(-1)?.reply ?? this.sourceMessage());
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly groups: InputSignal<ReplyGroups | null> = input<ReplyGroups | null>(null);
@@ -290,7 +292,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly start: OverlayAlignment = OverlayAlignment.Start;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
-  protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().chatId, this.rowKey()) ?? this.local);
+  protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().chatId, this.currentPart()?.key ?? this.message().id) ?? this.local);
   protected readonly isPerson: Signal<boolean> = computed(() => this.message().author === MessageAuthor.User);
   protected readonly isOwnWords: Signal<boolean> = computed(() => MessageHeaders.isOwnWords(this.message()));
   protected readonly layout: Signal<MessageLayout> = computed(() => this.isOwnWords() ? MessageLayout.Column : MessageLayout.Gutter);
@@ -298,11 +300,15 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly terminalOwner: Signal<string> = computed(() => ChatTerminals.ownerFor(this.message().chatId));
   protected readonly runBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
     this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.message().id) ?? new Map());
-  protected readonly bodyRunOutputs: Signal<ReadonlySet<number>> = computed(() => this.runBlocks().get(Resources.runBodySite) ?? new Set());
+  protected readonly bodySite: Signal<string> = computed(() => {
+    const preceding = this.currentPart()?.preceding;
+    return Object.isNullOrUndefined(preceding) ? Resources.runBodySite : Resources.formatSteerSlot(preceding.id);
+  });
+  protected readonly bodyRunOutputs: Signal<ReadonlySet<number>> = computed(() => this.runBlocks().get(this.bodySite()) ?? new Set());
   protected readonly planRunOutputs: Signal<ReadonlySet<number>> = computed(() => this.runBlocks().get(Resources.runPlanSite) ?? new Set());
   protected readonly runStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
     this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.message().id) ?? new Map());
-  protected readonly bodyRunStates: Signal<ReadonlyMap<number, ShellRunState>> = computed(() => this.runStates().get(Resources.runBodySite) ?? new Map());
+  protected readonly bodyRunStates: Signal<ReadonlyMap<number, ShellRunState>> = computed(() => this.runStates().get(this.bodySite()) ?? new Map());
   protected readonly planRunStates: Signal<ReadonlyMap<number, ShellRunState>> = computed(() => this.runStates().get(Resources.runPlanSite) ?? new Map());
   protected readonly isActive: Signal<boolean> = computed(() => this.formatter.isActive(this.message()));
   private readonly groupLive: Signal<Message | null> = computed(() => {
@@ -339,7 +345,11 @@ export class HistoryMessageComponent implements OnInit {
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
   protected readonly timedSegments: Signal<readonly TimedSegment[]> = computed(() => this.segments().flatMap(t =>
     (Object.isNull(t.detail) ? t.entries.map(u => u.detail) : [t.detail]).slice(0, 1).map(u => new TimedSegment(t.key, Date.parse(u.createdAt)))));
-  protected readonly revealedStep: Signal<number | null> = computed(() => this.revealsStep() ?? this.formatter.textStepOf(this.message(), this.revealsText()));
+  protected readonly targetStep: Signal<number | null> = computed(() => this.revealsStep() ?? this.formatter.textStepOf(this.callSource(), this.revealsText()));
+  protected readonly revealedStep: Signal<number | null> = computed(() => {
+    const target = this.targetStep();
+    return Object.isUndefined(this.currentPart()) || this.message().details.some(t => t.sequence === target) ? target : null;
+  });
   protected readonly hasActivity: Signal<boolean> = computed(() => this.activitySegments().length > 0 && this.stepEntries().length > 0);
   protected readonly isActivityOpen: Signal<boolean> = computed(() => {
     const section = this.section();
@@ -350,8 +360,8 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
   private readonly foldable: Signal<ReplyFold> = computed(() => {
-    const part = this.section() ?? this.sections().at(-1);
-    return this.formatter.foldOf(this.message(), this.segments(), part?.prompts ?? [], Object.isNull(this.section()));
+    const part = this.currentPart();
+    return this.formatter.foldOf(this.message(), this.segments(), part?.prompts ?? []);
   });
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
     source: () => new ReplyFoldSource(this.message().id, this.foldable(), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
@@ -411,15 +421,16 @@ export class HistoryMessageComponent implements OnInit {
     return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity,
       this.rosterOf(running));
   });
-  private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.message()));
-  private readonly hasOwnFiles: Signal<boolean> = computed(() => this.ownFiles().hasChanges || this.changesLeftOf(this.ownFiles()).length > 0);
+  private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.sourceMessage()));
+  private readonly hasOwnFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
+    && (this.ownFiles().hasChanges || this.changesLeftOf(this.ownFiles()).length > 0));
   private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter()
-    ? [...this.sharers().filter(t => t !== this.message()), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
+    ? [...this.sharers().filter(t => t.id !== this.message().id), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly loadedOthers: Signal<readonly Message[]> = computed(() => this.otherReplies().map(t => this.clipped.withLoaded(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly otherFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedOthers().map(t => this.filesOf(t)));
-  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => this.holdsFooter()
+  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => Object.isNull(this.section()) && this.holdsFooter()
     ? [...this.otherFiles(), this.ownFiles()].toSorted((a, b) => a.reply.sequence - b.reply.sequence) : []);
   private readonly cardRows: Signal<readonly CardFile[]> = computed(() =>
     CardFile.of(this.cardFiles().map(t => t.files), this.cardFiles().map(t => t.reply.id)));
@@ -534,9 +545,12 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan() ?? this.awaitsPlanApproval());
   protected readonly approvalGroups: Signal<readonly ApprovalGroup[]> = computed(() => {
     const timed = this.timedSegments();
+    const part = this.currentPart();
     const groups = new Map<number, string[]>();
     for (const approval of this.store.approvalsOf(this.message().id).filter(t => t.kind === ApprovalKind.Question || t.status === ApprovalStatus.Pending)) {
       const createdAt = Date.parse(approval.createdAt);
+      if (part?.containsTime(createdAt) === false)
+        continue;
       const key = timed.findLast(t => t.at <= createdAt)?.key ?? -1;
       groups.set(key, [...(groups.get(key) ?? []), approval.id]);
     }
@@ -592,8 +606,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly isUrgent: Signal<boolean> = computed(() => FormatterService.isUrgent(this.message()));
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
-    this.isPerson() || this.continued() || !Object.isNull(this.section()) ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
-  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers()).length > 0);
+    this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers(), this.currentPart()).length > 0);
   protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -669,8 +683,13 @@ export class HistoryMessageComponent implements OnInit {
     && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens() || !Object.isNull(this.nameWorking())
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
+  private readonly nameCounts: Signal<readonly string[]> = computed(() => {
+    const owner = this.sectionFolds() ?? this.nameFolds();
+    return this.fold().isLastTextOnly ? owner?.countsOf(this.message(), this.part()) ?? [] : [];
+  });
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
-    && (this.nameHasActivity() || this.nameFolds()?.holdsMore(this.message()) === true));
+    && (this.nameHasActivity() || this.nameCounts().length > 0 || !Object.isNull(this.section()) && this.fold().foldedKeys.size > 0
+      || this.nameFolds()?.holdsMore(this.message()) === true));
   protected readonly nameWorked: Signal<string> = computed(() => {
     const members = this.nameMembers();
     const working = this.nameWorking();
@@ -679,7 +698,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
     const worked = this.nameWorked();
-    const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
+    const counts = this.nameCounts();
     const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || !Object.isNull(this.nameWorking()) || counts.length === 0;
     const times = this.hasRunningWork() ? [worked] : [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
@@ -755,7 +774,7 @@ export class HistoryMessageComponent implements OnInit {
     && this.liveCardEntries().every(t => t.detail.kind !== DetailKind.Reasoning) && !(this.isLiveStepListed() && this.hasListedDot()));
   private readonly hasListedDot: Signal<boolean> = computed(() => this.isActive() && !this.isFolded() && this.activitySegments().some(t => {
     const single = this.singleStepIn(t.key);
-    return Object.isNull(single) ? this.isRunOpen(t.key) && this.formatter.callsOf(this.message(), this.stepsIn(t), this.rootPath(), this.areStepsGrowing() && this.isLiveRun(t.key),
+    return Object.isNull(single) ? this.isRunOpen(t.key) && this.formatter.callsOf(this.callSource(), this.stepsIn(t), this.rootPath(), this.areStepsGrowing() && this.isLiveRun(t.key),
       this.isAsking(), this.askers(), this.catalog(), this.asked()).some(u => u.status === ToolCallStatus.Running) : single.isRunning;
   }));
   private readonly hasStepDot: Signal<boolean> = computed(() => this.areSlotsShown() && (this.hasListedDot()
@@ -841,7 +860,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly endNotes: Signal<readonly string[]> = computed(() =>
     this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.section()?.steers ?? this.sections().at(-1)?.steers ?? []);
-  protected readonly ownFlashStart: Signal<Date | null> = computed(() => Object.isNull(this.flashedSteerId()) ? this.flashStart() : null);
+  protected readonly ownFlashStart: Signal<Date | null> = computed(() =>
+    Object.isNull(this.flashedSteerId()) && (Object.isNull(this.targetStep()) || !Object.isNull(this.revealedStep())) ? this.flashStart() : null);
   private readonly otherChatSender: Signal<MessageSender | null> = computed(() => {
     const message = this.message();
     const sender = message.sender;
@@ -1401,8 +1421,8 @@ export class HistoryMessageComponent implements OnInit {
         String.empty, !this.rowBody().isWholeMessage(sent.text), true, false)];
     const isGrowing = this.areStepsGrowing() && this.isLiveRun(segment.key);
     const roster = this.rosterOf(message);
-    const calls = this.formatter.callsOf(message, [entry], this.rootPath(), isGrowing, this.isAsking(), this.askers(), this.catalog(), this.asked(), null, roster);
-    return this.formatter.callsOf(message, [entry], this.rootPath(), isGrowing, false, null, undefined, [], null, roster).flatMap(({ title }) => calls
+    const calls = this.formatter.callsOf(this.callSource(), [entry], this.rootPath(), isGrowing, this.isAsking(), this.askers(), this.catalog(), this.asked(), null, roster);
+    return this.formatter.callsOf(this.callSource(), [entry], this.rootPath(), isGrowing, false, null, undefined, [], null, roster).flatMap(({ title }) => calls
       .map(t => new SingleStep(sequence, Object.isNull(t.note) ? title : `${title}${Resources.workSeparator}${t.note}`, String.empty, t.status, Resources.formatStepEnding(t.status, t.error),
         kind === DetailKind.Reasoning ? !this.rowBody().isWholeThought(text, title) : FormatterService.hasBody(t), kind === DetailKind.Reasoning,
         this.formatter.isWrittenNote(entry.detail))));
@@ -1431,7 +1451,7 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(rootPath) ? null : new WrittenImageReader().outsideMarkdownImagePathOf(source, rootPath, this.otherFolders());
   }
 
-  protected runShell(run: ShellRun, site: string = Resources.runBodySite, message: Message = this.message()): void {
+  protected runShell(run: ShellRun, site: string = this.bodySite(), message: Message = this.message()): void {
     this.terminals?.run(message.chatId, run, { messageId: message.id, site, block: run.block });
   }
 
