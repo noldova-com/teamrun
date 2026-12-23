@@ -57,6 +57,12 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     return length;
   };
 
+  const footerGap = (): number => {
+    const message = Required.of(feed.all("nol-message.nol-message-guttered").at(-1));
+    return Required.of(message.querySelector(".nol-message-footer")).getBoundingClientRect().top
+      - Required.of([...message.querySelectorAll(".nol-markdown-paragraph")].at(-1)).getBoundingClientRect().bottom;
+  };
+
   const cardRoom = (): number => lengthOf("calc(var(--nol-teamrun-part-gap) - var(--nol-space-2))");
 
   it("shows one card, under the last of the replies, that lists each file once with its counts added up", async () => {
@@ -107,21 +113,22 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect([open, [joined.owners, joined.summaries]]).toEqual([[["m2"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +2 -1"]]]);
   });
 
-  it.each([1, 3])("puts the card the copy's part gap below the last text, and the gap between two texts above the footer, with %i replies", async count => {
+  it.each([1, 3])("puts the card the copy's part gap below the last text, and as far above the footer as a last text, with %i replies", async count => {
     for (let minute = 1; minute <= count; minute++)
       joined.reply("I fixed the link.", minute, first);
+    feed.own("Is it live?", 8).reply("It is.", 9);
     await feed.openAsync();
-    const open = joined.gaps;
+    const open = [joined.gaps, footerGap()] as const;
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
-    const lastTextOnly = joined.gaps;
+    const lastTextOnly = [joined.gaps, footerGap()] as const;
 
     const partGap = lengthOf("var(--nol-teamrun-part-gap)");
 
     expect([cardRoom() > 0, partGap > AppearanceFixture.measureLook("message-block-gap")]).toEqual([true, true]);
-    for (const gaps of [open, lastTextOnly]) {
-      expect(gaps.expected).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+    for (const [gaps, belowText] of [open, lastTextOnly]) {
+      expect(belowText).toBeGreaterThan(0);
       AppearanceFixture.expectPixels(gaps.text, partGap);
-      AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
+      AppearanceFixture.expectPixels(gaps.footer, belowText);
     }
   });
 
