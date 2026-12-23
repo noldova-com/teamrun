@@ -7,7 +7,7 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
@@ -19,12 +19,14 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ScratchDialogComponent", () => {
@@ -304,9 +306,14 @@ describe("ScratchDialogComponent", () => {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const part = (selector: string): HTMLElement => PartReads.one(ScratchDialogPart.element(), selector);
     const box = (selector: string): DOMRect => part(selector).getBoundingClientRect();
-    const openAsync = async (count: number, height: number): Promise<void> => {
+    const ink = (selector: string): DOMRect => {
+      const range = document.createRange();
+      range.selectNodeContents(part(selector));
+      return range.getBoundingClientRect();
+    };
+    const openAsync = async (count: number, height: number, size: number = 13): Promise<void> => {
       await page.viewport(1100, height);
-      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
       await createAsync(() => {
         chat.items = Array.from({ length: count }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));
       });
@@ -337,7 +344,7 @@ describe("ScratchDialogComponent", () => {
         expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight);
         expect(list.scrollTop).toBeGreaterThan(0);
         AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-head").top, head);
-        AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-item:last-child").bottom, box(".nol-teamrun-scratch-list").bottom - 1);
+        AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-item:last-child").bottom, box(".nol-teamrun-scratch-list").bottom);
         for (const selector of [".nol-dialog-title", ".nol-teamrun-scratch-path", ".nol-teamrun-scratch-head", ".nol-teamrun-scratch-item:last-child", ".nol-teamrun-scratch-move"])
           expectInside(selector);
       });
@@ -370,6 +377,70 @@ describe("ScratchDialogComponent", () => {
       await AccessibilityFixture.framesAsync(2);
 
       expect(rows[40]?.querySelector("input")?.getBoundingClientRect().top).toBeGreaterThanOrEqual(box(".nol-teamrun-scratch-head").bottom);
+    });
+
+    for (const size of [13, 18])
+      for (const count of [3, 75])
+        it(`lines ${count} rows up with the texts and the buttons around them at a text size of ${size}`, async () => {
+          await openAsync(count, 700, size);
+          const [left, right] = [box(".nol-teamrun-scratch-path").left, box(".nol-teamrun-scratch-move").right];
+          const list = part(".nol-teamrun-scratch-list");
+
+          expect(list.scrollHeight > list.clientHeight).toBe(count === 75);
+          AppearanceFixture.expectPixels(ink(".nol-dialog-title").left, left);
+          for (const row of [".nol-teamrun-scratch-head", ".nol-teamrun-scratch-item"]) {
+            AppearanceFixture.expectPixels(box(`${row} input`).left, left);
+            AppearanceFixture.expectPixels(ink(`${row} .nol-teamrun-scratch-changed`).right, right);
+            expect(ink(`${row} .nol-teamrun-scratch-changed`).left).toBeGreaterThanOrEqual(box(`${row} .nol-teamrun-scratch-changed`).left);
+          }
+          AppearanceFixture.expectPixels(ink(".nol-teamrun-scratch-show .nol-button-face").right, right);
+          AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-item").height, 32 * size / 13);
+        });
+
+    it("keeps its columns in place whether its list scrolls or not", async () => {
+      const columns = (): number[] => [".nol-teamrun-scratch-item input", ".nol-teamrun-scratch-label", ".nol-teamrun-scratch-item .nol-teamrun-scratch-size",
+        ".nol-teamrun-scratch-item .nol-teamrun-scratch-changed"].flatMap(t => [box(t).left, part(t).parentElement?.getBoundingClientRect().right ?? 0])
+        .map(t => t - box("nol-dialog").left);
+      await openAsync(75, 700);
+      const list = part(".nol-teamrun-scratch-list");
+      const scrolled = [list.scrollHeight > list.clientHeight, columns()];
+      close();
+      ChatStoreService.release(context);
+
+      await openAsync(3, 700);
+
+      expect(scrolled).toEqual([true, columns()]);
+    });
+
+    it("draws no lines, and tells the row under the pointer and a chosen row apart by their backgrounds", async () => {
+      await openAsync(3, 700);
+      const dialog = ScratchDialogPart.element();
+      const [first, second, third] = [...dialog.querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+      const fillOf = (row: HTMLElement | undefined): string => getComputedStyle(row!, "::before").backgroundColor;
+
+      await ScratchDialogPart.pickAsync("1.txt");
+      await userEvent.hover(first!);
+
+      for (const element of [part(".nol-teamrun-scratch-list"), part(".nol-teamrun-scratch-head"), first!, second!, part(".nol-teamrun-scratch-show")])
+        expect(getComputedStyle(element).borderWidth, element.className).toBe("0px");
+      expect([first, second, third].map(fillOf)).toEqual([TokenColor.read("--nol-hover", dialog), TokenColor.read("--nol-selected", dialog), "rgba(0, 0, 0, 0)"]);
+      const [top, bottom] = [getComputedStyle(first!, "::before").top, getComputedStyle(second!, "::before").bottom];
+      expect([top, bottom]).toEqual(["1px", "1px"]);
+    });
+
+    it("tells the row under the pointer and a chosen row apart under forced colours", async () => {
+      await openAsync(3, 700);
+      const rows = [...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+      await ScratchDialogPart.pickAsync("1.txt");
+      await userEvent.hover(rows[0]!);
+
+      await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
+      try {
+        expect(rows.map(t => getComputedStyle(t, "::before")).map(t => `${t.outlineStyle} ${t.outlineWidth}`)).toEqual(["dashed 1px", "solid 2px", expect.stringMatching(/^none/u)]);
+      }
+      finally {
+        await EmulatedMediaFixture.resetAsync();
+      }
     });
 
     it("writes the folder's path in the dialog's own font", async () => {
