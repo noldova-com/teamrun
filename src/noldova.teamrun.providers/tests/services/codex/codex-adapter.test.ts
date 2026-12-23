@@ -4938,6 +4938,32 @@ export class CodexAdapterTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
+  public async namesTheModelProviderThatRefusedAReplyOnceItsAccountStaysUnreadForItsLimit(compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const timer = new ManualTimer();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp",
+      TEAMRUN_FAKE_CODEX_REFUSE_COMPACT: "1" }, host.command, host.timings, timer, log);
+    const request = new TurnRequest(provider, host.directory.path, "keyRefused",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const running = adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "account-read")) && timer.pending === 1, running);
+    timer.advance(host.timings.accountTimeout - 1);
+    const waiting = timer.pending;
+    timer.advance(1);
+    const result = await running;
+
+    Assert.areEqual(1, waiting);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.formatCodexModelProviderRefused("corp", "unexpected status 401 Unauthorized"), null]),
+      JSON.stringify([result.outcome, result.error, result.action]));
+    Assert.areEqual(1, log.lines.filter(t => t.includes(Resources.formatAppServerTimedOut("account/read"))).length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
   public async readsNoAccountForATurnThatIsntRefused(compacts: boolean): Promise<void> {
     await using host = new CodexTestHost();
     const provider = host.createProvider();
