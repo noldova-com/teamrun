@@ -95,6 +95,18 @@ export class Resources {
   public static readonly planToolInstructions: string = "When work takes several steps, keep them in your own plan tool, such as your task list, to-do list or plan, "
     + "and update each step's status as you go: TeamRun shows that list as your reply's one live plan. "
     + "Never repeat the plan as a typed checklist, such as `- [ ]` or `- [x]` lines, in your messages.";
+  public static readonly steeredInstructions: string = "When the person sends a message while your reply is running, answer it first, before your next step, "
+    + "in a short message of its own, then go on with the work; don't keep the answer for the reply's end. "
+    + "Write the answer as normal text: the person doesn't get what stays in your thinking, so an answer you only thought isn't given yet. "
+    + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes.";
+  public static readonly answerPersonTool: string = "teamrun_answer_person";
+  public static readonly steeredToolInstructions: string = "When the person sends a message while your reply is running, answer it first, before your next step, "
+    + `with \`${Resources.answerPersonTool}\`: the person doesn't get what you write between two steps, only what that tool shows and your reply's last text. `
+    + "Then go on with the work; don't keep the answer for the reply's end. "
+    + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes. "
+    + "Use the tool only for that, never for progress.";
+  public static readonly noMessageToAnswer: string = "No message from the person waits for an answer in this reply, so nothing was shown. "
+    + "Write it in your reply's last text.";
   public static readonly mcpTokenBytes: number = 32;
   public static readonly mcpTokenRefused: string = "This MCP token names no member of a chat: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted.";
   public static readonly sessionTokenLifetime: number = 12 * 60 * 60 * 1000;
@@ -123,6 +135,8 @@ export class Resources {
   public static readonly handOffFromLabel: string = "From";
   public static readonly handOffToLabel: string = "To";
   public static readonly handOffModeUnknown: string = "its provider's default mode";
+  public static readonly handOffSenderUnknown: string = "a sender TeamRun couldn't read after its update";
+  public static readonly handOffSenderModeUnknown: string = "an unknown mode";
   public static readonly handOffPlanningFirst: string = "its plan mode, until its plan is approved";
   public static readonly commandLineHandOffSide: string =
     "teamrun send, from a command line or a teammate's command without a sender token, so no one checked who sent it";
@@ -550,6 +564,8 @@ export class Resources {
     InstructionKey.PiRefused, InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable]);
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Plan tool",
+    [InstructionKey.Steered]: "A message while a reply runs",
+    [InstructionKey.SteeredTool]: "A message while a reply runs, answered with a tool",
     [InstructionKey.Scratch]: "Scratch folder",
     [InstructionKey.ExtraFolders]: "Extra folders",
     [InstructionKey.HandOff]: "Handing work to a teammate",
@@ -557,7 +573,7 @@ export class Resources {
     [InstructionKey.Messages]: "Who wrote a listed message",
     [InstructionKey.SendTools]: "Sending to other chats",
     [InstructionKey.Organization]: "Organizations",
-    [InstructionKey.Background]: "Background commands",
+    [InstructionKey.Background]: "Background tasks",
     [InstructionKey.Flags]: "Flags for the person",
     [InstructionKey.Pages]: "Showing a page",
     [InstructionKey.PagesLimit]: "Showing a page, its limit",
@@ -587,7 +603,7 @@ export class Resources {
     [InstructionKey.Title]: "Chat title",
     [InstructionKey.SubAgentsAcp]: "Background sub-agents, ACP agents",
     [InstructionKey.SubAgentsCopilot]: "Background sub-agents, Copilot",
-    [InstructionKey.CodexWake]: "A Codex sub-agent or background command ended",
+    [InstructionKey.CodexWake]: "A Codex sub-agent or background task ended",
     [InstructionKey.CodexMove]: "A Codex command moved to the background",
     [InstructionKey.ClaudeTaskEnded]: "A Claude background task ended",
     [InstructionKey.RolePrompt]: "Role inside the message",
@@ -601,13 +617,13 @@ export class Resources {
     [InstructionKey.WakeReadWhole]: "Reading a message whole",
     [InstructionKey.WakeChatDeletedSince]: "A chat deleted after its work ended",
     [InstructionKey.WakeSubAgent]: "A sub-agent ended",
-    [InstructionKey.WakeCommand]: "A background command ended",
+    [InstructionKey.WakeCommand]: "A background task ended",
     [InstructionKey.WakeLost]: "Work lost to a restart",
     [InstructionKey.WakeLostMany]: "Several pieces of work lost to a restart",
     [InstructionKey.WakeChatDeleted]: "Work lost with a deleted chat",
     [InstructionKey.WakeChatDeletedMany]: "Several pieces of work lost with a deleted chat",
     [InstructionKey.WakesLost]: "Work lost in several chats",
-    [InstructionKey.WakeCommandLost]: "A background command lost to a restart",
+    [InstructionKey.WakeCommandLost]: "A background task lost to a restart",
     [InstructionKey.WakeSubAgentLost]: "A sub-agent lost to a restart",
     [InstructionKey.HandoverSummary]: "The session's own summary",
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
@@ -624,8 +640,8 @@ export class Resources {
     [InstructionKey.Resumed]: "A chat without its session",
     [InstructionKey.ResumedPerson]: "The person's message after the transcript",
     [InstructionKey.ResumedChat]: "A message from another chat after the transcript",
-    [InstructionKey.Stopped]: "A stopped background command",
-    [InstructionKey.StoppedMany]: "Stopped background commands",
+    [InstructionKey.Stopped]: "A stopped background task",
+    [InstructionKey.StoppedMany]: "Stopped background tasks",
     [InstructionKey.Attachments]: "Attached files",
     [InstructionKey.ImagesLeftOut]: "Images left out",
     [InstructionKey.DefaultSender]: "A message from another chat's default teammate",
@@ -652,12 +668,14 @@ export class Resources {
     [InstructionKey.ExplorerUnavailable]: "An explorer on a provider that can't run one",
     [InstructionKey.ExplorerDenied]: "An explorer changing something",
     [InstructionKey.SubAgentLimit]: "Too many sub-agents",
-    [InstructionKey.CommandsUnavailable]: "Background commands can't run",
-    [InstructionKey.CommandLimit]: "Too many background commands",
+    [InstructionKey.CommandsUnavailable]: "Background tasks can't run",
+    [InstructionKey.CommandLimit]: "Too many background tasks",
     [InstructionKey.OpenFlags]: "Open flags for the person"
   };
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
+    [InstructionKey.Steered]: "Every turn of providers that take a message while a reply runs",
+    [InstructionKey.SteeredTool]: "In its place on Claude Code and Pi, with TeamRun's tools",
     [InstructionKey.Scratch]: "Every turn, when the chat has a scratch folder",
     [InstructionKey.ExtraFolders]: "Every turn, when the chat has folders beside the working folder",
     [InstructionKey.HandOff]: "Every turn, with TeamRun's tools or command line",
@@ -709,13 +727,13 @@ export class Resources {
     [InstructionKey.WakeReadWhole]: "When work sent with wake_when_done ends",
     [InstructionKey.WakeChatDeletedSince]: "When the chat was deleted before the wake came",
     [InstructionKey.WakeSubAgent]: "When a teammate's sub-agent ends",
-    [InstructionKey.WakeCommand]: "When a teammate's background command ends",
+    [InstructionKey.WakeCommand]: "When a teammate's background task ends",
     [InstructionKey.WakeLost]: "When TeamRun restarted before work sent to another chat ended",
     [InstructionKey.WakeLostMany]: "When TeamRun restarted before several pieces of work sent to another chat ended",
     [InstructionKey.WakeChatDeleted]: "When a chat that work was sent to is deleted",
     [InstructionKey.WakeChatDeletedMany]: "When a chat that several pieces of work were sent to is deleted",
     [InstructionKey.WakesLost]: "When work sent to several chats was lost",
-    [InstructionKey.WakeCommandLost]: "When TeamRun restarted before a background command ended",
+    [InstructionKey.WakeCommandLost]: "When TeamRun restarted before a background task ended",
     [InstructionKey.WakeSubAgentLost]: "When TeamRun restarted before a sub-agent ended",
     [InstructionKey.HandoverSummary]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
@@ -732,8 +750,8 @@ export class Resources {
     [InstructionKey.Resumed]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.ResumedPerson]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.ResumedChat]: "When a session is no longer available and the transcript stands in",
-    [InstructionKey.Stopped]: "When the person stopped a teammate's background command",
-    [InstructionKey.StoppedMany]: "When the person stopped several of a teammate's background commands",
+    [InstructionKey.Stopped]: "When the person stopped a teammate's background task",
+    [InstructionKey.StoppedMany]: "When the person stopped several of a teammate's background tasks",
     [InstructionKey.Attachments]: "When a message has attached files",
     [InstructionKey.ImagesLeftOut]: "When a model that takes no images gets a message with images",
     [InstructionKey.DefaultSender]: "Before a message another chat's default teammate sent",
@@ -760,8 +778,8 @@ export class Resources {
     [InstructionKey.ExplorerUnavailable]: "When a teammate starts an explorer on a provider without an enforced read-only mode",
     [InstructionKey.ExplorerDenied]: "When an explorer tries to change something",
     [InstructionKey.SubAgentLimit]: "When a reply starts more sub-agents than the limit",
-    [InstructionKey.CommandsUnavailable]: "When a teammate starts a background command where TeamRun can't start one",
-    [InstructionKey.CommandLimit]: "When a chat starts more background commands than the limit",
+    [InstructionKey.CommandsUnavailable]: "When a teammate starts a background task where TeamRun can't start one",
+    [InstructionKey.CommandLimit]: "When a chat starts more background tasks than the limit",
     [InstructionKey.OpenFlags]: "After a person's message, when the teammate has open flags in the chat"
   };
   public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
@@ -884,6 +902,20 @@ export class Resources {
   public static readonly failedVersionField: string = "failedVersion";
   public static readonly cancelledVersionField: string = "cancelledVersion";
   public static readonly updatedVersionField: string = "updatedVersion";
+  public static readonly keptRepliesMigrationId: string = "20261222230000_KeptReplies";
+  public static readonly keptRepliesTable: string = "keptReplies";
+  public static readonly replyIdColumn: string = "replyId";
+  public static readonly hopColumn: string = "hop";
+  public static readonly turnsColumn: string = "turns";
+  public static readonly chainColumn: string = "chain";
+  public static readonly sendersColumn: string = "senders";
+  public static readonly handOffsField: string = "handOffs";
+  public static readonly standsForField: string = "standsFor";
+  public static readonly sentByField: string = "sentBy";
+  public static readonly hasUnknownField: string = "hasUnknown";
+  public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns, chain, senders) VALUES (?, ?, ?, ?, ?)";
+  public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns, chain, senders FROM keptReplies";
+  public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
@@ -1287,6 +1319,7 @@ export class Resources {
   public static readonly chatWakesMigrationId: string = "20261031220000_ChatWakes";
   public static readonly unnamedTask: string = "Background work";
   public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
+  public static readonly updatedTaskEnding: string = "ended while TeamRun prepared an update";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
@@ -1610,6 +1643,7 @@ export class Resources {
   public static readonly selectMessageRowidGaps: string = "SELECT coalesce(max(rowid), 0) - count(*) AS count FROM messages";
   public static readonly searchNotReady: string =
     "Search isn't ready yet: TeamRun is making its search index again in the background. Try again in a few minutes.";
+  public static readonly searchTooLong: string = "TeamRun can't look for this much text at once. Search for a shorter part of it.";
   public static readonly messagesRenumbered: string = "VACUUM renumbered the messages, so the reclaim makes the search index again; search isn't ready until then.";
   public static readonly messageTextRemade: string = "The reclaim made the search index again, so search is ready.";
   public static readonly selectSearchStep: string =
@@ -1655,6 +1689,7 @@ export class Resources {
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
   public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly waitingMessageGoing: string = "TeamRun is sending this message right now, so it can't change, send or remove it.";
   public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
@@ -1708,12 +1743,6 @@ export class Resources {
   public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly beginEmptyStatement: string = "BEGIN";
-  public static readonly savepointStatement: string = "SAVEPOINT failed";
-  public static readonly rollbackStatement: string = "ROLLBACK";
-  public static readonly commitWithoutFlush: string = "PRAGMA synchronous = NORMAL";
-  public static readonly commitWithFlush: string = "PRAGMA synchronous = FULL";
-  public static readonly unflushedStepFailed: string = "A statement of the step failed, so nothing of it was kept.";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
@@ -1807,6 +1836,8 @@ export class Resources {
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly sqlitePrimaryCodes: number = 256;
   public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
+  public static readonly sqliteDiskCodes: readonly number[] = [10, 13];
+  public static readonly fullDiskCode: string = "ENOSPC";
   public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
   public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
   public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
@@ -1838,7 +1869,8 @@ export class Resources {
     + `WHERE f.hasRunningSubAgent = 1 AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' AND json_extract(d.value, '$.payload.status') = '${SubAgentStatus.Running}') `
     + "ORDER BY f.chatId, f.sequence";
-  public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply}`;
+  public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply} `
+    + "AND id NOT IN (SELECT value FROM json_each(?))";
   public static readonly selectOpenReplyByChat: string =
     `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
@@ -1963,7 +1995,14 @@ export class Resources {
   public static readonly failureLimitMismatch: string = "Only a failed turn reaches a usage limit.";
   public static readonly failureCodeMismatch: string = "Only a failed turn has an error code.";
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
+  public static readonly stoppedTurnKind: string = "stopped";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
+  public static readonly replyNotSent: string = "TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.";
+  public static readonly replyMaybeNotSent: string = "TeamRun stopped before this reply started, and it isn't known whether anyone got the message. Check the chat, then send it again if you still want an answer.";
+  public static readonly sendUndoPause: number = 1_000;
+  public static readonly slowSendDelay: number = 1_000;
+  public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
+  public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
   public static readonly windowsPathSeparator: string = "\\";
@@ -2094,6 +2133,8 @@ export class Resources {
   public static readonly transcriptUserPrefix: string = "User: ";
   public static readonly transcriptAssistantPrefix: string = "Assistant: ";
   public static readonly transcriptSeparator: string = "\n\n";
+  public static readonly steeredLabel: string = "[Came in during this reply] ";
+  public static readonly replyGoesOnLabel: string = "[The same reply, after that message] ";
   public static readonly maximumTranscriptLength: number = 24_000;
   public static readonly nativeTurnIdParameterName: string = "nativeTurnId";
   public static readonly lastTurnIdParameterName: string = "lastTurnId";
@@ -2189,10 +2230,10 @@ export class Resources {
   public static readonly gitIgnoredNone: string = "Git listed no ignored path: the folder is in no repository, or Git couldn't run or ran out of time.";
   public static readonly nullSeparator: string = "\0";
   public static readonly dataEvent: string = "data";
+  public static readonly programOutputPasses: number = 16;
   public static readonly errorEvent: string = "error";
   public static readonly messageEvent: string = "message";
   public static readonly exitEvent: string = "exit";
-  public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
   public static readonly wakeCheckpointNote: string = "This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.";
@@ -2814,6 +2855,14 @@ export class Resources {
     return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
   }
 
+  public static formatSaveUnfinished(reason: string): string {
+    return `TeamRun closed while a change waited for the disk: ${reason}.`;
+  }
+
+  public static formatSendNotTakenBack(chatId: string, reason: string): string {
+    return `A stopped message of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" won't be sent, but is still in the database until it can be removed: ${reason}.`;
+  }
+
   public static formatDiskRoomShort(needed: number, free: number): string {
     return `the disk has ${Resources.formatMegabytes(free)} free, and storing them needs ${Resources.formatMegabytes(needed)} left free`;
   }
@@ -2913,6 +2962,11 @@ export class Resources {
 
   public static formatCheckpointNotTaken(replyId: string, failureKind: string): string {
     return `The checkpoints module took no checkpoint before the reply ending in "${replyId.slice(-Resources.loggedIdLength)}": ${failureKind}.`;
+  }
+
+  public static formatChangesFound(replyId: string, files: number, isWatched: boolean): string {
+    return `The checkpoints module found ${files} changed ${files === 1 ? "file" : "files"} for the reply ending in "${replyId.slice(-Resources.loggedIdLength)}", `
+      + `${isWatched ? "from Git's watch of the folder" : "by reading the whole folder"}.`;
   }
 
   public static formatChangesNotCompared(replyId: string, failureKind: string): string {
@@ -3401,8 +3455,11 @@ export class Resources {
   }
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
-    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
+    takesSteers: boolean = false, answersByTool: boolean = false): string {
     const lines = [Resources.formatInstruction(InstructionKey.Plan, edits)];
+    if (takesSteers)
+      lines.push(Resources.formatInstruction(answersByTool ? InstructionKey.SteeredTool : InstructionKey.Steered, edits));
     if (!Object.isNull(scratch))
       lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
@@ -3512,7 +3569,7 @@ export class Resources {
   }
 
   public static formatWatchedCommand(name: string): string {
-    return `the command ${name}`;
+    return `the background task ${name}`;
   }
 
   public static formatWatchedSubAgent(name: string): string {
@@ -3552,7 +3609,9 @@ export class Resources {
     return Resources.transcriptSeparator + Resources.formatInstruction(InstructionKey.SubAgentResultCut, edits, new Map([[Resources.countVariable, `${left}`]]));
   }
 
-  public static formatWakeNote(description: string | null, command: string | null): string {
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent: boolean = false): string {
+    if (isSubAgent)
+      return "Started when a sub-agent ended.";
     if (!Object.isNull(description) && !String.isNullOrWhitespace(description))
       return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
     if (Object.isNull(command) || String.isNullOrWhitespace(command))
@@ -3578,9 +3637,21 @@ export class Resources {
     return Object.isNullOrUndefined(told) ? Resources.unnamedTask : Resources.firstLineOf(told);
   }
 
-  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>): string {
+  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>, ending: string = Resources.stoppedTaskEnding): string {
     return `${Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
-      [Resources.commandIdVariable, taskId], [Resources.endingVariable, Resources.stoppedTaskEnding]]))}.`;
+      [Resources.commandIdVariable, taskId], [Resources.endingVariable, ending]]))}.`;
+  }
+
+  public static formatRepliesNotKept(failure: string): string {
+    return `The replies that wait for the update could not be kept for the next start: ${failure}.`;
+  }
+
+  public static formatReplyEndedByUpdate(kind: string, failure: string): string {
+    return `A reply of ${kind} ended because an update was being prepared: ${failure}.`;
+  }
+
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string {
+    return `The replies that waited for the update in chat ${chatId} could not start: ${failure}.`;
   }
 
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string {
@@ -3866,7 +3937,11 @@ export class Resources {
   }
 
   public static formatBackgroundTasksNotDeleted(reason: string): string {
-    return `A chat's cleared background tasks couldn't be deleted, so they return after a restart: ${reason}`;
+    return `A chat's finished background tasks couldn't be deleted, so they stay listed: ${reason}`;
+  }
+
+  public static formatFinishedTasksNotDeleted(reason: string): string {
+    return `The finished tasks couldn't be deleted, so they're still listed: ${reason}`;
   }
 
   public static formatRestored(restoredFrom: Date): string {
@@ -4043,6 +4118,10 @@ export class Resources {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
   }
 
+  public static formatFolderNotDetached(named: string, attached: string): string {
+    return `This chat no longer works in the folder "${named}" but in "${attached}", so no folder was detached.`;
+  }
+
   public static formatFolderNotAbsolute(path: string): string {
     return `The folder "${path}" is not an absolute path.`;
   }
@@ -4055,7 +4134,7 @@ export class Resources {
   }
 
   public static formatRunningCommand(command: string): string {
-    return `the background command "${command}"`;
+    return `the background task "${command}"`;
   }
 
   public static formatRunningHelper(description: string): string {
@@ -4115,7 +4194,7 @@ export class Resources {
   }
 
   public static formatNoReplyInProgress(chatId: string): string {
-    return `The chat "${chatId}" has no reply in progress.`;
+    return `No reply or helper was working in the chat "${chatId}".`;
   }
 
   public static formatUnreadReplyInProgress(chatTitle: string): string {
@@ -4552,6 +4631,10 @@ export class Resources {
     switch (key) {
       case InstructionKey.Plan:
         return Resources.planToolInstructions;
+      case InstructionKey.Steered:
+        return Resources.steeredInstructions;
+      case InstructionKey.SteeredTool:
+        return Resources.steeredToolInstructions;
       case InstructionKey.Scratch:
         return `Your scratch folder is ${Resources.formatVariableToken(Resources.scratchFolderVariable)}: keep the scripts, notes, probes and outputs you make `
           + "for yourself there, never in the working folder, and write there freely, since TeamRun removes it with the chat. "

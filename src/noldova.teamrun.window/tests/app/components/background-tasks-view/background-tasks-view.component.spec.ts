@@ -15,6 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskOutputPayload,
@@ -24,7 +25,7 @@ import {
   EventName,
   MethodName
 } from "@noldova/teamrun.protocol";
-import { ClipboardWriter, DefaultTheme, ThemeMode, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus, TooltipDirective } from "@noldova/ui.components.angular";
+import { ClipboardWriter, DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { BackgroundTasksViewComponent } from "../../../../src/app/components/background-tasks-view/background-tasks-view.component";
@@ -37,9 +38,9 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { HeldAnswers } from "../../../fixtures/held-answers.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
-import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -61,15 +62,26 @@ describe("BackgroundTasksViewComponent", () => {
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const texts = (selector: string, within: ParentNode = element()): string[] => [...within.querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
-  const group = (index: number): HTMLElement => element().querySelectorAll<HTMLElement>(".tasks-group")[index] as HTMLElement;
-  const running = (): HTMLElement => group(1);
-  const finished = (): HTMLElement => group(0);
+  const running = (): HTMLElement => element().querySelector<HTMLElement>(".tasks-running") ?? document.createElement("section");
+  const finished = (): HTMLElement => element().querySelector<HTMLElement>(".tasks-finished") ?? document.createElement("section");
+  const stateOf = (command: string): string => texts(".nol-tool-call-hidden-text", row(command))[0]?.replace(/^, /, "") ?? "";
   const titles = (within: ParentNode): string[] => texts(".nol-tool-call-title", within);
   const row = (command: string): HTMLElement =>
     [...element().querySelectorAll<HTMLElement>(".task")].find(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() === command) as HTMLElement;
   const cancel = (command: string): HTMLButtonElement => row(command).querySelector(".nol-tool-call-cancel") as HTMLButtonElement;
   const toggle = (): HTMLButtonElement => element().querySelector(".tasks-toggle") as HTMLButtonElement;
-  const clear = (): HTMLButtonElement => element().querySelector(".tasks-clear") as HTMLButtonElement;
+  const deletes = (): HTMLButtonElement => element().querySelector(".tasks-delete") as HTMLButtonElement;
+  const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>(".cdk-overlay-container nol-dialog");
+  const answerDelete = async (selector: string = ".nol-teamrun-confirm"): Promise<void> => {
+    await Wait.until(() => expect(dialog()).not.toBeNull());
+    one<HTMLButtonElement>(selector, document.querySelector(".cdk-overlay-container")!).click();
+    await Wait.until(() => expect(dialog()).toBeNull());
+    await settle();
+  };
+  const deleteAsync = async (): Promise<void> => {
+    deletes().click();
+    await answerDelete();
+  };
   const clipboard = (): ClipboardWriterFixture => {
     const writer = TestBed.inject(ClipboardWriter);
     if (!(writer instanceof ClipboardWriterFixture))
@@ -82,14 +94,19 @@ describe("BackgroundTasksViewComponent", () => {
       throw new Error(`The background tasks view shows no ${selector}.`);
     return found;
   };
-  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
+  const openFinished = async (): Promise<void> => {
+    await Wait.until(() => expect(toggle()).not.toBeNull());
+    if (toggle().getAttribute("aria-expanded") === "false")
+      toggle().click();
+    await settle();
+  };
   const create = async (read: (parameters: JsonValue) => JsonValue = () => null,
-    list: (parameters: JsonValue) => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks)): Promise<void> => {
+    list: (parameters: JsonValue) => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks), opens: boolean = true): Promise<void> => {
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, list).answer(MethodName.BackgroundTaskRead, read);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }, { provide: ClockService, useValue: clock }] });
@@ -99,9 +116,11 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
     await settle();
+    if (opens && !Object.isNull(toggle()))
+      await openFinished();
   };
 
-  const fromEnd = (host: HTMLElement): number => host.scrollHeight - host.clientHeight - host.scrollTop;
+  const topOf = (view: Element): number => view.getBoundingClientRect().top - element().getBoundingClientRect().top;
   const createScrollingAsync = async (list?: (parameters: JsonValue) => JsonValue): Promise<HTMLElement> => {
     tasks = Array.from({ length: 30 }, (_, i) => task(`t${i}`, `make ${i}`, BackgroundTaskStatus.Running, null, -100 + i, null));
     await create(undefined, list);
@@ -111,14 +130,15 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     return host;
   };
-  const followOpenFailedSteps = (on: boolean): FakeWindowPartContext => {
+  const followSetting = (name: string, on: boolean): FakeWindowPartContext => {
     const followed = SampleData.createContext();
-    followed.changeSetting(Resources.openFailedStepsSetting, on);
+    followed.changeSetting(name, on);
     ChatDetails.register(followed);
     details = followed;
     return followed;
   };
-  const expandedOf = (command: string): string | null => one(".nol-tool-call-toggle", row(command)).getAttribute("aria-expanded");
+  const followOpenFailedSteps = (on: boolean): FakeWindowPartContext => followSetting(Resources.openFailedStepsSetting, on);
+  const expandedOf = (command: string): string | null => one(".nol-tool-call-quiet-toggle", row(command)).getAttribute("aria-expanded");
   const startAsync = async (id: string, command: string, seconds: number): Promise<void> => {
     context.emit(EventName.BackgroundTaskUpdated, task(id, command, BackgroundTaskStatus.Running, null, seconds, null).toJson());
     await Wait.until(() => expect(titles(running()).at(-1)).toBe(command));
@@ -148,20 +168,22 @@ describe("BackgroundTasksViewComponent", () => {
     vi.useRealTimers();
   });
 
-  it("groups the open chat's tasks under Finished, first ended first, and Running below it, oldest first, each a tool call with its command, status and time, the failed one open with Open failed steps on", async () => {
+  it("lists the open chat's running tasks first, oldest first, then Finished folded with its count, which opens to the newest ended first, the failed one open with Open failed steps on", async () => {
     followOpenFailedSteps(true);
-    await create();
+    await create(undefined, undefined, false);
 
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev", "npm test -- --watch"]));
-    expect(titles(finished())).toEqual(["make", "false"]);
+    expect([toggle().getAttribute("aria-expanded"), titles(finished())]).toEqual(["false", []]);
     expect([...element().querySelectorAll("[role='heading']")].map(t => [t.textContent?.replace(/\s+/g, ""), t.getAttribute("aria-level")]))
-      .toEqual([[`${Resources.expandedIcon}Finished2`, "3"], ["Running2", "3"]]);
+      .toEqual([["Running2", "3"], [`Finished2${Resources.collapsedIcon}`, "3"]]);
+    await openFinished();
+    expect(titles(finished())).toEqual(["false", "make"]);
     expect([running(), finished()].map(t => t.getAttribute("aria-labelledby")).map(t => element().querySelector(`#${t}`)?.textContent?.replace(/\s+/g, "")))
-      .toEqual(["Running2", `${Resources.expandedIcon}Finished2`]);
-    expect(texts(".nol-tool-call-status")).toEqual(["Done", `Failed, ${Resources.formatExitCode(1)}`, "Running", "Running"]);
-    expect(texts(".nol-tool-call-duration")).toEqual(["20s", "20s", "1m 05s", "5.0s"]);
+      .toEqual(["Running2", `Finished2${Resources.expandedIcon}`]);
+    expect(titles(element()).map(t => stateOf(t))).toEqual(["Running", "Running", `Failed, ${Resources.formatExitCode(1)}`, "Worked"]);
+    expect(texts(".nol-tool-call-quiet-time")).toEqual(["1m 05s", "5.0s", "20s", "20s"]);
     expect([...element().querySelectorAll(".nol-tool-call-cancel")].map(t => t.getAttribute("aria-label")))
-      .toEqual(["Cancel npm run dev", "Cancel npm test -- --watch"]);
+      .toEqual(["Stop npm run dev", "Stop npm test -- --watch"]);
     expect(texts(".nol-tool-call-error > span:last-child")).toEqual([Resources.formatExitCode(1)]);
     expect(texts(".nol-tool-call-output")).toEqual(["boom"]);
     expect(BackgroundTaskListParams.fromJson(context.parametersOf(MethodName.BackgroundTaskList)!).toJson())
@@ -178,36 +200,32 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(running())).toHaveLength(1));
     const ended = row("npm run dev");
     if (ended.querySelector(".nol-tool-call-error") === null)
-      one<HTMLButtonElement>(".nol-tool-call-toggle", ended).click();
+      one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", ended).click();
 
     await Wait.until(() => expect(one(".nol-tool-call-error > span:last-child", row("npm run dev")).textContent).toBe(reason));
-    expect(one(".nol-tool-call-status", row("npm run dev")).textContent?.trim()).toBe(`Cancelled, ${reason}`);
+    expect(stateOf("npm run dev")).toBe(`Stopped, ${reason}`);
   });
 
-  it("starts each row with its state's glyph, the spinner while running, a check once done and a cross once failed, named by its state, and follows a task that ends", async () => {
+  it("ends a finished row with its result's sign in Stop's column, a check once worked, an exclamation mark once failed and a dash once stopped, named by its state, and follows a task that ends", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    tasks.push(task("t5", "npm start", BackgroundTaskStatus.Stopped, null, -90, -80));
     await create();
-    const glyph = (command: string): HTMLElement => one(".nol-tool-call-state-glyph", row(command));
-    const states = (): string[][] => ["make", "false", "npm run dev", "npm test -- --watch"].map(t => [glyph(t).className.split(" ").filter(u => u !== "nol-tool-call-state-glyph").join(" "),
-      glyph(t).querySelector("nol-spinner") === null ? glyph(t).textContent?.trim() ?? "" : "spinner"]);
-    const named = (command: string): string => {
-      const described = row(command).querySelector(".nol-tool-call-toggle")?.getAttribute("aria-describedby") ?? "";
-      return described.split(" ").map(t => element().querySelector(`[id="${t}"]`)?.textContent?.trim() ?? "").join(" ");
-    };
+    const sign = (command: string): HTMLElement | null => row(command).querySelector<HTMLElement>(".nol-tool-call-quiet-sign");
+    const signs = (...commands: string[]): (string | undefined)[] => commands.map(t => sign(t)?.textContent?.trim());
     await Wait.until(() => expect(titles(running())).toHaveLength(2));
 
-    expect(states()).toEqual([["nol-tool-call-succeeded", "check_circle"], ["nol-tool-call-failed", "error"], ["nol-tool-call-running", "spinner"],
-      ["nol-tool-call-running", "spinner"]]);
-    expect(["make", "false", "npm run dev"].map(t => named(t)))
-      .toEqual([expect.stringContaining("Done"), expect.stringContaining(`Failed, ${Resources.formatExitCode(1)}`),
-      expect.stringContaining("Running")]);
-    expect(element().querySelectorAll(".nol-tool-call-kind").length).toBe(0);
+    expect(signs("make", "false", "npm start", "npm run dev")).toEqual(["check_circle", "error", "do_not_disturb_on", undefined]);
+    expect(["make", "false", "npm start", "npm run dev"].map(t => stateOf(t))).toEqual(["Worked", `Failed, ${Resources.formatExitCode(1)}`, "Stopped", "Running"]);
+    expect(element().querySelectorAll("nol-spinner")).toHaveLength(0);
+    const middle = (view: Element): number => view.getBoundingClientRect().left + view.getBoundingClientRect().width / 2;
+    for (const command of ["make", "false", "npm start"])
+      AppearanceFixture.expectPixels(middle(sign(command)!), middle(cancel("npm run dev")));
     context.emit(EventName.BackgroundTaskUpdated, task("t1", "npm run dev", BackgroundTaskStatus.Completed, 0, -65, 0, "listening on 3000\n").toJson());
     context.emit(EventName.BackgroundTaskUpdated, task("t2", "npm test -- --watch", BackgroundTaskStatus.Failed, 2, -5, 0).toJson());
     await Wait.until(() => expect(titles(running())).toEqual([]));
 
-    expect(["npm run dev", "npm test -- --watch"].map(t => [glyph(t).classList.contains("nol-tool-call-succeeded"), glyph(t).classList.contains("nol-tool-call-failed"),
-      glyph(t).textContent?.trim()])).toEqual([[true, false, "check_circle"], [false, true, "error"]]);
-    expect(named("npm test -- --watch")).toContain(`Failed, ${Resources.formatExitCode(2)}`);
+    expect(signs("npm run dev", "npm test -- --watch")).toEqual(["check_circle", "error"]);
+    expect(stateOf("npm test -- --watch")).toBe(`Failed, ${Resources.formatExitCode(2)}`);
   });
 
   it("shows each task's time short, with tabular digits, and counts a running task's time up each second", async () => {
@@ -218,12 +236,12 @@ describe("BackgroundTasksViewComponent", () => {
     await create();
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev"]));
 
-    expect(texts(".nol-tool-call-duration", finished())).toEqual(["1h 02m", "2m 05s", "19s", "4.9s"]);
-    expect([...element().querySelectorAll(".nol-tool-call-duration")].map(t => getComputedStyle(t).fontVariantNumeric)).toEqual(Array(5).fill("tabular-nums"));
-    expect(texts(".nol-tool-call-duration", running())).toEqual(["18s"]);
+    expect(texts(".nol-tool-call-quiet-time", finished())).toEqual(["4.9s", "19s", "2m 05s", "1h 02m"]);
+    expect([...element().querySelectorAll(".nol-tool-call-quiet-time")].map(t => getComputedStyle(t).fontVariantNumeric)).toEqual(Array(5).fill("tabular-nums"));
+    expect(texts(".nol-tool-call-quiet-time", running())).toEqual(["18s"]);
     vi.advanceTimersByTime(1000);
 
-    await Wait.until(() => expect(texts(".nol-tool-call-duration", running())).toEqual(["19s"]));
+    await Wait.until(() => expect(texts(".nol-tool-call-quiet-time", running())).toEqual(["19s"]));
   });
 
   it("shows a task's output in the colors its command printed, never its escapes, and copies it without them", async () => {
@@ -243,7 +261,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(output().textContent?.trim()).toBe("\u2714 parses\n\u2718 fails");
     expect(output().textContent).not.toMatch(/\u001b|\[3[12]m|\[0m/);
     await Wait.until(() => expect(new Set([colorOf("\u2714"), colorOf("\u2718"), getComputedStyle(output()).color]).size).toBe(3));
-    one<HTMLButtonElement>(".nol-tool-call-copy", row("npm test")).click();
+    one<HTMLButtonElement>(".nol-tool-call-result .nol-tool-call-copy", row("npm test")).click();
     await Wait.until(() => expect(clipboard().texts.at(-1)).toBe("\u2714 parses\n\u2718 fails\n"));
   });
 
@@ -252,8 +270,8 @@ describe("BackgroundTasksViewComponent", () => {
     tasks.push(task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40));
     await create();
     await Wait.until(() => expect(titles(finished())).toContain("exit 2"));
-    const toggle = (): HTMLElement => row("exit 2").querySelector<HTMLElement>(".nol-tool-call-toggle") as HTMLElement;
-    const body = (): HTMLElement => row("exit 2").querySelector<HTMLElement>(".nol-tool-call-body") as HTMLElement;
+    const toggle = (): HTMLElement => row("exit 2").querySelector<HTMLElement>(".nol-tool-call-quiet-toggle") as HTMLElement;
+    const body = (): HTMLElement => row("exit 2").querySelector<HTMLElement>(".nol-tool-call-quiet-body") as HTMLElement;
 
     expect(toggle().localName).toBe("button");
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
@@ -266,7 +284,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(body().hidden).toBe(true);
   });
 
-  it("folds a failed task, marked Failed, with Open failed steps off, opens it when on, folds it when off after Show all, keeps hand-opened ones", async () => {
+  it("folds a failed task, marked Failed, with Open failed steps off, opens it when on, folds it when off again, keeps hand-opened ones", async () => {
     tasks = [task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40, "boom\n"),
       task("t8", "exit 3", BackgroundTaskStatus.Failed, 3, -45, -42, "bang\n"),
       task("t10", "exit 4", BackgroundTaskStatus.Failed, 4, -44, -43, `${Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n")}\n`)];
@@ -274,21 +292,19 @@ describe("BackgroundTasksViewComponent", () => {
     await create();
     await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3", "exit 4"]));
     const off = [expandedOf("exit 2"), expandedOf("exit 3")];
-    const hidden = one(".nol-tool-call-body", row("exit 2")).hidden;
-    const status = texts(".nol-tool-call-status", row("exit 2"));
+    const hidden = one(".nol-tool-call-quiet-body", row("exit 2")).hidden;
+    const status = stateOf("exit 2");
 
-    one<HTMLButtonElement>(".nol-tool-call-toggle", row("exit 3")).click();
+    one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("exit 3")).click();
     await settle();
     followed.changeSetting(Resources.openFailedStepsSetting, true);
     await settle();
     const on = [expandedOf("exit 2"), expandedOf("exit 3"), expandedOf("exit 4")];
-    one<HTMLButtonElement>(".nol-tool-call-more", row("exit 4")).click();
-    await settle();
     const allLines = one(".nol-tool-call-output", row("exit 4")).textContent;
     followed.changeSetting(Resources.openFailedStepsSetting, false);
     await settle();
 
-    expect([off, hidden, status]).toEqual([["false", "false"], true, [`Failed, ${Resources.formatExitCode(2)}`]]);
+    expect([off, hidden, status]).toEqual([["false", "false"], true, `Failed, ${Resources.formatExitCode(2)}`]);
     expect(on).toEqual(["true", "true", "true"]);
     expect(allLines).toContain("line 29");
     expect([expandedOf("exit 2"), expandedOf("exit 3"), expandedOf("exit 4")]).toEqual(["false", "true", "false"]);
@@ -302,7 +318,7 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3"]));
     const opened = [expandedOf("exit 2"), expandedOf("exit 3")];
 
-    one<HTMLButtonElement>(".nol-tool-call-toggle", row("exit 3")).click();
+    one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("exit 3")).click();
     await settle();
     followed.changeSetting(Resources.openFailedStepsSetting, false);
     await settle();
@@ -324,7 +340,7 @@ describe("BackgroundTasksViewComponent", () => {
     });
     await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3"]));
     const untouched = context.count(MethodName.BackgroundTaskRead);
-    const toggle = (): HTMLButtonElement => one<HTMLButtonElement>(".nol-tool-call-toggle", row("exit 3"));
+    const toggle = (): HTMLButtonElement => one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("exit 3"));
     toggle().click();
     await Wait.until(() => expect(texts(".nol-tool-call-output", row("exit 3"))).toEqual(["bang"]));
     toggle().click();
@@ -339,15 +355,17 @@ describe("BackgroundTasksViewComponent", () => {
     expect([expandedOf("exit 2"), expandedOf("exit 3")]).toEqual(["true", "false"]);
   });
 
-  it("draws a finished task with no output and exit 0 as its title alone, with no twistie and no toggle, and keeps the twistie of one with output", async () => {
+  it("opens a finished task with no output and exit 0 to its command alone", async () => {
     tasks.push(task("t5", "true", BackgroundTaskStatus.Completed, 0, -50, -40));
     await create();
-    await Wait.until(() => expect(titles(finished())).toEqual(["make", "true", "false"]));
-    const cards = ["true", "make"].map(t => row(t).querySelector<HTMLElement>("nol-tool-call") as HTMLElement);
+    await Wait.until(() => expect(titles(finished())).toEqual(["false", "true", "make"]));
 
-    expect(cards.map(t => t.classList.contains("nol-tool-call-static"))).toEqual([true, false]);
-    expect(cards.map(t => getComputedStyle(t.querySelector(".nol-tool-call-twistie") as Element).visibility)).toEqual(["hidden", "visible"]);
-    expect(cards.map(t => t.querySelector(".nol-tool-call-toggle")?.localName)).toEqual(["span", "button"]);
+    one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("true")).click();
+    await settle();
+
+    expect(expandedOf("true")).toBe("true");
+    expect(texts(".nol-tool-call-section-label", row("true"))).toEqual(["Command"]);
+    expect(texts(".nol-tool-call-input pre", row("true"))).toEqual(["true"]);
   });
 
   it("reads a task's output when it's first opened, Loading while it waits, and follows it from there", async () => {
@@ -360,7 +378,7 @@ describe("BackgroundTasksViewComponent", () => {
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(SampleData.conversation.id, "t5", "early\n").toJson());
     expect(context.parametersOf(MethodName.BackgroundTaskRead)).toBeUndefined();
 
-    (row("tail -f log").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("tail -f log").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
     expect(texts(".nol-tool-call-loading", row("tail -f log"))).toHaveLength(1);
     answer.resolve(full.withOutput("early\n").toJson());
@@ -384,7 +402,9 @@ describe("BackgroundTasksViewComponent", () => {
 
     await Wait.until(() => expect(texts(".nol-tool-call-output", row("exit 2"))).toEqual(["boom"]));
     expect(reads).toEqual(["t6"]);
-    expect(row("true").querySelector(".nol-tool-call-toggle")?.localName).toBe("span");
+    one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("true")).click();
+    await settle();
+    expect([reads, texts(".nol-tool-call-loading", row("true"))]).toEqual([["t6"], []]);
   });
 
   it("says an output couldn't load with Retry, which reads it again", async () => {
@@ -394,7 +414,7 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(finished())).toEqual(["make"]));
     context.fail(MethodName.BackgroundTaskRead, "The runtime is busy.");
 
-    (row("make").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("make").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
     expect(texts(".nol-tool-call-load-failed", row("make"))).toHaveLength(1);
 
@@ -410,7 +430,7 @@ describe("BackgroundTasksViewComponent", () => {
     await create();
     await Wait.until(() => expect(titles(finished())).toEqual(["make"]));
     context.fail(MethodName.BackgroundTaskRead, "The runtime is busy.");
-    (row("make").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("make").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
     const store = BackgroundTaskStoreService.of(context);
     expect([...store.outputFailed()]).toEqual(["t5"]);
@@ -428,7 +448,7 @@ describe("BackgroundTasksViewComponent", () => {
     await create(t => (BackgroundTaskIdParams.fromJson(t).taskId === "t5" ? ended : live).toJson());
     await Wait.until(() => expect(titles(finished())).toEqual(["make"]));
     for (const command of ["make", "tail -f log"])
-      (row(command).querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+      (row(command).querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
     expect(texts(".nol-tool-call-output", row("make"))).toEqual(["built"]);
     const reads: string[] = [];
@@ -452,14 +472,15 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(running())).toEqual(["tail -f log"]));
     const answer = new DeferredResponse();
     context.answer(MethodName.BackgroundTaskRead, () => answer.promise);
-    (row("tail -f log").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("tail -f log").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
 
     context.emit(EventName.BackgroundTaskUpdated, full.withOutput("last\n").withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
     answer.resolve(full.toJson());
     await settle();
 
-    expect(texts(".nol-tool-call-status", row("tail -f log"))).toEqual(["Done"]);
+    await openFinished();
+    expect(stateOf("tail -f log")).toBe("Worked");
     expect(row("tail -f log").querySelector(".nol-tool-call-output")?.textContent).toBe("first\nlast");
     expect([...BackgroundTaskStoreService.of(context).outputLoading()]).toEqual([]);
   });
@@ -472,7 +493,7 @@ describe("BackgroundTasksViewComponent", () => {
     const answers = [new DeferredResponse(), new DeferredResponse()];
     let reads = 0;
     context.answer(MethodName.BackgroundTaskRead, () => answers[reads++]!.promise);
-    (row("tail -f log").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("tail -f log").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
 
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(SampleData.conversation.id, "t5", "second\n").toJson());
@@ -491,15 +512,15 @@ describe("BackgroundTasksViewComponent", () => {
     const other = task("t6", "lint", BackgroundTaskStatus.Completed, 0, -40, -35, "clean\n");
     tasks = [full.withoutOutput(), other.withoutOutput()];
     await create();
-    await Wait.until(() => expect(titles(finished())).toEqual(["lint", "make"]));
+    await Wait.until(() => expect(titles(finished())).toEqual(["make", "lint"]));
     const answer = new DeferredResponse();
     const refused = new DeferredResponse();
     context.answer(MethodName.BackgroundTaskRead, t => BackgroundTaskIdParams.fromJson(t).taskId === "t5"
       ? answer.promise
       : refused.promise.then(() => Promise.reject(new Error("Background task t6 was not found."))));
 
-    (row("make").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
-    (row("lint").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("make").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
+    (row("lint").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
     context.emit(EventName.BackgroundTasksCleared, cleared().toJson());
     answer.resolve(full.toJson());
@@ -514,27 +535,27 @@ describe("BackgroundTasksViewComponent", () => {
   it("shows no time for a task that reads as stopped at its own start, as after a crash", async () => {
     tasks = [task("t5", "npm run dev", BackgroundTaskStatus.Stopped, null, -30, -30), task("t6", "make", BackgroundTaskStatus.Stopped, null, -30, -29)];
     await create();
-    await Wait.until(() => expect(titles(finished())).toEqual(["npm run dev", "make"]));
+    await Wait.until(() => expect(titles(finished())).toEqual(["make", "npm run dev"]));
 
-    expect(texts(".nol-tool-call-duration", row("npm run dev"))).toEqual([]);
-    expect(texts(".nol-tool-call-duration", row("make"))).toEqual(["1.0s"]);
+    expect(texts(".nol-tool-call-quiet-time", row("npm run dev"))).toEqual([]);
+    expect(texts(".nol-tool-call-quiet-time", row("make"))).toEqual(["1.0s"]);
   });
 
   it("opens a task's output and keeps it open as the list changes", async () => {
     await create();
-    await Wait.until(() => expect(titles(finished())).toEqual(["make", "false"]));
+    await Wait.until(() => expect(titles(finished())).toEqual(["false", "make"]));
 
-    (row("make").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("make").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
     expect(texts(".nol-tool-call-output", row("make"))).toEqual(["built"]);
 
     context.emit(EventName.BackgroundTaskUpdated, tasks[2]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
     await settle();
-    expect(titles(finished())).toEqual(["make", "false", "npm test -- --watch"]);
+    expect(titles(finished())).toEqual(["npm test -- --watch", "false", "make"]);
     expect(texts(".nol-tool-call-output", row("make"))).toEqual(["built"]);
   });
 
-  it("folds Finished from its header by pointer and by keyboard, keeping it folded as tasks end, with its count and Clear, and reaches Clear and the rows by Tab", async () => {
+  it("folds Finished from its header by pointer and by keyboard, keeping it folded as tasks end, with its count and Delete, and reaches Delete and the rows by Tab", async () => {
     await create();
     await Wait.until(() => expect(titles(finished())).toHaveLength(2));
     const list = finished().querySelector(".tasks-list") as HTMLElement;
@@ -547,12 +568,12 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     expect([toggle().getAttribute("aria-expanded"), titles(finished()), texts(".tasks-count", finished())]).toEqual(["false", [], ["3"]]);
     expect(texts(".tasks-twistie")).toEqual([Resources.collapsedIcon]);
-    expect(clear().disabled).toBe(false);
+    expect(deletes().disabled).toBe(false);
 
     toggle().focus();
     await userEvent.keyboard("{Enter}");
     await settle();
-    expect([toggle().getAttribute("aria-expanded"), list.hidden, titles(finished())]).toEqual(["true", false, ["make", "false", "npm run dev"]]);
+    expect([toggle().getAttribute("aria-expanded"), list.hidden, titles(finished())]).toEqual(["true", false, ["npm run dev", "false", "make"]]);
     await userEvent.keyboard(" ");
     await settle();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
@@ -560,12 +581,12 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
 
     await userEvent.tab();
-    expect(document.activeElement).toBe(clear());
+    expect(document.activeElement).toBe(deletes());
     await userEvent.tab();
-    expect(document.activeElement).toBe(row("make").querySelector(".nol-tool-call-toggle"));
+    expect(document.activeElement).toBe(row("npm run dev").querySelector(".nol-tool-call-quiet-toggle"));
   });
 
-  it("shows a cut command in full in its tooltip, and names Clear in its own", async () => {
+  it("shows a cut command in full in its tooltip, and names Delete in its own", async () => {
     const command = `npm run build -- --project ${"a".repeat(80)}`;
     tasks.push(task("t9", command, BackgroundTaskStatus.Completed, 0, -60, -40));
     await create();
@@ -580,24 +601,24 @@ describe("BackgroundTasksViewComponent", () => {
       return shown;
     };
 
-    expect(await tooltipOf(row(command).querySelector(".nol-tool-call-toggle") as Element)).toBe(command);
-    expect(await tooltipOf(clear())).toBe(Resources.clearFinishedTasksLabel);
+    expect(await tooltipOf(row(command).querySelector(".nol-tool-call-quiet-toggle") as Element)).toBe(command);
+    expect(await tooltipOf(deletes())).toBe(Resources.deleteFinishedTasksLabel);
   });
 
-  it("shows the last ten finished tasks and the rest after Show more above them, which takes the focus to the newest it shows and lasts through updates, and shows ten again in another chat", async () => {
+  it("shows the newest ten finished tasks and ten more after Show more below them, which takes the focus to the first new one and lasts through updates, and shows ten again in another chat", async () => {
     tasks = Array.from({ length: 12 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i));
     await create();
     await Wait.until(() => expect(titles(finished())).toHaveLength(Resources.finishedTasksShown));
-    expect([titles(finished())[0], titles(finished()).at(-1)]).toEqual(["job 2", "job 11"]);
+    expect([titles(finished())[0], titles(finished()).at(-1)]).toEqual(["job 11", "job 2"]);
 
     const more = finished().querySelector(".tasks-more") as HTMLButtonElement;
-    expect([more.textContent?.trim(), finished().querySelector(".tasks-list")?.firstElementChild]).toEqual([Resources.showMoreTasksLabel, more]);
+    expect([more.textContent?.trim(), finished().querySelector(".tasks-list")?.lastElementChild]).toEqual([Resources.showMoreTasksLabel, more]);
     more.focus();
     await userEvent.keyboard("{Enter}");
     await settle();
-    expect(titles(finished())).toHaveLength(12);
+    expect(titles(finished()).slice(-3)).toEqual(["job 2", "job 1", "job 0"]);
     expect(finished().querySelector(".tasks-more")).toBeNull();
-    expect(document.activeElement).toBe(row("job 1").querySelector(".nol-tool-call-toggle"));
+    expect(document.activeElement).toBe(row("job 1").querySelector(".nol-tool-call-quiet-toggle"));
     context.emit(EventName.BackgroundTaskUpdated, task("f12", "job 12", BackgroundTaskStatus.Completed, 0, -100, 0).toJson());
     await settle();
     expect(titles(finished())).toHaveLength(13);
@@ -610,7 +631,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(titles(finished())).toHaveLength(Resources.finishedTasksShown);
   });
 
-  it("counts the finished tasks past the first page and asks for the next page once Show more has shown the rest, listing a repeated task once", async () => {
+  it("counts the finished tasks past the first page and asks for the next page once fewer than ten wait behind Show more, listing a repeated task once", async () => {
     const older = Array.from({ length: 3 }, (_, i) => task(`o${i}`, `old ${i}`, BackgroundTaskStatus.Completed, 0, -200, -150 - i));
     tasks = Array.from({ length: 12 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i)).reverse();
     const asked: BackgroundTaskListParams[] = [];
@@ -620,21 +641,18 @@ describe("BackgroundTasksViewComponent", () => {
     });
     const more = (): HTMLButtonElement | null => finished().querySelector<HTMLButtonElement>(".tasks-more");
     await Wait.until(() => expect(titles(finished())).toHaveLength(Resources.finishedTasksShown));
-    expect(texts(".tasks-count")).toEqual(["15", "0"]);
+    expect(texts(".tasks-count")).toEqual(["15"]);
 
-    more()!.click();
-    await settle();
-    expect([titles(finished()).length, context.count(MethodName.BackgroundTaskList)]).toEqual([12, 1]);
     more()!.focus();
     await userEvent.keyboard("{Enter}");
     await settle();
 
     await Wait.until(() => expect(titles(finished())).toHaveLength(15));
-    expect(titles(finished()).slice(0, 4)).toEqual(["old 2", "old 1", "old 0", "job 0"]);
+    expect(titles(finished()).slice(-4)).toEqual(["job 0", "old 0", "old 1", "old 2"]);
     expect(asked.map(t => t.toJson()))
       .toEqual([null, "f0"].map(t => new BackgroundTaskListParams(SampleData.conversation.id, t, Resources.backgroundTaskPageSize).toJson()));
-    expect([more(), texts(".tasks-count")]).toEqual([null, ["15", "0"]]);
-    expect(document.activeElement).toBe(row("old 0").querySelector(".nol-tool-call-toggle"));
+    expect([more(), texts(".tasks-count")]).toEqual([null, ["15"]]);
+    expect(document.activeElement).toBe(row("job 1").querySelector(".nol-tool-call-quiet-toggle"));
   });
 
   it("keeps Show more off while a page loads, shows why a page failed, and drops a page that answers after a reload or the chat's delete", async () => {
@@ -685,20 +703,18 @@ describe("BackgroundTasksViewComponent", () => {
     tasks = [running, ...Array.from({ length: 10 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i)).reverse()];
     await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 12) : SampleData.tasks(older, false, 13));
     const more = (): HTMLButtonElement | null => finished().querySelector<HTMLButtonElement>(".tasks-more");
-    await Wait.until(() => expect(texts(".tasks-count")).toEqual(["12", "1"]));
+    await Wait.until(() => expect(texts(".tasks-count")).toEqual(["1", "12"]));
 
     context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Stopped, null, at(0)).toJson());
     await settle();
-    expect(texts(".tasks-count")).toEqual(["13", "0"]);
-    more()!.click();
-    await settle();
+    expect(texts(".tasks-count")).toEqual(["13"]);
     more()!.click();
     await settle();
 
     await Wait.until(() => expect(titles(finished())).toHaveLength(13));
     expect(new Set(titles(finished())).size).toBe(13);
-    expect([titles(finished()).at(-1), titles(finished()).slice(0, 2), more(), texts(".tasks-count")])
-      .toEqual(["npm run dev", ["old 1", "old 0"], null, ["13", "0"]]);
+    expect([titles(finished())[0], titles(finished()).slice(-2), more(), texts(".tasks-count")])
+      .toEqual(["npm run dev", ["old 0", "old 1"], null, ["13"]]);
   });
 
   it("retries a failed later page from its cursor and keeps the tasks it shows", async () => {
@@ -719,22 +735,22 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
 
     await Wait.until(() => expect(titles(finished())).toHaveLength(11));
-    expect([asked, texts(".tasks-error"), titles(finished()).slice(0, 2)]).toEqual([[null, "f0", "f0"], [], ["old 0", "job 0"]]);
+    expect([asked, texts(".tasks-error"), titles(finished()).slice(-2)]).toEqual([[null, "f0", "f0"], [], ["job 0", "old 0"]]);
   });
 
-  it("counts nothing past the page once the chat's finished tasks are cleared, with Clear off and no Show more", async () => {
+  it("counts nothing past the page once the chat's finished tasks are deleted, with no Finished and no Show more", async () => {
     const ended = Array.from({ length: 10 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i));
     tasks = [task("t1", "npm run dev", BackgroundTaskStatus.Running, null, -65, null), ...ended];
     await create(undefined, () => SampleData.tasks(tasks, true, 15));
-    await Wait.until(() => expect(texts(".tasks-count")).toEqual(["15", "1"]));
+    await Wait.until(() => expect(texts(".tasks-count")).toEqual(["1", "15"]));
     expect(finished().querySelector(".tasks-more")).not.toBeNull();
 
     context.emit(EventName.BackgroundTasksCleared, cleared(0, ended.length).toJson());
     await settle();
     await BackgroundTaskStoreService.of(context).loadMore(SampleData.conversation.id);
 
-    expect([texts(".tasks-count"), clear().disabled, finished().querySelector(".tasks-more"), context.count(MethodName.BackgroundTaskList)])
-      .toEqual([["0", "1"], true, null, 1]);
+    expect([texts(".tasks-count"), deletes(), finished().querySelector(".tasks-more"), context.count(MethodName.BackgroundTaskList)])
+      .toEqual([["1"], null, null, 1]);
   });
 
   it("ends a command the list cut with an ellipsis and shows it whole once its row opens", async () => {
@@ -744,7 +760,7 @@ describe("BackgroundTasksViewComponent", () => {
     await create(() => whole.toJson());
     await Wait.until(() => expect(titles(finished())).toEqual([`npm run build -- --project a${Resources.ellipsis}`]));
 
-    (row(`npm run build -- --project a${Resources.ellipsis}`).querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row(`npm run build -- --project a${Resources.ellipsis}`).querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
 
     await Wait.until(() => expect(titles(finished())).toEqual(["npm run build -- --project abc"]));
@@ -752,67 +768,391 @@ describe("BackgroundTasksViewComponent", () => {
     expect(BackgroundTaskIdParams.fromJson(context.parametersOf(MethodName.BackgroundTaskRead)!).taskId).toBe("t7");
   });
 
-  it("clears the chat's finished tasks through the runtime, Clear off while it runs and once nothing has finished, with the focus on Finished's toggle", async () => {
+  it("asks before it deletes the chat's finished tasks, with the full count and Close first, and cancels by Close and Escape with the focus back on Delete", async () => {
+    await create(undefined, () => SampleData.tasks(tasks, true, 15));
+    await Wait.until(() => expect(texts(".tasks-count")).toEqual(["2", "15"]));
+    expect(deletes().getAttribute("aria-label")).toBe(Resources.deleteFinishedTasksLabel);
+
+    deletes().focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(dialog()?.textContent).toContain("Delete all 15 finished tasks?"));
+    expect(dialog()?.textContent).toContain(Resources.deleteFinishedTasksText);
+    await Wait.until(() => expect(document.activeElement?.closest(".nol-teamrun-cancel")).not.toBeNull());
+    await answerDelete(".nol-teamrun-cancel");
+    expect(document.activeElement).toBe(deletes());
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(dialog()).not.toBeNull());
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect(dialog()).toBeNull());
+
+    expect(document.activeElement).toBe(deletes());
+    expect([context.count(MethodName.BackgroundTaskClearFinished), titles(finished())]).toEqual([0, ["false", "make"]]);
+  });
+
+  it("asks about a single finished task in its own words", async () => {
+    tasks = [task("t3", "make", BackgroundTaskStatus.Completed, 0, -120, -100, "built\n")];
     await create();
-    await Wait.until(() => expect(titles(finished())).toHaveLength(2));
+
+    deletes().click();
+    await Wait.until(() => expect(dialog()?.textContent).toContain(Resources.deleteFinishedTaskTitle));
+
+    expect(dialog()?.textContent).toContain(Resources.deleteFinishedTaskText);
+    await answerDelete(".nol-teamrun-cancel");
+  });
+
+  it("deletes the chat's finished tasks through the runtime, also while Finished is folded, with Delete off while it runs, then hides Finished with the focus on the next task", async () => {
+    await create(undefined, undefined, false);
+    await Wait.until(() => expect(titles(running())).toHaveLength(2));
     const answer = new DeferredResponse();
     context.answer(MethodName.BackgroundTaskClearFinished, () => answer.promise);
-    expect([clear().getAttribute("aria-label"), clear().disabled]).toEqual([Resources.clearFinishedTasksLabel, false]);
 
-    clear().focus();
+    deletes().focus();
     await userEvent.keyboard("{Enter}");
-    await settle();
-    expect(clear().disabled).toBe(true);
-    expect(ChatIdParams.fromJson(context.parametersOf(MethodName.BackgroundTaskClearFinished)!).chatId).toBe(SampleData.conversation.id);
+    await answerDelete();
+    expect(deletes().disabled).toBe(true);
+    await Wait.until(() => expect(document.activeElement).toBe(document.body));
+    expect(BackgroundTaskClearParams.fromJson(context.parametersOf(MethodName.BackgroundTaskClearFinished)!).toJson())
+      .toEqual(new BackgroundTaskClearParams(SampleData.conversation.id, at(-10)).toJson());
     answer.resolve(cleared().toJson());
     await settle();
 
-    expect([titles(running()), titles(finished()), texts(".tasks-count")]).toEqual([["npm run dev", "npm test -- --watch"], [], ["0", "2"]]);
-    expect(clear().disabled).toBe(true);
-    expect(document.activeElement).toBe(toggle());
+    expect([titles(running()), toggle(), deletes(), texts(".tasks-count")]).toEqual([["npm run dev", "npm test -- --watch"], null, null, ["2"]]);
+    await Wait.until(() => expect(document.activeElement).toBe(one(".nol-tool-call-quiet-toggle", row("npm run dev"))));
     context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
     await settle();
-    expect(clear().disabled).toBe(false);
+    expect(deletes().disabled).toBe(false);
   });
 
-  it("shows why a clear failed under the header with Clear still on and focused, and drops it on the next try, leaving the focus alone when Clear didn't have it", async () => {
+  it("takes the focus to the empty message once the chat's last tasks are deleted", async () => {
+    tasks = [task("t3", "make", BackgroundTaskStatus.Completed, 0, -120, -100, "built\n")];
     await create();
-    await Wait.until(() => expect(titles(finished())).toHaveLength(2));
-    context.fail(MethodName.BackgroundTaskClearFinished, "The runtime is busy.");
+    context.answer(MethodName.BackgroundTaskClearFinished, () => cleared(0, 1).toJson());
 
-    clear().focus();
+    deletes().focus();
     await userEvent.keyboard("{Enter}");
-    await settle();
-    expect(document.activeElement).toBe(clear());
-    expect([texts(".tasks-clear-error"), finished().querySelector(".tasks-clear-error")?.getAttribute("role"), clear().disabled, titles(finished())])
-      .toEqual([["The runtime is busy."], "alert", false, ["make", "false"]]);
+    await answerDelete();
 
-    context.answer(MethodName.BackgroundTaskClearFinished, () => Promise.reject("The runtime stopped."));
-    clear().click();
-    await settle();
-    expect(texts(".tasks-clear-error")).toEqual(["The runtime stopped."]);
-
-    context.answer(MethodName.BackgroundTaskClearFinished, () => cleared().toJson());
-    clear().blur();
-    clear().click();
-    await settle();
-    expect([texts(".tasks-clear-error"), titles(finished())]).toEqual([[], []]);
-    expect(document.activeElement).toBe(document.body);
+    await Wait.until(() => expect(document.activeElement).toBe(one(".tasks-empty")));
+    expect(texts(".tasks-empty")).toEqual([Resources.noBackgroundTasksText]);
   });
 
-  it("keeps a task that ended a millisecond after the clear's time though its end came before the clear's answer", async () => {
+  it("shows why a delete failed under Finished's heading with Delete still on and focused, and drops it on the next try", async () => {
     await create();
     await Wait.until(() => expect(titles(finished())).toHaveLength(2));
     const answer = new DeferredResponse();
     context.answer(MethodName.BackgroundTaskClearFinished, () => answer.promise);
 
-    clear().click();
-    await settle();
+    deletes().focus();
+    await userEvent.keyboard("{Enter}");
+    await answerDelete();
+    await Wait.until(() => expect(document.activeElement).toBe(document.body));
+    answer.reject(new Error("The runtime is busy."));
+    await Wait.until(() => expect(texts(".tasks-delete-error")).toEqual(["The runtime is busy."]));
+    await Wait.until(() => expect(document.activeElement).toBe(deletes()));
+    expect([finished().querySelector(".tasks-delete-error")?.getAttribute("role"), deletes().disabled, titles(finished())])
+      .toEqual(["alert", false, ["false", "make"]]);
+
+    context.answer(MethodName.BackgroundTaskClearFinished, () => Promise.reject("The runtime stopped."));
+    await deleteAsync();
+    await Wait.until(() => expect(texts(".tasks-delete-error")).toEqual(["The runtime stopped."]));
+
+    context.answer(MethodName.BackgroundTaskClearFinished, () => cleared().toJson());
+    await deleteAsync();
+    await Wait.until(() => expect(toggle()).toBeNull());
+    expect(texts(".tasks-delete-error")).toEqual([]);
+  });
+
+  it("keeps a task that ended a millisecond after the delete's time though its end came before the delete's answer", async () => {
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(2));
+    const answer = new DeferredResponse();
+    context.answer(MethodName.BackgroundTaskClearFinished, () => answer.promise);
+
+    await deleteAsync();
     context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0.001)).toJson());
     answer.resolve(cleared().toJson());
     await settle();
 
     expect([titles(running()), titles(finished()), texts(".tasks-count")]).toEqual([["npm test -- --watch"], ["npm run dev"], ["1", "1"]]);
+  });
+
+  it("deletes only the tasks its question counted, keeping one that ended while the question was open", async () => {
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(2));
+    context.answer(MethodName.BackgroundTaskClearFinished, t => cleared((Date.parse(BackgroundTaskClearParams.fromJson(t).endedAt) - now) / 1000).toJson());
+
+    deletes().click();
+    await Wait.until(() => expect(dialog()?.textContent).toContain("Delete all 2 finished tasks?"));
+    context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
+    await settle();
+    expect(titles(finished())).toHaveLength(3);
+    await answerDelete();
+
+    await Wait.until(() => expect(titles(finished())).toEqual(["npm run dev"]));
+    expect(texts(".tasks-count")).toEqual(["1", "1"]);
+  });
+
+  const finishedJobs = (count: number, name: string = "job", first: number = -50): BackgroundTask[] =>
+    Array.from({ length: count }, (_, i) => task(`${name}${i}`, `${name} ${i}`, BackgroundTaskStatus.Completed, 0, -500, first - i, `${name} ${i} done\n`));
+  const rowToggle = (command: string): HTMLButtonElement => one(".nol-tool-call-quiet-toggle", row(command));
+  const moreButton = (): HTMLButtonElement => one(".tasks-more", finished());
+  const showRowsAsync = async (count: number): Promise<void> => {
+    for (let rows = 2 * Resources.finishedTasksShown; rows < count + Resources.finishedTasksShown; rows += Resources.finishedTasksShown) {
+      moreButton().click();
+      await settle();
+      expect(titles(finished())).toHaveLength(Math.min(rows, count));
+    }
+  };
+  const endAsync = async (id: string, seconds: number): Promise<void> => {
+    context.emit(EventName.BackgroundTaskUpdated, task(id, id, BackgroundTaskStatus.Completed, 0, -20, seconds).toJson());
+    await settle();
+  };
+
+  it("keeps the finished task a person reads or has the focus in, and the ones above it, as newer ones end and the list is read again", async () => {
+    tasks = finishedJobs(12);
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    rowToggle("job 9").click();
+    await settle();
+    const output = one(".nol-tool-call-output", row("job 9"));
+    output.tabIndex = 0;
+    output.focus();
+
+    await endAsync("new 1", 1);
+    await endAsync("new 2", 2);
+    expect([document.activeElement === output, titles(finished()).length, titles(finished()).at(-1)]).toEqual([true, 12, "job 9"]);
+    output.blur();
+    await endAsync("new 3", 3);
+    expect([titles(finished()).at(-1), texts(".nol-tool-call-output", row("job 9"))]).toEqual(["job 9", ["job 9 done"]]);
+
+    rowToggle("job 9").click();
+    rowToggle("job 9").focus();
+    await settle();
+    await endAsync("new 4", 4);
+    tasks = [...[4, 3, 2, 1].map(t => task(`new ${t}`, `new ${t}`, BackgroundTaskStatus.Completed, 0, -20, t)), ...tasks];
+    context.emit(EventName.StateInvalidated, null);
+    await settle();
+    expect([document.activeElement === rowToggle("job 9"), titles(finished()).at(-1)]).toEqual([true, "job 9"]);
+  });
+
+  it("keeps the task being read, its output and the focus past the first page as the list is read again", async () => {
+    tasks = finishedJobs(Resources.backgroundTaskPageSize);
+    const count = Resources.backgroundTaskPageSize + 11;
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, count)
+      : SampleData.tasks(finishedJobs(11, "old", -200), false, count));
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    await showRowsAsync(count);
+    expect(finished().querySelector(".tasks-more")).toBeNull();
+    rowToggle("old 10").click();
+    rowToggle("old 10").focus();
+    await settle();
+
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(3));
+    await settle();
+
+    expect([document.activeElement === rowToggle("old 10"), texts(".nol-tool-call-output", row("old 10")), titles(finished()).at(-1), texts(".tasks-count")])
+      .toEqual([true, ["old 10 done"], "old 10", [`${count}`]]);
+  });
+
+  it("says there are no tasks once a clear follows a page that failed", async () => {
+    tasks = finishedJobs(10);
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40)
+      : Promise.reject(new Error("The runtime is busy.")));
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    moreButton().click();
+    await settle();
+    expect(texts(".tasks-error")).toEqual(["The runtime is busy."]);
+
+    context.emit(EventName.BackgroundTasksCleared, cleared(0, 40).toJson());
+    await settle();
+
+    expect([texts(".tasks-error"), element().querySelector(".tasks-failure"), texts(".tasks-empty")]).toEqual([[], null, [Resources.noBackgroundTasksText]]);
+  });
+
+  it("lets the last finished task go as a newer one ends when nobody reads it, also while Finished is folded", async () => {
+    tasks = finishedJobs(12);
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    await endAsync("new 1", 1);
+    expect(titles(finished()).at(-1)).toBe("job 8");
+    rowToggle("job 8").click();
+    await settle();
+    toggle().click();
+    await settle();
+    await endAsync("new 2", 2);
+    await openFinished();
+
+    expect([titles(finished()).length, titles(finished()).at(-1)]).toEqual([10, "job 7"]);
+  });
+
+  it("keeps the finished task being read as the tasks held under the pointer move to Finished", async () => {
+    tasks = [task("live", "live", BackgroundTaskStatus.Running, null, -20, null), ...finishedJobs(10)];
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    rowToggle("job 9").click();
+    await settle();
+    element().dispatchEvent(new PointerEvent("pointerenter"));
+    await endAsync("live", 1);
+    expect(titles(running())).toEqual(["live"]);
+
+    element().dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+
+    expect([titles(finished())[0], titles(finished()).at(-1)]).toEqual(["live", "job 9"]);
+  });
+
+  it("shows ten more each time, from the rows it holds and the next page together, also after a page that failed", async () => {
+    tasks = finishedJobs(15);
+    const older = finishedJobs(30, "old", -200);
+    let next: () => JsonValue | Promise<JsonValue> = () => Promise.reject(new Error("The runtime is busy."));
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 45) : next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    await endAsync("new 1", 1);
+
+    moreButton().click();
+    await settle();
+    expect([titles(finished()).length, texts(".tasks-error")]).toEqual([16, ["The runtime is busy."]]);
+    moreButton().click();
+    await settle();
+    expect([titles(finished()).length, texts(".tasks-error")]).toEqual([16, ["The runtime is busy."]]);
+    next = () => SampleData.tasks(older, false, 46);
+    one<HTMLButtonElement>(".tasks-failure button").click();
+    await settle();
+    expect([titles(finished()).length, titles(finished()).at(-1), texts(".tasks-error")]).toEqual([26, "old 9", []]);
+    moreButton().click();
+    await settle();
+
+    expect([titles(finished()).length, context.count(MethodName.BackgroundTaskList)]).toEqual([36, 4]);
+    expect(document.activeElement).toBe(rowToggle("old 10"));
+  });
+
+  for (const count of [100, 95])
+    it(`shows ten more with one click after a read of the list that failed, with ${count % 10} of its ${count} rows left`, async () => {
+      tasks = finishedJobs(count);
+      const older = finishedJobs(20, "old", -200);
+      const shownRows = count - count % 10;
+      let first: () => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks, true, count + older.length);
+      const answer = first;
+      await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? first() : SampleData.tasks(older, false, count + older.length));
+      await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+      await showRowsAsync(shownRows);
+      first = () => Promise.reject(new Error("The runtime is busy."));
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(texts(".tasks-error")).toEqual(["The runtime is busy."]));
+      first = answer;
+
+      moreButton().click();
+      await Wait.until(() => expect(titles(finished())).toHaveLength(shownRows + 10));
+
+      expect([titles(finished()).at(-1), texts(".tasks-error"), context.count(MethodName.BackgroundTaskList)]).toEqual([`old ${shownRows + 9 - count}`, [], 4]);
+    });
+
+  it("gives the focus to the first older task though a newer one ended while its page loaded, and leaves a focus the person moved", async () => {
+    tasks = finishedJobs(10);
+    const pages = new HeldAnswers();
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40) : pages.next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    moreButton().focus();
+    moreButton().click();
+    await settle();
+    await endAsync("new 1", 1);
+    pages.resolve(0, SampleData.tasks(finishedJobs(12, "old", -200), true, 41));
+    await Wait.until(() => expect(document.activeElement).toBe(rowToggle("old 0")));
+    expect(titles(finished()).at(-1)).toBe("old 9");
+    moreButton().focus();
+    moreButton().click();
+    await settle();
+    const elsewhere = document.body.appendChild(document.createElement("textarea"));
+    elsewhere.focus();
+    pages.resolve(1, SampleData.tasks(finishedJobs(18, "older", -300), false, 41));
+    await Wait.until(() => expect(titles(finished()).at(-1)).toBe("older 7"));
+    await settle();
+
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it("shows no more and moves no focus when the chat changed while a page loaded", async () => {
+    tasks = finishedJobs(10);
+    const others = finishedJobs(12, "lint").map(t => new BackgroundTask(t.id, "c2", "r9", "codex", t.command, t.status, 0, t.startedAt, t.endedAt, ""));
+    const pages = new HeldAnswers();
+    await create(undefined, t => {
+      const asked = BackgroundTaskListParams.fromJson(t);
+      return !Object.isNull(asked.afterTaskId) ? pages.next() : asked.chatId === "c2" ? SampleData.tasks(others) : SampleData.tasks(tasks, true, 40);
+    });
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    const store = ChatStoreService.of(context);
+
+    moreButton().click();
+    await settle();
+    await store.conversationInView("c2");
+    store.conversationOutOfView(SampleData.conversation.id);
+    await Wait.until(() => expect(titles(finished())[0]).toBe("lint 0"));
+    pages.resolve(0, SampleData.tasks(finishedJobs(12, "old", -200), true, 40));
+    await settle();
+    expect([titles(finished()).length, element().contains(document.activeElement)]).toEqual([10, false]);
+
+    await store.conversationInView(SampleData.conversation.id);
+    store.conversationOutOfView("c2");
+    await Wait.until(() => expect(titles(finished())[0]).toBe("job 0"));
+    moreButton().click();
+    moreButton().click();
+    await settle();
+    const shown = titles(finished()).length;
+    pages.resolve(1, SampleData.tasks([], false, 22));
+    await settle();
+    expect([shown, titles(finished()).length]).toEqual([20, 22]);
+  });
+
+  it("shows no more when another window cleared the last task shown while a page loaded", async () => {
+    tasks = finishedJobs(10);
+    const pages = new HeldAnswers();
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40) : pages.next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    moreButton().click();
+    await settle();
+    context.emit(EventName.BackgroundTasksCleared, cleared(-55, 35).toJson());
+    pages.resolve(0, SampleData.tasks([], false, 5));
+    await settle();
+
+    expect([titles(finished()).at(-1), element().contains(document.activeElement)]).toEqual(["job 4", false]);
+  });
+
+  it.each([[".tasks-toggle", true], [".tasks-delete", true], [".tasks-more", true], [".tasks-toggle", false], [".tasks-delete", false], [".tasks-more", false]])(
+    "moves the focus from %s to what remains once Finished leaves, with a running task: %s", async (selector, runs) => {
+      const followed = followSetting(Resources.showFinishedTasksSetting, true);
+      tasks = [...runs ? [task("live", "live", BackgroundTaskStatus.Running, null, -20, null)] : [], ...finishedJobs(12)];
+      await create();
+      await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+      const left = (): HTMLElement => runs ? rowToggle("live") : one(".tasks-empty");
+
+      one(selector).focus();
+      followed.changeSetting(Resources.showFinishedTasksSetting, false);
+      await settle();
+      expect([toggle(), document.activeElement === left()]).toEqual([null, true]);
+      followed.changeSetting(Resources.showFinishedTasksSetting, true);
+      await settle();
+      one(selector).focus();
+      context.emit(EventName.BackgroundTasksCleared, cleared(0, 12).toJson());
+      await settle();
+
+      expect([toggle(), document.activeElement === left()]).toEqual([null, true]);
+    });
+
+  it("moves the focus from Show more to Finished's heading once nothing older is left", async () => {
+    tasks = finishedJobs(12);
+    await create();
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+
+    moreButton().focus();
+    context.emit(EventName.BackgroundTasksCleared, cleared(-58, 4).toJson());
+    await settle();
+
+    expect([titles(finished()).at(-1), document.activeElement]).toEqual(["job 7", toggle()]);
   });
 
   it("drops the tasks another window cleared, with a stop's refusal, and ignores another chat's clear", async () => {
@@ -847,7 +1187,7 @@ describe("BackgroundTasksViewComponent", () => {
       .emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t6", "c2", "r9", "codex", "elsewhere", BackgroundTaskStatus.Running, null, at(0), null, "").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c2", "t6", "x").toJson());
     await settle();
-    (row("tail -f log").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
+    (row("tail -f log").querySelector(".nol-tool-call-quiet-toggle") as HTMLButtonElement).click();
     await settle();
 
     expect(titles(running())).toEqual(["npm run dev", "npm test -- --watch", "tail -f log"]);
@@ -855,30 +1195,79 @@ describe("BackgroundTasksViewComponent", () => {
     expect(row("tail -f log").querySelector(".nol-tool-call-output")?.textContent).toBe("first\nsecond");
   });
 
-  it("follows its end as tasks start, with the newest last and inside the view, and stays where the person scrolled up to until they scroll back down", async () => {
+  it("stays where it is as tasks start, at its start and after the person scrolled", async () => {
     const host = await createScrollingAsync();
     expect(host.scrollHeight).toBeGreaterThan(host.clientHeight);
 
     await startAsync("n1", "tail -f log", 0);
-    expect(fromEnd(host)).toBeLessThan(1);
-    expect(row("tail -f log").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
-
-    host.scrollTop = 0;
-    await settle();
-    await startAsync("n2", "watch", 1);
     expect(host.scrollTop).toBe(0);
 
-    host.scrollTop = host.scrollHeight;
+    host.scrollTop = 200;
     await settle();
-    await startAsync("n3", "serve", 2);
-    expect(fromEnd(host)).toBeLessThan(1);
+    await startAsync("n2", "watch", 1);
+    expect(host.scrollTop).toBe(200);
   });
 
-  it("opens another chat's tasks at their end, with its newest last and inside the view, though the person scrolled up in the chat before", async () => {
+  it("keeps the rows under the pointer in place as a task above them starts, ends, is deleted or grows its output, also under an open task, and lets go once the pointer leaves", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    tasks = [task("t1", "npm run dev", BackgroundTaskStatus.Running, null, -65, null, "one\n"), task("t2", "watch", BackgroundTaskStatus.Running, null, -60, null, "one\n"),
+      ...Array.from({ length: 4 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i, "built\n"))];
+    await create();
+    const host = element();
+    host.style.width = "22rem";
+    host.style.height = "45rem";
+    for (const command of ["npm run dev", "job 2"])
+      one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row(command)).click();
+    await settle();
+    expect(host.scrollHeight).toBe(host.clientHeight);
+    const pointed = one(".nol-tool-call-quiet-toggle", row("job 1"));
+    await userEvent.hover(pointed);
+    await settle();
+    const top = topOf(row("job 1"));
+    const expectStill = async (): Promise<void> => {
+      await settle();
+      AppearanceFixture.expectPixels(topOf(row("job 1")), top);
+    };
+
+    await startAsync("n1", "serve", 0);
+    await expectStill();
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(SampleData.conversation.id, "t1", "two\nthree\nfour\n").toJson());
+    await expectStill();
+    context.emit(EventName.BackgroundTaskUpdated, tasks[1]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
+    await expectStill();
+    expect(running().contains(row("watch"))).toBe(true);
+    expect([texts(".tasks-count"), row("watch").querySelector(".nol-tool-call-quiet-sign")?.textContent?.trim()]).toEqual([["2", "5"], "check_circle"]);
+
+    await userEvent.unhover(pointed);
+    await userEvent.hover(document.body, { position: { x: 700, y: 5 } });
+    await settle();
+    expect(titles(finished())[0]).toBe("watch");
+    expect(host.scrollTop).toBe(host.scrollHeight - host.clientHeight > 0 ? host.scrollTop : 0);
+  });
+
+  it("keeps the first row in view in place as rows above it leave, with no pointer over the panel", async () => {
+    tasks = [...Array.from({ length: 6 }, (_, i) => task(`t${i}`, `make ${i}`, BackgroundTaskStatus.Running, null, -100 + i, null)),
+      ...Array.from({ length: 10 }, (_, i) => task(`f${i}`, `job ${i}`, BackgroundTaskStatus.Completed, 0, -100, -50 + i))];
+    await create();
+    const host = element();
+    host.style.width = "16rem";
+    host.style.height = "12rem";
+    await settle();
+    host.scrollTop = topOf(row("make 4"));
+    await settle();
+    const top = topOf(row("make 4"));
+
+    context.emit(EventName.BackgroundTaskUpdated, tasks[1]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
+    await settle();
+
+    expect(titles(running())).toHaveLength(5);
+    AppearanceFixture.expectPixels(topOf(row("make 4")), top);
+  });
+
+  it("opens another chat's tasks at their start, though the person scrolled down in the chat before", async () => {
     const others = Array.from({ length: 30 }, (_, i) => new BackgroundTask(`o${i}`, "c2", "r9", "codex", `lint ${i}`, BackgroundTaskStatus.Running, null, at(-100 + i), null, ""));
     const host = await createScrollingAsync(t => SampleData.tasks(BackgroundTaskListParams.fromJson(t).chatId === "c2" ? others : tasks));
-    await startAsync("n1", "tail -f log", 0);
-    host.scrollTop = 0;
+    host.scrollTop = 200;
     await settle();
 
     const store = ChatStoreService.of(context);
@@ -887,14 +1276,13 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(running()).at(-1)).toBe("lint 29"));
     await settle();
 
-    expect(fromEnd(host)).toBeLessThan(1);
-    expect(row("lint 29").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
+    expect(host.scrollTop).toBe(0);
   });
 
-  it("keeps the person's place while its view is out of the page, as when its dock collapses, and doesn't follow tasks that started meanwhile", async () => {
+  it("keeps the person's place while its view is out of the page, as when its dock collapses, as tasks start meanwhile and after", async () => {
     const host = await createScrollingAsync();
     await startAsync("n1", "tail -f log", 0);
-    host.scrollTop = 0;
+    host.scrollTop = 200;
     await settle();
     const parent = host.parentElement;
 
@@ -904,7 +1292,7 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     await startAsync("n3", "serve", 2);
 
-    expect([host.isConnected, host.scrollTop]).toEqual([true, 0]);
+    expect([host.isConnected, host.scrollTop]).toEqual([true, 200]);
   });
 
   it("scrolls to a task the person moved to the background, the last of two moved from one reply, but not after a move that failed", async () => {
@@ -963,12 +1351,10 @@ describe("BackgroundTasksViewComponent", () => {
       expect(host.scrollTop).toBe(top);
     });
 
-    it("shows the reply's task that ended just before under Finished, opening it and the ones past the last ten", async () => {
+    it("shows the reply's task that ended just before under Finished, opening it and the ones past the first ten", async () => {
       tasks = [...Array.from({ length: 12 }, (_, i) => task(`f${i}`, `old ${i}`, BackgroundTaskStatus.Completed, 0, -100 + i, -50 + i)),
         other("o1", "first", -200, -190), other("o2", "build", -180, -170)];
-      await create();
-      await userEvent.click(toggle());
-      await settle();
+      await create(undefined, undefined, false);
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
 
       ask("r2");
@@ -1018,7 +1404,6 @@ describe("BackgroundTasksViewComponent", () => {
       await settle();
       expect(markedTitles()).toEqual([]);
 
-      const focused = element().ownerDocument.activeElement;
       shown.set(false);
       ask("r2");
       context.emit(EventName.BackgroundTaskUpdated, other("o1", "serve", -3, -1).toJson());
@@ -1026,7 +1411,7 @@ describe("BackgroundTasksViewComponent", () => {
       shown.set(true);
       await settle();
       expect(BackgroundTaskStoreService.of(context).asked()).toBeNull();
-      expect(element().ownerDocument.activeElement === focused || element().ownerDocument.activeElement === document.body).toBe(true);
+      expect(element().ownerDocument.activeElement).toBe(one(".nol-tool-call-quiet-toggle", row("npm test -- --watch")));
     });
 
     it("doesn't mark a task again whose row left while it was marked and came back after the mark's time", async () => {
@@ -1045,6 +1430,58 @@ describe("BackgroundTasksViewComponent", () => {
       expect(row("lint").isConnected).toBe(true);
       expect(markedTitles()).toEqual([]);
     });
+  });
+
+  it("hides Finished and Delete with Show finished tasks off, saying nothing runs once it doesn't, and brings the tasks and their output back when it's on again", async () => {
+    const followed = followSetting(Resources.showFinishedTasksSetting, false);
+    await create();
+    await Wait.until(() => expect(titles(running())).toHaveLength(2));
+    expect([toggle(), deletes(), titles(element())]).toEqual([null, null, ["npm run dev", "npm test -- --watch"]]);
+    BackgroundTaskStoreService.of(context).askFor(SampleData.conversation.id, ["r1"]);
+    await settle();
+    expect(element().querySelectorAll(".task-marked")).toHaveLength(2);
+
+    cancel("npm run dev").focus();
+    context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
+    await settle();
+    expect(document.activeElement).toBe(one(".nol-tool-call-quiet-toggle", row("npm test -- --watch")));
+    context.emit(EventName.BackgroundTaskUpdated, tasks[2]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
+    await settle();
+    expect(texts(".tasks-empty")).toEqual([Resources.noRunningTasksText]);
+    expect(document.activeElement).toBe(one(".tasks-empty"));
+    BackgroundTaskStoreService.of(context).askFor(SampleData.conversation.id, ["r1"]);
+    expect(BackgroundTaskStoreService.of(context).asked()).toBeNull();
+
+    followed.changeSetting(Resources.showFinishedTasksSetting, true);
+    await openFinished();
+    expect(titles(finished())).toHaveLength(4);
+    one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("make")).click();
+    await settle();
+    expect(texts(".nol-tool-call-output", row("make"))).toEqual(["built"]);
+  });
+
+  it("says a chat has no background tasks with Show finished tasks off too", async () => {
+    followSetting(Resources.showFinishedTasksSetting, false);
+    tasks = [];
+    await create();
+
+    expect(texts(".tasks-empty")).toEqual([Resources.noBackgroundTasksText]);
+  });
+
+  it("limits an open task's command to 8 lines and its output to 16, each scrolling by itself, the output from its end", async () => {
+    const lines = (count: number, word: string): string => Array.from({ length: count }, (_, i) => `${word} ${i}`).join("\n");
+    tasks = [new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", lines(30, "echo"), BackgroundTaskStatus.Running, null, at(-3), null, lines(60, "line"), null, false, "Check it all")];
+    await create();
+    element().style.width = "30rem";
+    one<HTMLButtonElement>(".nol-tool-call-quiet-toggle", row("Check it all")).click();
+    await settle();
+    const command = one(".nol-tool-call-input pre", row("Check it all"));
+    const output = one(".nol-tool-call-output", row("Check it all"));
+
+    AppearanceFixture.expectPixels(output.clientHeight, command.clientHeight * 2);
+    AppearanceFixture.expectPixels(command.clientHeight, command.scrollHeight * 8 / 30);
+    expect(command.scrollTop).toBe(0);
+    await Wait.until(() => expect(output.scrollHeight - output.clientHeight - output.scrollTop).toBeLessThan(1));
   });
 
   it("keeps the scroll place for a later task of a reply whose command moved while the panel showed another chat", async () => {
@@ -1072,35 +1509,94 @@ describe("BackgroundTasksViewComponent", () => {
     expect(host.scrollTop).toBe(0);
   });
 
-  it("names a task by what it is for, with its command on hover over its row and in its details, and a task with no description by its command", async () => {
+  it.each([BackgroundTaskStatus.Running, BackgroundTaskStatus.Completed])("shows a clipped name on keyboard focus and hides it when it fits, %s", async status => {
+    const title = "Check the links in the release guide";
+    const done = status === BackgroundTaskStatus.Completed;
+    tasks = [new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "npm run check-links", status, done ? 0 : null, at(-3),
+      done ? at(-1) : null, "checking", null, false, title), task("t8", "npm run lint", status, done ? 0 : null, -9, done ? -8 : null)];
+    await create();
+    element().style.width = "16rem";
+    await settle();
+    const label = one<HTMLElement>(".nol-tool-call-title", row(title));
+    const button = one<HTMLElement>(".nol-tool-call-quiet-toggle", row(title));
+    const tooltip = (): Element | null => document.querySelector(".cdk-overlay-container nol-tooltip");
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    button.focus();
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+    await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(title));
+
+    button.blur();
+    await Wait.until(() => expect(tooltip()).toBeNull());
+
+    element().style.width = "42rem";
+    await Wait.until(() => expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth));
+    button.focus();
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+    await settle();
+    expect([document.activeElement === button, tooltip()]).toEqual([true, null]);
+    button.blur();
+    element().style.width = "16rem";
+    await Wait.until(() => expect(label.scrollWidth).toBeGreaterThan(label.clientWidth));
+    expect(await HoverTooltip.readAsync(button)).toBe(title);
+  });
+
+  it("keeps a command used as the name from covering the panel and keeps the full command in the open row", async () => {
+    const command = "npm test " + "--project sample ".repeat(200) + "--watch";
+    const title = "npm test " + "--project sample ".repeat(11) + "--pr…";
+    tasks = [task("t7", command, BackgroundTaskStatus.Running, null, -3, null)];
+    await create();
+    element().style.width = "16rem";
+    element().style.height = "24rem";
+    await settle();
+    const button = one<HTMLElement>(".nol-tool-call-quiet-toggle", row(title));
+    await userEvent.hover(button);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+    const tooltip = one<HTMLElement>(".cdk-overlay-container nol-tooltip", document.body);
+    expect(tooltip.textContent?.trim()).toBe(title);
+    expect(tooltip.getBoundingClientRect().height).toBeLessThan(element().clientHeight / 2);
+    button.click();
+    await settle();
+    expect(row(title).textContent).toContain(command);
+  });
+
+  it("names a task by what it is for, with its command in its details and no tooltip when the name fits, and a task with no description by its command", async () => {
     const described = new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "mk(){ printf '%s' \"$2\" > d.md; }; mk a b",
       BackgroundTaskStatus.Running, null, at(-3), null, "", null, false, "File the browser issues");
     tasks.push(described, task("t8", "npm run lint", BackgroundTaskStatus.Running, null, -2, null));
     await create();
 
     expect(titles(running()).slice(-2)).toEqual(["File the browser issues", "npm run lint"]);
-    expect(await HoverTooltip.readAsync(one(".nol-tool-call-toggle", row("File the browser issues")))).toBe(described.command);
-    one<HTMLElement>(".nol-tool-call-toggle", row("File the browser issues")).click();
+    const named = row("File the browser issues");
+    const label = one<HTMLElement>(".nol-tool-call-title", named);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    const tip = Required.of(getDebugNode(one(".nol-tool-call-quiet-toggle", named))).injector.get(TooltipDirective);
+    tip.show();
+    expect(tip.isShown).toBe(false);
+    one<HTMLElement>(".nol-tool-call-quiet-toggle", row("File the browser issues")).click();
     await settle();
     expect(row("File the browser issues").querySelector(".nol-tool-call-input")?.textContent).toContain("mk(){ printf");
-    expect(row("npm run lint").querySelector(".nol-tool-call-input")).toBeNull();
+    one<HTMLElement>(".nol-tool-call-quiet-toggle", row("npm run lint")).click();
+    await settle();
+    expect(texts(".nol-tool-call-input pre", row("npm run lint"))).toEqual(["npm run lint"]);
   });
 
   it.each([
     { name: "a task named by its command", title: `npm run build -- --project ${"a".repeat(80)}`, description: null },
-    { name: "a task named by what it is for", title: "File the browser issues", description: "File the browser issues" }
+    { name: "a task named by what it is for", title: "File the browser issues for the next release", description: "File the browser issues for the next release" }
   ])("closes the tooltip of $name as its row opens, shows none over the open row by pointer or keyboard, its name whole, and shows it again once the row folds", async ({ title, description }) => {
     const command = `npm run build -- --project ${"a".repeat(80)}`;
     tasks = [new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", command, BackgroundTaskStatus.Running, null, at(-3), null, "built\n", null, false, description)];
     await create();
     element().style.width = "16rem";
     await settle();
-    const rowToggle = (): HTMLElement => one(".nol-tool-call-toggle", row(title));
+    const rowToggle = (): HTMLElement => one(".nol-tool-call-quiet-toggle", row(title));
     const tooltip = (): TooltipDirective =>
-      Required.of(getDebugNode(Object.isNull(description) ? rowToggle() : row(title))).injector.get(TooltipDirective);
+      Required.of(getDebugNode(rowToggle())).injector.get(TooltipDirective);
     const shownText = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
     await userEvent.hover(rowToggle());
-    await Wait.until(() => expect(shownText()).toBe(command));
+    await Wait.until(() => expect(shownText()).toBe(title));
 
     rowToggle().click();
     await settle();
@@ -1108,20 +1604,20 @@ describe("BackgroundTasksViewComponent", () => {
     tooltip().show();
     expect([tooltip().isShown, shownText()]).toEqual([false, null]);
     rowToggle().focus();
-    await userEvent.tab({ shift: true });
     await userEvent.tab();
+    await userEvent.tab({ shift: true });
     await settle();
     expect([document.activeElement === rowToggle(), shownText()]).toEqual([true, null]);
-    await expect.element(page.getByRole("button", { name: title, exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect.element(page.getByRole("button", { name: new RegExp(`^${title} ?, Running ?, 3\\.0s$`, "u") })).toHaveAttribute("aria-expanded", "true");
 
     await userEvent.unhover(rowToggle());
     rowToggle().click();
     await settle();
     expect(expandedOf(title)).toBe("false");
-    expect(await HoverTooltip.readAsync(rowToggle())).toBe(command);
+    expect(await HoverTooltip.readAsync(rowToggle())).toBe(title);
   });
 
-  it("stops a task through the runtime with no Cancel while it stops, then shows it Cancelled under Finished", async () => {
+  it("stops a task through the runtime with no Stop while it stops, then shows it Stopped under Finished", async () => {
     await create();
     await Wait.until(() => expect(titles(running())).toHaveLength(2));
     const answer = new DeferredResponse();
@@ -1134,12 +1630,12 @@ describe("BackgroundTasksViewComponent", () => {
     answer.resolve(tasks[2]!.withEnd(BackgroundTaskStatus.Stopped, null, at(0)).toJson());
     await settle();
 
-    expect([titles(running()), titles(finished())]).toEqual([["npm run dev"], ["make", "false", "npm test -- --watch"]]);
-    expect(texts(".nol-tool-call-status", row("npm test -- --watch"))).toEqual(["Cancelled"]);
+    expect([titles(running()), titles(finished())]).toEqual([["npm run dev"], ["npm test -- --watch", "false", "make"]]);
+    expect(stateOf("npm test -- --watch")).toBe("Stopped");
     expect(cancel("npm test -- --watch")).toBeNull();
   });
 
-  it("keeps the focus on a task stopped from its Cancel, on its toggle while it stops and under Finished once stopped, or on Finished's toggle while Finished is folded", async () => {
+  it("keeps the focus on a task stopped from its Stop, on its toggle while it stops and under Finished once stopped, or on Finished's toggle while Finished is folded", async () => {
     await create();
     await Wait.until(() => expect(titles(running())).toHaveLength(2));
     const answer = new DeferredResponse();
@@ -1213,7 +1709,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect([...store.stopErrors().keys()]).toEqual([]);
   });
 
-  it("shows the provider's refusal under the task when a stop fails, keeps Cancel, and clears the refusal on the next try", async () => {
+  it("shows the provider's refusal under the task when a stop fails, keeps Stop, and clears the refusal on the next try", async () => {
     await create();
     context.fail(MethodName.BackgroundTaskStop, "The task could not be stopped: No task found with ID: server");
     await Wait.until(() => expect(titles(running())).toHaveLength(2));
@@ -1246,7 +1742,7 @@ describe("BackgroundTasksViewComponent", () => {
     context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
     (element().querySelector(".tasks-failure button") as HTMLButtonElement).click();
     await settle();
-    expect([titles(running()), texts(".tasks-count")]).toEqual([["npm run dev"], ["0", "1"]]);
+    expect([titles(running()), texts(".tasks-count")]).toEqual([["npm run dev"], ["1"]]);
     expect(texts(".tasks-error")).toEqual([]);
   });
 
@@ -1338,7 +1834,7 @@ describe("BackgroundTasksViewComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("in a 16rem panel, cuts a long command with an ellipsis, ends times, Cancel and Clear at one edge, and starts the headers, at the emphasis weight, where the rows' twisties start", async () => {
+    it("in a 16rem panel, cuts a long command with an ellipsis, ends the signs, Stop and Delete at one edge, and starts the headers, at the emphasis weight, where the names start", async () => {
       tasks.push(task("t9", `npm run build -- --project ${"a".repeat(80)}`, BackgroundTaskStatus.Completed, 0, -60, -40));
       await create();
       element().style.width = "16rem";
@@ -1348,61 +1844,63 @@ describe("BackgroundTasksViewComponent", () => {
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const rows = [...element().querySelectorAll<HTMLElement>("nol-tool-call")];
       const headers = [...element().querySelectorAll<HTMLElement>(".tasks-header")];
-      const border = AppearanceFixture.measureLook("border-width");
-      const start = box(rows[0]!).left + border + space(1) * 2;
-      const end = box(rows[0]!).right - border - space(3) + (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon")) / 2;
+      const start = box(rows[0]!).left + space(1) * 2;
+      const end = box(rows[0]!).right - space(1);
 
       expect(element().scrollWidth).toBe(element().clientWidth);
       const long = row(tasks[4]!.command).querySelector(".nol-tool-call-title") as HTMLElement;
       expect([getComputedStyle(long).textOverflow, long.scrollWidth > long.clientWidth]).toEqual(["ellipsis", true]);
-      expect(box(long).right).toBeLessThan(box(row(tasks[4]!.command).querySelector(".nol-tool-call-state")).left);
-      for (const view of [clear(), cancel("npm run dev"), cancel("npm test -- --watch")])
+      expect(box(long).right).toBeLessThan(box(row(tasks[4]!.command).querySelector(".nol-tool-call-quiet-time")).left);
+      for (const view of [deletes(), cancel("npm run dev"), cancel("npm test -- --watch")])
         AppearanceFixture.expectPixels(box(view).right, end);
       for (const view of ["false", "make", tasks[4]!.command])
-        AppearanceFixture.expectPixels(box(row(view).querySelector(".nol-tool-call-state")).right, end);
+        AppearanceFixture.expectPixels(box(row(view).querySelector(".nol-tool-call-quiet-end")).right, end);
       for (const view of rows)
-        AppearanceFixture.expectPixels(box(view.querySelector(".nol-tool-call-twistie")).left, start);
-      AppearanceFixture.expectPixels(box(running().querySelector(".tasks-title")).left, start);
-      AppearanceFixture.expectPixels(box(element().querySelector(".tasks-twistie")).left, start);
+        AppearanceFixture.expectPixels(box(view.querySelector(".nol-tool-call-title")).left, start);
+      for (const view of element().querySelectorAll(".tasks-title"))
+        AppearanceFixture.expectPixels(box(view).left, start);
       for (const view of headers) {
-        AppearanceFixture.expectPixels(box(view).height, AppearanceFixture.measureLook("section-header-height"));
+        AppearanceFixture.expectPixels(box(view).height, space(4) * 2);
         expect(getComputedStyle(view).fontWeight).toBe(getComputedStyle(view).getPropertyValue("--nol-weight-emphasis").trim());
       }
-      AppearanceFixture.expectPixels(box(running()).top - box(finished()).bottom, space(3));
-      for (const [above, below] of [[0, 1], [1, 2], [3, 4]] as const)
-        AppearanceFixture.expectPixels(box(rows[below]!).top - box(rows[above]!).bottom, space(1));
-      if (forcedColors === "none")
-        expect([...element().querySelectorAll(".tasks-count")].map(t => getComputedStyle(t).color))
-          .toEqual([0, 1].map(() => AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted")));
+      AppearanceFixture.expectPixels(box(finished()).top - box(running()).bottom, space(4));
+      for (const [above, below] of [[0, 1], [2, 3], [3, 4]] as const)
+        AppearanceFixture.expectPixels(box(rows[below]!).top - box(rows[above]!).bottom, 0);
+      if (forcedColors === "none") {
+        const twistie = one(".tasks-twistie");
+        const looks = (name: string): string => AppearanceFixture.readColor(FixtureTheme.theme, mode, name);
+        const still = [getComputedStyle(toggle()).backgroundColor, getComputedStyle(toggle()).color];
+        expect(getComputedStyle(twistie).color).toBe(looks("text-muted"));
+        await userEvent.hover(toggle());
+        expect([getComputedStyle(twistie).color, getComputedStyle(toggle()).backgroundColor, getComputedStyle(toggle()).color]).toEqual([looks("text-strong"), ...still]);
+        await userEvent.unhover(toggle());
+      }
     });
 
-    it("in a 16rem panel, gives the command the room the status word and its pill took, ending it where the short time starts", async () => {
-      const command = `npm run build -- --project ${"a".repeat(80)}`;
-      tasks = [task("t9", command, BackgroundTaskStatus.Completed, 0, -60, -40)];
+    it("in a 16rem panel, gives the name the room up to where the short time starts, closed and open on two lines, for a running and a finished task", async () => {
+      const command = `npm run build -- --project ${"a".repeat(20)}`;
+      tasks = [task("t9", command, BackgroundTaskStatus.Completed, 0, -60, -40), task("t8", `${command}b`, BackgroundTaskStatus.Running, null, -60, null)];
       await create();
       element().style.width = "16rem";
-      const card = (): HTMLElement => one("nol-tool-call", row(command));
-      await Wait.until(() => expect([...card().classList]).toEqual(["nol-tool-call", "nol-tool-call-compact"]));
-      const title = one(".nol-tool-call-title", card()).getBoundingClientRect();
-      const timeStart = one(".nol-tool-call-duration", card()).getBoundingClientRect().left;
-      const width = card().getBoundingClientRect().width;
-      const today = TestBed.createComponent(ToolCallComponent);
-      const todayHost = hostOf(today);
-      today.componentRef
-        .setInput("call", new ToolCall("t9", command, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { startedAt: new Date(at(-60)), endedAt: new Date(at(-40)) }));
-      todayHost.style.width = `${width}px`;
-      todayHost.style.display = "block";
-      today.autoDetectChanges();
-      await Wait.until(() => expect([...todayHost.classList].filter(t => t.startsWith("nol-tool-call-fold-")).sort())
-        .toEqual(["nol-tool-call-fold-extras"]));
-      const todayTitle = one(".nol-tool-call-title", todayHost).getBoundingClientRect();
-      const todayWord = one(".nol-tool-call-status", todayHost).getBoundingClientRect();
+      await settle();
+      for (const name of [command, `${command}b`]) {
+        const parts = (): number[] => [".nol-tool-call-quiet-time", ".nol-tool-call-quiet-end", ".nol-tool-call-twistie"].map(t => topOf(one(t, row(name))) - topOf(row(name)));
+        const title = (): DOMRect => one(".nol-tool-call-title", row(name)).getBoundingClientRect();
+        one(".nol-tool-call-quiet-toggle", row(name)).focus({ focusVisible: true } as FocusOptions);
+        await userEvent.keyboard("{Shift}");
+        await settle();
+        const closed = { parts: parts(), top: title().top, height: title().height };
+        expect(title().right).toBeLessThan(one(".nol-tool-call-quiet-time", row(name)).getBoundingClientRect().left);
+        await userEvent.keyboard("{Enter}");
+        await settle();
 
-      expect(title.width).toBeGreaterThan(0);
-      expect(texts(".nol-tool-call-duration", todayHost)).toEqual(["20 sec"]);
-      expect(title.width - todayTitle.width).toBeGreaterThan(todayWord.width);
-      AppearanceFixture.expectPixels(timeStart - title.right, AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-2"));
-      today.destroy();
+        expect(title().height).toBeGreaterThan(closed.height * 1.5);
+        AppearanceFixture.expectPixels(title().top, closed.top);
+        for (const [i, part] of parts().entries())
+          AppearanceFixture.expectPixels(part, closed.parts[i]!);
+        await userEvent.keyboard("{Enter}");
+        await settle();
+      }
     });
 
     it("scrolls in its own box, so its scrollbar runs along the panel's end edge from top to bottom, with the view's padding inside the scrolling content", async () => {
@@ -1421,8 +1919,8 @@ describe("BackgroundTasksViewComponent", () => {
       expect([getComputedStyle(host).overflowY, host.scrollHeight > host.clientHeight]).toEqual(["auto", true]);
       expect([host.clientLeft, host.clientTop, host.offsetHeight - host.clientHeight]).toEqual([0, 0, 0]);
       expect(inline).toBeGreaterThan(0);
-      AppearanceFixture.expectPixels(finished().getBoundingClientRect().top - box.top, block);
-      AppearanceFixture.expectPixels(finished().getBoundingClientRect().left - box.left, inline);
+      AppearanceFixture.expectPixels(running().getBoundingClientRect().top - box.top, block);
+      AppearanceFixture.expectPixels(running().getBoundingClientRect().left - box.left, inline);
       AppearanceFixture.expectPixels(box.left + host.clientWidth - running().getBoundingClientRect().right, inline);
       host.scrollTop = host.scrollHeight;
       await settle();

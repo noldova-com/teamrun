@@ -13,6 +13,7 @@ import { ChatFolderAttachParams, type MethodName } from "@noldova/teamrun.protoc
 import { userEvent } from "vitest/browser";
 
 import type { ConversationMembersComponent } from "../../src/app/components/conversation-members/conversation-members.component";
+import { Resources } from "../../src/resources";
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { Required } from "./required.fixture";
@@ -21,9 +22,8 @@ import { Wait } from "./wait.fixture";
 export class FoldersMenu {
   private static readonly BUTTON: string = ".nol-teamrun-folders";
   private static readonly ROW: string = ".nol-teamrun-folder";
-  private static readonly NAME: string = ".nol-teamrun-folder-name";
-  private static readonly SCRATCH: string = ".nol-teamrun-scratch-folder .nol-teamrun-folder-name";
-  private static readonly REMOVE: string = ".nol-teamrun-folder-remove";
+  private static readonly NAME: string = ".nol-menu-item-label";
+  private static readonly SCRATCH: string = ".nol-teamrun-scratch-folder .nol-menu-item-description";
 
   private readonly host: () => ComponentFixture<ConversationMembersComponent>;
   private readonly context: () => FakeWindowPartContext;
@@ -41,12 +41,20 @@ export class FoldersMenu {
     return found;
   }
 
-  public static removeOf(name: string): HTMLButtonElement {
-    return PartReads.buttonOf(FoldersMenu.row(name).querySelector(FoldersMenu.REMOVE));
+  public static item(name: string): HTMLButtonElement {
+    return PartReads.buttonOf(FoldersMenu.row(name).querySelector("button[nol-menu-item]"));
   }
 
-  public static nameColour(name: string): string {
-    return getComputedStyle(PartReads.one(FoldersMenu.row(name), FoldersMenu.NAME)).color;
+  public static action(name: string, label: string): HTMLButtonElement {
+    return PartReads.buttonOf([...FoldersMenu.row(name).querySelectorAll(".nol-menu-item-action")].find(t => t.getAttribute("aria-label") === label));
+  }
+
+  public static removeOf(name: string): HTMLButtonElement {
+    return FoldersMenu.action(name, Resources.formatRemoveFolderLabel(name));
+  }
+
+  public static isDisabled(item: Element): boolean {
+    return item.getAttribute("aria-disabled") === "true";
   }
 
   public static focusedLabel(): string | undefined {
@@ -54,15 +62,15 @@ export class FoldersMenu {
     if (Object.isNull(focused))
       return undefined;
 
-    return focused.matches(FoldersMenu.REMOVE) ? Required.of(focused.getAttribute("aria-label")) : PartReads.text(focused, ".nol-menu-item-label");
+    return focused.getAttribute("aria-label") ?? PartReads.text(focused, FoldersMenu.NAME);
   }
 
   public static centreOf(box: DOMRect): number {
     return box.top + box.height / 2;
   }
 
-  public static describedTexts(action: Element): string[] {
-    return Required.of(action.getAttribute("aria-describedby")).split(" ").map(t => Required.of(Required.of(document.getElementById(t)).textContent).trim());
+  public static describedNames(action: Element): (string | undefined)[] {
+    return Required.of(action.getAttribute("aria-describedby")).split(" ").map(t => PartReads.text(Required.of(document.getElementById(t)), FoldersMenu.NAME));
   }
 
   public button(): HTMLButtonElement {

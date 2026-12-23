@@ -15,6 +15,7 @@ import { userEvent } from "vitest/browser";
 
 import { AskedMessage } from "../../../../src/app/models/asked-message";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeChat } from "../../../../src/app/models/wake-chat";
@@ -23,12 +24,15 @@ import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TaskWakeCase } from "../../../fixtures/task-wake-case.fixture";
+import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeNameCase } from "../../../fixtures/wake-name-case.fixture";
@@ -57,6 +61,25 @@ describe("WakeLineComponent", () => {
       part.texts(".wake-reply-heading"), part.texts(".wake-reply-text"), part.context.openedDocuments.at(-1)?.instance]).toEqual([
       ["Alice", "from First", "false", null, "Message from First"], "true", Resources.wakeRepliesLabel,
       [Resources.formatWakeReplyHeading("Alice", MessageStatus.Completed, "Done with the review.")], ["Done with the review."], "c1"]);
+  });
+
+  it.each([["org-bob", "· Operations"], ["org-elsewhere", "· Organization"], ["org-renamed", "from Bob's desk"]])(
+    "shows no default title of Bob's own Organization chat %s beside Bob, but %s", async (chatId, label) => {
+      part = await WakeLinePart.createPreparedAsync(new WakeReceived(chatId, [new WakeReply("Bob", MessageStatus.Completed, "Done.")], null, null), t => {
+        new TeammateFixture(t);
+        OrganizationChats.answer(t, [OrganizationChats.renamed]);
+      });
+
+      await Wait.until(() => expect(part.text(".wake-chat")).toBe(label));
+    });
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
+    const name = PartReads.one(part.root, ".wake-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
   });
 
   it("lays its label, chat and chevron out on one line, in that order", async () => {
@@ -93,6 +116,25 @@ describe("WakeLineComponent", () => {
       [Resources.formatNoReplyChats(3), null, null, null], Resources.wakeNoReplyLabel, [],
       [`First ${Resources.formatWakeChatNote(2, false)}`, `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, false)}`,
         `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, true)}`], "c1"]);
+  });
+
+  it("previews a listed chat on a click and keeps its tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeLostEnd, null, [
+      new WakeChat("c1", 2, ProtocolResources.wakeLostEnd), new WakeChat("c-gone", 1, ProtocolResources.wakeLostEnd)]));
+    await part.toggleAsync();
+    const chat = PartReads.one(part.root, ".wake-chats .wake-chat");
+    const previews = (): readonly unknown[] => part.context.openedDocuments.map(t => t.options?.preview);
+
+    await userEvent.click(chat);
+    const clicked = previews();
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    const doubled = previews();
+    chat.focus();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+
+    expect([clicked, doubled, previews(), [...new Set(part.context.openedDocuments.map(t => t.instance))]])
+      .toEqual([[true], [true, false], [true, false, false, false], ["c1"]]);
   });
 
   it("names the one chat a restart cut several replies from on today's line and says how many it cut", async () => {
@@ -217,7 +259,7 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect(rows()).toEqual(["true", "false", null]));
     part = await part.createdAgainAsync();
 
-    expect(closed).toEqual(["3 background tasks ended · 1 failed", null]);
+    expect(closed).toEqual(["2 tasks finished · 1 sub-agent · 1 failed", null]);
     expect(opened).toEqual([Resources.wakeTasksLabel, labels, ["false", "false", null], 0]);
     expect(both).toEqual([["true", "true", null], ["All passed"], labels.slice(0, 2)]);
     expect(rows()).toEqual(["true", "false", null]);

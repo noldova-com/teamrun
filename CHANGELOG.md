@@ -7,6 +7,216 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.37
+
+### Added
+
+- **About and Exit in the menus:** on Windows and Linux, **Help › About TeamRun** opens Settings on About, which tells the version (#2090).
+  File ends with **Exit** on Windows, and with **Quit** on Linux, where its key is Ctrl+Q.
+- **Documentation from Help:** **Help › TeamRun documentation** opens TeamRun's documentation in your browser (#2090).
+
+### Changed
+
+- **A slow disk no longer stops the app:** saving waits for the disk beside the app's work, so TeamRun keeps answering while the disk is busy (#1593).
+  What you send, answer, approve or change still shows as done only once it's on the disk; after a power cut a running reply may miss its last moments.
+- **A disk that fails loses nothing you send:** TeamRun waits for the disk, tells you when that takes long, and goes on by itself (#1593).
+  While your message waits, Stop takes it back into the message box.
+- **A queued message that can't be sent on a full disk** keeps waiting and goes out by itself once the disk works, no longer tried without a pause (#1593).
+  It stays in sight above the message box until it's in the chat, also after you stopped it.
+- **A message you send while a teammate works gets its answer right away:** the teammate answers it in a short message of its own before its next step, and then goes on with the work (#2075).
+  It does so with Claude Code, Codex, Grok, Pi and fx, which take a message during a running reply.
+  With Claude Code and Pi it answers with a tool of TeamRun's, so the answer reaches you word for word, and never only in its thinking.
+  With **Show only a reply's last text** on, that answer stays under your message, while the reply runs and after it ends.
+- **A calmer Background tasks panel:** running tasks come first, and **Finished** below them starts folded with its count and opens to the newest ten (#2119).
+  Each task is one plain line with its name, its time and **Stop**, and once it ends a sign in Stop's place says whether it worked, failed or was stopped.
+  Open a task for its command and its output, which starts at its end and follows new lines.
+  The rows you point at stay in place while tasks start and end.
+  **Delete finished tasks** asks before it deletes them and keeps a task that ends meanwhile, and the new setting **Show finished tasks**, under Settings › TeamRun › Chat details, hides them and keeps their output.
+- **Choose a scratch item with a click anywhere in its row:** in the Scratch folder dialog, the whole row ticks or clears its box, not only the box itself (#2143).
+- **One short folder menu:** a chat's folder menu is one list: its main folder, its extra folders and its scratch folder, each with its buttons at its end (#2155).
+  Choose the main folder or an extra folder to show it in Finder, File Explorer or your file manager, or the scratch folder to see what is in it.
+  Paths in your home folder start with "~".
+  TeamRun now asks before it detaches or removes a folder, and deletes nothing in it.
+- **Background tasks** now share one count in the chat, such as "2 tasks finished", whether TeamRun or the provider started them (#2178).
+  The row still says how many failed and counts sub-agents and reminders separately.
+- **No Layout button on macOS:** the top bar no longer shows it there, since the View menu lists every dock and panel, with a check on each open one (#2231).
+  On Windows and Linux the button stays.
+- **Background tasks:** pointing at a task whose name is cut off now shows its full name instead of its command (#2246).
+  A name that fits shows no tooltip, and the command stays in the opened row.
+- **Answered requests join the collapsed messages:** in a teammate's Organization chat, permission requests and questions that you answered for its reports go into the line of collapsed messages around them, counted by their answers, such as **2 requests allowed, 1 denied** (#2268).
+  Open the line to see each request at its place in time.
+  A request that still waits stays outside, with its buttons.
+- **No repeated chat name:** where a row names a teammate, it no longer shows the default title of that teammate's own Organization chat beside it; in a request's row the teammate's name opens the chat (#2268).
+
+### Fixed
+
+- **Less memory in a window with many busy chats:** once the long outputs of finished steps in all open chats pass 32 MB, the window lets go of those that are off the screen, and reads one back when you open its step (#1326).
+  A step you left open keeps its output, and so does every chat in which you have text selected.
+- **`teamrun search` says when a text is too long:** it now asks for a shorter part of the text, instead of saying that no chat has it (#2027).
+- **Times in usage limit notes:** the note under a reply that stopped at a usage limit, and the list of accounts TeamRun tried, now show when each resets in your own time format, with the date when it's another day (#2044).
+  The notification of such a reply does too.
+  Notes from before this version keep their 24-hour times.
+- **Times in the chat's own lines:** the lines that say a teammate's context was reset, its session was compacted, its settings were set for the chat, or it waits for your answer now show the time in your own time format too (#2044).
+  They showed AM and PM even when you chose 24 hours.
+- **Steer** now shows the teammate's name again below your message (#2074).
+  Each part of the reply has its own time, arrow and Copy button.
+  On a narrow line, the token count shortens first.
+  Point at a shortened status to read it in full.
+- **Less memory in busy chats:** once a step has finished, the window no longer keeps the output it showed while the step ran (#2083).
+- **Closing a chat's tab frees its memory at once:** the window no longer keeps the chat's messages until another chat has loaded, or for good when it was the last one open (#2083).
+- **What a teammate reads of a chat:** a message you send into a running reply now stands where it came in, with the reply's texts before and after it, and not after the whole reply (#2159).
+  A reply's separate texts are separate paragraphs, and `list-messages` shows each message's time.
+- **Messages sent into a reply that reaches its usage limit:** the provider that goes on with the reply now gets them too (#2159).
+- **Stop a whole chat:** Stopping a chat now also stops the helpers that work on after their reply has ended, and when a provider refuses, that reply's own Stop still works (#2165).
+  `teamrun cancel` and the teammates' tool now name what they stopped, replies, helpers or both, and say that none was working only when none was.
+- **A double-click keeps a teammate's tab open:** a double-click on a teammate in the Explorer now keeps the chat's tab open, as on a chat (#2169).
+  A double-click on a blue dot, on a question from another chat above the message box, and on a chat in the list of replies a restart cut does the same.
+  Ctrl+Enter, or Cmd+Enter on macOS, does it from the keyboard.
+- **Helpers after a Stop:** A helper of an ended reply now always shows what is true: its own end, also when that comes after a Stop, and running again once it starts another turn (#2172).
+  Such a turn can ask for permission and be stopped like any other, and when a helper's last state couldn't be saved, the next Stop saves it.
+- **A chat's Browser page stays usable after the chat moves:** when a chat moves to a project while its page is open, its teammates can go on in that page, and open and close it as before.
+  Until that page is closed, it keeps the sign-ins and allowed sites it was opened with; the chat's next page uses the new project's (#2176).
+- **Panels after a sent message:** a page or panel a teammate opens right after you send your message now opens, instead of being refused because you were typing (#2182).
+  A key you press after sending still holds it back for two seconds, and so does text in the message box.
+- **A reply or command ends with its program:** a program that leaves another one running behind it, such as a server or a download, no longer keeps its reply, command or check waiting until that one ends too (#2186).
+  Everything the program itself wrote before it ended is still shown.
+- **Space around pictures in a reply:** the next row now also starts at the usual distance below a picture that ends a list written without blank lines, and rows of pictures that can't be read stand as far apart as rows of other pictures a reply wrote (#2189).
+- **Move to background right after a Codex command starts:** TeamRun now waits until Codex keeps the command running on its own, instead of sometimes ending it (#2195).
+  A Codex that has no list of its running commands still can't tell TeamRun, so there a very early move can end the command.
+- **A double-click on a chat's name keeps its tab open:** a double-click on a chat's name in a line, such as **from First** above a message from another chat, or on a link to a chat in a text, now keeps that chat's tab open (#2199).
+  The second click no longer presses anything in the chat that has just opened.
+  Ctrl+Enter, or Cmd+Enter on macOS, does it from the keyboard.
+- **A waiting message that couldn't be sent:** its menu with **Edit**, **Send now** and **Remove** now always shows, without pointing at the message (#2208).
+  The reason stands under the message at the right, where **Waiting** stands.
+- **One right edge in a narrow chat:** the messages you sent, the replies, the waiting messages and the message box now end at the same edge at every width (#2242).
+  In a narrow chat, messages and replies get up to 40 px more room.
+- **A flood of output holds up nothing else on Windows:** while a program wrote its output faster than TeamRun could read it, other replies and Stop took longer, and in the worst case waited until it ended; now they go on (#2250).
+- **Delete finished tasks tells you when it fails:** when the background tasks of a chat can't be deleted, for example because the disk is full, they stay in the list and the reason shows above them (#2257).
+  Before, they left the list and were back after a restart.
+- **Taking back access that Computer Use remembers:** TeamRun says it's done only once the change is saved, so the access can't come back when the computer stops a moment later (#2265).
+  If it can't be saved, such as on a full disk, Noldova Desktop still shows its notification.
+- **A stop ends only what TeamRun started:** when a command of an added ACP agent had ended and left a program running, TeamRun could take a later program that got the same process id for one of its own, and end what that one had started; now it goes by the moment the command itself ended (#2275).
+
+## 0.0.36
+
+### Added
+
+- **Providers update by themselves:** TeamRun installs a provider's new version once it has been the newest one for a day, and a notification says which provider it updated (#1112).
+  Codex waits until nothing uses it, and replies already running go on.
+  When an update fails, a notification says why, the version you had stays in use, and TeamRun tries again later.
+  Choose **Ask** in Settings › TeamRun › **Update providers** to be asked first.
+- **Long and background commands for local models:** a Local models teammate's command is no longer stopped after 2 minutes: it goes on in the background, and the model is told when it ends (#1761).
+  The model can start a command in the background, read its output and stop it, and you can follow it, stop it or move a running one there.
+- **Questions from local models:** a Local models teammate can ask you questions in a card, with options to choose from and room for your own answer (#1764).
+- **Urgent messages between teammates:** a teammate can mark a message to another chat as urgent, to stop or correct work that runs there (#1894).
+  It goes into the running reply, which shows it where the teammate read it, with **Urgent** beside the sender's name.
+  When the reply can't take it, it's the next message after yours.
+- **Teammates can read the settings a chat uses:** the lists of chats and teammates that teammates and the command line read now say which provider, model, effort, speed, context window and mode each teammate's next reply in a chat uses, and which of them are set for that chat only (#2045).
+  When the last reply really ran with another model or effort, the list names those too.
+  A teammate also reads the settings its own reply runs with, with `teamrun_own_settings` or `own-settings`, so it signs issues, pull requests and commits correctly.
+  `list-teammates --json` now gives only the first line of a teammate's role, as its text does.
+- **Manage teammates in a chat's + menu:** **Add chat member** ends with **Manage teammates**, so with no teammates yet it leads to where you make one (#2086).
+- **It's harder for sites to follow you from one to the next:** TeamRun's browser blocks other sites' cookies, tells other sites only which site you came from, and asks every site not to sell or share your data (#2173).
+  It's on by default, and Settings' Browser page and the shield in the address field turn it off, everywhere or for one site; a page that's already open follows a change in Settings once you reload it.
+  One more filter list, AdGuard's, blocks trackers that hide behind a name of the site's own.
+- **Your own browser tabs open any public site:** a site's links, forms and sign-ins no longer stop at a site you haven't opened before (#2173).
+  A teammate still opens only the sites the workspace allows.
+- **Signing in to a site with another account works:** when you press such a button, the provider's page opens as a small window that can answer the site (#2173).
+
+### Changed
+
+- **Shorter tabs for Organization chats:** the tab of a teammate's Organization chat has the Organization view's icon and only the teammate's name (#1437).
+  Its tooltip says where the teammate sits: the organization, each unit and the teammate.
+- **The end of a long reply holds TeamRun up less:** storing its long output compactly now happens beside the app's work, after the reply is saved (#1593).
+- **More of your own Claude Code settings:** a chat with Claude Code now keeps 32 more of the `CLAUDE_CODE_*` variables you set, such as `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_SUBAGENT_EFFORT` (#1833).
+- **A chat's own pull requests in the Work view:** their group now shows a chat sign instead of an avatar with the title's first letter, so it no longer looks like a teammate's (#1838).
+- **A smaller app:** TeamRun no longer ships the Anthropic SDK, 7.5 MB that nothing in it used (#1978).
+- **A calmer Scratch folder dialog:** with many items it no longer takes the window's whole height; its list scrolls under its own header, and the path and the buttons stay in view (#2122).
+  It has no lines or frames anymore, and the row under the pointer and the chosen rows have a background.
+  Folder paths there and in the chat's folder menu are in the same font as the text around them.
+
+### Fixed
+
+- **Search respects spaces around words:** searching for `" AI "` in chat titles and messages finds "AI" at the start or end of a line and between spaces, and excludes "main" and "(AI)" (#1382).
+- If you close **Edit teammate** while the model list is loading, the dialog no longer keeps a closed chat in memory until the list arrives (#1521).
+- **Pictures keep their place in a chat:** a picture you attached, one a teammate generated, linked or wrote, and a screenshot of a page now have their full place as soon as a chat opens, so the text below no longer moves down when they appear (#1700).
+  Pictures saved before this version still take their place once they are read.
+- **Auto mode on your own model server:** a chat on a Claude Code provider with a **Server address** now checks its calls with that server's model, also when you set `CLAUDE_CODE_AUTO_MODE_MODEL` (#1833).
+- **Permission requests in chat** now say when TeamRun denied a request because of the permission mode (#1845).
+  The card explains whether the mode changed or already ruled out the action.
+  A stopped reply no longer looks like a personal denial.
+  Earlier answers keep their original wording.
+- **Stop with a message waiting:** when a background command of a Grok teammate ends after you stop its reply, the teammate now answers your waiting message first, and no longer writes a reply nobody asked for (#1941).
+- **A step that can't be read keeps its saved data:** when a finished reply was saved again, as when its plan was approved, a step TeamRun couldn't read lost what was still stored of it (#1955).
+- **Local models' commands on Windows start at once:** they no longer wait up to half a minute when many PowerShell modules are installed (#1980).
+- **Unsaved text when a window stops responding:** closing the window or quitting now asks before text in the message box that isn't saved yet is lost (#1985).
+  **Keep open** keeps the window and your text, and **Close anyway** closes without it.
+- **A drive that doesn't answer no longer holds TeamRun:** opening a chat with pictures on a network drive that is gone made the whole app wait; now only those pictures say that they could not be loaded (#1992).
+- **Computer use on a slow Mac:** a teammate's request to control an app no longer fails because the Mac takes longer than 15 seconds to start controlling it, as long as the start keeps moving (#2001).
+  Each step of the start now has 15 seconds of its own, and when one takes longer, the message names it.
+- **Local models' commands from any PowerShell module are fast on Windows:** once TeamRun has had PowerShell look through the installed modules, about 40 seconds after the first command, they no longer take up to half a minute each (#2003).
+- **Pi's sign-ins survive a quit at any moment:** TeamRun no longer writes Pi's sign-in file in place, so closing TeamRun, or a crash, can't leave the file empty or cut short (#2013).
+  Quitting now also waits until TeamRun's own entry is out of that file.
+- **An added agent installs again after a removal that was cut short:** if TeamRun stopped while it removed an agent, adding the agent again could leave it with missing files (#2014).
+  Now it's installed whole.
+- **A leftover download folder no longer stops an install:** when a folder that an earlier install of a provider's tool left couldn't be deleted, every later install of that tool could fail (#2014).
+  Now the install goes on, and the folder is tried again next time.
+- **A Claude teammate's reminder now comes when it's due, also after a long pause or a restart:** a reminder that a teammate set for itself was lost when it was due after its chat had been quiet for 30 minutes, or while TeamRun was closed (#2020).
+  TeamRun now keeps these reminders and opens Claude Code again three minutes before the next one.
+  It also shows each reminder's time as it shows every other time in the chat.
+  One that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and says the time it was due.
+  When you stopped the teammate's reply or turned its provider off, the chat shows a one-time reminder and why it started no reply.
+- **A chat on a damaged part of the database opens:** it shows every message that can be read, and "TeamRun can't read this message." in the place of the others, instead of none of them (#2021).
+- **A message you sent stays visible when its reply can't start:** the chat shows it and the reply's error, also when the reply itself can't be saved (#2021).
+- **A step whose saved data is partly gone says so:** it says "Some of this step's saved data is missing." and no longer that TeamRun kept it (#2021).
+- **A damaged database is called that:** TeamRun says "TeamRun's database is damaged." and no longer "database disk image is malformed" (#2021).
+- **Slow commands on Windows:** a teammate's command in a Command Prompt terminal starts at once instead of after 3 seconds, and one in a Windows PowerShell terminal without shell integration no longer searches every module first (#2033).
+- **A terminal's log:** quitting waits until the log of a teammate's terminal has its last output (#2033).
+- **Opened steps stay in place while a chat scrolls:** when a running reply's second step joins the one you opened, the words you read no longer jump by a few messages if the chat scrolls at that moment (#2047).
+- **Space under a reply in an opened group:** with "Show only a reply's last text" on, a reply under an opened "1 message from …" row keeps its space to your next message, to another teammate's reply and to the end of the chat, as it does when the group is closed (#2050).
+- **Scroll bar of waiting messages:** the scroll bar beside the messages waiting above the message box now starts at the top of their list and ends just above the last message's status, such as "Waiting"; before, it was too short at both ends (#2053).
+  Waiting messages also stay in line with the message box while the list scrolls.
+- **Jump to latest stays by the message box:** the round button that takes you to the newest message always stands just above the message box, also while messages wait there, and no longer moves up into the middle of the chat (#2054).
+  Its circle now shows over any message, at rest and with the pointer on it.
+- **Starting without your database no longer deletes files:** when the database was missing or an older copy was put back, TeamRun removed the work folders, attachments, scratch folders and pages of every chat it no longer knew (#2055).
+  A start now finishes only the deletes you asked for, and leaves every other file where it is.
+- **Empty chat page:** the page now shows TeamRun's linked diamonds in both light and dark themes (#2059).
+- **Reply progress** now has equal space on both sides of the green dot at every text size (#2062).
+  When work ends, the middle dots have matching spacing and the words stay in place.
+- **Messages sent while an update is prepared aren't lost:** such a message waits and is answered after the restart, or at once when the update is given up (#2071).
+  A reply that the update ends keeps what it had done and says so in plain words.
+- **A teammate can close its chat's Browser page:** closing it failed every time (#2073).
+  Now a teammate closes its page once it no longer needs it, and its next step in the Browser opens it again.
+- **Chats read in the order they were answered:** a message that waited while a later one was answered now stands with its reply below that answer (#2076).
+  Before, it kept its old place, so a message you steered into its reply could stand above your earlier question.
+- **A message sent into a running reply is answered once:** a teammate no longer gets it again with its next turn, and answers it a second time, when another message was already waiting (#2078).
+- **A finished thought opens whole:** opening a thought's step in the Activity panel after its reply has ended now shows its whole text at once, instead of typing it out again letter by letter (#2081).
+- **Less memory for chats with long replies:** the window no longer keeps an old copy of a chat's last replies, with all their steps, beside the current one (#2083).
+- **One Start menu entry on Windows:** TeamRun now has a single entry, right in the Start menu instead of in a folder, and uninstalling removes it (#2084).
+  An update moves the earlier entry.
+- **A new chat with no provider yet:** it no longer asks for a Codex provider you never chose.
+  It says that a chat needs a provider, names the ones TeamRun finds on your computer, such as Claude Code or Grok, and takes the first one you add (#2085).
+- **A signed-out provider doesn't get your message:** the message box keeps the message until the provider is signed in, instead of sending it to an error (#2087).
+  When a sign-in turns out to be missing or expired only after sending, the reply says it once, in plain words, with a button to the providers.
+  TeamRun no longer retries a missing sign-in as a lost connection.
+- **Sign in after a cancelled sign-in:** a provider whose first sign-in is cancelled or fails now says it needs a sign-in and has a button for it, instead of "Not checked" with no button (#2088).
+- **Adding a provider:** choosing a provider's card in Add provider now brings its form into view, with the cursor in the name, so **Add and sign in** is no longer hidden below the visible part of the window (#2089).
+  The Server address hint for Codex no longer names a field that Add provider doesn't show.
+- **The Linux package says what TeamRun is:** the `.deb` has a summary and a description, and its license shows as MIT instead of "unknown" (#2091).
+- **A new session stays after a context reset:** a reply or a background task that still runs at the reset and ends later no longer makes TeamRun start the teammate's next session from a summary of the chat before the reset (#2113).
+  It happened only where TeamRun compacts the context itself, as for Local models, or for Claude Code on a context window below 100,000 tokens.
+- **A message goes only to the teammate you chose:** when that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message and says why, instead of sending it to the default teammate (#2117).
+- **The Scratch folder dialog finishes its count while teammates work:** sizes already counted stay when a reply starts or ends, in this chat or another, and the count goes on with the folders that are left (#2121).
+  After a reply ends, the sizes are counted again in the background, one folder at a time, without showing "Counting…" again.
+  A count reads more files at a time, so it also ends in good time while TeamRun is busy.
+  The dialog no longer waits behind the counts of other chats, and a folder whose disk doesn't answer for 30 seconds, or that can't be counted, shows "Unknown" and no longer holds up the others.
+- **A stand-in asks as the first teammate would have:** when a teammate is out of usage and the next one answers a message from another chat, you are asked first in the same cases (#2133).
+- **Joined messages** now show the green dot right after the arrow, with the same gap on both sides of the dot (#2134).
+  Copy and Show stats appear at the right of a line with ongoing work once the replies below it have finished.
+- **Stop asks the helpers first:** Stop now asks the helpers that work on after their reply to stop before TeamRun reads or saves anything, so a full disk, for example, no longer keeps that from them (#2149).
+  A helper shows as stopped only when nothing runs for it once that is saved, and an answer you give while Stop cancels a reply's other questions is kept.
+- **Space under a reply that ends with a card, a picture or an error:** the next row, such as "1 message from …", another teammate's reply or your next message, now starts as far below a files card, plan, link card, page card, picture or error as below a text, and a reply's own running line stands at the same distance under its card, a permission card included (#2158).
+
 ## 0.0.35
 
 ### Added

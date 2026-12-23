@@ -59,6 +59,7 @@ export class OversizedChatTests {
   private static readonly OUTPUT_LENGTH: number = 17_000_000;
   private static readonly REPLIES: number = 28;
   private static readonly UNITS: number = 2_000;
+  private static readonly WRITTEN_AT: string = "2026-12-22T20:00:00.000Z";
 
   @TestMethod
   public async opensAChatWithAnOutputOverTheFrameCapAtItsEndAndReadsTheWholeOutputInRanges(): Promise<void> {
@@ -297,11 +298,13 @@ export class OversizedChatTests {
   }
 
   private static user(chatId: string, sequence: number): Message {
-    return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null,
+      OversizedChatTests.WRITTEN_AT, null, OversizedChatTests.WRITTEN_AT);
   }
 
   private static reply(chatId: string, sequence: number, details: readonly MessageDetail[]): Message {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(`r${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed, details, provenance, "t", "t", "t");
+    return new Message(`r${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed, details, provenance,
+      OversizedChatTests.WRITTEN_AT, OversizedChatTests.WRITTEN_AT, OversizedChatTests.WRITTEN_AT);
   }
 }

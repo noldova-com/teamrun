@@ -316,7 +316,8 @@ export class ClaudeSubAgentsTests {
       Assert.isTrue(listener.texts.includes("The background sub-agent has started and will run `sleep 20`, then say done."));
       Assert.areEqual(JSON.stringify(["a947d08ffc092c15f"]), JSON.stringify(listener.taskStarts.map(t => t.taskId)));
       Assert.areEqual(JSON.stringify([[0], 1]), JSON.stringify([listener.owedWakes, listener.taskEnds.length]));
-      Assert.areEqual(JSON.stringify([["a947d08ffc092c15f", "Run sleep 20", null]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.description])));
+      Assert.areEqual(JSON.stringify([["a947d08ffc092c15f", "Run sleep 20", null, true]]),
+        JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.description, t.isSubAgent])));
     }
     finally { await adapter.shutdown(); }
   }

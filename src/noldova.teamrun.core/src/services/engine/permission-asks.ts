@@ -19,7 +19,6 @@ import type { IApprovalsService } from "../../interfaces/i-approvals.service.js"
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import { DecidedApproval } from "../../models/decided-approval.js";
 import type { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
@@ -39,7 +38,6 @@ import type { TurnState } from "./turn-state.js";
 
 export class PermissionAsks {
   private readonly context: DatabaseContext;
-  private readonly messages: IMessagesService;
   private readonly approvals: IApprovalsService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
@@ -53,13 +51,13 @@ export class PermissionAsks {
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly sendWaitingAsync: IEngineCallbacks["sendWaitingAsync"];
   private readonly findGroup: IEngineCallbacks["findGroup"];
+  private readonly findOpenReplyAsync: IEngineCallbacks["findOpenReplyAsync"];
   private readonly beginSending: IEngineCallbacks["beginSending"];
   private readonly endSending: IEngineCallbacks["endSending"];
   private readonly track: IEngineCallbacks["track"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks) {
     this.context = services.context;
-    this.messages = services.messages;
     this.approvals = services.approvals;
     this.registry = services.registry;
     this.events = services.events;
@@ -72,6 +70,7 @@ export class PermissionAsks {
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.sendWaitingAsync = callbacks.sendWaitingAsync;
     this.findGroup = callbacks.findGroup;
+    this.findOpenReplyAsync = callbacks.findOpenReplyAsync;
     this.beginSending = callbacks.beginSending;
     this.endSending = callbacks.endSending;
     this.track = callbacks.track;
@@ -160,7 +159,7 @@ export class PermissionAsks {
   }
 
   public async askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
-    const turn = this.state.sessions.find(t => t.session.id === session);
+    const turn = this.state.sessions.find(t => t.session.isSession(session));
     if (Object.isUndefined(turn)) {
       this.log?.write(Resources.formatPermissionWithoutTurn(module, ask.action));
       return PermissionAnswer.Denied;
@@ -262,7 +261,7 @@ export class PermissionAsks {
       return;
     let open: Message | null;
     try {
-      open = await this.messages.findOpenReplyAsync(chatId);
+      open = await this.findOpenReplyAsync(chatId);
     }
     catch (error) {
       this.endSending(chatId);

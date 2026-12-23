@@ -38,6 +38,10 @@ export class ProgramRecorder {
     return this.closingOf(processId).promise;
   }
 
+  public stoppedAsync(stops: ReadonlyMap<string, Promise<unknown>>): Promise<void> {
+    return this.open.stoppedAsync(stops);
+  }
+
   public closedAsync(): Promise<void> {
     return this.open.closedAsync();
   }
@@ -49,7 +53,7 @@ export class ProgramRecorder {
   }
 
   private record(command: ProcessCommand, child: StartedProcess): void {
-    this.open.add(child);
+    this.open.add(child, command.executable, command.arguments);
     if (ProgramRecorder.PROCESS_LISTINGS.includes(command.executable))
       return;
     child.once("spawn", () => {

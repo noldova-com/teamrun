@@ -162,6 +162,7 @@ export class Resources {
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
   public static readonly defaultResponderField: string = "defaultResponder";
   public static readonly ownFolderField: string = "ownFolder";
+  public static readonly pageWorkspacesField: string = "pageWorkspaces";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
@@ -329,6 +330,7 @@ export class Resources {
   public static readonly fileField: string = "file";
   public static readonly madeAtField: string = "madeAt";
   public static readonly problemField: string = "problem";
+  public static readonly homeFolderField: string = "homeFolder";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";
   public static readonly attachmentImageSizeInvalid: string = "An image's width and height are both positive whole numbers, or both unknown.";
@@ -596,11 +598,15 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly noticesField: string = "notices";
+  public static readonly isSendingField: string = "isSending";
+  public static readonly unsentOnlyField: string = "unsentOnly";
+  public static readonly helpersOnlyField: string = "helpersOnly";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";
   public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly answersPersonField: string = "answersPerson";
   public static readonly readByField: string = "readBy";
   public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -688,6 +694,12 @@ export class Resources {
   public static readonly readAtField: string = "readAt";
   public static readonly usedUpField: string = "usedUp";
   public static readonly usedUpUntilField: string = "usedUpUntil";
+  public static readonly timesField: string = "times";
+  public static readonly atField: string = "at";
+  public static readonly defaultShortDateFormat: string = "d MMM";
+  public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
+  public static readonly datePatternQuote: string = "'";
+  public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly fullPercent: number = 100;
   public static readonly taskIdField: string = "taskId";
   public static readonly clearedAtField: string = "clearedAt";
@@ -739,6 +751,9 @@ export class Resources {
   public static readonly maximumListedCommand: number = 4096;
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
+  public static readonly wholeStepFields: readonly string[] = [Resources.titleField, Resources.commandField, Resources.shellCommandField, Resources.dataField,
+    Resources.pathField, Resources.kindField, Resources.filePathField, Resources.notebookPathField, Resources.scratchRootField, Resources.toolUseIdField];
+  public static readonly ownToolPrefix: string = "teamrun_";
   public static readonly commandCutField: string = "commandCut";
   public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";
@@ -841,7 +856,7 @@ export class Resources {
   public static readonly abilitySubAgentRowsName: string = "Rows for the provider's own sub-agents";
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
-  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityBackgroundCommandsName: string = "Follow and stop background tasks";
   public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";
@@ -892,6 +907,7 @@ export class Resources {
   public static readonly planWindowValueMismatch: string = "A plan window is unlimited, or reports a used percentage, a count or a balance.";
   public static readonly planWindowRepeated: string = "A plan usage names each window once.";
   public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
+  public static readonly invalidWrittenTime: string = "A written time names a date and time that can be read.";
   public static readonly usedUpUntilWithoutUsedUp: string = "A plan usage names when it stops being used up only while it is used up.";
   public static readonly backgroundTaskEndMismatch: string = "A running background task has no end time; an ended one has it.";
   public static readonly backgroundTaskExitMismatch: string = "A running background task has no exit code.";
@@ -1054,6 +1070,10 @@ export class Resources {
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
+
+  public static formatWrittenTime(time: string, isSameDay: boolean): string {
+    return `${isSameDay ? "at" : "on"} ${time}`;
+  }
 
   public static formatNestedTooDeep(levels: number): string {
     return `Nested more than ${levels} levels deep, so TeamRun left the rest out.`;

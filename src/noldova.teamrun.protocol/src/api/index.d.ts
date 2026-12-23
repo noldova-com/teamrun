@@ -1161,9 +1161,9 @@ export declare enum MethodName {
   ChatFolderAttach = "ChatFolderAttach",
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from
-   * the next turn. Refused with `Conflict` while a reply runs in the chat or its background commands, helpers or a teammate's background
-   * work still run, naming them, `NotFound` for an unknown chat. Parameters: `ChatIdParams`.
-   * Result: the `Chat`.
+   * the next turn. Refused with `Conflict` when another folder is attached than the one the parameters name, or while a reply runs in the
+   * chat or its background commands, helpers or a teammate's background work still run, naming them, `NotFound` for an unknown chat.
+   * Parameters: `ChatFolderAttachParams`, whose folder is the attached one. Result: the `Chat`.
    */
   ChatFolderDetach = "ChatFolderDetach",
   /**
@@ -1324,7 +1324,9 @@ export declare enum MethodName {
   MessageCommandMove = "MessageCommandMove",
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
-   * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
+   * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
+   * those messages. Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
+   * and the ended ones whose helpers it stopped.
    */
   ChatCancel = "ChatCancel",
   /**
@@ -1384,8 +1386,9 @@ export declare enum MethodName {
    */
   BackgroundTaskStop = "BackgroundTaskStop",
   /**
-   * Forgets a chat's finished background tasks, keeping its running ones, and publishes
-   * `BackgroundTasksCleared`. Parameters: `ChatIdParams`. Result: `BackgroundTasksClearedPayload`.
+   * Forgets a chat's background tasks that had ended by a time, keeping its running ones and those
+   * that ended later, and publishes `BackgroundTasksCleared`. Parameters: `BackgroundTaskClearParams`.
+   * Result: `BackgroundTasksClearedPayload`.
    */
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
   /**
@@ -1426,6 +1429,11 @@ export declare enum MethodName {
    * Lists every chat's open flags for the person, the oldest first. Parameters: `null`. Result: `PersonFlagList`.
    */
   PersonFlagList = "PersonFlagList",
+  /**
+   * Shows the person the running turn's answer to the messages they sent into its reply, word for word, as a text of that reply. Parameters:
+   * `PersonAnswerParams`. Result: `null`; an ended turn is `Unauthorized`, and `Conflict` when no such message waits for its answer.
+   */
+  PersonAnswer = "PersonAnswer",
   /**
    * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
    * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
@@ -2152,6 +2160,8 @@ export declare class Resources {
   public static readonly defaultResponderField: string;
   /** Name of a chat's field for the folder TeamRun keeps for it: `ownFolder`. */
   public static readonly ownFolderField: string;
+  /** Name of a chat's field for the Browser workspaces of the projects it moved away from: `pageWorkspaces`. */
+  public static readonly pageWorkspacesField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -2340,6 +2350,10 @@ export declare class Resources {
    * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
    */
   public static readonly steeredIntoField: string;
+  /**
+   * The payload field of a reply's text that `PersonAnswer` added, `true`: the answer to a message the person sent into it: `answersPerson`.
+   */
+  public static readonly answersPersonField: string;
   /**
    * The payload field of the note on a waiting reply that never ran, because a running reply read its message, that names that reply: `readBy`.
    */
@@ -2908,6 +2922,12 @@ export declare class Resources {
   public static readonly payloadMaximumDepth: number;
   /** Holds, in the payload of a note that stands for an unreadable step or message, its saved JSON as text. */
   public static readonly storedJsonField: string;
+  /**
+   * Composes a written time's words in the person's own format, such as `at 3:00 PM` or `on Nov 12, 3:00 PM`.
+   * @param time The time, with its date when it is on another day.
+   * @param isSameDay Whether it is on the day the text was written.
+   */
+  public static formatWrittenTime(time: string, isSameDay: boolean): string;
   /** What stands where a value nests deeper than the levels kept. */
   public static formatNestedTooDeep(levels: number): string;
   /**
@@ -3074,6 +3094,18 @@ export declare class Resources {
    * The hasLaterField protocol value.
    */
   public static readonly hasLaterField: string;
+  /**
+   * The isSendingField protocol value.
+   */
+  public static readonly isSendingField: string;
+  /**
+   * The unsentOnlyField protocol value.
+   */
+  public static readonly unsentOnlyField: string;
+  /**
+   * The helpersOnlyField protocol value.
+   */
+  public static readonly helpersOnlyField: string;
   /**
    * The ranCommandsField protocol value.
    */
@@ -3961,6 +3993,30 @@ export declare class Resources {
    */
   public static readonly usedUpUntilField: string;
   /**
+   * Name of the times a detail's text holds, in its payload or beside a reply's ending, as `WrittenTime.toJson` writes them: `times`.
+   */
+  public static readonly timesField: string;
+  /**
+   * Name of a written time's own time, in ISO form: `at`.
+   */
+  public static readonly atField: string;
+  /**
+   * The short date's format where a person's format, shortened, holds nothing: `d MMM`.
+   */
+  public static readonly defaultShortDateFormat: string;
+  /**
+   * Splits one of Noldova Desktop's date formats into its tokens and quoted text, at the odd places, and the text between them.
+   */
+  public static readonly datePatternToken: RegExp;
+  /**
+   * What starts and ends a date format's quoted text: an apostrophe.
+   */
+  public static readonly datePatternQuote: string;
+  /**
+   * The date format tokens that write the year and the weekday.
+   */
+  public static readonly yearAndWeekdayTokens: readonly string[];
+  /**
    * A whole window's percentage, 100, the least a used-up window rounds to.
    */
   public static readonly fullPercent: number;
@@ -4056,6 +4112,14 @@ export declare class Resources {
    * The last UTF-16 code unit of a high surrogate.
    */
   public static readonly lastHighSurrogate: number;
+  /**
+   * The fields of a step whose strings are never cut to a preview, such as its command and its paths.
+   */
+  public static readonly wholeStepFields: readonly string[];
+  /**
+   * What the names of TeamRun's own tools start with.
+   */
+  public static readonly ownToolPrefix: string;
   /**
    * Name of the field saying a list cut a background task's command: `commandCut`.
    */
@@ -4217,7 +4281,7 @@ export declare class Resources {
   public static readonly abilityBackgroundSubAgentsName: string;
   /** An ability's name, as the table and the Settings page show it: `Stop one sub-agent`. */
   public static readonly abilityStopSubAgentName: string;
-  /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
+  /** An ability's name, as the table and the Settings page show it: `Follow and stop background tasks`. */
   public static readonly abilityBackgroundCommandsName: string;
   /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
   public static readonly abilityMoveCommandName: string;
@@ -4911,6 +4975,56 @@ export declare class Event extends WireMessage {
 }
 
 /**
+ * Shortens a finished reply's steps, its commands, file changes and tool calls, to previews: each long string goes to its start, and the
+ * step's `clips` name what was cut, so a reader reads it back with `MessageContentRead`.
+ * @remarks
+ * A string of at most `Resources.contentShortPreviewLength` characters, a step's title line, a patch's first line and the fields
+ * `Resources.wholeStepFields` names stay whole. Steps of TeamRun's own tools are no steps here, since their texts are shown as messages.
+ */
+export declare class StepShortener {
+  /**
+   * Returns the details that are steps, the same objects in the same order.
+   * @param details The details' JSON.
+   */
+  public static stepsIn(details: readonly JsonValue[]): JsonObject[];
+
+  /**
+   * Returns the step with its long strings cut to a length, or the same object when none is longer. A string already cut keeps the full
+   * length its clip names.
+   * @param step The step's JSON.
+   * @param length The most characters a string keeps.
+   */
+  public static shortened(step: JsonObject, length: number): JsonObject;
+
+  /**
+   * Returns how many characters of a step's text always stay: its first line for a command or a file change, which is its title.
+   * @param step The step's JSON.
+   * @param text The step's text.
+   */
+  public static leastTextOf(step: JsonObject, text: JsonValue): number;
+
+  /**
+   * Returns how many characters of a string always stay: a patch's first line, and none of another string.
+   * @param value The string.
+   * @param segments The string's path in the step.
+   */
+  public static leastOf(value: string, segments: readonly (string | number)[]): number;
+
+  /**
+   * Returns whether the string at a path is never cut, as `Resources.wholeStepFields` names its field.
+   * @param segments The string's path in the step.
+   */
+  public static staysWhole(segments: readonly (string | number)[]): boolean;
+
+  /**
+   * Returns a string's start, one character shorter where it would split a surrogate pair.
+   * @param value The string.
+   * @param end The most characters the start may hold.
+   */
+  public static previewOf(value: string, end: number): string;
+}
+
+/**
  * Turns text or a value received at a boundary into the wire message it carries.
  *
  * @remarks
@@ -5352,6 +5466,49 @@ export declare class BackgroundTask {
    * @throws ArgumentException when `status` is `Running`.
    */
   public withEnd(status: BackgroundTaskStatus, exitCode: number | null, endedAt: string, endReason?: string | null): BackgroundTask;
+}
+
+/**
+ * Parameters of `BackgroundTaskClearFinished`: a chat, and the end up to which its finished tasks are
+ * forgotten. A window names the newest end it knew when it asked the person, so a task that ends while
+ * the question is open, or before the request arrives, is kept.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class BackgroundTaskClearParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The `endedAt` of the newest `BackgroundTask` to forget, an ISO 8601 time.
+   */
+  public readonly endedAt: string;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param endedAt The `endedAt` of the newest `BackgroundTask` to forget.
+   * @throws ArgumentException when `chatId` or `endedAt` is blank.
+   */
+  public constructor(chatId: string, endedAt: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `endedAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): BackgroundTaskClearParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, `endedAt`.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -5956,6 +6113,11 @@ export declare class Chat {
    * It is never an attached folder or an organization's. Written only when set.
    */
   public readonly ownFolder: string | null;
+  /**
+   * The Browser workspaces the chat had before it moved, the latest first, since a page that was open then stays in the workspace it was opened in.
+   * It never holds `pageWorkspace`. Written only when there are any.
+   */
+  public readonly pageWorkspaces: readonly string[];
 
   /**
    * Initializes the chat.
@@ -5982,8 +6144,9 @@ export declare class Chat {
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
+   * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate or a GitHub account is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6007,7 +6170,13 @@ export declare class Chat {
     allowedGitHubAccounts?: readonly string[],
     refusedGitHubAccounts?: readonly string[],
     defaultResponder?: ChatResponder | null,
-    ownFolder?: string | null);
+    ownFolder?: string | null,
+    pageWorkspaces?: readonly string[]);
+
+  /**
+   * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
+   */
+  public get pageWorkspace(): string;
 
   /**
    * Reads a chat from untrusted JSON.
@@ -8036,6 +8205,12 @@ export declare class ProviderKind {
   public get supportsFork(): boolean;
 
   /**
+   * `true` when a message can go into a running turn of the kind: from the SteerTurn cell when it has `abilities`, one not checked yet
+   * included; `false` without them.
+   */
+  public get takesSteers(): boolean;
+
+  /**
    * Why the kind's own MCP servers can't be switched on, which the Providers panel shows beside the switch; `null` when they can:
    * when the kind has `abilities`, the OwnServersSwitch cell's `reasonAgainst` in `Resources.formatAbilityRefused`'s sentence;
    * without them, `ownMcpServersUnavailable` in the JSON, or `null`.
@@ -8175,6 +8350,10 @@ export declare class ProviderApiKeySetParams {
 export declare enum InstructionKey {
   /** The plan tool note, every turn. */
   Plan = "Plan",
+  /** How to answer a message the person sends into a running reply, every turn of a provider that takes one. */
+  Steered = "Steered",
+  /** How to answer such a message with `teamrun_answer_person`, in place of `Steered`, every turn of a provider whose texts between steps can stay in the thinking. */
+  SteeredTool = "SteeredTool",
   /** The scratch folder note. */
   Scratch = "Scratch",
   /** The note naming a chat's folders beside its working folder. */
@@ -8502,7 +8681,7 @@ export declare enum ProviderAbility {
   BackgroundSubAgents = "BackgroundSubAgents",
   /** Stop one sub-agent. */
   StopSubAgent = "StopSubAgent",
-  /** Follow and stop background commands. */
+  /** Follow and stop background tasks. */
   BackgroundCommands = "BackgroundCommands",
   /** Move a running foreground command to the background, from its step or by a manager's tool. */
   MoveCommand = "MoveCommand",
@@ -9223,6 +9402,86 @@ export declare class ChatDeleteParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, and `expectedFiles` when it isn't `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A reply a chat's Stop reached, in the answer of `ChatCancel`: the reply, and whether it had ended and only its helpers were stopped.
+ * @remarks
+ * Its JSON is the reply's own with `helpersOnly` beside its fields. The reply's status doesn't tell the two apart: one stopped earlier stays
+ * `Cancelled` while a helper of it works on.
+ */
+export declare class ChatStoppedReply {
+  /**
+   * The reply, as it is after the Stop.
+   */
+  public readonly reply: Message;
+  /**
+   * Whether the reply had already ended, so the Stop stopped only its helpers.
+   */
+  public readonly helpersOnly: boolean;
+
+  /**
+   * Initializes the entry.
+   * @param reply The reply, as it is after the Stop.
+   * @param helpersOnly Whether the Stop stopped only its helpers.
+   */
+  public constructor(reply: Message, helpersOnly: boolean);
+
+  /**
+   * Reads an entry from untrusted JSON.
+   * @param value The untrusted value: a message's fields and `helpersOnly`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The entry.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatStoppedReply;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The reply's object with `helpersOnly`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatCancel`: the chat, and whether its replies go on.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatCancelParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   */
+  public readonly unsentOnly: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param unsentOnly Whether the chat's replies go on; `false` by default.
+   * @throws ArgumentException when `chatId` is blank.
+   */
+  public constructor(chatId: string, unsentOnly?: boolean);
+
+  /**
+   * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
+   * @param value The untrusted value, expected to carry `chatId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatCancelParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, and `unsentOnly` when it is true.
    */
   public toJson(): JsonObject;
 }
@@ -11053,7 +11312,8 @@ export declare class ChatMoveParams {
 }
 
 /**
- * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on.
+ * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on. `ChatFolderDetach` takes them with the
+ * attached folder it detaches.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -12741,7 +13001,7 @@ export declare class MessageSendAbandonedPayload {
 
 /**
  * The payload of `BackgroundTasksCleared` and the result of `BackgroundTaskClearFinished`: the
- * finished background tasks a chat forgot, named by the chat and the time of the clear rather than
+ * finished background tasks a chat forgot, named by the chat and the end the clear went up to rather than
  * by their ids, so the payload stays small however many tasks a clear removes.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -12753,7 +13013,7 @@ export declare class BackgroundTasksClearedPayload {
    */
   public readonly chatId: string;
   /**
-   * When the clear ran, as an ISO 8601 time from the same clock as a task's `endedAt`: every
+   * The end the clear went up to, as an ISO 8601 time from the same clock as a task's `endedAt`: every
    * `BackgroundTask` of the chat that had ended by then is forgotten, and one that ends later is kept.
    */
   public readonly clearedAt: string;
@@ -12765,7 +13025,7 @@ export declare class BackgroundTasksClearedPayload {
   /**
    * Initializes the payload.
    * @param chatId The `Chat` id.
-   * @param clearedAt When the clear ran.
+   * @param clearedAt The end the clear went up to.
    * @param count How many `BackgroundTask`s were forgotten.
    * @throws ArgumentException when `chatId` or `clearedAt` is blank.
    * @throws ArgumentOutOfRangeException when `count` isn't a non-negative safe integer.
@@ -15148,6 +15408,53 @@ export declare class WrittenImageReader {
 }
 
 /**
+ * A part of a reply: its steps up to a message that was sent into it while it ran, or up to its end.
+ */
+export declare class ReplyPart {
+  /**
+   * The part's steps, in the reply's order; empty when the reply recorded none between two messages.
+   */
+  public readonly details: readonly MessageDetail[];
+  /**
+   * The message that came in after these steps, or `null` for the reply's last part.
+   */
+  public readonly steer: Message | null;
+
+  /**
+   * Creates a part of a reply.
+   * @param details The part's steps.
+   * @param steer The message that came in after them, or `null` for the last part.
+   */
+  public constructor(details: readonly MessageDetail[], steer: Message | null);
+}
+
+/**
+ * Divides a reply where messages were sent into it while it ran.
+ */
+export declare class ReplyDivision {
+  /**
+   * Reads which reply a message was sent into.
+   * @param message The recorded message.
+   * @returns The reply's id, or `null` for a message that wasn't sent into a running reply.
+   */
+  public static steeredIntoOf(message: Message): string | null;
+  /**
+   * Reads when a message went into the reply.
+   * @param steer A message that was sent into a running reply.
+   * @returns The time, in ISO 8601; the message's own time when it wasn't sent into a reply.
+   */
+  public static steeredAtOf(steer: Message): string;
+  /**
+   * Divides a reply at the messages that were sent into it. A part ends before the reply's first step of its own, not a sub-agent's, that
+   * began after the message went in, so a text the reply was still writing then stays whole above the message.
+   * @param reply The recorded reply.
+   * @param messages The chat's messages to look for them in; the ones sent into another reply, or into none, are passed over.
+   * @returns One part for each message, in the messages' order, and the part after the last; one part with every step without such a message.
+   */
+  public static partsOf(reply: Message, messages: readonly Message[]): readonly ReplyPart[];
+}
+
+/**
  * Tells which message started a reply, and whether that message came from another chat.
  */
 export declare class ReplyStartReader {
@@ -15500,6 +15807,91 @@ export declare class PictureSize {
 }
 
 /**
+ * A time that stands in a text TeamRun wrote, so whoever shows the text to a person can write it in the person's own format.
+ * @remarks
+ * The text keeps its own words for the time, in 24 hours, which the command line, a model and an earlier window read as they are.
+ */
+export declare class WrittenTime {
+  /**
+   * Where the time's words start in the text, in UTF-16 code units.
+   */
+  public readonly start: number;
+  /**
+   * The time's words in the text, with their preposition, such as `at 15:00` or `on Nov 12 at 15:00`.
+   */
+  public readonly text: string;
+  /**
+   * The time itself, in ISO form.
+   */
+  public readonly at: string;
+  /**
+   * Initializes the time.
+   * @param start Where its words start.
+   * @param text Its nonblank words.
+   * @param at The time, in ISO form.
+   * @throws ArgumentOutOfRangeException when the start isn't a non-negative integer; ArgumentException when the words are blank or the time
+   * can't be read.
+   */
+  public constructor(start: number, text: string, at: string);
+  /**
+   * Reads the times of a detail's stored payload, or of a reply's stored ending.
+   * @param payload The stored value, of any shape.
+   * @returns The `times` that can be used, in order, and none when it holds no list of them; never throws.
+   */
+  public static ofPayload(payload: JsonValue): readonly WrittenTime[];
+  /**
+   * Writes a text's times in other words.
+   * @param text The text.
+   * @param times The times it holds.
+   * @param write Gives a time's new words, with their preposition.
+   * @returns The text, where a time whose words don't stand at its place, as in a text cut short, keeps what is there.
+   */
+  public static rewrite(text: string, times: readonly WrittenTime[], write: (time: WrittenTime) => string): string;
+  /**
+   * Tells whether the time's words stand at their place in a text.
+   * @param text The text.
+   * @returns True when they do.
+   */
+  public isIn(text: string): boolean;
+  /**
+   * Tells whether the time is on the same local day as another time.
+   * @param day The other time, in ISO form.
+   * @returns True on the same day.
+   */
+  public isOn(day: string): boolean;
+  /**
+   * Places the time in a longer text.
+   * @param characters How many UTF-16 code units come before the text it stood in.
+   * @returns The time at its new place.
+   */
+  public movedBy(characters: number): WrittenTime;
+  /**
+   * Encodes the time.
+   * @returns The start, text and at wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Shortens one of Noldova Desktop's date formats, so the window and the runtime write the same short date.
+ */
+export declare class ShortDatePattern {
+  /**
+   * Leaves the year and the weekday out of a date-and-time format, such as `MMM d, h:mm a` for `MMM d, yyyy, h:mm a`.
+   * @param pattern The format.
+   * @returns The short format, or `d MMM` when nothing is left.
+   */
+  public static dateTimeOf(pattern: string): string;
+  /**
+   * Leaves tokens out of a format, each with the text before it, or with the text after it when it has none before.
+   * @param pattern The format.
+   * @param dropped The tokens to leave out.
+   * @returns The rest, in the format's order, or `d MMM` when no token is left.
+   */
+  public static without(pattern: string, dropped: readonly string[]): string;
+}
+
+/**
  * The grant of an attachment AttachmentShare shared with a window's page, which the window part turns into the file's address with
  * Noldova Desktop's `fileAddressOf`.
  */
@@ -15569,7 +15961,7 @@ export declare class DailyBackup {
 
 /**
  * Where TeamRun keeps its data on this computer: its folder in the data directory, which the window and the command-line
- * client share, and its database there.
+ * client share, and its database there, with the person's home folder, which the window shortens paths with.
  */
 export declare class DataFolder {
   /**
@@ -15581,15 +15973,20 @@ export declare class DataFolder {
    */
   public readonly databaseFile: string;
   /**
+   * The absolute path of the person's home folder.
+   */
+  public readonly homeFolder: string;
+  /**
    * Initializes the data folder.
    * @param path Nonblank folder path.
    * @param databaseFile Nonblank database file path.
+   * @param homeFolder Nonblank home folder path.
    * @throws ArgumentException when a path is blank.
    */
-  public constructor(path: string, databaseFile: string);
+  public constructor(path: string, databaseFile: string, homeFolder: string);
   /**
    * Decodes a data folder.
-   * @param value Object with path and databaseFile.
+   * @param value Object with path, databaseFile and homeFolder.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The data folder; does not access the filesystem.
    * @throws JsonException for missing, blank or incorrectly typed fields.
@@ -15597,7 +15994,7 @@ export declare class DataFolder {
   public static fromJson(value: unknown, path?: string): DataFolder;
   /**
    * Encodes the data folder.
-   * @returns The path and databaseFile wire fields.
+   * @returns The path, databaseFile and homeFolder wire fields.
    */
   public toJson(): JsonObject;
 }
@@ -18057,21 +18454,25 @@ export declare class WaitingMessagesPayload {
   public readonly hasLater: boolean;
   /** The notices that wait for Resume while the person has agents stopped, in the order they go; none otherwise. */
   public readonly notices: readonly WaitingNotice[];
+  /** Whether a message that left the queue has waited long to be saved, so that Stop can still take it back. */
+  public readonly isSending: boolean;
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
+   * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
-  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[]);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` or `notices` has none. */
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
+    isSending?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices` or `isSending` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
    * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` when it is true and `notices` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` when any. */
   public toJson(): JsonObject;
 }
 
@@ -19169,6 +19570,48 @@ export declare class PersonFlagList {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonAnswer`: a running turn's answer to the messages the person sent into its reply.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonAnswerParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The answer as the person reads it, in Markdown.
+   */
+  public readonly text: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param text The answer as the person reads it, in Markdown.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(senderToken: string, text: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonAnswerParams;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
    */
   public toJson(): JsonObject;
 }

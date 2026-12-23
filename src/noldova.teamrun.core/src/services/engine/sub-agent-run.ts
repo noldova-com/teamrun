@@ -175,7 +175,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     this.release();
     try {
       try {
-        await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
+        await this.parent.recordDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
       }
       finally {
         await this.parent.onTaskEndedAsync(new TaskEnd(this.id, BackgroundTaskStatus.Failed));
@@ -200,7 +200,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
       const kind = prepared.requested.kind;
       const adapter = registry.get(kind);
       if (registry.uses.isHeld(kind))
-        await this.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null, null));
+        await this.parent.recordDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null, null, this.id));
       this.uses = registry.uses;
       this.usedKind = kind;
       this.keepUse(await registry.uses.enterAsync(kind, this.controller.signal));
@@ -261,7 +261,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     const row = this.row;
     this.row = new SubAgent(row.toolUseId, row.type, row.description, handed.requested.model, row.status, row.isBackground, row.toolUses, row.tokens,
       row.durationMs, row.summary, row.isTeamRun, handed.teammate.name, handed.mode, handed.cappedFrom);
-    await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
+    await this.parent.recordDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
   }
 
   public onStartedAsync(start: TurnStart): Promise<void> {
@@ -286,7 +286,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
       return;
     void this.stopAsync().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
     if (running)
-      void this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id))
+      void this.parent.recordDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id))
         .catch((error: unknown) => this.write(Resources.formatSubAgentNoteNotSaved(this.id, Resources.formatFailureKind(error))));
   }
 
@@ -383,7 +383,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   }
 
   private async reportBeginAsync(): Promise<void> {
-    await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
+    await this.parent.recordDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
     await this.parent.onTaskStartedAsync(new TaskStart(this.id, this.row.description, () => this.stopAsync(), this.id));
   }
 
@@ -394,7 +394,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
       this.release();
     try {
       try {
-        await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
+        await this.parent.recordDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
       }
       finally {
         await this.parent.onTaskEndedAsync(new TaskEnd(this.id, SubAgentRun.taskStatusOf(status)));
@@ -408,7 +408,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   private async denyAsync(ask: ApprovalAsk): Promise<string> {
     const option = SubAgentRun.deniedOf(ask);
     const note = this.explorer ? Resources.formatExplorerDenied(ask.summary) : Resources.formatTeammateSubAgentDenied(this.type, this.mode, ask.summary);
-    await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id));
+    await this.parent.recordDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id));
     return option;
   }
 
@@ -420,7 +420,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     const reason = Resources.formatFailureKind(error);
     this.write(Resources.formatSubAgentNotStopped(this.id, reason));
     const note = Resources.formatSubAgentTaskNotStopped(this.row.description, task.command, reason);
-    void this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id))
+    void this.parent.recordDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id))
       .catch((failure: unknown) => this.write(Resources.formatSubAgentNoteNotSaved(this.id, Resources.formatFailureKind(failure))));
   }
 

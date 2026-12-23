@@ -86,7 +86,8 @@ import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkRefere
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { page, userEvent } from "vitest/browser";
+import type {} from "@vitest/browser-playwright";
+import { cdp, page, userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AttachedFileCase } from "../../../fixtures/attached-file-case.fixture";
@@ -97,6 +98,8 @@ import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { Clock } from "../../../fixtures/clock.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
 import { CutReplyCase } from "../../../fixtures/cut-reply-case.fixture";
@@ -123,6 +126,7 @@ import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case
 import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FinishedStepCase } from "../../../fixtures/finished-step-case.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
@@ -157,6 +161,7 @@ import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { RunChoice } from "../../../../src/app/enums/run-choice";
 import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
@@ -170,6 +175,7 @@ import { FormatterService } from "../../../../src/app/services/formatter.service
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
 import { MotionPreferenceService } from "../../../../src/app/services/motion-preference.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { ChatPages } from "../../../../src/app/services/pages/chat-pages";
@@ -335,6 +341,7 @@ describe("HistoryMessageComponent", () => {
     ChatPages.release(context);
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
+    TimeFormatService.release(context);
     AppearanceFixture.reset();
   });
 
@@ -1761,6 +1768,58 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
+    new FinishedStepCase("its reply ends", false, false, MessageStatus.Completed),
+    new FinishedStepCase("its folded reply ends", true, false, MessageStatus.Completed),
+    new FinishedStepCase("its folded reply ends after the person opened its steps", true, true, MessageStatus.Completed),
+    new FinishedStepCase("its reply writes on", false, false, MessageStatus.Running, [detail(1, DetailKind.Text, "All tests pass.")]),
+    new FinishedStepCase("its folded reply writes on", true, false, MessageStatus.Running, [detail(1, DetailKind.Text, "All tests pass.")])
+  ])("lets go of a running step's output once the finished step replaces it as $name", async ({ isFolded, opens, status, later }) => {
+    context.changeSetting(Resources.showLastTextOnlySetting, isFolded);
+    const outputLength = 8_000_000;
+    const step = (output: string, state: string, exitCode: number | null): MessageDetail =>
+      detail(0, DetailKind.Command, ["$ npm test", output].join("\n"), { command: "npm test", cwd: "D:\\repo", exitCode, status: state });
+    const usedAsync = async (): Promise<number> => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return (await cdp().send("Runtime.getHeapUsage")).usedSize;
+    };
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step("1 of 12 passed", "inProgress", null)]));
+    await fixture.whenStable();
+    const before = await usedAsync();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step("x".repeat(outputLength), "inProgress", null)]));
+    expect(one(".step-live-toggle").getAttribute("aria-expanded")).toBe("false");
+    expect(await usedAsync() - before, "the memory a running step's output takes").toBeGreaterThan(outputLength / 2);
+    if (opens) {
+      await click(one(".activity-toggle"));
+      expect(one(".activity-toggle").getAttribute("aria-expanded")).toBe("true");
+    }
+
+    await show(SampleData.withStatus(SampleData.reply, status, [step("12 of 12 passed", "completed", 0), ...later]));
+    await expect.poll(async () => await usedAsync() - before, { message: "the memory left once the step has finished", timeout: 5_000 })
+      .toBeLessThan(outputLength / 2);
+  });
+
+  it("lets go of a running reply that had no steps yet, in a row under another reply, once it ran a step and ended", async () => {
+    const showFirstAsync = async (): Promise<WeakRef<Message>> => {
+      const first = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "I'll run the tests.")]);
+      render(first);
+      fixture.componentRef.setInput("replyRow", 0);
+      await show(first);
+      return new WeakRef(first);
+    };
+    const first = await showFirstAsync();
+    const step = detail(1, DetailKind.Command, "$ npm test\n12 of 12 passed", { command: "npm test", exitCode: 0, status: "completed" });
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "I'll run the tests."), step]));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "I'll run the tests."), step]));
+
+    await expect.poll(async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return Object.isUndefined(first.deref());
+    }, { message: "whether the reply without steps is gone from memory", timeout: 5_000 }).toBe(true);
+  });
+
+  it.each([
     { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
       title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
     { name: "keeps a short path's tooltip", kind: DetailKind.Note, tool: "Read", text: "Read: /work/trail-notes/notes.md",
@@ -2736,6 +2795,41 @@ describe("HistoryMessageComponent", () => {
     expect(element().textContent).toContain("Done.");
   });
 
+  it("writes the times of a limit's notes in the person's format, follows a change of it, and keeps the words of a note stored without them", async () => {
+    TimeFormatService.register(context);
+    const day = new Date(SampleData.timestamp);
+    const stopped = "Stopped: Claude · Work reached its usage limit. Every Sustain entry is out: Work resets at 18:05, Spare on Oct 12 at 09:00.";
+    const times = [{ start: stopped.indexOf("at 18:05"), text: "at 18:05", at: new Date(new Date(day).setHours(18, 5, 0, 0)).toISOString() },
+      { start: stopped.indexOf("on Oct 12"), text: "on Oct 12 at 09:00", at: new Date(day.getFullYear(), 9, 12, 9, 0).toISOString() }];
+    const old = "Stopped: Claude · Work reached its usage limit. It resets at 18:00.";
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Error, stopped, { stopped: true, times }), detail(1, DetailKind.Error, old, { stopped: true }),
+      detail(2, DetailKind.Error, "Back at 18:05.", { times: [{ start: 5, text: "at 18:05", at: times[0]?.at ?? null }] })]));
+    const shown = (): (string | undefined)[] => [...element().querySelectorAll(".reply-stopped, .reply-error-text")].map(t => t.textContent?.trim());
+    const line = (words: string): string => `Stopped: Claude · Work reached its usage limit. Every Sustain entry is out: ${words}`;
+
+    await Wait.until(() => expect(shown()).toEqual([line("Work resets at 6:05 PM, Spare on Oct 12, 9:00 AM."), old, "Back at 6:05 PM."]));
+    context.changeSetting("desktop.timeFormat", "HH:mm");
+    context.changeSetting("desktop.dateTimeFormat", "d MMM yyyy, HH:mm");
+
+    await Wait.until(() => expect(shown()).toEqual([line("Work resets at 18:05, Spare on 12 Oct, 09:00."), old, "Back at 18:05."]));
+  });
+
+  for (const clock of Clock.all)
+    it(`copies a limit's note with its time as the chat shows it, with ${clock.name}`, async () => {
+      TimeFormatService.register(context);
+      clock.choose(context);
+      const limit = "Stopped: Claude · Work reached its usage limit. It resets at 18:05.";
+      const at = new Date(new Date(SampleData.timestamp).setHours(18, 5, 0, 0)).toISOString();
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Read the client."),
+        detail(1, DetailKind.Error, limit, { stopped: true, times: [{ start: limit.indexOf("at 18:05"), text: "at 18:05", at }] })]));
+      await fixture.whenStable();
+      const writer = clipboard();
+
+      await click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-copy")));
+
+      await Wait.until(() => expect(writer.texts).toEqual([`Read the client.\n\nStopped: Claude · Work reached its usage limit. It resets at ${clock.pick("18:05", "6:05 PM")}.`]));
+    });
+
   it("shows a failed reply's error in its place in the error colour with no Failed chip above it and no retry it cannot offer, says Failed only with no error, and marks stopped replies", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Partial."), detail(1, DetailKind.Error, "The provider refused.")]));
     await Wait.until(() => expect(element().textContent).toContain("Partial."));
@@ -2930,16 +3024,33 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".hand-off-note")).toBeNull();
   });
 
+  it("previews the sender's chat on a click on its place and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    const place = one("button.sender-place");
+
+    expect(await new ChatNameWalk(context).openAsync(place)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(place.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
+  });
+
+  it("previews a chat a text links to on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, `See [the chat](${Resources.chatLinkPrefix}c1).`)]));
+    await Wait.until(() => expect(element().querySelector("a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect(await new ChatNameWalk(context).openAsync(one("a.nol-markdown-link"))).toEqual([ChatNameWalk.previews, ["c1"]]);
+  });
+
   it.each([
     new OrganizationPlaceCase("its own teammate, by its department", "org-bob", "bob", [], [], "· Operations"),
     new OrganizationPlaceCase("its own teammate in no department, by the organization's name", "org-alice", "alice", [], [], "· My organization"),
     new OrganizationPlaceCase("another teammate, by its title", "org-alice", "bob", [], [], "from Organization · Alice"),
     new OrganizationPlaceCase("its default teammate, by its title", "org-bob", null, [], [], "from Organization · Bob"),
-    new OrganizationPlaceCase("its teammate no longer in the organization, by its title", "org-offline", "offline", [], [], "from Organization · Offline"),
-    new OrganizationPlaceCase("its teammate in an organization that isn't listed, by its title", "org-elsewhere", "bob", [], [],
-      "from Organization · Bob elsewhere")
+    new OrganizationPlaceCase("its teammate no longer in the organization, without its title", "org-offline", "offline", [], [], "· Organization"),
+    new OrganizationPlaceCase("its teammate in an organization that isn't listed, without its title", "org-elsewhere", "bob", [], [], "· Organization"),
+    new OrganizationPlaceCase("its teammate and a title the person gave it, by that title", "org-renamed", "bob", [], [], "from Bob's desk")
   ])("names an Organization chat a message came from with $shown, and opens that chat from its place", async ({ chatId, teammateId, label }) => {
-    OrganizationChats.answer(context);
+    OrganizationChats.answer(context, [OrganizationChats.renamed]);
     await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
     render(new Message("m9", "c2", 8, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "What changed?")], null, SampleData.timestamp, null,
       SampleData.timestamp, [], null, null, [], new MessageSender(chatId, teammateId, "Bob")));
@@ -4637,7 +4748,7 @@ describe("HistoryMessageComponent", () => {
     fixture.detectChanges();
     expect([texts()[0], texts()[2], element().querySelectorAll(".image-outside").length]).toEqual(["far", "scratch", 0]);
 
-    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite", "C:\\Users\\ada").toJson());
     await store().learnDataFolder();
     await store().learnDataFolder();
     fixture.detectChanges();
@@ -4675,7 +4786,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2), MarkdownWait.coldImport);
     const before = Required.of([...element().querySelectorAll("p")].at(-1)).getBoundingClientRect().top;
 
-    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite", "C:\\Users\\ada").toJson());
     await store().learnDataFolder();
     fixture.detectChanges();
 
@@ -4687,7 +4798,7 @@ describe("HistoryMessageComponent", () => {
 
   it("wraps the line for a picture outside the chat's folders within the reply however long its file's name is, and keeps its description for a screen reader alone", async () => {
     const name = `${"a-very-long-picture-name-".repeat(12)}end.png`;
-    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite").toJson());
+    context.answer(MethodName.DataFolderRead, () => new DataFolder("C:\\data", "C:\\data\\teamrun.sqlite", "C:\\Users\\ada").toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
       [detail(0, DetailKind.Text, `See ![The visitors by day, with one bar for each](C:/temp/${name}) and ![](C:/temp/b.png).`)]));
@@ -6764,7 +6875,7 @@ describe("HistoryMessageComponent", () => {
 
     it.each([
       new WakeCase("subAgent", "x".repeat(200), "ended as completed", "Found 3 files.", "The sub-agent's summary"),
-      new WakeCase("command", "Run the tests", "exited with code 1", "1 failed\n2 passed", "The command's last lines")
+      new WakeCase("command", "Run the tests", "exited with code 1", "1 failed\n2 passed", "The task's last lines")
     ])("shows a $kind's wake as a closed row at the top of the reply it started, within the answer's width, opening to its text in a region named for it", async ({ kind, name, ending, text, label }) => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Woken when a sub-agent or background command of this chat ended.", { source: "wakeReceived", wakeTask: { kind, name, ending, text } }),

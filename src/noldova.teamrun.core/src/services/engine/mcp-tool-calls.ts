@@ -21,6 +21,7 @@ import { TurnToolSession } from "../../models/turn-tool-session.js";
 import { TurnTools } from "../../models/turn-tools.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
+import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { EngineServices } from "./engine-services.js";
 import { MemberTokens } from "./member-tokens.js";
 import type { ReplyRun } from "./reply-run.js";
@@ -37,11 +38,13 @@ export class McpToolCalls {
   private readonly nameOf: IEngineCallbacks["nameOf"];
   private readonly cancelAsync: IEngineCallbacks["cancelAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
+  private readonly registry: ProviderKindRegistry;
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks) {
     this.tools = services.tools;
     this.members = new MemberTokens(services.chats);
     this.sessions = state.sessions;
+    this.registry = services.registry;
     this.toolModeOfAsync = callbacks.toolModeOfAsync;
     this.modeIn = callbacks.modeIn;
     this.nameOf = callbacks.nameOf;
@@ -50,7 +53,7 @@ export class McpToolCalls {
   }
 
   public async stopSessionAsync(session: string, reason: string): Promise<void> {
-    const open = this.sessions.find(t => t.session.id === session);
+    const open = this.sessions.find(t => t.session.isSession(session));
     if (Object.isUndefined(open))
       return;
     open.stopped = true;
@@ -98,18 +101,19 @@ export class McpToolCalls {
     if (Object.isNull(this.tools))
       return null;
     const token = await this.members.issueAsync(reply.chatId, reply.teammateId);
-    const projectId = (await this.requireChatAsync(reply.chatId)).projectId;
+    const chat = await this.requireChatAsync(reply.chatId);
     const scope = Resources.formatToolScope(reply.chatId, reply.teammateId);
     const host: IMcpToolHost = {
       listToolsAsync: signal => this.listToolsOf(scope, signal),
       callToolAsync: (name, input, signal) => this.callToolOf(scope, name, input, signal)
     };
-    const session = this.tools.open(scope, reply.chatId, reply.teammateId, folder.path, projectId,
-      this.nameOf(reply), call => run.noteToolCall(call));
+    const session = this.tools.open(scope, reply.chatId, reply.teammateId, folder.path, chat.projectId,
+      this.nameOf(reply), call => run.noteToolCall(call), chat.pageWorkspaces);
     const endpoint = Object.isNull(this.tools.endpoint) ? null : new McpEndpoint(this.tools.endpoint, this.sessionTokens, session.id);
     const tools = new TurnTools(host, this.tools.approvedTools, endpoint);
     this.sessionTokens.open(session.id, token);
-    this.sessions.push(new TurnToolSession(scope, token, session, tools, run, sender, reply, this.modeIn(requested)));
+    this.sessions.push(new TurnToolSession(scope, token, session, tools, run, sender, reply, this.modeIn(requested),
+      this.registry.has(requested.kind) && this.registry.get(requested.kind).answersPersonByTool === true));
     return tools;
   }
 
@@ -170,7 +174,8 @@ export class McpToolCalls {
     return open.stopped || !this.sessions.some(t => t.session === open.session);
   }
 
-  private async offeredAsync(open: TurnToolSession, listed: readonly JsonObject[]): Promise<readonly JsonObject[]> {
+  private async offeredAsync(open: TurnToolSession, all: readonly JsonObject[]): Promise<readonly JsonObject[]> {
+    const listed = open.answersPerson ? all : all.filter(t => t["name"] !== Resources.answerPersonTool);
     if ((await this.toolModeOfAsync(open))?.readOnly !== true)
       return listed;
     const reads = open.session.readTools();

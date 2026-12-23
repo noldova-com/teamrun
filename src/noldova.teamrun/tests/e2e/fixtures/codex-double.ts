@@ -389,11 +389,12 @@ export class CodexDouble {
     this.answer(turn, "The command is running.");
   }
 
-  private async callBrowserAsync(turn: { threadId: string; turnId: string }, tool: string): Promise<void> {
+  private async callBrowserAsync(turn: { threadId: string; turnId: string }, prompt: string): Promise<void> {
+    const [tool = "", ...rest] = prompt.split(" ");
     const client = this.connect(turn.threadId);
     try {
       await client.startAsync();
-      await this.callAsync(client, turn, "browser", tool, {}).catch(() => null);
+      await this.callAsync(client, turn, "browser", tool, JSON.parse(rest.join(" ") || "{}")).catch(() => null);
     }
     finally {
       client.stop();

@@ -35,8 +35,8 @@ Teammates can work with TeamRun itself:
 - **Approvals:** see which cards wait for you.
 - **Flags:** put one line in front of you, for something to decide or look at that can wait, and take it back; see [Flags for you](messages.md#flags-for-you).
 - **Helpers:** start a helper to share the work; see [below](#helpers).
-- **Background commands:** run a command in the background; see [Terminals](terminals.md#background-commands).
-- **Stop:** stop a chat's working replies.
+- **Background tasks:** run a command in the background; see [Terminals](terminals.md#background-tasks).
+- **Stop:** stop a chat's working replies and helpers.
 - **Move to background:** move the command a direct report's reply waits on to the background; see [Move a command to the background](approving.md#move-a-command-to-the-background).
 
 ### Which settings a teammate runs with
@@ -70,7 +70,7 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 |---|---|
 | Never | Tools that only read, such as listing chats or reading messages. |
 | Medium risk | Sending a message to another chat (no card in an unrestricted mode), stopping another chat's replies, taking a teammate out of a chat, and adding or changing a teammate. |
-| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background command (no card in an unrestricted mode). |
+| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background task (no card in an unrestricted mode). |
 
 These cards offer **Allow once** and **Deny**.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.

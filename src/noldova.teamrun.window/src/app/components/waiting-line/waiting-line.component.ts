@@ -6,57 +6,47 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { formatDate } from "@angular/common";
 import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector,
-  input, type InputSignal, linkedSignal, LOCALE_ID, type Signal, signal,
-  untracked, type WritableSignal
+  input, type InputSignal, linkedSignal, type Signal, signal,
+  type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, type QuestionAnswer } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, PermissionDetailsDirective, type PermissionRequest,
-  PermissionStatus } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { AnswerLineGroup } from "../../models/answer-line-group";
 import { AnswerLineRow } from "../../models/answer-line-row";
-import { ApprovalAnswer } from "../../models/approval-answer";
-import { ApprovalPermission } from "../../models/approval-permission";
-import { ApprovalPlan } from "../../models/approval-plan";
-import type { MessageControlState } from "../../models/message-control-state";
+import { RequestFocus } from "../../models/request-focus";
+import { RequestReads } from "../../models/request-reads";
+import { RequestSource } from "../../models/request-source";
 import type { SourceChoices } from "../../models/source-choices";
 import { UnseenCharacters } from "../../models/unseen-characters";
 import type { WaitingNote } from "../../models/waiting-note";
-import { ApprovalContentService } from "../../services/approval-content.service";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
-import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
-import { ImageViewerService } from "../../services/image-viewer.service";
-import { ReplyLinksService } from "../../services/reply-links.service";
-import { TeammateCandidates } from "../../services/teammate-candidates";
-import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
-import { QuestionCardComponent } from "../question-card/question-card.component";
+import { TimeFormatService } from "../../services/time-format.service";
+import { KeepsTabDirective } from "../keeps-tab.directive";
+import { RequestCardComponent } from "../request-card/request-card.component";
 
 @Component({
   selector: "nol-teamrun-waiting-line",
-  imports: [ButtonComponent, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
-  providers: [ApprovalContentService.provider, ImageViewerService.provider, ReplyLinksService],
+  imports: [ButtonComponent, KeepsTabDirective, RequestCardComponent, TooltipDirective],
   templateUrl: "./waiting-line.component.html",
-  styleUrls: ["../column.css", "../note-line.css", "./waiting-line.component.css"],
-  host: { class: "nol-teamrun-column", "(keydown)": "ignoreHeldKey($event)" }
+  styleUrls: ["../column.css", "../note-line.css", "../answer-line.css", "./waiting-line.component.css"],
+  host: { class: "nol-teamrun-column", "[attr.data-nol-teamrun-note]": "noteId()", "(keydown)": "ignoreHeldKey($event)" }
 })
 export class WaitingLineComponent {
   private static count: number = 0;
 
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
-  private readonly contents: ApprovalContentService = inject(ApprovalContentService);
-  private readonly locale: string = inject(LOCALE_ID);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
-  private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
   private readonly cutWidths: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
@@ -72,23 +62,19 @@ export class WaitingLineComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly id: string = `${Resources.answerLineIdPrefix}${WaitingLineComponent.count++}`;
-  protected readonly controls: MessageControlState = this.store.waitingControls;
+  protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly lineId: Signal<string> = computed(() => this.labelId() ?? `${this.id}${Resources.answerLineLabelSuffix}`);
   protected readonly openId: WritableSignal<string | null> = linkedSignal(() => {
     const id = this.noteId();
     return this.choices().requestOf(id);
   });
-  protected readonly chat: Signal<Chat | null> = computed(() => this.store.conversation(this.note().chatId));
+  protected readonly source: Signal<RequestSource> = computed(() => new RequestSource(this.note(), this.store));
   protected readonly isWaiting: Signal<boolean> = computed(() => {
     const { messageId } = this.note();
     return !Object.isNull(messageId) && this.store.pendingApprovalsOf(messageId).length > 0;
   });
   protected readonly glyph: Signal<string> = computed(() => this.isWaiting() ? Resources.waitingGlyph : Resources.usageStoppedGlyph);
-  protected readonly name: Signal<string> = computed(() => {
-    const teammateId = this.chat()?.organizationChat?.teammateId;
-    return this.note().teammateName ?? this.store.teammates().find(t => t.id === teammateId)?.name ?? Resources.wakeTeammateName;
-  });
-  protected readonly time: Signal<string> = computed(() => formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale));
+  protected readonly time: Signal<string> = computed(() => this.times.time(this.note().createdAt));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
     return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
@@ -96,50 +82,15 @@ export class WaitingLineComponent {
   });
   protected readonly groups: Signal<readonly AnswerLineGroup[]> = computed(() => AnswerLineGroup.of(this.rows(), t => this.wasAnsweredFirst(t)));
   protected readonly first: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.isPending) ?? null);
-  protected readonly request: Signal<PermissionRequest | null> = computed(() => {
-    const row = this.openRow();
-    return Object.isNull(row) || row.isQuestion ? null
-      : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null,
-        row.hiddenKeys);
-  });
-  protected readonly plan: Signal<ApprovalPlan | null> = computed(() =>
-    this.rows().filter(t => this.isOpen(t)).map(t => ApprovalPlan.of(this.contents.withRead(t.approval))).find(t => !Object.isNull(t)) ?? null);
-  protected readonly providerName: Signal<string | null> = computed(() => {
-    const teammateId = this.chat()?.organizationChat?.teammateId;
-    const providerId = this.store.teammates().find(t => t.id === teammateId)?.providerId;
-    const kind = this.store.providers().find(t => t.id === providerId)?.kind;
-    return this.store.kinds().find(t => t.id === kind)?.displayName ?? null;
-  });
-  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
-    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
-  protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
 
   private readonly choices: Signal<SourceChoices> = computed(() => this.store.sourceChoicesOf(this.historyChatId()));
-  private readonly openRow: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.approval.id === this.openId()) ?? null);
   private readonly offer: Signal<string | null> = computed(() => {
     const id = this.first()?.approval.id;
     return Object.isUndefined(id) ? null : JSON.stringify([id, this.cutWidths().has(id)]);
   });
 
   public constructor() {
-    effect(() => {
-      const { chatId, messageId } = this.note();
-      this.store.resyncs();
-      if (!Object.isNull(messageId))
-        untracked(() => void this.store.readReplyApprovals(chatId, messageId));
-    });
-    effect(() => {
-      const { chatId, messageId } = this.note();
-      const isUnnamed = this.rows().some(({ terminalId }) => !Object.isNull(terminalId) && Object.isNull(this.store.terminalNameOf(chatId, terminalId)));
-      if (isUnnamed && !Object.isNull(messageId))
-        untracked(() => void this.store.readTerminalNames(chatId, messageId));
-    });
-    effect(() => {
-      const row = this.openRow();
-      this.store.resyncs();
-      if (!Object.isNull(row))
-        untracked(() => void this.contents.readAsync(row.approval));
-    });
+    RequestReads.follow(this.store, () => [this.note()]);
     this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });
     const sizes = new ResizeObserver(() => this.width.set(this.host.clientWidth));
     sizes.observe(this.host);
@@ -198,16 +149,6 @@ export class WaitingLineComponent {
 
   protected wasAnsweredFirst(row: AnswerLineRow): boolean {
     return this.isRefused(row) && (row.isAllowed || row.isDenied);
-  }
-
-  protected answerOf(row: AnswerLineRow): ApprovalAnswer | null {
-    const answer = this.store.answerOf(row.approval.id);
-    const { decidedAt } = row.approval;
-    if (!Object.isNull(answer) || Object.isNull(decidedAt) || row.isQuestion)
-      return answer;
-    const chosen = row.chosen;
-    return Object.isNull(chosen) ? new ApprovalAnswer(String.empty, PermissionStatus.Withdrawn, new Date(decidedAt))
-      : new ApprovalAnswer(chosen.id, PermissionStatus.Decided, new Date(decidedAt));
   }
 
   protected toggleId(row: AnswerLineRow): string {
@@ -307,16 +248,11 @@ export class WaitingLineComponent {
   }
 
   protected open(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
   }
 
-  protected openLink(opened: LinkOpenEvent): void {
-    this.links.openLink(opened.url, opened.gesture, this.store.folderOf(this.note().chatId));
-  }
-
-  protected openFile(target: string): void {
-    const { chatId } = this.note();
-    this.links.openChatFile(target, chatId, this.store.folderOf(chatId));
+  protected keep(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   private current(row: AnswerLineRow): AnswerLineRow | null {
@@ -370,18 +306,7 @@ export class WaitingLineComponent {
   }
 
   private focusNext(): boolean {
-    const next = this.host.querySelector<HTMLElement>(Resources.answerLineNextSelector)
-      ?? this.host.closest(Resources.answerLineHistorySelector)?.querySelector<HTMLElement>(Resources.answerLineNextSelector);
-    if (!Object.isNullOrUndefined(next)) {
-      next.focus();
-      return true;
-    }
-    const chatId = this.historyChatId();
-    const targets = CommandTargetsService.of(this.context);
-    if (!targets.canFocusComposer(chatId))
-      return false;
-    targets.focusComposer(chatId);
-    return true;
+    return RequestFocus.moveOn(this.context, this.historyChatId(), [this.host, this.host.closest(Resources.answerLineHistorySelector)]);
   }
 
   private requestAt(element: Element | null, attribute: string = Resources.approvalIdAttribute): string | null {

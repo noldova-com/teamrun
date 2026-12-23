@@ -20,6 +20,9 @@ If a save fails, for example because TeamRun is offline or the disk is full, the
 Copy the text if you need it, then close again: the second close tries once more and then quits without it.
 If you type again after the error, the next close starts over.
 
+If the window has stopped responding and holds text that isn't saved yet, TeamRun waits 5 seconds and then asks whether to close it.
+**Keep open** keeps the window and your text, and **Close anyway** closes without that text.
+
 ## Who answers
 
 - **Mention a teammate:** type `@` and the start of its name, and pick it from the list.
@@ -125,6 +128,8 @@ The asking teammate hears of such a reply at once, whether or not it asked to be
 ![An opened line of messages from Alice and Bob: Alice · Failed: Out of disk, and Bob · 3 replies stopped by you, opened to the three messages they were for, two of them not read](/screenshots/messages-reply-unfinished.png)
 
 Select a chat named in the opened reply to go there.
+A chat's name in any of these lines, and a link to a chat in a text, opens that chat in a [preview tab](window.md#chats-and-projects).
+Double-click it to keep that chat's tab open, or press Ctrl+Enter on it, or Cmd+Enter on macOS.
 If the work never came back, its row says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
@@ -198,9 +203,10 @@ Urgent messages count toward the **Teammate hand-offs** limit, so two teammates 
 ### Several messages from other chats
 
 Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from Bob, Carol, Alice · 12:02–12:03 ›**.
+Permission requests and questions of teammates that [wait for you in this chat](organization-messages.md#when-a-teammate-waits-for-you) go into the line once they're answered, counted by their answers, such as **2 requests allowed, 1 denied**.
 Click it to see a row for each message, in order, and again to fold them into one.
 While a reply works, clicking the green dot or the words after it does the same.
-The times run from the first message to the last, or to when the last reply or background command of the line ended.
+The times run from the first message to the last, or to when the last reply or background task of the line ended.
 While one of them works, the second time is the current minute.
 Each row shows a short message whole, and a long one's first words until you click it.
 Click its words to fold it again; a link, a file or a button in it does only its own work, and selecting words leaves it open.
@@ -234,7 +240,7 @@ The steps between two texts, notes or sent messages share one row, with the time
 A step alone shows its own title, and a thought alone its first sentence; its **›** is there only when there is more to open, such as a command's output or the rest of the thought.
 What the reply does now, a step it runs or a text it writes, is in its last row with a green dot, and the line's heading doesn't repeat it.
 Only what has no row, such as **Thinking…** or a retry, stays in the heading.
-A background command keeps its own row at the time it started.
+A background task keeps its own row at the time it started.
 
 ![An open line of a message from Bob with Lead's reply to it at work: a step, a text, a row for two commands, another text, and the step that runs now last with a green dot](/screenshots/messages-grouped-order.png)
 
@@ -248,7 +254,7 @@ A message with a note under it, such as why a chat wasn't woken, always keeps it
 
 A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
 It doesn't matter whether it ran steps, thought or sent messages before that.
-Once every reply in it ended, a line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background command.
+Once every reply in it ended, a line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background task.
 A line that counts a failed background task, such as **3 tasks · 1 failed**, has no check.
 A reply that failed, was stopped or still works doesn't count.
 Point at the check to see who answered, when and how long each took.
@@ -301,6 +307,15 @@ Its arrow opens **Other ways to send**, which lists each way with its key.
 **Stop** stops the reply without sending what you wrote.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
+The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
+The teammate's name appears again below your message.
+Each arrow opens the steps for just that part of the reply.
+**Copy** copies that part's text.
+With **Show only a reply's last text** on, the last text of each finished part stays visible.
+A task that started above your message stays there while it runs.
+Use **Stop** on the last part to stop the reply.
+The files card and **Show stats** on the last part cover the whole reply.
+
 Claude Code takes one while it uses a tool.
 A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
 While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
@@ -332,16 +347,17 @@ A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
 
-Background commands and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **3 background tasks ended · 1 failed**.
+Background tasks and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **2 tasks finished · 1 sub-agent · 1 failed**.
 Open the line for a row for each of them, and open a row for what that one left.
+When the provider names a task but gives no result, its row says **Finished** above the answer.
 
-![Lead's name row opened on a row that counts its background work, and Lead's two texts with one row between them that says 3 background tasks ended, 1 failed](/screenshots/messages-notices-closed.png)
+![Lead's name row opened on a row that counts its background work, and Lead's two texts with one row between them that says 2 tasks finished, 1 sub-agent, 1 failed](/screenshots/messages-notices-closed.png)
 
 ![The same row opened, with a closed row for the unit tests, the sub-agent that checked the links and the build that failed](/screenshots/messages-notices-opened.png)
 
 ![The failed build's row opened too, with the build's output under it](/screenshots/messages-notices-failed.png)
 
-Each one's menu, which shows when you point at the message, has:
+Each one's menu, which shows when you point at the message, and always when the message couldn't be sent, has:
 
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
@@ -423,7 +439,7 @@ The line shows above the message box:
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 
 A flag that a teammate of this chat raised in another chat shows there too, under the chat's own, with that chat's name in front.
-Click it to open that chat at the message it came with, where you can answer it or choose **Done**.
+Click it to open that chat at the message it came with, where you can answer it or choose **Done**; a double-click, or Ctrl+Enter (Cmd+Enter on macOS), also keeps that chat's tab open.
 The newest three show, and **Show 2 more** opens the rest in place; [Questions from other chats](settings.md#chat-details) sets how many.
 
 ![A teammate's question above the message box, and under it three from other chats, each with its chat's name, then Show 2 more](/screenshots/messages-flags-other-chats.png)
@@ -440,6 +456,15 @@ A reply that waits for your answer isn't stopped with the others: answer it, or 
 A Claude teammate's [reminders](#reminders) start no reply after you stopped its reply, until its next one.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
+
+A message counts as sent once it is saved on the disk.
+When that takes longer than a second, **Stop** shows for it too: it takes the message back, and its text returns to the box.
+A message from the queue stays in sight above the box all the while, and after Stop it stands there as not sent.
+When a full disk stops it from going out, it waits there and goes out by itself once the disk works again.
+While a reply runs, that Stop takes back only the message; choose Stop again to stop the reply.
+A message you took back never goes out later.
+Only when a message from the queue can't be put back because the disk doesn't work, a restart may still send it; a notice says so until it is saved.
+
 A reply of a teammate you asked that waits for its turn says **Waiting** after its name.
 **Remove from queue**, the bin at the end of that row, takes it out of the queue, and stops it when it has started in the meantime.
 
@@ -466,7 +491,7 @@ Claude Code sees it only as part of the chat so far, when you send your next mes
 
 **Stop agents**, Ctrl+Shift+. from any app while an agent works, ends every running reply in every chat, as if you chose each one's **Stop**.
 A reply that waits for your answer ends too, and its question goes away.
-A command that's part of a stopped reply ends with it; only a background command goes on.
+A command that's part of a stopped reply ends with it; only a background task goes on.
 The stopped replies don't start again.
 
 Until you choose **Resume**, nothing starts by itself:
@@ -475,14 +500,14 @@ Until you choose **Resume**, nothing starts by itself:
 - Waiting messages stay where they are.
   **Send now** sends one at once, whoever queued it; a program that asks for it from outside TeamRun's window leaves it waiting.
   A waiting message that a program outside the window changes waits for **Resume** or your **Send now**.
-- A background command or sub-agent that ends, and work this chat waits for in another chat once it ends, wait above the message box.
+- A background task or sub-agent that ends, and work this chat waits for in another chat once it ends, wait above the message box.
   Each has a line that says **Waits for Resume**.
 - A message from another chat, the command line or another app shows in its chat as usual, and its reply waits there for Resume.
   A message you send in that chat still starts its reply at once.
 
 On **Resume**, the waiting messages go in their order, and each teammate hears what ended while agents were stopped, with each command's id.
 
-![Three lines above a waiting message, each with a pause sign: a background command, a sub-agent and the work in another chat ended, each Waits for Resume](/screenshots/messages-stop-agents.png)
+![Three lines above a waiting message, each with a pause sign: a background task, a sub-agent and the work in another chat ended, each Waits for Resume](/screenshots/messages-stop-agents.png)
 
 ## A reply's name row
 
@@ -496,7 +521,7 @@ A reply still being written has neither until it ends.
 Replies of one teammate that stand under one name read as one answer.
 Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them, up to the next line from another chat or of this chat's own work.
 It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
-While any of them works, asks for a permission or has a background command or task running, it says **Working for** and the time since the first one started, as a [line of messages from other chats](#several-messages-from-other-chats) does.
+While any of them works, asks for a permission or has a background task running, it says **Working for** and the time since the first one started, as a [line of messages from other chats](#several-messages-from-other-chats) does.
 **Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
@@ -536,20 +561,21 @@ Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 
 ### Only the last text
 
-With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything of one teammate under one name is one answer, also when lines from other chats or background commands stand between its replies.
+With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything of one teammate under one name is one answer, also when lines from other chats or background tasks stand between its replies.
 A line that holds another teammate's reply doesn't fold.
-Every finished reply under the name shows its last text, and its steps and earlier texts fold under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
+Every finished reply under the name shows its last text, and its steps and earlier texts fold under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 tasks finished**.
 A text that counts as empty, such as a period, is skipped, however many of them it ended with, and the one before it shows.
 A reply whose texts all count as empty shows none, whichever message it answers.
 Whatever folds can always be opened: the name row opens as soon as anything under it is folded, also earlier texts of a reply that ran no steps.
-In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.
+In a narrow chat the row shortens its words first, such as to **21s · 8 tasks finished**, and leaves out the count where that doesn't fit either.
 While its replies' background work runs, the row keeps **Working for** whole beside that work's count and leaves out what it holds first.
 
-![A request, then Builder's name row, which says how long it worked and counts three background commands, over the last text of each of its four replies](/screenshots/messages-last-text-closed.png)
+![A request, then Builder's name row, which says how long it worked and counts three background tasks, over the last text of each of its four replies](/screenshots/messages-last-text-closed.png)
 
 These stay in view, whatever comes after them:
 
 - the last text of every finished reply, and the answer to your own message;
+- the first text a teammate writes after a message you sent into its running reply, and the answer it gives you, which stay under that message;
 - a question or a permission, an error, a plan, a page, an image, an attachment, and a message to another chat that wasn't sent;
 - a reply that still works, with its live step, which gives way to that reply's answer once it ends.
 
@@ -562,7 +588,7 @@ What you opened stays open when another reply joins.
 Find, a link to a message and a jump to a step open the row by themselves when what they show is folded; a last text in view needs no opening.
 **Copy**, **Show stats** and the edited files count every reply under the name.
 
-![The same replies opened, the texts that were folded greyer, with a line for each background command and the steps between them](/screenshots/messages-last-text-opened.png)
+![The same replies opened, the texts that were folded greyer, with a line for each background task and the steps between them](/screenshots/messages-last-text-opened.png)
 
 ## Attach files
 

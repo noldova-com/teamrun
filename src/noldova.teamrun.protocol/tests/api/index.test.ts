@@ -16,6 +16,8 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.WrittenTime);
+    Assert.isDefined(api.ShortDatePattern);
     Assert.isDefined(api.CommandMoveParams);
     Assert.isDefined(api.ReportCommandMoveParams);
     Assert.isDefined(api.AcpAgentIdParams);
@@ -119,6 +121,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.QuestionAnswer);
     Assert.isDefined(api.QuestionOption);
     Assert.isDefined(api.PlanStep);
+    Assert.isDefined(api.ReplyPart);
     Assert.isDefined(api.ReplyPlan);
     Assert.isDefined(api.SubAgent);
     Assert.isDefined(api.SubAgentStatus);
@@ -129,6 +132,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.SubAgentWaitResult);
     Assert.isDefined(api.BackgroundTask);
     Assert.isDefined(api.BackgroundTaskIdParams);
+    Assert.isDefined(api.BackgroundTaskClearParams);
     Assert.isDefined(api.BackgroundTaskListParams);
     Assert.isDefined(api.BackgroundTaskPage);
     Assert.isDefined(api.BackgroundTaskOutputPayload);
@@ -157,6 +161,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.Chat);
     Assert.isDefined(api.ChatCreateParams);
     Assert.isDefined(api.ChatDeleteParams);
+    Assert.isDefined(api.ChatCancelParams);
+    Assert.isDefined(api.ChatStoppedReply);
     Assert.isDefined(api.ChatIdParams);
     Assert.isDefined(api.ChatRenameParams);
     Assert.isDefined(api.ChatRewindParams);
@@ -190,6 +196,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PersonFlag);
     Assert.isDefined(api.PersonFlagsPayload);
     Assert.isDefined(api.PersonFlagList);
+    Assert.isDefined(api.PersonAnswerParams);
     Assert.isDefined(api.PersonFlagAddParams);
     Assert.isDefined(api.PersonFlagRemoveParams);
     Assert.isDefined(api.PersonFlagIdParams);
@@ -266,6 +273,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.ReplyDivision);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.ImageHeader);
@@ -313,6 +321,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.RequestedSettings);
     Assert.isDefined(api.Resources);
     Assert.isDefined(api.Response);
+    Assert.isDefined(api.StepShortener);
     Assert.isDefined(api.WireDecoder);
     Assert.isDefined(api.WireMessage);
     Assert.isDefined(api.WireMessageKind);

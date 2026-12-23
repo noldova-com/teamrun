@@ -12,11 +12,13 @@ import "@noldova/context.core";
 import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { SentMessage } from "../../../../src/app/models/sent-message";
 import { Resources } from "../../../../src/resources";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -45,6 +47,14 @@ describe("SentMessageComponent", () => {
     await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
     expect([part.text(".sent-toggle"), part.text(".sent-chat"), part.text(".sent-chevron"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label"),
       part.context.openedDocuments.at(-1)?.instance]).toEqual(["To Bob, Carol", "in First", Resources.collapsedIcon, "Message to First", "c1"]);
+  });
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await SentMessagePart.createAsync(toFirst);
+    const name = PartReads.one(part.root, ".sent-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
   });
 
   it.each(RecordedSends.providers)("names on its To line who got a long message %s sent", async provider => {
@@ -213,14 +223,15 @@ describe("SentMessageComponent", () => {
     new OrganizationPlaceCase("more than the chat's teammate, by the chat's title", "org-bob", null, ["Bob", "Alice"], ["bob", "alice"],
       "in Organization · Bob"),
     new OrganizationPlaceCase("another teammate than the chat's, by the chat's title", "org-bob", null, ["Alice"], ["alice"], "in Organization · Bob"),
-    new OrganizationPlaceCase("a teammate no longer in the organization, by the chat's title", "org-offline", null, ["Offline"], ["offline"],
-      "in Organization · Offline"),
-    new OrganizationPlaceCase("an organization that isn't listed, by the chat's title", "org-elsewhere", null, ["Bob"], ["bob"],
-      "in Organization · Bob elsewhere")
+    new OrganizationPlaceCase("a teammate no longer in the organization, without the chat's title", "org-offline", null, ["Offline"], ["offline"],
+      "· Organization"),
+    new OrganizationPlaceCase("an organization that isn't listed, without the chat's title", "org-elsewhere", null, ["Bob"], ["bob"],
+      "· Organization"),
+    new OrganizationPlaceCase("a chat the person renamed, by that title", "org-renamed", null, ["Bob"], ["bob"], "in Bob's desk")
   ])("names an Organization chat a message went to for $shown", async ({ chatId, teammateId, names, teammateIds, label }) => {
     part = await SentMessagePart.createAsync(new SentMessage(0, chatId, teammateId, names, teammateIds, "Hi"), t => {
       new TeammateFixture(t);
-      OrganizationChats.answer(t);
+      OrganizationChats.answer(t, [OrganizationChats.renamed]);
     });
     await Wait.until(() => expect([OrganizationCatalog.of(part.context).organizations().length, part.store.teammates().length]).toEqual([1, 3]));
 

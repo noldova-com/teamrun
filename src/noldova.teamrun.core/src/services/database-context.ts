@@ -43,6 +43,7 @@ import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
+import { UnflushedTransaction } from "./unflushed-transaction.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
@@ -268,7 +269,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       return true;
     for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
       const started = performance.now();
-      await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
+      const step = new SqlQuery(Resources.formatVacuumStep(pages));
+      await UnflushedTransaction.runAsync(this.database.connection, async transaction => {
+        await transaction.queryAsync(step);
+        await transaction.executeAsync(new SqlQuery(Resources.restartLog, [Resources.vacuumWork]));
+      });
       const elapsed = performance.now() - started;
       pages = StepPace.next(pages, Resources.firstVacuumStepPages, Resources.vacuumStepPages, elapsed);
       await this.pace.restAsync(elapsed, signal);

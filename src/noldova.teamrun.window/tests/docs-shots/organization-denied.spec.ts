@@ -35,14 +35,17 @@ describe("the organization messages page's docs shot of a command denied by Team
   });
 
   it("shows who denied the request and why the command could not run", async () => {
+    const at = OtherChatsFeed.at(0);
     const request = new Approval("q1", "r9", ApprovalKind.Command, "commandExecution", "npm test", { command: "npm test", cwd: "/work/trails" },
-      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
-    const denied = request.withRefusal("no", SampleData.timestamp, ApprovalRefusal.Restricted);
+      SampleData.approval.options, ApprovalStatus.Pending, null, at, null);
+    const denied = request.withRefusal("no", at, ApprovalRefusal.Restricted);
     feed.context.answer(MethodName.ApprovalList, () => [denied.toJson()]);
     await feed.openAsync();
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .work-open .sent-toggle").join()).toContain("1 request denied"));
+    await feed.clickAsync("nol-teamrun-work-line .work-open");
     await Wait.until(() => expect(feed.shownTexts(".nol-teamrun-answer-outcome")).toEqual(["· Denied by TeamRun"]));
     await feed.clickAsync(".nol-teamrun-answered .nol-teamrun-answer-toggle");
-    await Wait.until(() => expect(feed.shownTexts(".nol-teamrun-answer-card").join()).toContain("TeamRun denied this request because the permission mode doesn't allow it."));
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-request-card").join()).toContain("TeamRun denied this request because the permission mode doesn't allow it."));
     await DocsShot.takeAsync("organization-denied", DocsShot.rowOf(Required.of(feed.all(".nol-teamrun-answer-outcome")[0])));
   });
 });

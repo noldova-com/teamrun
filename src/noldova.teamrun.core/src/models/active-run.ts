@@ -19,8 +19,9 @@ export class ActiveRun {
   private readonly controller: AbortController = new AbortController();
   private afterTurnController: AbortController | null = null;
   private stopAfterTurn: (() => Promise<void>) | null = null;
+  private helpersWork: (() => boolean) | null = null;
   private readonly decisions: Map<string, PromiseWithResolvers<ApprovalDecideParams>> = new Map();
-  private readonly ending: PromiseWithResolvers<void> = Promise.withResolvers();
+  private ending: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly asking: PromiseWithResolvers<void> = Promise.withResolvers();
   private cancelled: boolean = false;
   private closed: boolean = false;
@@ -28,6 +29,8 @@ export class ActiveRun {
   private firstStart: string | null = null;
   private stopText: string | null = null;
   private stoppedBy: ReplyStop | null = null;
+  private updated: boolean = false;
+  private missedText: string | null = null;
 
   public readonly messageId: string;
 
@@ -67,6 +70,19 @@ export class ActiveRun {
     this.stopText = note;
   }
 
+  public get missedNote(): string | null {
+    return this.missedText;
+  }
+
+  public closeFor(isUpdate: boolean, missedNote: string | null): void {
+    if (isUpdate)
+      this.stopForUpdate();
+    else {
+      this.missedText = this.cancelled ? null : missedNote;
+      this.cancel();
+    }
+  }
+
   public get stop(): ReplyStop | null {
     return this.stoppedBy;
   }
@@ -76,8 +92,36 @@ export class ActiveRun {
       this.stoppedBy = stop;
   }
 
+  public get isStoppedByUpdate(): boolean {
+    return this.updated;
+  }
+
+  public stopForUpdate(): void {
+    this.updated ||= !this.cancelled;
+    this.cancel();
+  }
+
+  public get isStoppedByPerson(): boolean {
+    return this.cancelled && !this.updated;
+  }
+
+  public passStopTo(next: ActiveRun): void {
+    if (this.updated)
+      next.stopForUpdate();
+    else if (this.cancelled)
+      next.cancel();
+  }
+
   public get isOpen(): boolean {
     return !this.closed;
+  }
+
+  public get isKept(): boolean {
+    return this.kept;
+  }
+
+  public get hasHelpers(): boolean {
+    return this.kept && this.helpersWork?.() === true;
   }
 
   public get released(): Promise<void> {
@@ -127,9 +171,10 @@ export class ActiveRun {
     return this.afterTurnController.signal;
   }
 
-  public keepOpen(stopAfterTurn: () => Promise<void>): void {
+  public keepOpen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void {
     this.kept = !this.cancelled;
     this.stopAfterTurn = stopAfterTurn;
+    this.helpersWork = helpersWork;
   }
 
   public cancel(): void {
@@ -157,6 +202,14 @@ export class ActiveRun {
     this.closed = true;
     this.rejectDecisions();
     this.ending.resolve();
+  }
+
+  public reopen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void {
+    this.closed = false;
+    this.kept = true;
+    this.ending = Promise.withResolvers();
+    this.stopAfterTurn = stopAfterTurn;
+    this.helpersWork = helpersWork;
   }
 
   private rejectDecisions(): void {

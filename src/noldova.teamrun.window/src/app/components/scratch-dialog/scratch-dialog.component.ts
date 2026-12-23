@@ -60,6 +60,7 @@ export class ScratchDialogComponent {
   private reading: AbortController = new AbortController();
   private outdated: Set<string> = new Set();
   private isCountRunning: boolean = false;
+  private heldAt: DOMPoint = new DOMPoint();
 
   protected readonly runningNote: Signal<string | null> = computed(() => {
     if (!this.isReplying())
@@ -107,6 +108,18 @@ export class ScratchDialogComponent {
         next.delete(row.name);
       return next;
     });
+  }
+
+  protected hold(event: MouseEvent): void {
+    this.heldAt = new DOMPoint(event.clientX, event.clientY);
+  }
+
+  protected press(item: HTMLElement, event: MouseEvent): void {
+    const box = item.querySelector<HTMLInputElement>(Resources.scratchBoxSelector)!;
+    if (this.isBusy() || box.closest(Resources.checkboxSelector)!.contains(event.target as Node) || this.endsDragOrSelection(event))
+      return;
+    box.focus({ preventScroll: true });
+    box.click();
   }
 
   protected pickAll(isPicked: boolean): void {
@@ -172,6 +185,12 @@ export class ScratchDialogComponent {
     if (!this.leaving.signal.aborted)
       await this.readAsync(false);
     this.isMoving.set(false);
+  }
+
+  private endsDragOrSelection(event: MouseEvent): boolean {
+    const moved = Math.hypot(event.clientX - this.heldAt.x, event.clientY - this.heldAt.y);
+    const selects = moved > 0 || event.shiftKey || event.detail > 2;
+    return event.detail > 0 && (moved > Resources.clickMoveLimit || selects && getSelection()!.type === Resources.rangeSelectionType);
   }
 
   private isWaiting(row: ScratchRow): boolean {

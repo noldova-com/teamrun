@@ -22,6 +22,7 @@ export class OrganizationChats {
   public static readonly alice: Chat = OrganizationChats.chatOf("org-alice", "Organization · Alice", "my-organization", "alice");
   public static readonly removed: Chat = OrganizationChats.chatOf("org-offline", "Organization · Offline", "my-organization", "offline");
   public static readonly elsewhere: Chat = OrganizationChats.chatOf("org-elsewhere", "Organization · Bob elsewhere", "other-organization", "bob");
+  public static readonly renamed: Chat = OrganizationChats.chatOf("org-renamed", "Bob's desk", "other-organization", "bob", true);
 
   public static answer(context: FakeWindowPartContext, others: readonly Chat[] = []): void {
     context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
@@ -29,8 +30,8 @@ export class OrganizationChats {
       .answer(MethodName.OrganizationList, () => [OrganizationChats.organization.toJson()]);
   }
 
-  private static chatOf(id: string, title: string, organizationId: string, teammateId: string): Chat {
-    return new Chat(id, null, title, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null,
+  private static chatOf(id: string, title: string, organizationId: string, teammateId: string, isRenamed: boolean = false): Chat {
+    return new Chat(id, null, title, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, isRenamed, null,
       new OrganizationChat(organizationId, teammateId));
   }
 }

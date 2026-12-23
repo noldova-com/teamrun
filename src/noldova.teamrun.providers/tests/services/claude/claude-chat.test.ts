@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { McpServerConfig, PermissionMode, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, PermissionMode, SDKTaskStartedMessage, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -415,17 +415,25 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async wakesOnceForTwoTasksThatEndWithinASecondAfterItsReplysLastRequestAndNamesBoth(): Promise<void> {
+  @TestData(0)
+  @TestData(1)
+  @TestData(2)
+  public async wakesOnceForTwoTasksThatEndWithinASecondAfterItsReplysLastRequestAndNamesBoth(agents: number): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const check = host.directory.resolve("check.output");
     const lint = host.directory.resolve("lint.output");
+    const agentIds = ["check", "lint"].slice(0, agents);
+    const tools = agentIds.map(id => SdkMessages.toolUse("toolu_" + id, "Agent", { description: "Run " + id, prompt: id, run_in_background: true }));
+    const start = (id: string): SDKTaskStartedMessage => agentIds.includes(id) ? SdkMessages.taskStarted("s-526", id, "toolu_" + id, true, "Run " + id, "local_agent")
+      : SdkMessages.taskStarted("s-526", id, undefined, true, "npm run " + id);
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-526", "none", null, []),
       new StampedStep(SdkMessages.messageStart("s-526", "11111111-1111-1111-1111-111111111111")),
-      SdkMessages.taskStarted("s-526", "check", undefined, true, "npm run check"),
-      SdkMessages.taskStarted("s-526", "lint", undefined, true, "npm run lint"),
+      ...tools.length === 0 ? [] : [new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", tools, "claude-opus-5"))],
+      start("check"),
+      start("lint"),
       new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Both are running")], "claude-opus-5")),
       SdkMessages.taskNotification("s-526", "check", "completed", check),
       SdkMessages.taskNotification("s-526", "lint", "failed", lint),
@@ -449,10 +457,15 @@ export class ClaudeChatTests {
       Assert.areEqual(TurnOutcome.Completed, wake.outcome);
       Assert.areEqual(JSON.stringify([[null, null]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
       Assert.areEqual("check,lint", first.wakes.flatMap(t => t.endedTaskIds).join());
+      Assert.areEqual(agentIds.join(), first.wakes.flatMap(t => t.endedSubAgentIds).join());
+      Assert.areEqual(agents === 2, first.wakes.every(t => t.isSubAgent));
+      for (const id of ["check", "lint"])
+        Assert.areEqual(agentIds.includes(id) ? "Run " + id : "npm run " + id, first.wakes[0]?.endedTaskNames.get(id));
       Assert.areEqual(2, query.inputs.length);
       const prompt = JSON.stringify([ClaudeChatTests.taskEnded("`npm run check`", "completed", check),
         ClaudeChatTests.taskEnded("`npm run lint`", "failed", lint)].join(Resources.lineSeparator)).slice(1, -1);
-      Assert.isTrue(JSON.stringify(query.inputs.at(-1)?.message.content).includes(prompt), JSON.stringify(query.inputs.at(-1)));
+      if (agents === 0)
+        Assert.isTrue(JSON.stringify(query.inputs.at(-1)?.message.content).includes(prompt), JSON.stringify(query.inputs.at(-1)));
       Assert.areEqual("Read both", reply.texts.join("|"));
     }
     finally { await adapter.shutdown(); }

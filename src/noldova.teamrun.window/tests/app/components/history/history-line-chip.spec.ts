@@ -10,10 +10,13 @@ import {
   BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName, SubAgent, SubAgentStatus
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { Resources } from "../../../../src/resources";
+import { DotGap } from "../../../fixtures/dot-gap.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
+import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -26,7 +29,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   const checks = "nol-teamrun-empty-reply-check, .empty-reply";
   const agent = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, "Search the code",
     new SubAgent(`a${String(sequence)}`, "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null).toJson(), OtherChatsFeed.at(2));
-  const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m4", "codex", "npm test",
+  const task = (id: string, messageId: string = "m4"): BackgroundTask => new BackgroundTask(id, "c1", messageId, "codex", "npm test",
     BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "");
   const kinds: ReadonlyMap<string, readonly [readonly BackgroundTask[], readonly MessageDetail[], readonly string[]]> = new Map([
     ["1 task running", [[task("b1")], [], [Resources.backgroundTasksViewName]]],
@@ -116,10 +119,27 @@ describe("HistoryComponent with the running tasks of a line", () => {
       });
   });
 
+  it("shows the full status when the token count has already given up its room", async () => {
+    const title = "Check every link in the release notes";
+    feed.view.element().style.width = "18rem";
+    feed.set(Resources.showTokenCountsSetting, true).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
+      .own("Go.", 0).reply("I'll look.", 0).from("Alice", "Check the links.", 2)
+      .put(3, "m2", OrderedSteps.runs(0, title, 2), MessageStatus.Running, 2);
+    addExtra("Copy and the token counts", 4);
+    await feed.openAsync();
+    const status = Required.of(feed.all(".work-live .work-words")[0]);
+    expect(status.scrollWidth).toBeGreaterThan(status.clientWidth);
+    await userEvent.hover(status);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(Resources.formatOngoing(title)));
+  });
+
   it.each([...extras.keys()].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
-    .flatMap(width => [false, true].map(isOpen => [extra, width, isOpen] as const))))(
-    "keeps Stop in reach and no check in a reply that works with no running task and %s, %s wide, opened: %s", async (extra, width, isOpen) => {
+    .flatMap(width => [false, true].flatMap(isOpen => (extra.startsWith("Copy") ? [false, true] : [false])
+      .map(hasTask => [extra, width, isOpen, hasTask] as const)))))(
+    "keeps Stop in reach and no check in a reply that works with %s, %s wide, opened: %s, running task: %s", async (extra, width, isOpen, hasTask) => {
       feed.view.element().style.width = width;
+      if (hasTask)
+        feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1", "m5")]));
       feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
         .set(Resources.showTokenCountsSetting, extra === "Copy and the token counts").own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
         .from("Alice", "Second.", 2).put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Running, 2);
@@ -127,12 +147,33 @@ describe("HistoryComponent with the running tasks of a line", () => {
       await feed.openAsync();
       if (isOpen)
         await feed.clickAsync(".work-open");
-      const buttons = [".work-stop", ...partsOf(extra, isOpen)].map(t => feed.all(t));
+      const chipOnName = ".nol-message-header .nol-teamrun-running-tasks";
+      if (hasTask)
+        await Wait.until(() => expect(feed.shownTexts(chipOnName)).toEqual(["1 task running"]));
+      const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chipOnName} button`] : []].map(t => feed.all(t));
       const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
+      if (extra.startsWith("Copy")) {
+        const live = Required.of(feed.all(".work-live")[0]);
+        if (width === "18rem" && extra === "Copy and the token counts") {
+          const status = Required.of(live.querySelector<HTMLElement>(".work-words"));
+          expect(status.textContent).toBe(Resources.thinkingLabel);
+          expect(status.clientWidth).toBeGreaterThanOrEqual(status.scrollWidth);
+        }
+        const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]);
+        const dot = Required.of(live.querySelector(".work-dot, .work-dot-place")).getBoundingClientRect();
+        if (dot.top < arrow.getBoundingClientRect().bottom)
+          expect(DotGap.ofRem(arrow, dot.left)).toBeCloseTo(DotGap.rems, 2);
+        const controls = [...live.querySelectorAll<HTMLElement>(".work-copy, .work-stats, .work-stop")];
+        expect(controls).toEqual([".work-copy", ".work-stats", ".work-stop"].map(t => Required.of(feed.all(t)[0])));
+        const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());
+        expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
+        AppearanceFixture.expectPixels(Required.of(stats).right + parseFloat(getComputedStyle(live).columnGap), Required.of(stop).left);
+        AppearanceFixture.expectPixels(Required.of(stop).right, live.getBoundingClientRect().right);
+      }
       expect(feed.all(checks)).toEqual([]);
-      expect(covered([...words, ...feed.all(".work-head .sent-chevron"), ...buttons.flat()])).toEqual([]);
+      expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-live .work-dot, .work-live .work-dot-place"), ...buttons.flat()])).toEqual([]);
     });
 
   it.each([...kinds.keys()].flatMap(label => besideChip.flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(

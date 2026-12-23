@@ -101,6 +101,15 @@ describe("Resources", () => {
     expect(Object.values(Resources.speedReasons).every(t => /^[A-Z].*\.$/.test(t))).toBe(true);
   });
 
+  it("names a task by its whole command up to 200 characters, and ends a longer one with one ellipsis after a whole character", () => {
+    const fits = ["npm test", "x".repeat(200), "\u{1F600}".repeat(110), "\u{1F600}".repeat(200)];
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+
+    expect(fits.map(t => Resources.formatTaskTitle(t))).toEqual(fits);
+    expect(["x".repeat(201), "\u{1F600}".repeat(201), "x".repeat(199) + " done", "x".repeat(198) + family].map(t => Resources.formatTaskTitle(t)))
+      .toEqual(["x".repeat(200) + "…", "\u{1F600}".repeat(200) + "…", "x".repeat(199) + "…", "x".repeat(198) + "…"]);
+  });
+
   it("names the teammate an error is about", () => {
     expect(Resources.formatTeammateError("Alice", "Reply in progress")).toBe("@Alice: Reply in progress");
   });
@@ -268,18 +277,18 @@ describe("Resources", () => {
   });
 
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
-    expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 background tasks ended", "3 background tasks ended · 2 failed"]);
+    expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 tasks finished", "3 tasks finished · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
-      .toEqual(["Sub-agent \"Search\"", "Background command \"Search\""]);
+      .toEqual(["Sub-agent \"Search\"", "Background task \"Search\""]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", null)))
-      .toEqual(["Sub-agent \"Search\" · Didn't come back", "Background command \"Search\" · Stopped"]);
+      .toEqual(["Sub-agent \"Search\" · Didn't come back", "Background task \"Search\" · Stopped"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, null, null)))
-      .toEqual(["A sub-agent of this chat · Didn't come back", "A background command of this chat · Stopped"]);
+      .toEqual(["A sub-agent of this chat · Didn't come back", "A background task of this chat · Stopped"]);
     expect(["exited with code 0", "exited with code 1", "exited with code -2", "was ended by SIGTERM", "couldn't run: spawn npm ENOENT", "ended as failed",
       "timed out"].map(t => Resources.formatTaskWakeLabel("command", "Build", t)))
-      .toEqual(["Background command \"Build\"", "Background command \"Build\" · Failed (exit code 1)",
-        "Background command \"Build\" · Failed (exit code -2)", "Background command \"Build\" · Stopped (SIGTERM)",
-        "Background command \"Build\" · Failed: spawn npm ENOENT", "Background command \"Build\" · Failed", "Background command \"Build\" · Timed out"]);
+      .toEqual(["Background task \"Build\"", "Background task \"Build\" · Failed (exit code 1)",
+        "Background task \"Build\" · Failed (exit code -2)", "Background task \"Build\" · Stopped (SIGTERM)",
+        "Background task \"Build\" · Failed: spawn npm ENOENT", "Background task \"Build\" · Failed", "Background task \"Build\" · Timed out"]);
   });
 
   it("words a reply's activity for one and for many", () => {

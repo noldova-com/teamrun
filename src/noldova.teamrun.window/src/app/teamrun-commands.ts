@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, type IWindowPartContext } from "@noldova/desktop.window";
+import { CommandContribution, type IWindowPartContext, LinkPlace } from "@noldova/desktop.window";
 
 import { Resources } from "../resources";
 import { BrowserAvailability } from "./services/browser-availability";
@@ -41,7 +41,7 @@ export class TeamRunCommands {
       new CommandContribution(Resources.openChatPageCommand, Resources.openChatPageTitle, Resources.openChatPageIcon, null,
         () => done(() => TeamRunCommands.showChatPage(store())), () => !Object.isNull(store().shownConversationId())),
       new CommandContribution(Resources.stopReplyCommand, Resources.stopReplyTitle, Resources.stopReplyIcon, Resources.stopReplyKey,
-        () => done(() => TeamRunCommands.stop(store())), () => store().runningRepliesOf(store().screenConversationId()).length > 0),
+        () => done(() => TeamRunCommands.stop(store())), () => store().canStop(store().screenConversationId())),
       new CommandContribution(Resources.previousConversationCommand, Resources.previousConversationTitle, Resources.previousConversationIcon,
         Resources.previousConversationKey, () => done(() => ConversationActions.step(context, store(), -1)), () => store().recentConversations().length > 0),
       new CommandContribution(Resources.nextConversationCommand, Resources.nextConversationTitle, Resources.nextConversationIcon,
@@ -56,6 +56,8 @@ export class TeamRunCommands {
         () => done(async () => context.showInFolderAsync((await store().readDataFolder()).databaseFile))),
       new CommandContribution(Resources.showBackupsFolderCommand, Resources.showBackupsFolderTitle, Resources.dataFolderIcon, null,
         () => done(async () => context.showInFolderAsync((await store().readDailyBackup()).file ?? (await store().readDataFolder()).databaseFile))),
+      new CommandContribution(Resources.openDocumentationCommand, Resources.openDocumentationTitle, Resources.openDocumentationIcon, null,
+        () => done(() => context.openLinkAsync(Resources.documentationLink, { place: LinkPlace.System }))),
       new CommandContribution(Resources.openChatCommand, Resources.openChatTitle, Resources.openChatIcon, null,
         t => done(() => TeamRunCommands.openChat(context, store(), TeamRunCommands.chatIdOf(t))),
         t => !Object.isNull(TeamRunCommands.chatIdOf(t))),
@@ -89,8 +91,10 @@ export class TeamRunCommands {
     if (Object.isNull(conversationId) || store.isDeleted(conversationId))
       return;
     const conversation = store.conversation(conversationId);
-    context.openDocument(Resources.conversationDocumentName, conversationId, conversation?.title ?? Resources.untitledConversation,
-      { breadcrumb: Object.isNull(conversation) ? [] : ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
+    if (Object.isNull(conversation))
+      context.openDocument(Resources.conversationDocumentName, conversationId, Resources.untitledConversation, { breadcrumb: [] });
+    else
+      ConversationActions.openTab(context, store, conversation, {});
   }
 
   private static async enableProvider(store: ChatStoreService, providerId: string | null): Promise<void> {

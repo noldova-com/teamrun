@@ -44,7 +44,7 @@ export interface IMessagesService {
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
@@ -52,6 +52,7 @@ export interface IMessagesService {
   makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+  updateStreamedAsync(message: Message): Promise<void>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;

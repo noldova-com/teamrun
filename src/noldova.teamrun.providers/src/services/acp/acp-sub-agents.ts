@@ -195,7 +195,7 @@ export class AcpSubAgents {
         durationMs: AcpSubAgents.countOf(update, Resources.xaiDurationField),
         summary: AcpSubAgents.textOf(update, Resources.outputField) ?? AcpSubAgents.textOf(update, Resources.errorField) });
       if (ended)
-        kept?.keeper.ended(update[Resources.xaiWillWakeField] === true ? new TurnWake(kept.subAgentId, entry.agent.description) : null);
+        kept?.keeper.ended(update[Resources.xaiWillWakeField] === true ? TurnWake.subAgent(kept.subAgentId, entry.agent.description) : null);
     }
   }
 

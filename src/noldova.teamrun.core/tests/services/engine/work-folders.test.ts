@@ -231,8 +231,8 @@ export class WorkFoldersTests {
     const replaced = await WorkFoldersTests.attachAsync(host, chat.id, second);
     await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, "There"));
     await host.engine.waitForIdle();
-    const detached = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson()));
-    const again = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson()));
+    const detached = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, second).toJson()));
+    const again = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, second).toJson()));
     await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, "Home"));
     await host.engine.waitForIdle();
 
@@ -416,7 +416,7 @@ export class WorkFoldersTests {
       activity.holdForRestore(late);
       refused = await Promise.all([
         host.chats.attachFolderAsync(new ChatFolderAttachParams(placed.id, site), t => host.projects.checkFolderAsync(t, null)),
-        host.chats.detachFolderAsync(new ChatIdParams(own.id)),
+        host.chats.detachFolderAsync(new ChatFolderAttachParams(own.id, away)),
         host.chats.moveAsync(new ChatMoveParams(placed.id, project.id)),
         host.chats.deleteAsync(new ChatIdParams(placed.id))
       ].map(t => t.then(() => "done", (error: unknown) => error instanceof ServiceException ? `${error.info.name} ${error.message}` : "other")));
@@ -424,12 +424,32 @@ export class WorkFoldersTests {
     finally {
       activity.leave(late);
     }
-    const detached = await host.chats.detachFolderAsync(new ChatIdParams(own.id));
+    const detached = await host.chats.detachFolderAsync(new ChatFolderAttachParams(own.id, away));
 
     Assert.areEqual([1, 2, 3, 4].map(() => `${ErrorCode.Conflict} ${Resources.formatRestoreFinishing(ProjectActivity.rootOf(inherited))}`).join("\n"), refused.join("\n"));
     const kept = await host.chats.findAsync(placed.id);
     Assert.areEqual(`null ${inherited}`, `${String(detached.attachedFolder)} ${detached.folder}`);
     Assert.areEqual("null null", `${String(kept?.attachedFolder)} ${String(kept?.projectId)}`);
+  }
+
+  @TestMethod
+  public async detachesNoFolderTheRequestDoesNotNameWhenAnotherIsAttachedBeforeItOrDuringItsWait(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = WorkFoldersTests.folder(join(host.directory.path, "first"));
+    const second = WorkFoldersTests.folder(join(host.directory.path, "second"));
+    const refusalAsync = (guardAsync?: () => Promise<void>): Promise<string> => host.chats.detachFolderAsync(new ChatFolderAttachParams(chat.id, first), guardAsync)
+      .then(() => "done", (error: unknown) => error instanceof ServiceException ? `${error.info.name} ${error.message}` : "other");
+    await WorkFoldersTests.attachAsync(host, chat.id, first);
+
+    const during = await refusalAsync(async () => {
+      await WorkFoldersTests.attachAsync(host, chat.id, second);
+    });
+    const before = await refusalAsync();
+
+    const refusal = `${ErrorCode.Conflict} ${Resources.formatFolderNotDetached(first, second)}`;
+    Assert.areEqual(`${refusal}|${refusal}`, `${during}|${before}`);
+    Assert.areEqual(second, (await host.chats.findAsync(chat.id))?.attachedFolder);
   }
 
   @TestMethod
@@ -441,7 +461,7 @@ export class WorkFoldersTests {
     const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
     await WorkFoldersTests.attachAsync(host, opened.id, site);
 
-    const detached = await host.chats.detachFolderAsync(new ChatIdParams(opened.id));
+    const detached = await host.chats.detachFolderAsync(new ChatFolderAttachParams(opened.id, site));
 
     Assert.areEqual(`null ${host.context.chatFolders.pathOf(opened.id)}`, `${String(detached.attachedFolder)} ${detached.folder}`);
   }
@@ -471,7 +491,7 @@ export class WorkFoldersTests {
         case "attach":
           return String((await host.chats.attachFolderAsync(new ChatFolderAttachParams(opened.id, site), t => host.projects.checkFolderAsync(t, null))).attachedFolder);
         case "detach":
-          return String((await host.chats.detachFolderAsync(new ChatIdParams(opened.id))).folder);
+          return String((await host.chats.detachFolderAsync(new ChatFolderAttachParams(opened.id, site))).folder);
         case "copy":
           return String((await host.chats.moveAsync(new ChatMoveParams(opened.id, project.id))).projectId);
         case "delete":

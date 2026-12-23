@@ -22,19 +22,12 @@ import {
   RuntimePart,
   WindowInfo
 } from "@noldova/computer-use.runtime";
-import {
-  DataDirectory,
-  type IModuleSettings,
-  OwnershipLock,
-  RememberedPermissionStore,
-  ShellDatabase,
-  ShellMigrations
-} from "@noldova/desktop.runtime";
+import { type IModuleSettings, RememberedPermissionStore } from "@noldova/desktop.runtime";
 import { PermissionAnswerer, Resources } from "@noldova/teamrun.runtime";
 
 import { AnsweringAsker } from "./answering-asker.fixture.js";
 import { MemoryModuleDatabase } from "./memory-module-database.fixture.js";
-import { RecordingOutput } from "./recording-output.fixture.js";
+import { OpenShellDatabase } from "./open-shell-database.fixture.js";
 import { RecordingPartContext } from "./recording-part-context.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
@@ -50,13 +43,12 @@ export class ComputerUseHarness {
 
   public static async runAsync<T>(part: RuntimePart, asker: AnsweringAsker, act: (context: RecordingPartContext) => Promise<T>): Promise<T> {
     using folder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using moduleDatabase = new MemoryModuleDatabase();
     const context = new RecordingPartContext(folder.path, moduleDatabase, folder.path, new Map(), "teamrun", ComputerUseHarness.MODULE,
       Resources.computerUseTools);
     context.settings = ComputerUseHarness.settingsOf();
-    context.tools.center.open(new RememberedPermissionStore(database));
+    context.tools.center.open(new RememberedPermissionStore(shell.database));
     context.tools.center.registerAnswerer("teamrun", new PermissionAnswerer(asker), context.log);
     try {
       return await act(context);
@@ -81,7 +73,8 @@ export class ComputerUseHarness {
       write: ComputerUseHarness.unusedSetting,
       reset: ComputerUseHarness.unusedSetting,
       setScopeParent: ComputerUseHarness.unusedSetting,
-      removeScope: ComputerUseHarness.unusedSetting
+      removeScope: ComputerUseHarness.unusedSetting,
+      savedAsync: ComputerUseHarness.unusedSetting
     };
   }
 

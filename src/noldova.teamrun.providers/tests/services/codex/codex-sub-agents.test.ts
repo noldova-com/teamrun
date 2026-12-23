@@ -895,8 +895,8 @@ export class CodexSubAgentsTests {
       Assert.areEqual(JSON.stringify([0, 0]), during);
       Assert.areEqual(JSON.stringify([["call-spawn", status === "completed" ? BackgroundTaskStatus.Completed : BackgroundTaskStatus.Failed]]),
         JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
-      Assert.areEqual(JSON.stringify([["call-spawn", "Read notes.txt.", null, true]]),
-        JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.description, t.waitsItsTurn])));
+      Assert.areEqual(JSON.stringify([["call-spawn", "Read notes.txt.", null, true, true]]),
+        JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.description, t.waitsItsTurn, t.isSubAgent])));
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.areEqual(result.nativeSessionId, reply.starts[0]?.nativeSessionId);
       Assert.areEqual(resume ?? result.nativeSessionId, result.nativeSessionId);
@@ -1674,7 +1674,7 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "hold", new RequestedSettings("codex", null, null), result.nativeSessionId), next,
         stop.signal);
-      await Promise.race([next.untilAsync(() => next.starts.length === 1), running]);
+      await Promise.race([next.untilAsync(() => next.details.length === 1), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await Promise.race([listener.untilAsync(() => listener.taskEnds.length === 1), running]);
       stop.abort();

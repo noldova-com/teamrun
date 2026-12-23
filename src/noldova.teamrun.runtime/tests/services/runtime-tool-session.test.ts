@@ -25,11 +25,12 @@ import { PanelName } from "@noldova/teamrun.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ToolCallRecord } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { FittedTools, Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
+import { FittedTools, Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls, TeamRunTools } from "@noldova/teamrun.runtime";
 
 import { PageWindows } from "../fixtures/page-windows.fixture.js";
 import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RegistryToolsContext } from "../fixtures/registry-tools-context.fixture.js";
+import { WorkspacePage } from "../fixtures/workspace-page.fixture.js";
 
 @TestClass
 export class RuntimeToolSessionTests {
@@ -57,6 +58,17 @@ export class RuntimeToolSessionTests {
       { name: "browser_snapshot", description: "Reads the page.", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } },
       { name: "git_github_read", description: "Reads an issue.", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }
     ]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async asksClaudeCodeToLoadOnlyTheToolThatAnswersThePersonWithASessionsFirstRequest(): Promise<void> {
+    const context = new RegistryToolsContext("teamrun", { write: () => undefined }, [TeamRunTools.answerPerson.name, TeamRunTools.ownSettings.name]);
+    for (const tool of [TeamRunTools.answerPerson, TeamRunTools.ownSettings])
+      context.register({ ...tool, nextTool: tool.name }, RecordingTool.saying("Done."));
+
+    const listed = await new RuntimeToolSession(context.openSession("c1/default", {})).listToolsAsync();
+
+    Assert.areEqual(JSON.stringify([{ "anthropic/alwaysLoad": true }, null]), JSON.stringify(listed.map(t => t["_meta"] ?? null)));
   }
 
   @TestMethod
@@ -395,6 +407,43 @@ export class RuntimeToolSessionTests {
     Assert.areEqual("[]", JSON.stringify(windows.requests));
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "Unavailable (browser.staleReference): The page is closed." }], isError: true }),
       JSON.stringify(answer));
+    session.end();
+  }
+
+  @TestMethod
+  public async callsTheBrowserInTheWorkspaceTheChatsPageWasOpenedInBeforeTheChatMovedAndGoesOnThere(): Promise<void> {
+    const page = new WorkspacePage("p1");
+    const windows = new PageWindows();
+    const context = RuntimeToolSessionTests.tools();
+    page.register(context, RuntimeToolSessionTests.descriptor("browser_click", "Clicks."));
+    const session = new RuntimeToolSessions(context, [], null, windows).open("c1/t1", "c1", "t1", "/work/project", "p3", "Ada", () => undefined, ["p2", "p1"]);
+
+    const answers = [await session.callToolAsync("browser_click", {}, new AbortController().signal), await session.callToolAsync("browser_click", {}, new AbortController().signal)];
+    const plain = await session.callToolAsync("terminal_list", {}, new AbortController().signal);
+    page.workspace = "p3";
+    const moved = await session.callToolAsync("browser_click", {}, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify(["p3", "p2", "p1", "p1", "p1", "p3"]), JSON.stringify(page.asked));
+    Assert.areEqual(JSON.stringify([...answers, moved].map(() => ({ content: [{ type: "text", text: "Clicked." }], isError: false }))), JSON.stringify([...answers, moved]));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "No terminals." }], isError: false }), JSON.stringify(plain));
+    Assert.areEqual("[]", JSON.stringify(windows.requests));
+    Assert.areEqual(JSON.stringify([true, true, true, false]), JSON.stringify([...context.sessions.map(t => session.isSession(t.id)), session.isSession("other")]));
+    session.end();
+    const ended = await Promise.all(context.sessions.map(t => t.callAsync("browser_click", {})));
+    Assert.areEqual(JSON.stringify(ended.map(() => true)), JSON.stringify(ended.map(t => t.isFailure)));
+  }
+
+  @TestMethod
+  public async answersThatThePageIsInAnotherWorkspaceWhenNoneOfTheChatsHoldsIt(): Promise<void> {
+    const page = new WorkspacePage("p9");
+    const context = RuntimeToolSessionTests.tools();
+    page.register(context, RuntimeToolSessionTests.descriptor("browser_click", "Clicks."));
+    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "t1", "/work/project", "p2", "Ada", () => undefined, ["p1"]);
+
+    const answer = await session.callToolAsync("browser_click", {}, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify(["p2", "p1"]), JSON.stringify(page.asked));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "Unavailable (browser.unbound): The page is in another workspace." }], isError: true }), JSON.stringify(answer));
     session.end();
   }
 

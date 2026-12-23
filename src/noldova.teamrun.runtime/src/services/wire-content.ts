@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   ContentClip, DetailKind, FileChangeReader, MessageContentReadParams, MessageDetail, MessageDetailsPageParams, MessagePageParams, MethodName,
-  Resources as ProtocolResources
+  Resources as ProtocolResources, StepShortener
 } from "@noldova/teamrun.protocol";
 
 import { ContentCut } from "../models/content-cut.js";
@@ -108,7 +108,7 @@ export class WireContent {
     }
     const clipped = chosen.reduce((all, t) => new ContentClip(ContentClip.pathOf([ProtocolResources.valueField,
       ...t.clip.segments().slice(root.length).map((u, index) => index === 0 && Object.isNumber(u) ? u - params.offset : u)]), 0)
-      .filledIn(all, WireContent.previewOf(t.value, ProtocolResources.contentPreviewLength)), range);
+      .filledIn(all, StepShortener.previewOf(t.value, ProtocolResources.contentPreviewLength)), range);
     return chosen.length === 0 ? range : { ...clipped, [ProtocolResources.clipsField]: chosen.map(t => t.clip.toJson()) };
   }
 
@@ -166,7 +166,7 @@ export class WireContent {
     const details = WireContent.isObject(message) ? message[Resources.wireDetailsField] : undefined;
     if (!WireContent.isObject(message) || !WireContent.isArray(details))
       return [];
-    const steps = new Set(WireContent.stepsOf(details));
+    const steps = new Set(StepShortener.stepsIn(details));
     const folded = details.slice(0, -1).filter(t => WireContent.isObject(t)).filter(t => steps.has(t)
       || t[Resources.wireKindField] === DetailKind.Reasoning || Object.isNumber(t[ProtocolResources.parentSequenceField]));
     return [new MessageFold(message, details, folded, folded.reduce((sum, t) => sum + WireContent.lengthOf(t) + 1, 0))];
@@ -195,15 +195,8 @@ export class WireContent {
     const details = WireContent.isObject(message) ? message[Resources.wireDetailsField] : undefined;
     if (!WireContent.isObject(message) || !WireContent.isArray(details))
       return message;
-    const steps = new Set(WireContent.stepsOf(details));
-    return { ...message, [Resources.wireDetailsField]: details.map(t => WireContent.isObject(t) && steps.has(t) ? WireContent.shortStepOf(t, length) : t) };
-  }
-
-  private static stepsOf(details: readonly JsonValue[]): JsonObject[] {
-    const ownCalls = new Set(details.filter(t => WireContent.isOwnCall(t)).map(t => WireContent.payloadFieldOf(t, ProtocolResources.toolUseIdField)));
-    ownCalls.delete(undefined);
-    return details.filter(t => WireContent.isObject(t)).filter(t => WireContent.isStep(t) && !WireContent.isOwnCall(t)
-      && !ownCalls.has(WireContent.payloadFieldOf(t, ProtocolResources.toolUseIdField)));
+    const steps = new Set(StepShortener.stepsIn(details));
+    return { ...message, [Resources.wireDetailsField]: details.map(t => WireContent.isObject(t) && steps.has(t) ? StepShortener.shortened(t, length) : t) };
   }
 
   private static stepStringsOf(message: JsonValue): StepString[] {
@@ -211,9 +204,9 @@ export class WireContent {
     if (!WireContent.isArray(details))
       return [];
     const strings: StepString[] = [];
-    for (const step of WireContent.stepsOf(details)) {
+    for (const step of StepShortener.stepsIn(details)) {
       const text = step[Resources.wireTextField] ?? String.empty;
-      WireContent.collectStrings(text, [Resources.wireTextField], WireContent.leastTextOf(step, text), strings);
+      WireContent.collectStrings(text, [Resources.wireTextField], StepShortener.leastTextOf(step, text), strings);
       WireContent.collectStrings(step[Resources.wirePayloadField] ?? null, [Resources.wirePayloadField], 0, strings);
     }
     return strings;
@@ -221,8 +214,8 @@ export class WireContent {
 
   private static collectStrings(value: JsonValue, segments: readonly (string | number)[], least: number, strings: StepString[]): void {
     if (Object.isString(value)) {
-      if (!Resources.wireWholeStepFields.includes(String(segments.at(-1))))
-        strings.push(new StepString(value.length, WireContent.lengthOf(value), Math.max(least, WireContent.leastOf(value, segments)),
+      if (!StepShortener.staysWhole(segments))
+        strings.push(new StepString(value.length, WireContent.lengthOf(value), Math.max(least, StepShortener.leastOf(value, segments)),
           WireContent.lengthOf(new ContentClip(ContentClip.pathOf(segments), value.length).toJson()) + 1));
       return;
     }
@@ -230,59 +223,6 @@ export class WireContent {
       value.forEach((t, index) => WireContent.collectStrings(t, [...segments, index], least, strings));
     else if (WireContent.isObject(value))
       Object.entries(value).forEach(([key, entry]) => WireContent.collectStrings(entry, [...segments, key], least, strings));
-  }
-
-  private static leastTextOf(step: JsonObject, text: JsonValue): number {
-    const titled = [DetailKind.Command, DetailKind.FileChange].some(t => t === step[Resources.wireKindField]);
-    return Object.isString(text) && titled ? WireContent.firstLineOf(text) : 0;
-  }
-
-  private static leastOf(value: string, segments: readonly (string | number)[]): number {
-    return segments.at(-1) === ProtocolResources.patchField ? WireContent.firstLineOf(value) : 0;
-  }
-
-  private static firstLineOf(text: string): number {
-    return text.split(ProtocolResources.lineSeparator, 1).join(String.empty).length;
-  }
-
-  private static shortStepOf(step: JsonObject, length: number): JsonObject {
-    const clips: JsonValue[] = [];
-    const text = step[Resources.wireTextField] ?? String.empty;
-    const shortened = { ...step,
-      [Resources.wireTextField]: WireContent.shortValueOf(text, [Resources.wireTextField], Math.max(length, WireContent.leastTextOf(step, text)), clips),
-      [Resources.wirePayloadField]: WireContent.shortValueOf(step[Resources.wirePayloadField] ?? null, [Resources.wirePayloadField], length, clips) };
-    return clips.length === 0 ? step : { ...shortened, [ProtocolResources.clipsField]: clips };
-  }
-
-  private static shortValueOf(value: JsonValue, segments: readonly (string | number)[], length: number, clips: JsonValue[]): JsonValue {
-    if (Object.isString(value)) {
-      if (value.length <= Math.max(length, Resources.wireStepWholeLength) || Resources.wireWholeStepFields.includes(String(segments.at(-1))))
-        return value;
-      const shown = Math.max(length, WireContent.leastOf(value, segments));
-      if (value.length <= shown)
-        return value;
-      clips.push(new ContentClip(ContentClip.pathOf(segments), value.length).toJson());
-      return WireContent.previewOf(value, shown);
-    }
-    if (WireContent.isArray(value))
-      return value.map((t, index) => WireContent.shortValueOf(t, [...segments, index], length, clips));
-    return WireContent.isObject(value)
-      ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, WireContent.shortValueOf(entry, [...segments, key], length, clips)])) : value;
-  }
-
-  private static isStep(detail: JsonObject): boolean {
-    return [DetailKind.Command, DetailKind.FileChange].some(t => t === detail[Resources.wireKindField]) || (detail[Resources.wireKindField] === DetailKind.Note
-      && [ProtocolResources.toolField, ProtocolResources.toolUseIdField].some(t => Object.isString(WireContent.payloadFieldOf(detail, t))));
-  }
-
-  private static isOwnCall(detail: JsonValue): boolean {
-    return [ProtocolResources.toolField, ProtocolResources.servedToolField].map(t => WireContent.payloadFieldOf(detail, t))
-      .some(t => Object.isString(t) && t.includes(Resources.wireOwnToolPrefix));
-  }
-
-  private static payloadFieldOf(detail: JsonValue, field: string): JsonValue | undefined {
-    const payload = WireContent.isObject(detail) ? detail[Resources.wirePayloadField] : undefined;
-    return WireContent.isObject(payload) ? payload[field] : undefined;
   }
 
   private static pageOf(page: JsonObject, field: string, fromEnd: boolean, flag: string): JsonObject {
@@ -345,11 +285,11 @@ export class WireContent {
       if (total <= length)
         break;
       chosen.push(value);
-      total -= WireContent.lengthOf(value.value) - WireContent.lengthOf(WireContent.previewOf(value.value, ProtocolResources.contentShortPreviewLength));
+      total -= WireContent.lengthOf(value.value) - WireContent.lengthOf(StepShortener.previewOf(value.value, ProtocolResources.contentShortPreviewLength));
     }
     const fresh = chosen.filter(t => !paths.has(t.clip.path)).map(t => t.clip.toJson());
     const marked = fresh.length === 0 ? item : { ...item, [ProtocolResources.clipsField]: [...clips, ...fresh] };
-    return chosen.reduce((all, t) => t.clip.filledIn(all, WireContent.previewOf(t.value, ProtocolResources.contentShortPreviewLength)), marked);
+    return chosen.reduce((all, t) => t.clip.filledIn(all, StepShortener.previewOf(t.value, ProtocolResources.contentShortPreviewLength)), marked);
   }
 
   private static cutOf(item: JsonObject, length: number): JsonObject {
@@ -483,7 +423,7 @@ export class WireContent {
   private static withClips(detail: JsonObject, values: readonly ClippedValue[]): JsonObject {
     const held = detail[ProtocolResources.clipsField];
     const marked = { ...detail, [ProtocolResources.clipsField]: [...(WireContent.isArray(held) ? held : []), ...values.map(t => t.clip.toJson())] };
-    return values.reduce((all, t) => t.clip.filledIn(all, WireContent.previewOf(t.value, ProtocolResources.contentPreviewLength)), marked);
+    return values.reduce((all, t) => t.clip.filledIn(all, StepShortener.previewOf(t.value, ProtocolResources.contentPreviewLength)), marked);
   }
 
   private static valuesOf(value: JsonValue, segments: readonly (string | number)[], detail: number, shortest: number): ClippedValue[] {
@@ -496,11 +436,6 @@ export class WireContent {
       return [];
     return Object.entries(value).filter(([key]) => segments.length > 0 || (key !== ProtocolResources.clipsField && key !== ProtocolResources.cutsField))
       .flatMap(([key, entry]) => WireContent.valuesOf(entry, [...segments, key], detail, shortest));
-  }
-
-  private static previewOf(value: string, end: number): string {
-    const code = value.charCodeAt(end - 1);
-    return value.slice(0, code >= Resources.firstHighSurrogate && code <= Resources.lastHighSurrogate ? end - 1 : end);
   }
 
   private static isMessage(value: JsonObject): boolean {

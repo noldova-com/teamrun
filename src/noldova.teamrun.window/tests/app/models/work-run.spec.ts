@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { WorkEntryKind } from "../../../src/app/enums/work-entry-kind";
@@ -30,8 +30,8 @@ describe("WorkRun", () => {
     expect(run.entryHolding(["m1"], null, " the ")?.key).toBe("m1:1");
   });
 
-  it("sorts a line's entries into messages from other chats, sent messages, commands, empty replies, notes and notices", () => {
-    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Empty", "Note", "Notice"]);
+  it("sorts a line's entries into messages from other chats, sent messages, commands, empty replies, notes, notices and answered requests", () => {
+    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Empty", "Note", "Notice", "Request"]);
   });
 
   it("holds a search hit without words in its message's entry with a text, else in its first entry", () => {
@@ -59,7 +59,7 @@ describe("WorkRun", () => {
 
   it("counts the background tasks that failed, and no failed command of a reply", () => {
     const entries = [true, false, true].map((isFailed, index) => new WorkEntry(`m1:wake:${index}`, WorkEntryKind.Command, asked, SampleData.timestamp, "Build",
-      "Failed (exit code 1)", null, null, [], [], false, false, [], null, `m1:wake:${index}`, null, null, false, isFailed));
+      "Failed (exit code 1)", null, null, [], [], false, false, [], null, `m1:wake:${index}`, null, null, ProtocolResources.wakeCommandTask, isFailed));
 
     expect([new WorkRun(asked, [asked], entries).failedTasks, new WorkRun(asked, [asked], [said]).failedTasks]).toEqual([2, 0]);
   });

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { AuthStatus, type ChatMember, ChatMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, type Provider,
-  RequestedSettings, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+  RequestedSettings, type Teammate, TeammateFallback, type WrittenTime } from "@noldova/teamrun.protocol";
 
 import { SessionCarry } from "../../enums/session-carry.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -27,6 +27,7 @@ import { PlacedReply } from "../../models/placed-reply.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { SustainChoice } from "../../models/sustain-choice.js";
 import { SustainedSettings } from "../../models/sustained-settings.js";
+import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
@@ -241,7 +242,7 @@ export class ReplySustain {
       return null;
     const next = placed.work;
     this.places.tell(placed.moved, [next.message]);
-    this.state.runs.set(next.message.id, next.run);
+    this.state.follow(next);
     this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
     return next;
   }
@@ -251,6 +252,7 @@ export class ReplySustain {
     const now = new Date(this.timer.now());
     const providers = await this.providers.listAsync();
     const entries: string[] = [];
+    const times: WrittenTime[] = [];
     let named = false;
     for (const entry of [own, ...teammate.fallbacks])
       for (const provider of providers.filter(t => t.id === entry.providerId)) {
@@ -259,6 +261,8 @@ export class ReplySustain {
           const reset = await this.sustain.resetOfAsync(entry);
           entries.push(Resources.formatSustainEntryReset(account, reset, now, !named && !Object.isNull(reset)));
           named ||= !Object.isNull(reset);
+          if (!Object.isNull(reset))
+            times.push(...TimedText.endingWith(Resources.formatSustainAllOut(entries), Resources.formatSustainResetTime(reset, now), reset).times);
         }
         else if (unkept.has(provider.id))
           entries.push(Resources.formatSustainEntryModeUnkept(account, teammate.name));
@@ -267,7 +271,7 @@ export class ReplySustain {
         else
           entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
       }
-    await run.noteAllOutAsync(Resources.formatSustainAllOut(entries));
+    await run.noteAllOutAsync(new TimedText(Resources.formatSustainAllOut(entries), times));
   }
 
   public async sessionOnAsync(member: ChatMember | null, provider: Provider | null): Promise<string | null> {

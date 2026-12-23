@@ -13,7 +13,7 @@ import { mock } from "node:test";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
   ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail
 } from "@noldova/teamrun.core";
@@ -65,6 +65,7 @@ import {
   ApprovalStatus,
   AuthStatus,
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskPage,
@@ -139,6 +140,7 @@ import {
 import { DetailKind, MessageAuthor, MessageDetail, MessageStatus, ReplyPlan, WrittenImageReader, WrittenImageReadParams } from "@noldova/teamrun.protocol";
 import { OwnMcpServer, OwnMcpServerState } from "@noldova/teamrun.protocol";
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
@@ -1624,7 +1626,7 @@ export class RequestDispatcherTests {
     const missing = await host.dispatcher.dispatch(new Request("r", MethodName.BackgroundTaskStop, new BackgroundTaskIdParams("missing").toJson()));
     const replyStatus = (await host.messages.findAsync(reply.id))?.status;
     const cleared = BackgroundTasksClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskClearFinished,
-      new ChatIdParams(chat.id).toJson()));
+      new BackgroundTaskClearParams(chat.id, String(stopped.endedAt)).toJson()));
     const afterClear = BackgroundTaskPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskList,
       new BackgroundTaskListParams(chat.id, null, 10).toJson()));
     await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
@@ -2413,7 +2415,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async readsTheDataFolderItWasGivenAndKnowsNoneWithoutIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     const given = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events, null, folder);
 
@@ -2828,6 +2830,80 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async answersARevokeOnlyOnceItIsSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const save = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope("c1", null),
+      new Date("2026-10-29T10:00:00.000Z"))];
+    host.rememberedGrants.saveAsync = () => save.promise;
+
+    const revoking = host.dispatcher.dispatch(new Request("r1", MethodName.ComputerUseGrantRevoke, new ComputerUseGrantIdParams("g1").toJson())).then(t => {
+      steps.push("answered");
+      return t;
+    });
+    await host.until("the revoke", () => host.rememberedGrants.revoked.length === 1);
+    await new Promise(resolve => setImmediate(resolve));
+    steps.push("saved");
+    save.resolve();
+    const answer = await revoking;
+
+    Assert.areEqual("saved,answered", steps.join(","));
+    Assert.isFalse(answer.hasErrors);
+  }
+
+  @TestMethod
+  public async tellsOfADeletedChatAndReleasesItsFolderWhileItsRevokedGrantsAreSavedAndAnswersOnceTheyAre(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const engine = RecordingEngine.of(host);
+    const log = new RecordingLog();
+    const dispatcher = RequestDispatcherTests.cleaningDispatcher(host, engine, log);
+    const chat = await host.createChatAsync();
+    const save = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null),
+      new Date("2026-10-29T10:00:00.000Z"))];
+    host.rememberedGrants.saveAsync = () => save.promise;
+
+    const deleting = dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson())).then(t => {
+      steps.push("answered");
+      return t;
+    });
+    await host.until("the revoke", () => host.rememberedGrants.revoked.length === 1);
+    await new Promise(resolve => setImmediate(resolve));
+    const whileSaving = [host.rememberedGrants.grants.length, host.listener.count(EventName.ChatDeleted), engine.released.length];
+    steps.push("saved");
+    save.resolve();
+    const deletion = await deleting;
+
+    Assert.areEqual("0,1,1", whileSaving.join(","));
+    Assert.areEqual("saved,answered", steps.join(","));
+    Assert.isFalse(deletion.hasErrors);
+    Assert.areEqual("", log.lines.join(" | "));
+  }
+
+  @TestMethod
+  public async deletesAChatAndLogsTheFailureWhenTheWaitForItsRevokedGrantsFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const engine = RecordingEngine.of(host);
+    const log = new RecordingLog();
+    const dispatcher = RequestDispatcherTests.cleaningDispatcher(host, engine, log);
+    const chat = await host.createChatAsync();
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null),
+      new Date("2026-10-29T10:00:00.000Z"))];
+    host.rememberedGrants.saveAsync = () => Promise.reject(new RangeError("The wait failed."));
+
+    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
+
+    Assert.isFalse(deletion.hasErrors);
+    Assert.isNull(await host.chats.findAsync(chat.id));
+    Assert.areEqual(0, host.rememberedGrants.grants.length);
+    Assert.areEqual(1, host.listener.count(EventName.ChatDeleted));
+    Assert.areEqual(chat.id, engine.released.join(","));
+    Assert.areEqual(Resources.formatDeleteCleanupFailed("RangeError"), log.lines.join(" | "));
+  }
+
+  @TestMethod
   public async stopsTheRunningTasksOfATeammateRemovedFromAChatThroughItsProviderAndLeavesItsOtherChatsAndOtherTeammates(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, other, ada, stopped } = await RequestDispatcherTests.teamWithTasks(host);
@@ -2876,6 +2952,31 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([["run bob-late", "Running"], ["run task-2", "Running"], ["run task-1", "Stopped"]]),
       JSON.stringify(await RequestDispatcherTests.tasksOfAsync(host, chat.id)));
     Assert.areEqual(JSON.stringify([["run task-3", "Stopped"]]), JSON.stringify(await RequestDispatcherTests.tasksOfAsync(host, other.id)));
+  }
+
+  @TestMethod
+  @TestData(false, 1)
+  @TestData(true, 2)
+  public async stopsAHelperThatStartsAfterAStopAndItsTeammatesRemovalOnceAndAgainOnlyWhenTheStopIsRefused(refuses: boolean, asked: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada, listeners } = await RequestDispatcherTests.teamWithTasks(host);
+    const [listener] = listeners;
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.teammateId === ada.id);
+    Assert.isDefined(listener);
+    Assert.isDefined(reply);
+    const stops: string[] = [];
+
+    await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ChatMemberParams(chat.id, ada.id).toJson());
+    await listener.onTaskStartedAsync(new TaskStart("helper", "Explore", () => {
+      stops.push("helper");
+      ChangeSignal.notify();
+      return refuses && stops.length === 1 ? Promise.reject(new RangeError("still busy")) : Promise.resolve();
+    }, "helper"));
+    await host.until("the helper's stops", () => stops.length >= asked);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(asked, stops.length);
   }
 
   @TestMethod

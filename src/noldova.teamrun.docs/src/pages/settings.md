@@ -49,7 +49,8 @@ Only providers that can name a chat are offered.
 Each switch changes how replies show, in every chat at once, a running reply included.
 
 - **Show only a reply's last text**, on by default, shows one answer under each name: the last text of each finished reply, with their steps and earlier texts folded under the name row.
-  The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
+  The answer to a message you sent into a running reply also stays, under that message.
+  The row says what it holds, such as **Worked for 21s · 8 tasks finished**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
   The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
   Off, its texts and steps stay in their place, and nothing opens from **Worked for**.
@@ -60,6 +61,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
+- **Show finished tasks**, on by default, shows the tasks that ended under **Finished** in **Background tasks**.
+  Off, every chat lists only its running tasks; the finished ones and their output are kept, and show again when you turn it on.
 - **Messages from other chats** sets how the **Reply to** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for the lines that messages and answers from another chat fold into: **Open** shows each line's rows, while a long message in it still opens on its own.
   One you opened or folded yourself keeps that state while its chat is open.
@@ -70,7 +73,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   When it ran steps but wrote nothing else, only its steps and its name row show.
   With that setting off, a reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
-  On a line of several messages, or of a finished sub-agent or background command, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
+  On a line of several messages, or of a finished sub-agent or background task, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
   The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
@@ -82,7 +85,7 @@ A note that a teammate's earlier session couldn't be resumed, and a note that a 
 
 ![A request, then Builder's reply that ended on a thought, folded to its name row: Worked for 9s and 1 message to Bob](/screenshots/settings-last-text-only.png)
 
-![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
+![Background tasks with npm run dev under Running and, under Finished, npm test failed and folded, with a red exclamation mark at its end, above npm run build with a green check](/screenshots/settings-failed-task.png)
 
 ## Composer
 
@@ -239,7 +242,7 @@ The page counts one folder at a time, and shows a total under the table.
 - **Clean automatically** follows the chosen rules once a day while TeamRun is open.
   Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
 
-A chat whose reply, helper or background command may still use its folder is never cleaned, and neither is one used between the question and its turn.
+A chat whose reply, helper or background task may still use its folder is never cleaned, and neither is one used between the question and its turn.
 
 ## What each provider can do
 
@@ -253,6 +256,7 @@ See [What each provider can do](provider-features.md).
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.
+  The times in a usage limit's note, in its notification and in the chat's own lines, such as a reset context, follow them too.
   A change shows at once.
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
 - **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.
@@ -265,6 +269,8 @@ See [What each provider can do](provider-features.md).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).
+- **Stop cross-site tracking**, on by default, makes it harder for sites to follow you from one site to the next; **Don't stop tracking on these sites** lists the sites it's off on.
+  See [Cross-site tracking](browser.md#cross-site-tracking).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.

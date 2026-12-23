@@ -15,7 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CaptureOutcome, ChangeStatus, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
+import { CaptureOutcome, ChangeStatus, CompareMethod, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult,
   UsageLimit } from "@noldova/teamrun.core";
 import {
@@ -1453,6 +1453,43 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async showsAReplyAnEarlierRuntimeNeverStartedAsNotSentAndStartsNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("sent", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    await host.messages.insertAsync(new Message("unsent", chat.id, 1, MessageAuthor.Provider, "sent", MessageStatus.Pending, [], provenance, "t", null, null));
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+    const reply = await ChatEngineTests.messageAsync(host, "unsent");
+
+    Assert.areEqual(MessageStatus.Interrupted, reply.status);
+    Assert.areEqual("TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.", reply.details.at(-1)?.text);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async saysThatItIsNotKnownWhoGotAMessageWhoseOtherReplyHadStarted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const reply = (id: string, sequence: number, trigger: string | null, isStarted: boolean): Message => new Message(id, chat.id, sequence, MessageAuthor.Provider,
+      trigger, isStarted ? MessageStatus.Running : MessageStatus.Pending, [], provenance, "t", isStarted ? "t" : null, null);
+    await host.messages.insertAsync(new Message("sent", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    for (const message of [reply("first", 1, "sent", true), reply("second", 2, "sent", false), reply("handed", 3, "first", false), reply("loose", 4, null, false)])
+      await host.messages.insertAsync(message);
+
+    await host.engine.reconcileAsync();
+    const notes: (string | null | undefined)[] = [];
+    for (const id of ["first", "second", "handed", "loose"])
+      notes.push((await ChatEngineTests.messageAsync(host, id)).details.at(-1)?.text);
+
+    Assert.areEqual(JSON.stringify([Resources.replyInterruptedByStop, Resources.replyMaybeNotSent, Resources.replyMaybeNotSent, Resources.replyMaybeNotSent]),
+      JSON.stringify(notes));
+  }
+
+  @TestMethod
   public async stopsEverySubAgentAnEarlierRuntimeLeftRunningInAnyReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2125,6 +2162,30 @@ export class ChatEngineTests {
     Assert.isTrue(host.log.lines.includes(Resources.formatChangesNotCompared(ChatEngineTests.replyId(after), CompareOutcome.CheckpointMissing.value)));
     Assert.isUndefined((await host.messages.findAsync(ChatEngineTests.replyId(after)))?.details.find(t => t.kind === DetailKind.FileChange));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(ChatEngineTests.replyId(after)))?.status);
+  }
+
+  @TestMethod
+  public async logsHowManyChangedFilesTheModuleFoundAndWhereItFoundThemAndNothingForAReplyThatChangedNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ChatEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    host.checkpoints.compareMethod = CompareMethod.Watch;
+    host.adapter.writeFiles = { "base.txt": "two\n", "reported.txt": "new\n" };
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.FileChange, "Provider edits", { files: [join(folder, "reported.txt")], changes: [] }, null)];
+    const watched = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Watched"));
+    await host.engine.waitForIdle();
+    host.checkpoints.compareMethod = CompareMethod.Walk;
+    host.adapter.extraDetails = [];
+    host.adapter.writeFiles = { "base.txt": "three\n" };
+    const walked = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Walked"));
+    await host.engine.waitForIdle();
+    host.adapter.writeFiles = {};
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Nothing"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([Resources.formatChangesFound(ChatEngineTests.replyId(watched), 2, true),
+      Resources.formatChangesFound(ChatEngineTests.replyId(walked), 1, false)].join("\n"),
+      host.log.lines.filter(t => t.startsWith("The checkpoints module found")).join("\n"));
   }
 
   @TestMethod

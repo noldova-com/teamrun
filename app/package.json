@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.35",
+  "version": "0.0.37",
   "description": "Desktop app for working with AI agents as a team",
   "workspaces": [
     "src/noldova.teamrun.window.app"
@@ -65,6 +65,7 @@
         "website": "https://teamrun.noldova.com/"
       },
       "permissionsModule": "teamrun",
+      "hideMacLayoutButton": true,
       "windowsSigning": {
         "endpoint": "https://wus3.codesigning.azure.net/",
         "account": "noldova-signing",
@@ -161,7 +162,9 @@
       },
       "typeOnlyPeers": {
         "@anthropic-ai/claude-agent-sdk@0.3.354": {
-          "peers": ["@anthropic-ai/sdk"],
+          "peers": [
+            "@anthropic-ai/sdk"
+          ],
           "reason": "The Agent SDK's type declarations name it, as TeamRun's own code does, and no script of either loads it."
         }
       }
@@ -186,7 +189,7 @@
     "start": "noldova-desktop-build start"
   },
   "dependencies": {
-    "@noldova/browser": "0.0.14",
+    "@noldova/browser": "0.0.16",
     "@noldova/checkpoints": "0.0.21",
     "@noldova/computer-use": "0.0.7",
     "@noldova/context.collections": "0.0.20",
@@ -198,19 +201,19 @@
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@noldova/desktop.cli": "0.0.67",
-    "@noldova/desktop.electron": "0.0.67",
-    "@noldova/desktop.protocol": "0.0.67",
-    "@noldova/desktop.runtime": "0.0.67",
-    "@noldova/git": "0.0.62",
-    "@noldova/git.azure-devops": "0.0.62",
-    "@noldova/git.github": "0.0.62",
-    "@noldova/teamrun": "0.0.35",
-    "@noldova/terminal": "0.0.26"
+    "@noldova/desktop.cli": "0.0.69",
+    "@noldova/desktop.electron": "0.0.69",
+    "@noldova/desktop.protocol": "0.0.69",
+    "@noldova/desktop.runtime": "0.0.69",
+    "@noldova/git": "0.0.63",
+    "@noldova/git.azure-devops": "0.0.63",
+    "@noldova/git.github": "0.0.63",
+    "@noldova/teamrun": "0.0.37",
+    "@noldova/terminal": "0.0.28"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
-    "@noldova/desktop.build": "0.0.67",
+    "@noldova/desktop.build": "0.0.69",
     "electron": "44.13.3"
   },
   "overrides": {

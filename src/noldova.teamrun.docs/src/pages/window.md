@@ -15,7 +15,9 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 
 A layout you changed stays as you left it.
-**Reset the layout**, in the base app, puts every tab back where it started.
+The **View** menu lists every dock and panel, with a check on each open one.
+On Windows and Linux, the **Layout** button in the top bar lists them too.
+**Reset the layout**, in the same menus, puts every tab back where it started.
 
 ## The Explorer
 
@@ -45,7 +47,10 @@ A chat's tab shows a dot before its title too: a pulsing green one while a teamm
 
 The same dot shows on a reply's **Working for** line, a running sub-agent in the **Sub-agents** panel and an Organization card's running line, amber on the reply's line and the card while it waits for you.
 
-Click a chat to preview it in a tab; double-click to keep its tab open.
+Click a chat or a teammate to preview its chat in a tab, whose title is in italics; the next one you click takes that tab over.
+Double-click to keep the tab open.
+With the keyboard, Enter previews the row's chat, and Ctrl+Enter, or Cmd+Enter on macOS, keeps its tab open.
+With **Preview tabs** off under **Settings › Appearance**, one click opens a tab that stays open.
 Drag chats, projects and pins into the order you like.
 TeamRun keeps the order, the pins and folded groups across a restart.
 
@@ -65,6 +70,12 @@ A project's menu has **New chat** and **Forget project**.
 What each does is on [Chats](chats.md) and [Projects and folders](projects.md).
 
 ## The menus
+
+### File
+
+On Windows and Linux, the last row closes TeamRun as a whole: **Exit** on Windows, and **Quit** on Linux, with Ctrl+Q.
+On macOS it's **TeamRun › Quit TeamRun**, with Cmd+Q.
+While work still runs or a text isn't saved, TeamRun asks first.
 
 ### Chat
 
@@ -89,6 +100,14 @@ Previous and next recent chat move through your five most recent chats, and stop
 - **Manage MCP servers:** opens [MCP servers](mcp-servers.md).
 - **Manage computer use:** opens the access you gave to the screen and apps.
   See [Computer use](computer-use.md).
+
+### Help
+
+- **TeamRun documentation:** opens this documentation in your browser.
+  On Windows and Linux it's second, below **Check for updates**.
+  On macOS it's first, since **Check for updates** is in the TeamRun menu.
+- **About TeamRun:** on Windows and Linux, Help's last row opens **Settings › About**, which tells TeamRun's version.
+  On macOS, **About TeamRun** is in the TeamRun menu.
 
 ### Commands without a menu
 

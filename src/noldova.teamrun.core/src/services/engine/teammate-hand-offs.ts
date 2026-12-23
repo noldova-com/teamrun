@@ -49,7 +49,7 @@ export class TeammateHandOffs {
       const found = await this.messages.findAsync(item.message.id, transaction);
       if (Object.isNull(found))
         return null;
-      const finished = item.run.isStoppedAfterTurn && found.status === MessageStatus.Completed
+      const finished = item.run.isStoppedAfterTurn && item.run.isStoppedByPerson && found.status === MessageStatus.Completed
         ? found.withStatus(MessageStatus.Cancelled, new Date().toISOString()) : found;
       const handed = await this.handOffOfAsync(item, work, finished, transaction);
       if (!Object.isNull(handed) || finished === found)
@@ -64,9 +64,8 @@ export class TeammateHandOffs {
       open.join(stored, item.hop + 1, item.turns + 1);
     for (const next of pending) {
       work.push(next);
-      this.state.runs.set(next.message.id, next.run);
-      if (item.run.isCancelled)
-        next.run.cancel();
+      this.state.follow(next);
+      item.run.passStopTo(next.run);
     }
     this.events.publish(new Event(EventName.MessageUpdated, stored.toJson()));
     for (const next of pending)
@@ -79,7 +78,7 @@ export class TeammateHandOffs {
     : Promise<HandOffResult | null> {
     if (Object.isNull(finished.teammateId))
       return null;
-    const halted = item.run.isCancelled;
+    const halted = item.run.isStoppedByPerson;
     if (finished.status !== MessageStatus.Completed && !halted)
       return null;
     const text = finished.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator);

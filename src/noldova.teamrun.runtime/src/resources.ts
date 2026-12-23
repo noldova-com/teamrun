@@ -7,6 +7,7 @@
  */
 
 import { WorkKind } from "@noldova/desktop.protocol";
+import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
@@ -45,6 +46,10 @@ export class Resources {
   public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
   public static readonly replyStepLimitSetting: string = "teamrun.replyStepLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
+  public static readonly timeFormatSetting: string = "desktop.timeFormat";
+  public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
+  public static readonly defaultTimeFormat: string = "h:mm a";
+  public static readonly defaultDateTimeFormat: string = "MMM d, yyyy, h:mm a";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
@@ -117,6 +122,8 @@ export class Resources {
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
   public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
+  public static readonly selectChangeCount: string = "SELECT total_changes() AS count";
+  public static readonly countColumn: string = "count";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -147,24 +154,22 @@ export class Resources {
   public static readonly wirePathField: string = "path";
   public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
     ProtocolResources.contentShortPreviewLength, 0];
-  public static readonly wireStepWholeLength: number = ProtocolResources.contentShortPreviewLength;
-  public static readonly wireWholeStepFields: readonly string[] = [ProtocolResources.titleField, ProtocolResources.commandField,
-    ProtocolResources.shellCommandField,
-    ProtocolResources.dataField, ProtocolResources.pathField, ProtocolResources.kindField, ProtocolResources.filePathField, ProtocolResources.notebookPathField,
-    ProtocolResources.scratchRootField, ProtocolResources.toolUseIdField];
-  public static readonly wireOwnToolPrefix: string = "teamrun_";
-  public static readonly firstHighSurrogate: number = 0xd800;
-  public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
   public static readonly replyAwake: string = "Teammates are replying.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
   public static readonly waitingAnswerEvents: ReadonlySet<string> = new Set<string>([EventName.ApprovalCreated, EventName.ApprovalUpdated, EventName.ChatDeleted, EventName.ChatRewound]);
-  public static readonly commandKind: WorkKind = new WorkKind("command", "commands");
+  public static readonly commandKind: WorkKind = WorkKind.task;
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly diskWaitNotice: string = "diskWaiting";
+  public static readonly diskWaitTitle: string = "Waiting for the disk";
+  public static readonly diskWaitText: string = "TeamRun can't save right now. It goes on by itself once the disk works again.";
+  public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
+  public static readonly diskWaitNoticeDelay: number = 5_000;
+  public static readonly diskRetryPause: number = 1_000;
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -290,6 +295,7 @@ export class Resources {
   public static readonly browserProfileBinding: string = "profileKey";
   public static readonly browserAgentBinding: string = "agentName";
   public static readonly browserViewClosedCode: string = "browser.viewClosed";
+  public static readonly browserUnboundCode: string = "browser.unbound";
   public static readonly pageShowStep: number = 250;
   public static readonly pagePanel: string = "Page";
   public static readonly toolOriginPrefix: string = "teamrun:";
@@ -360,8 +366,9 @@ export class Resources {
     + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
     + "a teammate without such a line uses its own there. "
     + "`last ran` gives the model and effort its last or running reply really used when they differ.";
-  public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
-    + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
+  public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status, time and text. "
+    + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat. "
+    + "A message sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
     + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";
@@ -397,7 +404,8 @@ export class Resources {
     + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
-    + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
+    + "the person focused last. Page closes a chat's Browser page: close your own chat's once you no longer need it, never one the person is using; "
+    + "your next browser call opens it again. For a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
   public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Work, "
     + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Work the Work view of open pull requests and the chat's "
@@ -501,8 +509,8 @@ export class Resources {
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
     + "a new turn tells you by itself when a reply to it fails or is stopped, and why; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
-  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it. "
-    + "Answers with the id and the teammate of each reply it stopped, without their steps.";
+  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies and the helpers that work on after an ended one; another chat's only after the person allows it. "
+    + "Answers with the id and the teammate of each reply it stopped, and in helpersStopped of each ended reply whose helpers it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
@@ -579,6 +587,14 @@ export class Resources {
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
   public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
+  public static readonly answerPersonTitle: string = "Answer the person";
+  public static readonly answerPersonDescription: string = "Shows the person your answer to a message they sent while your reply runs, word for word, right away, "
+    + "under their message; the person doesn't get what you write between two steps otherwise. Use it only for that, once for each such message or once for several, "
+    + "never for progress. Without such a message it shows nothing, and the answer belongs in your reply's last text.";
+  public static readonly answerPersonTextDescription: string = "The answer as the person reads it, in Markdown.";
+  public static readonly answerPersonShown: string = "Shown to the person. Go on with the work.";
+  public static readonly answerPersonNoRunningTurn: string = "This call's turn has ended, so its answer wasn't shown.";
+  public static readonly alwaysLoadedMeta: JsonObject = { "anthropic/alwaysLoad": true };
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
@@ -812,6 +828,7 @@ export class Resources {
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
   public static readonly stoppedField: string = "stopped";
+  public static readonly helpersStoppedField: string = "helpersStopped";
   public static readonly toolTextBytes: number = 256 * 1024;
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
@@ -1182,6 +1199,10 @@ export class Resources {
 
   public static formatSharedMcpRefreshFailed(reason: string): string {
     return `TeamRun couldn't renew its sign-in. ${reason}`;
+  }
+
+  public static formatBackgroundSavesNotStarted(reason: string): string {
+    return `TeamRun can't save in the background, so each save holds it until the disk has the change: ${reason}`;
   }
 
   public static formatLastingWorkUnread(reason: string): string {

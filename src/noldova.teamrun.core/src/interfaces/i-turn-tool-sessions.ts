@@ -13,5 +13,5 @@ export interface ITurnToolSessions {
   readonly approvedTools: readonly string[];
   readonly endpoint: string | null;
   open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession;
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces?: readonly string[]): ITurnToolSession;
 }

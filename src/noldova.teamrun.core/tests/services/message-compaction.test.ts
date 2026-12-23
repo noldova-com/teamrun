@@ -9,7 +9,7 @@
 import { DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
+import { DiskRoom, DiskRoomException, MessageCompaction, Resources, StoredValues, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
@@ -22,7 +22,6 @@ import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 @TestClass
 export class MessageCompactionTests {
   private static readonly TIME: string = "2026-12-21T00:00:00.000Z";
-  private static readonly FULL: number = 2;
   private static readonly SEVERAL_STEPS: number = 24;
   private static readonly OUTPUT: string = Array.from({ length: 200 }, (_, i) => `line ${i} of the build output`).join("\n");
 
@@ -259,16 +258,16 @@ export class MessageCompactionTests {
     await using host = await MessageChangeHost.createAsync();
     await MessageCompactionTests.saveAllAsync(host, MessageCompactionTests.idsOf(1));
     await MessageCompactionTests.oweAsync(host);
-    using trap = new StatementTrap(host.connection);
+    const marked: string[] = [];
+    using _ = new StatementTrap(host.connection, (t, transaction) => {
+      if ([Resources.compactMessage, Resources.forgetReclaim].includes(t.text))
+        marked.push(`${t.text === Resources.compactMessage ? "step" : "end"} ${!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction)}`);
+      return t;
+    });
 
     await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal);
 
-    const marks = [Resources.commitWithoutFlush, Resources.compactMessage, Resources.commitWithFlush, Resources.forgetReclaim];
-    Assert.areEqual([
-      Resources.commitWithoutFlush, Resources.compactMessage, Resources.commitWithFlush,
-      Resources.commitWithoutFlush, Resources.commitWithFlush,
-      Resources.forgetReclaim
-    ].join("\n"), trap.statements.filter(t => marks.includes(t)).join("\n"));
+    Assert.areEqual("step true,end false", marked.join());
   }
 
   @TestMethod
@@ -283,17 +282,16 @@ export class MessageCompactionTests {
         if (t.text === Resources.compactMessage && saves.length === 0)
           saves.push(host.connection.runInTransactionAsync(async save => {
             const [owed] = await save.queryAsync(new SqlQuery(Resources.selectOwedCompaction));
-            const [level] = await save.queryAsync(new SqlQuery("SELECT synchronous AS count FROM pragma_synchronous"));
             await save.executeAsync(new SqlQuery("UPDATE messages SET updatedAt = ? WHERE id = 'm1'", [MessageCompactionTests.TIME]));
             const position = owed?.readInteger(Resources.positionColumn) ?? 0;
-            return `${position > 0 && position < ids.length} ${level?.readInteger(Resources.countColumn)}`;
+            return `${position > 0 && position < ids.length} ${UnflushedTransaction.isMarked(save)}`;
           }));
         return t;
       });
       await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal);
     }
 
-    Assert.areEqual(`true ${MessageCompactionTests.FULL}`, (await Promise.all(saves)).join());
+    Assert.areEqual("true false", (await Promise.all(saves)).join());
   }
 
   @TestMethod

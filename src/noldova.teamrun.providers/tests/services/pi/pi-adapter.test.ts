@@ -30,6 +30,7 @@ import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -75,6 +76,7 @@ export class PiAdapterTests {
     Assert.areEqual(Resources.piSignInUnavailable, signIn.message);
     Assert.areEqual(JSON.stringify([["ask", false, false], ["read-only", false, true], ["allow-all", true, false]]),
       JSON.stringify(adapter.modes.map(t => [t.id, t.unrestricted, t.readOnly])));
+    Assert.isTrue(adapter.answersPersonByTool);
     Assert.areEqual(JSON.stringify(["ask", "read-only", null, null]), JSON.stringify([adapter.defaultMode, adapter.explorerMode, adapter.planMode,
       adapter.backgroundSubAgentsNote]));
     Assert.areEqual(`${adapter.descriptor.displayName} can't switch on its own MCP servers here: ${Resources.piOwnServersSwitchAbility}.`, adapter.descriptor.ownMcpServersUnavailable);
@@ -1516,7 +1518,7 @@ export class PiAdapterTests {
   public async forgetsAKeptPiWhoseCloseFailsOnceItsIdleLimitPassesAndResumesTheSessionInANewPi(): Promise<void> {
     await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const adapter = host.createAdapter(undefined, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 50, 500, 200, 1, 20), undefined, undefined, new NodeProcessStarter(terminator));
     const stayed: number[] = [];
     try {
@@ -1535,7 +1537,7 @@ export class PiAdapterTests {
     finally {
       await adapter.shutdown();
       for (const processId of stayed.filter(t => !host.programs.ended.includes(t))) {
-        process.kill(processId);
+        TestProgram.end(processId);
         await host.programs.endOf(processId);
       }
     }
@@ -1623,12 +1625,14 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async answersFalseToASteerPiRefusesWhileTheTurnRuns(): Promise<void> {
+  public async answersFalseToASteerPiRefusesWhileTheTurnRunsAndReportsOnlyTheTakenOneAsRead(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
     listener.onSteerable = t => offers.push(t);
+    const read: string[] = [];
+    listener.onSteerQueued = (steer, given): void => void given.then(() => read.push(steer.text));
 
     const running = adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
     await Wait.untilOrSettled(() => offers.length === 1, running);
@@ -1639,6 +1643,7 @@ export class PiAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual("true|false", answers.join("|"));
     Assert.areEqual(2, host.commands("steer").length);
+    Assert.areEqual("Look again", read.join());
   }
 
   @TestMethod
@@ -1793,11 +1798,12 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async sendsPiThePlanToolRuleInEachPromptWithTheTeammatesInstructions(): Promise<void> {
+  public async sendsPiThePlanToolRuleAndTheSteeredMessageRuleInEachPromptWithTheTeammatesInstructions(): Promise<void> {
     await using host = new PiTestHost();
     const provider = host.createProvider();
     const adapter = host.createAdapter();
-    const instructions = CoreResources.formatTeammateInstructions("Review carefully", null);
+    const instructions = CoreResources.formatTeammateInstructions("Review carefully", null, false, null, null, [], CoreResources.noInstructionEdits,
+      adapter.descriptor.takesSteers);
 
     const first = await adapter.runTurn(host.createRequest("Plan it", provider, null, null, null, null, [], false, instructions), new RecordingTurnListener(),
       new AbortController().signal);
@@ -1806,6 +1812,7 @@ export class PiAdapterTests {
 
     Assert.areEqual("Completed:Completed", [first.outcome, second.outcome].join(":"), first.error ?? second.error ?? "");
     Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.planToolInstructions))).join(":"));
+    Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.steeredInstructions))).join(":"));
   }
 
   private static stopAndFailAsync(controller: AbortController): Promise<void> {

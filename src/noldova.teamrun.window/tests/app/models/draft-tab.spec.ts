@@ -19,7 +19,7 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("DraftTab", () => {
   it("hands each step to the chat's draft, and its missing files over once", async () => {
-    const owner = new ChatDraft("c1", new ChatStoreService(SampleData.createContext()), new FakeClock(0), 1, () => undefined);
+    const owner = new ChatDraft("c1", new ChatStoreService(SampleData.createContext()), new FakeClock(0), 1, () => () => undefined, () => undefined);
     const draft = new ComposerDraft("c1", "hello", [new SavedAttachment(new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt"))]);
     const steps = [vi.spyOn(owner, "edit").mockReturnValue(), vi.spyOn(owner, "take").mockReturnValue(draft), vi.spyOn(owner, "startSending").mockReturnValue(),
       vi.spyOn(owner, "endSending").mockReturnValue(), vi.spyOn(owner, "flush").mockResolvedValue(true), vi.spyOn(owner, "release").mockReturnValue()];

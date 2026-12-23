@@ -67,7 +67,8 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 
 ## When a teammate waits for you
 
-When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line with the teammate's name, the time, and the chat it waits in.
+When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line with the teammate's name and the time.
+Choose the name to open the teammate's Organization chat; when it waits in another chat, or in one you renamed, the line also shows that chat's title, which opens it.
 Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
 - **Allow** and **Deny**, with the request's own words for them, answer a request at once.
@@ -87,7 +88,7 @@ Under the line, each request of that reply has a row of its own, oldest first, a
 Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
 A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
 After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
-Once a request ends, the row becomes one quiet line.
+Once a request ends, its row becomes one quiet line.
 It names the folder when that isn't the chat's own.
 **Allowed once by you** or **Denied by you** shows your answer.
 **Denied by TeamRun** means the permission mode prevented the action.
@@ -98,14 +99,19 @@ The card says if the reply stopped or the teammate took the request back.
 For a module request, the card says “This request was withdrawn before it was answered.”
 Stopping agents or switching off a module can also withdraw its requests.
 Several answered permissions in a row fold into one line, such as **3 commands allowed once**, which opens to list them.
+Once no request of that reply waits, they all move into the [line of messages from other chats](messages.md#several-messages-from-other-chats) around them, which counts them by their answers, such as **11 messages from Ann, Bob, Cleo · 5 sent · 2 requests allowed, 1 denied · 11:11–11:17 AM ›**.
+With no messages around them, they get such a line of their own, such as **1 request allowed**.
+Your own messages never go into the line: each stands by itself, and a request goes into the line on its side of your message.
+When a reply asked you again after you wrote a message, its requests stay under the teammate's line.
+Open the line to see each request at its place in time, with the teammate's name.
 Choose an answered request to open its card, with the whole request and when you answered.
 A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.
 It says **a terminal** when no recent step in that chat names it.
 If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
-Choose the chat in the line to open it and answer there instead.
-Once every request is answered, or withdrawn, the line's hand turns into an information mark.
+The row then stays under the teammate's line, whose hand turns into an information mark, so you see what happened.
+Choose the teammate's name in the line to open the chat and answer there instead.
 
-![A line in the manager's chat with Bob, the time and the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
+![A line in the manager's chat with Bob's name, which opens the chat, the time, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
 
 ![Bob’s npm test request marked Denied by TeamRun, with the card explaining that the permission mode does not allow the command](/screenshots/organization-denied.png)
 
@@ -115,6 +121,10 @@ Once every request is answered, or withdrawn, the line's hand turns into an info
 
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
 Renaming the teammate renames the chat to match, unless you gave the chat a title of your own.
+Its tab has the Organization view's icon and only the teammate's name, such as `Builder`, or the title you gave the chat.
+Rest the pointer on the tab to see where the teammate sits: the organization, each unit from the top down, then the teammate, such as `Organization · Sample Studio · Development · Builder`.
+When two open tabs would have the same name because teammates of two organizations share it, each also shows its organization's name.
+Search and the lists of chats show the chat's whole title.
 Everything you send it from the Organization view goes there, as your own message.
 
 - **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.

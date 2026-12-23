@@ -25,6 +25,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { StepPace } from "../step-pace.js";
+import { UnflushedTransaction } from "../unflushed-transaction.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
@@ -58,6 +59,13 @@ export class MessageTable {
     return result;
   }
 
+  public readInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
+    return this.runInTransactionAsync(t => {
+      UnflushedTransaction.mark(t);
+      return action(t);
+    });
+  }
+
   public async queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     if (!Object.isUndefined(transaction)) {
       await this.joinAsync(query.reach, transaction, signal);
@@ -71,12 +79,12 @@ export class MessageTable {
       if (!records.some(t => StoredValues.hasStored(t)))
         return records;
     }
-    return this.runInTransactionAsync(t => this.queryAsync(query, t, signal));
+    return this.readInTransactionAsync(t => this.queryAsync(query, t, signal));
   }
 
   public async queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     const connection = this.context.database.connection;
-    await DatabaseDamage.recoverAsync(() => this.runInTransactionAsync(t => this.joinAsync(query.reach, t, signal)), () => Promise.resolve());
+    await DatabaseDamage.recoverAsync(() => this.readInTransactionAsync(t => this.joinAsync(query.reach, t, signal)), () => Promise.resolve());
     return this.stored.expandAsync(await connection.queryAsync(query.query), connection, signal, true);
   }
 
@@ -129,10 +137,14 @@ export class MessageTable {
     }
   }
 
-  public async updateOpenAsync(message: Message): Promise<void> {
+  public async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
     const reply = new SavedReply(message);
     this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
-    const isFound = await this.runInTransactionAsync(t => this.writeOpenAsync(reply, t));
+    const isFound = await this.runInTransactionAsync(t => {
+      if (isStreamed)
+        UnflushedTransaction.mark(t);
+      return this.writeOpenAsync(reply, t);
+    });
     if (isFound)
       reply.markStored();
     else
@@ -176,7 +188,7 @@ export class MessageTable {
   private async recoverAsync(): Promise<void> {
     const connection = this.context.database.connection;
     if ((await connection.queryAsync(new SqlQuery(Resources.selectUnjoinedReplies))).length > 0)
-      await this.runInTransactionAsync(t => this.joinAsync(MessageReach.all, t));
+      await this.readInTransactionAsync(t => this.joinAsync(MessageReach.all, t));
     this.isRecovered = true;
   }
 

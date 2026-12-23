@@ -53,7 +53,8 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTaskStartedAsync(new TaskStart("task-3", "npm test", () => Promise.resolve()));
     hidden.onTaskOutput("task-1", `out ${key}`);
     await hidden.onTaskEndedAsync(new TaskEnd("task-1", BackgroundTaskStatus.Ended));
-    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`, false, true));
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`, false, true, ["task-1"], false, ["task-1"],
+      new Map([["task-1", `check ${key}`]])));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection, `reason ${key}`));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection));
     await hidden.onTitleAsync(`title ${key}`);
@@ -87,7 +88,8 @@ export class ClaudeHiddenListenerTests {
       JSON.stringify(inner.taskStarts.map(t => [t.command, t.description])));
     Assert.areEqual(JSON.stringify({ summary: `run ${secret}`, payload: { command: secret } }), JSON.stringify(inner.asks[0]?.hidden));
     Assert.isTrue(wake instanceof ClaudeHiddenWake);
-    Assert.areEqual(JSON.stringify([true]), JSON.stringify(inner.wakes.map(t => t.waitsItsTurn)));
+    Assert.areEqual(`check ${secret}`, inner.wakes[0]?.endedTaskNames.get("task-1"));
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(inner.wakes.map(t => t.waitsItsTurn && t.isSubAgent)));
     Assert.areEqual(JSON.stringify([`retry ${Resources.hiddenProcessSecret}`, null]), JSON.stringify(inner.retries.map(t => t?.reason ?? null)));
   }
 
@@ -100,10 +102,11 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTitleAsync("title");
     hidden.onRetrying(new TurnRetry(1, 3, "busy"));
     hidden.onSteerable(null);
-    const wake = await hidden.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["task-1", "task-2"]));
+    const wake = await hidden.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["task-1", "task-2"], false, ["task-2"]));
 
     Assert.isNull(wake);
     Assert.areEqual("task-1,task-2", inner.wakes.flatMap(t => t.endedTaskIds).join());
+    Assert.areEqual("task-2", inner.wakes.flatMap(t => t.endedSubAgentIds).join());
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
   }
 

@@ -38,7 +38,7 @@ import {
   WaitingHandle,
   WorkItem
 } from "@noldova/desktop.runtime";
-import { FakeModuleDailyBackup, FakeModuleTrash, FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+import { FakeAppUpdates, FakeModuleDailyBackup, FakeModuleTrash, FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { CenterPermissionsContext } from "./center-permissions-context.fixture.js";
@@ -72,8 +72,9 @@ export class RecordingPartContext implements IRuntimePartContext {
   public beganWork: number = 0;
   public readonly shares: { readonly file: string; readonly request: RequestContext; readonly options: IFileShareOptions | undefined }[] = [];
   public readonly granted: GrantedFiles = new GrantedFiles();
-  public readonly trash: FakeModuleTrash = new FakeModuleTrash();
   public readonly dailyBackup: FakeModuleDailyBackup = new FakeModuleDailyBackup();
+  public readonly trash: FakeModuleTrash = new FakeModuleTrash();
+  public readonly updates: FakeAppUpdates = RecordingPartContext.updatesWithNone();
   public readonly saved: Map<string, string> = new Map();
   public readonly secrets: IModuleSecrets = {
     saveAsync: (name, value) => { this.saved.set(name, value); return Promise.resolve(); },
@@ -128,10 +129,6 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public get appWindows(): IRuntimePartContext["appWindows"] {
     return { list: () => [], onChanged: () => () => undefined };
-  }
-
-  public get updates(): IRuntimePartContext["updates"] {
-    return { isPreparing: false, onChanged: () => () => undefined };
   }
 
   public get shortcuts(): IRuntimePartContext["shortcuts"] {
@@ -337,6 +334,12 @@ export class RecordingPartContext implements IRuntimePartContext {
     const views = new FakeRuntimeWebViews();
     views.answer("list", () => []);
     return views;
+  }
+
+  private static updatesWithNone(): FakeAppUpdates {
+    const updates = new FakeAppUpdates();
+    updates.answer("isPreparing", false);
+    return updates;
   }
 
   private endWork(ended: RecordedWork): void {

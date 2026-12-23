@@ -7,6 +7,7 @@
  */
 
 import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
@@ -81,6 +82,7 @@ import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 import { Resources } from "../resources.js";
 import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
+import { AnswerPersonTool } from "./answer-person-tool.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
@@ -107,6 +109,8 @@ import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
 import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
+import { DiskWaitNotice } from "./disk-wait-notice.js";
+import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
@@ -151,6 +155,7 @@ import { Pages } from "./pages/pages.js";
 import { PersonFlagTool } from "./person-flag-tool.js";
 import { TeamRunTools } from "./teamrun-tools.js";
 import { WorkingMethod } from "./working-method.js";
+import { WrittenTimes } from "./written-times.js";
 
 export class RuntimePart implements IRuntimePart {
   private static readonly WORK: ReadonlyMap<string, string> = new Map([
@@ -182,6 +187,7 @@ export class RuntimePart implements IRuntimePart {
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private readonly databaseTimer: ITimer;
+  private diskWaits: DiskWaits | null = null;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -201,6 +207,7 @@ export class RuntimePart implements IRuntimePart {
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
   private agentStops: Registration[] = [];
+  private updateStop: (() => void) | null = null;
   private subscriptions: EventSubscription[] = [];
   private backupRelease: (() => void) | null = null;
 
@@ -231,6 +238,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.diskWaits?.close();
+    this.diskWaits = null;
     this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
@@ -244,6 +253,8 @@ export class RuntimePart implements IRuntimePart {
     this.agentStops = [];
     this.backupRelease?.();
     this.backupRelease = null;
+    this.updateStop?.();
+    this.updateStop = null;
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -301,17 +312,30 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
+  private static followUpdate(context: IRuntimePartContext, engine: ChatEngine): void {
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
+    else
+      void engine.giveUpUpdateAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error))));
+  }
+
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
-    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
+    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform,
+      origin => this.engine?.noteProgramRefused(origin?.kind ?? null, origin?.providerId ?? null));
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
-    const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
+    RuntimePart.startSaves(context);
+    const events = new EventHub(context.log);
+    const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context));
+    this.diskWaits = diskWaits;
+    const provider = new ModuleDatabaseProvider(context.database, diskWaits);
+    const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
       ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
-    const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
     const chats = new ChatsService(database, drafts, context.log);
@@ -343,7 +367,7 @@ export class RuntimePart implements IRuntimePart {
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
       TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings,
-      TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunTools.answerPerson, TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -352,7 +376,7 @@ export class RuntimePart implements IRuntimePart {
       new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls, new CreatedPullRequests(chats, events, context.log)),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
-      ClaudeMemorySetting.readerOf(context.settings));
+      ClaudeMemorySetting.readerOf(context.settings), returned => diskWaits.followReturnAsync(returned));
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
@@ -362,6 +386,9 @@ export class RuntimePart implements IRuntimePart {
       context.tools.onResumed(() => void engine.resumeAgentsAsync()
         .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
     ];
+    this.updateStop = context.updates.onChanged(() => RuntimePart.followUpdate(context, engine));
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
     if (context.tools.isStopped)
       await engine.stopAgentsAsync();
     await drafts.sweepAsync();
@@ -401,7 +428,7 @@ export class RuntimePart implements IRuntimePart {
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
     this.recorder = recorder;
-    const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)));
+    const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)), homedir());
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));
     const grants = Object.isNull(this.answerer) ? null
       : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
@@ -436,7 +463,7 @@ export class RuntimePart implements IRuntimePart {
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
-    const failures = new ReplyFailureNotices(context, windows);
+    const failures = new ReplyFailureNotices(context, windows, new WrittenTimes(context.settings));
     this.failures = failures;
     const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
       new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
@@ -481,6 +508,7 @@ export class RuntimePart implements IRuntimePart {
     tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
     tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
+    tools.register(TeamRunTools.answerPerson, new AnswerPersonTool(context.moduleId, handlerOf(MethodName.PersonAnswer), engine));
     tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
       Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
     tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
@@ -500,6 +528,15 @@ export class RuntimePart implements IRuntimePart {
     if (Object.isUndefined(handler))
       throw new RuntimePartException(Resources.formatHandlerMissing(name));
     return handler;
+  }
+
+  private static startSaves(context: IRuntimePartContext): void {
+    try {
+      context.database.backgroundSaves?.start();
+    }
+    catch (error) {
+      context.log.write(Resources.formatBackgroundSavesNotStarted(CoreResources.formatFailureKind(error)));
+    }
   }
 
   private static registerAnswerer(context: IRuntimePartContext, engine: ChatEngine, calls: ServedCalls): Registration | null {
@@ -545,7 +582,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static async addWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
-    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true);
+    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true, request.signal);
     return DispatchedMethod.replyOf(MethodName.WaitingMessageAdd, request.payload, added.toJson());
   }
 

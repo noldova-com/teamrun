@@ -22,8 +22,10 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ComputerUseGrantsViewComponent", () => {
@@ -119,6 +121,17 @@ describe("ComputerUseGrantsViewComponent", () => {
     finally {
       TimeFormatService.release(context);
     }
+  });
+
+  it("doesn't name a teammate a second time beside the default title of its own Organization chat, and does beside a title the person gave it", async () => {
+    grants = [OrganizationChats.bob, OrganizationChats.renamed]
+      .map((t, index) => new ComputerUseGrant(`g${index}`, t.id, t.title, "Bob", "com.example.notes", null, null, `2026-10-29T1${index}:00:00.000Z`));
+    await create(t => {
+      new TeammateFixture(t);
+      OrganizationChats.answer(t, [OrganizationChats.renamed]);
+    });
+
+    await Wait.until(() => expect(rows().map(t => texts("td", t)[1])).toEqual(["Organization · Bob", "Bob's desk · Bob"]));
   });
 
   it("names each app as computer use describes it, with its icon, and Revoke by that name", async () => {

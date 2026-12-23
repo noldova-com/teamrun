@@ -2037,6 +2037,132 @@ describe("ChatStoreService", () => {
     expect(ids()).toEqual(["n0", "n1"]);
   });
 
+  it("lets go of a closed chat's messages at once, with the next chat's members still on their way, and of the last open chat's", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.MessagePage, t => pageOf(MessagePageParams.fromJson(t).chatId === "c1" ? numbered : [], t).toJson());
+    await store.initialize();
+    await store.conversationInView("c2");
+    await store.conversationInView("c1");
+    expect(store.isHistoryLoaded("c1")).toBe(true);
+    const members = new DeferredResponse();
+    context.answer(MethodName.ChatListMembers, () => members.promise);
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c2")).toBe(true));
+    expect([store.selectedConversationId(), store.historyOf("c1")]).toEqual(["c2", null]);
+
+    members.resolve([]);
+    await store.selectConversation("c2");
+    expect(store.isHistoryLoaded("c2")).toBe(true);
+    context.documentClosedListeners.forEach(t => t("c2"));
+    store.conversationOutOfView("c2");
+    expect(store.historyOf("c2")).toBeNull();
+  });
+
+  it("keeps a closed chat's messages while another place shows it, and reads them for a tab opened again right after", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    const tab = store.showConversation("c1");
+    const beside = store.showConversation("c1");
+    await store.conversationInView("c1");
+    const shown = store.historyOf("c1");
+    const pages = context.count(MethodName.MessagePage);
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    tab();
+    context.emit(EventName.MessageCreated, new Message("m5", "c1", 5, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+      SampleData.timestamp).toJson());
+    expect([store.historyOf("c1") === shown, heldOf("c1").at(-1)?.id, context.count(MethodName.MessagePage)]).toEqual([true, "m5", pages]);
+
+    beside();
+    expect(store.historyOf("c1")).toBeNull();
+    const again = store.showConversation("c1");
+    await store.conversationInView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+    expect([heldOf("c1").at(-1)?.id, context.count(MethodName.MessagePage)]).toEqual(["m4", pages + 1]);
+    again();
+  });
+
+  it("keeps the reading place and the opened steps of a closed chat for its next tab", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    const tab = store.showConversation("c1");
+    await store.conversationInView("c1");
+    const controls = new MessageControlState();
+    controls.chooseStep(0, true);
+    store.rememberMessageControls("m4", controls);
+    store.rememberPosition("c1", new ReadingPosition("m1", 1, 40));
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    tab();
+    expect(store.historyOf("c1")).toBeNull();
+    const again = store.showConversation("c1");
+    await store.conversationInView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+
+    expect(store.pendingPositionOf("c1")).toEqual(new ReadingPosition("m1", 1, 40));
+    expect(store.messageControlsOf("c1", "m4")).toBe(controls);
+    again();
+  });
+
+  it("lets go of a chat that is closed before it has loaded, and stores neither its late answer nor a later message", async () => {
+    await store.initialize();
+    const page = new DeferredResponse();
+    context.answer(MethodName.MessagePage, () => page.promise);
+    const pages = context.count(MethodName.MessagePage);
+    const opening = store.conversationInView("c1");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    page.resolve(SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
+    await opening;
+    context.emit(EventName.MessageCreated, SampleData.userMessage.toJson());
+
+    expect([store.historyOf("c1"), heldOf("c1")]).toEqual([null, []]);
+    expect(context.noticeText()).toBeNull();
+  });
+
+  it("shows a found message of the last open chat after its tab closed, reading the chat again", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.conversationInView("c1");
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
+
+    await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1));
+
+    expect(store.isHistoryLoaded("c1")).toBe(true);
+    expect(store.focus()).toEqual(new MessageFocus("c1", "m1", 1));
+  });
+
+  it("keeps the messages another place shows when the chat's tab closed while its members were read, once another chat is selected", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.MessagePage, t => pageOf(MessagePageParams.fromJson(t).chatId === "c1" ? numbered : [], t).toJson());
+    await store.initialize();
+    const beside = store.showConversation("c1");
+    const members = new DeferredResponse();
+    context.answer(MethodName.ChatListMembers, () => members.promise);
+    const opening = store.conversationInView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+    const shown = store.historyOf("c1");
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    members.resolve([]);
+    await opening;
+    await store.selectConversation("c2");
+
+    expect(shown).not.toBeNull();
+    expect(store.historyOf("c1")).toBe(shown);
+    beside();
+    expect(store.historyOf("c1")).toBeNull();
+  });
+
   it("reads a conversation once for its history and its selection together, and drops a page whose window closed before it answered", async () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
@@ -3525,15 +3651,17 @@ describe("ChatStoreService", () => {
 
   it("gives a chat's extra folders, and its scratch folder too once it has read the data folder, for a chat it doesn't know as well", async () => {
     context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/srv/api"], SampleData.timestamp).toJson())
-      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite").toJson());
+      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite", "/home/ada").toJson());
     await store.initialize();
     await store.addFolder("c1", "/srv/api");
 
     const before = ["c1", "missing"].map(t => store.otherFoldersOf(t));
+    const unread = store.homeFolder();
     await store.learnDataFolder();
 
     expect(before).toEqual([["/srv/api"], []]);
     expect(["c1", "missing"].map(t => store.otherFoldersOf(t))).toEqual([["/srv/api", "/data/scratch/c1"], ["/data/scratch/missing"]]);
+    expect([unread, store.homeFolder()]).toEqual([null, "/home/ada"]);
   });
 
   it("counts a project's checkpoints, and gives no count for an answer that isn't a number or a failed request", async () => {
@@ -3815,6 +3943,116 @@ describe("ChatStoreService", () => {
     store.offerRewoundDraft(other);
     expect([store.rewoundDraft()?.conversationId, store.rewoundDraft()?.text]).toEqual(["c2", "there"]);
     expect(rewound.at(-1)).toBe("c2");
+  });
+
+  it.each([
+    { name: "a send", method: MethodName.MessageSend, send: (t: ChatStoreService): Promise<boolean> => t.send("Hello", settings, "c1") },
+    { name: "a message to a replying chat", method: MethodName.WaitingMessageAdd,
+      send: (t: ChatStoreService): Promise<boolean> => t.addWaiting("Hello", settings, "c1", MessageDelivery.Queue) }
+  ])("says nothing of $name it took back, and says why the next one failed", async ({ method, send }) => {
+    const saving = new DeferredResponse();
+    context.answer(method, () => saving.promise).answer(MethodName.ChatCancel, () => []);
+    await store.initialize();
+
+    const sending = send(store);
+    const isStopped = await store.takeBack("c1");
+    saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+    const isSent = await sending;
+    const silent = context.shownNotices(Resources.messageNotSentNotice).length;
+    context.fail(method, "The disk is gone.");
+    const isSentAgain = await send(store);
+
+    expect([isStopped, isSent, silent, isSentAgain]).toEqual([true, false, 0, false]);
+    expect(context.shownNotices(Resources.messageNotSentNotice)).toHaveLength(1);
+  });
+
+  it("takes a slow message back while the stop of the running reply still waits, and lets a second press do nothing", async () => {
+    const [saving, stop, back] = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]).answer(MethodName.RunningRepliesStop, () => stop.promise)
+      .answer(MethodName.WaitingMessageAdd, () => saving.promise).answer(MethodName.ChatCancel, () => back.promise);
+    await store.initialize();
+    const sending = store.addWaiting("Hello", settings, "c1", MessageDelivery.Queue);
+    const stopping = store.stopRunning("c1");
+    const before = store.isStopping("c1");
+
+    store.markSlowSend("c1");
+    const offered = [store.canStop("c1"), store.isStopping("c1")];
+    const taking = store.stopRunning("c1");
+    const during = store.isStopping("c1");
+    const second = await store.stopRunning("c1");
+    back.resolve([]);
+    saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+    const taken = [await taking, await sending];
+    store.clearSlowSend("c1");
+    const after = store.isStopping("c1");
+    stop.resolve([]);
+    await stopping;
+
+    expect([before, offered, during, second, taken, after]).toEqual([true, [true, false], true, false, [true, false], true]);
+    expect([context.count(MethodName.ChatCancel), context.parametersOf(MethodName.ChatCancel)]).toEqual([1, { chatId: "c1", unsentOnly: true }]);
+    expect(context.shownNotices(Resources.messageNotSentNotice)).toHaveLength(0);
+  });
+
+  it("says why a message wasn't sent when taking it back failed, and asks the replies to stop no more when that takes long", async () => {
+    const saving = new DeferredResponse();
+    context.answer(MethodName.MessageSend, () => saving.promise);
+    context.fail(MethodName.ChatCancel, "The runtime is gone.");
+    await store.initialize();
+    const sending = store.send("Hello", settings, "c1");
+
+    const isFailed = await store.takeBack("c1");
+    saving.reject(new RuntimeRequestException(FailureCode.Internal, "The disk is gone."));
+    await sending;
+    const told = context.shownNotices(Resources.messageNotSentNotice).length;
+    context.answer(MethodName.ChatCancel, () => Promise.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long.")));
+    const isLate = await store.takeBack("c1");
+
+    expect([isFailed, told, isLate]).toEqual([false, 1, true]);
+  });
+
+  it("stops the replies of a message that was sent just before Stop could take it back", async () => {
+    const saving = new DeferredResponse();
+    const cancelled: string[] = [];
+    context.answer(MethodName.MessageSend, () => saving.promise).answer(MethodName.ChatCancel, () => []).answer(MethodName.MessageCancel, t => {
+      cancelled.push(MessageIdParams.fromJson(t).messageId);
+      return SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson();
+    });
+    await store.initialize();
+    const sending = store.send("Hello", settings, "c1");
+    store.markSlowSend("c1");
+
+    const isStopped = await store.stopRunning("c1");
+    saving.resolve(new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson());
+    const isSent = await sending;
+
+    expect([isStopped, isSent, cancelled]).toEqual([true, true, [SampleData.reply.id]]);
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+    expect(store.workingReplies()).toHaveLength(0);
+  });
+
+  it("offers Stop for a queued message that waits long to go out, takes only that message back, and offers none once it went", async () => {
+    context.answer(MethodName.ChatCancel, () => []);
+    await store.initialize();
+    const before = store.canStop("c1");
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [], false, [], true).toJson());
+    const during = [store.canStop("c1"), store.canStop("c2")];
+
+    const isStopped = await store.stopRunning("c1");
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", []).toJson());
+
+    expect([before, during, isStopped, store.canStop("c1")]).toEqual([false, [true, false], true, false]);
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+  });
+
+  it("takes only the queued message back when it waits to go out before replies that wait for their turn", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Pending).toJson()]).answer(MethodName.ChatCancel, () => []);
+    await store.initialize();
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [], false, [], true).toJson());
+
+    const isStopped = await store.stopRunning("c1");
+
+    expect([isStopped, context.parametersOf(MethodName.ChatCancel)]).toEqual([true, { chatId: "c1", unsentOnly: true }]);
+    expect(store.workingReplies().map(t => t.status)).toEqual([MessageStatus.Pending]);
   });
 
   it("asks nothing to stop a reply while its chat's stop is under way, and tells that the reply is being stopped", async () => {
@@ -6861,7 +7099,7 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.ChatMove, async t => expect(await t.moveConversation("c1", "p2")).toBe(false), t => expect(t.conversation("c1")?.projectId).toBe("p1")),
       new FailureCase(MethodName.ChatFolderAttach, async t => expect(await t.attachFolder("c1", "D:/site")).toBe(false),
         t => expect(t.conversation("c1")?.attachedFolder).toBeNull()),
-      new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
+      new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1", "D:/site")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
       new FailureCase(MethodName.ChatFolderAdd, async t => expect(await t.addFolder("c1", "D:/api")).toBe(false), t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
       new FailureCase(MethodName.ChatFolderRemove, async t => expect(await t.removeFolder("c1", "D:/api")).toBe(false),
         t => expect(t.conversation("c1")?.extraFolders).toEqual([])),

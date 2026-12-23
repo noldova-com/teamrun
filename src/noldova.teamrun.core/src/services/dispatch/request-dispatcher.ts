@@ -73,6 +73,7 @@ import {
   ApprovalListParams,
   ApprovalContentReadParams,
   ApprovalPendingParams,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   SubAgentStartParams,
@@ -80,6 +81,7 @@ import {
   SubAgentStopParams,
   SubAgentWaitParams,
   ChatCreateParams,
+  ChatCancelParams,
   ChatIdParams,
   ChatListParams,
   RunningSettingsParams,
@@ -114,6 +116,7 @@ import {
   MessageSendParams,
   MethodName,
   PanelAnsweredParams,
+  PersonAnswerParams,
   PersonFlagAddParams,
   PersonFlagIdParams,
   PersonFlagList,
@@ -438,7 +441,7 @@ export class RequestDispatcher {
       case MethodName.ComputerUseGrantList:
         return (await RequestDispatcher.require(this.computerUseGrants, method).listAsync(signal)).map(t => t.toJson());
       case MethodName.ComputerUseGrantRevoke:
-        RequestDispatcher.require(this.computerUseGrants, method).revoke(ComputerUseGrantIdParams.fromJson(payload));
+        await RequestDispatcher.require(this.computerUseGrants, method).revokeAsync(ComputerUseGrantIdParams.fromJson(payload));
         return null;
       case MethodName.DefaultTeammateRead:
         return (await this.teammates.readDefaultAsync())?.toJson() ?? null;
@@ -585,8 +588,7 @@ export class RequestDispatcher {
       case MethodName.ProjectForget: {
         const params = ProjectIdParams.fromJson(payload);
         const project = await this.requireProjectAsync(params.projectId);
-        await this.publishDeletedAsync(await this.projects.forgetAsync(params));
-        await this.cleanUpAsync(() => this.engine.releaseProjectAsync(project));
+        await this.publishDeletedAsync(await this.projects.forgetAsync(params), () => this.engine.releaseProjectAsync(project));
         return null;
       }
       case MethodName.ProjectCheckpointCount:
@@ -630,8 +632,7 @@ export class RequestDispatcher {
         const params = ChatDeleteParams.fromJson(payload);
         await this.engine.leaveFolderAsync(params.chatId,
           leavingAsync => this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles, leavingAsync));
-        await this.publishDeletedAsync([params.chatId]);
-        await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.chatId));
+        await this.publishDeletedAsync([params.chatId], () => this.engine.releaseFolderAsync(params.chatId));
         return null;
       }
       case MethodName.ChatFolderCount:
@@ -653,7 +654,7 @@ export class RequestDispatcher {
       case MethodName.ChatFolderCheck:
         return (await this.chats.checkFoldersAsync(ChatIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
-        const params = ChatIdParams.fromJson(payload);
+        const params = ChatFolderAttachParams.fromJson(payload);
         const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
         await guardAsync();
         return (await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.detachFolderAsync(params, guardAsync, leavingAsync))).toJson();
@@ -736,12 +737,18 @@ export class RequestDispatcher {
         return (await this.engine.cancelAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
-      case MethodName.ChatCancel:
-        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload), RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
+      case MethodName.ChatCancel: {
+        const params = ChatCancelParams.fromJson(payload);
+        const chat = new ChatIdParams(params.chatId);
+        if (!params.unsentOnly)
+          return (await this.engine.cancelChatAsync(chat, RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
+        this.engine.takeUnsentBack(chat);
+        return [];
+      }
       case MethodName.RunningRepliesStop:
         return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
-        return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
+        return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload), false, signal)).toJson();
       case MethodName.WaitingMessageList: {
         const params = WaitingListParams.fromJson(payload);
         return (await this.engine.listWaitingAsync(new ChatIdParams(params.chatId))).after(params.afterId).toJson();
@@ -786,7 +793,7 @@ export class RequestDispatcher {
       case MethodName.BackgroundTaskStop:
         return (await RequestDispatcher.require(this.tasks, method).stop(BackgroundTaskIdParams.fromJson(payload))).toJson();
       case MethodName.BackgroundTaskClearFinished:
-        return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(ChatIdParams.fromJson(payload))).toJson();
+        return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(BackgroundTaskClearParams.fromJson(payload))).toJson();
       case MethodName.PlanClearFinished: {
         const chatId = ChatIdParams.fromJson(payload).chatId;
         const chat = await this.chats.findAsync(chatId);
@@ -803,6 +810,9 @@ export class RequestDispatcher {
         return (await this.engine.waitSubAgents(SubAgentWaitParams.fromJson(payload))).toJson();
       case MethodName.SubAgentStop:
         return (await this.engine.stopSubAgent(SubAgentStopParams.fromJson(payload))).toJson();
+      case MethodName.PersonAnswer:
+        await this.engine.answerPersonAsync(PersonAnswerParams.fromJson(payload));
+        return null;
       case MethodName.PersonFlagList:
         return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
       case MethodName.PersonFlagAdd: {
@@ -973,12 +983,14 @@ export class RequestDispatcher {
     return changed;
   }
 
-  private async publishDeletedAsync(chatIds: readonly string[]): Promise<void> {
+  private async publishDeletedAsync(chatIds: readonly string[], releaseAsync: () => Promise<void>): Promise<void> {
     await this.cleanUpAsync(() => this.tasks?.forget(chatIds));
     await this.cleanUpAsync(() => this.engine.forgetAsync(chatIds));
-    await this.cleanUpAsync(() => this.computerUseGrants?.forget(chatIds));
+    const savingGrants = this.cleanUpAsync(() => this.computerUseGrants?.forgetAsync(chatIds));
     for (const chatId of chatIds)
       this.publish(new Event(EventName.ChatDeleted, new ChatIdParams(chatId).toJson()));
+    await this.cleanUpAsync(releaseAsync);
+    await savingGrants;
   }
 
   private async organizeAsync(organization: IOrganizationService, method: string, payload: JsonValue): Promise<JsonValue> {

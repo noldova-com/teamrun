@@ -8,6 +8,7 @@
 
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
+import type { Readable } from "node:stream";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
@@ -50,6 +51,7 @@ import type {
   ScratchRulesResult,
   ScratchRulesRunParams,
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskPage,
@@ -58,6 +60,7 @@ import type {
   CommandStartParams,
   PictureSize,
   ShownSize,
+  PersonAnswerParams,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -82,6 +85,7 @@ import type {
   ChatRewindParams,
   ChatRewindResult,
   ChatRewindScope,
+  ChatStoppedReply,
   ChatSearchParams,
   ChatSearchResult,
   CreatedPullRequest,
@@ -233,7 +237,8 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams
+  OrganizationUpdateParams,
+  WrittenTime
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -623,6 +628,22 @@ export declare class DiskRoomException extends CoreException {
 }
 
 /**
+ * TeamRun closed while a change in its database waited for the disk, so the change may or may not be there at the next start. Nothing was undone:
+ * whoever gets this exception keeps the files the change names and starts nothing that depends on it.
+ */
+export declare class SaveUnfinishedException extends CoreException {
+  /**
+   * The exception's name, `"SaveUnfinishedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param reason Why the disk took nothing.
+   */
+  public constructor(reason: string);
+}
+
+/**
  * The worker thread that prepares a message ended without an answer, so the message stays whole.
  */
 export declare class MessageWorkerException extends CoreException {
@@ -814,6 +835,12 @@ export interface IProviderAdapter {
    * absent or `false` for an adapter that doesn't.
    */
   readonly takesTeamRunTools?: boolean;
+
+  /**
+   * Whether the adapter's turns get `Resources.answerPersonTool` and the instruction to answer with it, for a provider whose model's texts between two
+   * steps can reach TeamRun as thinking only; absent or `false` for a provider that gives such a text as it is.
+   */
+  readonly answersPersonByTool?: boolean;
 
   /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
@@ -1529,6 +1556,13 @@ export interface ITurnListener {
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
+   * Reports that a steer's message waits in the provider's own queue, for a provider that takes one before its model gets it; absent on a listener
+   * that takes no steer. The adapter reports it before that steer resolves; a steer it never reports reached the model once it resolved `true`.
+   * @param steer The steer the listener was offered a way to give.
+   * @param read Resolves once the model gets the message, and never when the turn ends before that.
+   */
+  onSteerQueued?(steer: TurnSteer, read: Promise<void>): void;
+  /**
    * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
    * `toolCallId` of an Agent Client Protocol step's, or by the detail's `providerItemId` when its payload has neither; absent on a listener that takes no move. The adapter withdraws it through
    * `onCommandSettled` once the command ends or moved on its own.
@@ -1667,6 +1701,23 @@ export interface ILog {
    * @param message The message.
    */
   write(message: string): void;
+}
+
+/**
+ * What a reply's run tells its engine about the helpers it follows after its turn.
+ */
+export interface IRunKeeper {
+  /**
+   * Keeps the run in the engine's hands again, called right after {@link ActiveRun.reopen} for work that started once the run was released.
+   * @returns `false` when the engine closes, so the run is released at once and the work is stopped.
+   */
+  keep(): boolean;
+
+  /**
+   * Tells whether a helper's row on the disk still differs from what is true, because a save failed.
+   * @param repair Saves what is true, for the next Stop, or null when every row is in line.
+   */
+  noteUnsaved(repair: (() => Promise<void>) | null): void;
 }
 
 /**
@@ -2186,18 +2237,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
    * next turn, and its replies keep no checkpoint, as with an attach; a chat with none attached comes back as it is.
    * Like an attach, it waits for a rewind of the chat's folders to end and holds them until the chat is updated, and other chats' turns
-   * there don't refuse it.
-   * @param params The chat id.
+   * there don't refuse it. A folder attached since, which the parameters don't name, stays.
+   * @param params The chat id and the attached folder to detach.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
    * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
    *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
    *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
    *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
-   * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` when another folder is attached than
+   * the named one, while a reply runs in the chat, while a rewind of one of its folders is held only for its late restore, or as
+   * `guardAsync` refuses.
    */
-  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -2287,6 +2339,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * conversation first.
    * @param params The text and the most hits.
    * @returns The hits.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
   /**
@@ -2295,6 +2348,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The text, possibly blank, and the most chats.
    * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
@@ -2303,6 +2357,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The text and the most messages.
    * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
@@ -2558,9 +2613,10 @@ export interface IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
@@ -2622,6 +2678,14 @@ export interface IMessagesService {
    * @param transaction The transaction to work in, or none for its own.
    */
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply runs, the promise
+   * resolves before the change is on the disk, so a power loss may undo the last of them; its end, and any other save, waits for the disk.
+   * Nothing the person did may be saved this way.
+   * @param message The message.
+   */
+  updateStreamedAsync(message: Message): Promise<void>;
 
   /**
    * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
@@ -2743,12 +2807,14 @@ export interface IBackgroundTasksService {
   listRunning(): readonly BackgroundTask[];
 
   /**
-   * Forgets a conversation's finished tasks, keeping its running ones, and publishes
-   * `BackgroundTasksCleared` when it forgot any; a task its provider reports again stays forgotten.
-   * @param params The conversation.
-   * @returns The conversation and the ids of the tasks forgotten.
+   * Forgets a conversation's tasks that had ended by the given time, keeping its running ones,
+   * those that ended later and every sub-agent's record, and publishes `BackgroundTasksCleared` when it forgot any; a task its
+   * provider reports again stays forgotten.
+   * @param params The conversation and the end of the newest task to forget.
+   * @returns The conversation, that end, and how many tasks were forgotten.
+   * @throws ServiceException named `ErrorCode.Internal` with the reason when the database refuses to delete them, which forgets none.
    */
-  clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * Forgets every task of deleted conversations, leaving them to their providers.
@@ -2901,6 +2967,12 @@ export interface IApprovalsService {
    * @param transaction The transaction to work in; a new one when left out.
    */
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -3401,6 +3473,14 @@ export interface IChatEngine {
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
+   * Shows the person a running turn's answer to the messages they sent into its reply, as a text of that reply; one answer covers every
+   * message the provider has taken since the last one.
+   * @param params The answering turn's token and the answer.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, and `ErrorCode.Conflict` when no message waits for its answer.
+   */
+  answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+
+  /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
    * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
@@ -3413,17 +3493,27 @@ export interface IChatEngine {
 
   /**
    * Cancels every open reply of the conversation's active send: the working reply stops and the
-   * waiting ones are cancelled before they start.
+   * waiting ones are cancelled before they start. The helpers that work on after an ended reply of the conversation are told to
+   * stop too, also those of earlier sends; a refusal goes to the log while a send is active, since each such reply's own Stop tries again.
    * @param params The conversation.
    * @returns After the send has settled, the replies still open when this Stop began, or that joined the send after it began, such as
    * a hand-off's or another chat's teammate's, that ended cancelled and that no Stop which settled earlier has listed. A reply that
    * had already ended, that an earlier Stop is still ending, or that completed before the Stop reached it is left out, so each
    * reply is listed by one Stop at most; of two chat Stops that overlap, such as the window's and `teamrun cancel`, the second
-   * answers with none of the replies the first is ending.
+   * answers with none of the replies the first is ending. After them come the ended replies whose helpers it stopped, marked
+   * `helpersOnly`; one of them stopped earlier still has the status `Cancelled`.
    * @param stopper Who stops them, the person when left out, which the senders of the messages they answer are told.
-   * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
+   * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send and no helper works on after its replies,
+   * or `ErrorCode.ProviderError` when it has no active send and a helper's stop is refused.
    */
-  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
+
+  /**
+   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
+   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * @param params The conversation.
+   */
+  takeUnsentBack(params: ChatIdParams): void;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -3453,10 +3543,11 @@ export interface IChatEngine {
    * so the request still answers with it.
    * @param params The send and how it goes.
    * @param fromOutside Whether a client other than TeamRun's window added it; by default, it didn't.
+   * @param signal Takes the message back while it waits for the disk, when the client stops waiting.
    * @returns The waiting message, as added.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
 
   /**
    * Lists the chat's waiting messages in the order they go.
@@ -3863,6 +3954,13 @@ export interface ITurnToolSession extends IMcpToolHost {
   readonly id: string;
 
   /**
+   * Whether an id is one of this session's: its own, or that of a session it calls the Browser in for a page the chat opened before it moved.
+   * @param id The id a permission request names.
+   * @returns Whether the request belongs to this session's turn.
+   */
+  isSession(id: string): boolean;
+
+  /**
    * The names of the session's tools that the modules registering them declare as only reading. A turn in a read-only mode is offered only these,
    * and a call of any other is refused with `Resources.readOnlyModeCode`, whatever the hint its listing carries.
    * @returns The names, as the session lists them.
@@ -3898,10 +3996,11 @@ export interface ITurnToolSessions {
    * @param projectId The chat's project, or null for a chat outside projects.
    * @param agentName The name of the teammate the turn runs as, which a module may show while the agent acts.
    * @param record Takes what a call kept for the person and not for the agent, such as a Browser call's page and screenshot, for its step.
+   * @param formerPageWorkspaces The Browser workspaces the chat had before it moved, where its open page may still be; none by default.
    * @returns The open session.
    */
   open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession;
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces?: readonly string[]): ITurnToolSession;
 }
 
 /**
@@ -4126,6 +4225,14 @@ export declare class Resources {
   public static readonly senderTokenBytes: number;
   /** The line every teammate's instructions start with, after its role: keep work of several steps in its own plan tool, which TeamRun shows as the reply's live plan, and never type the plan as a checklist. */
   public static readonly planToolInstructions: string;
+  /** What a teammate does with a message the person sends into its running reply: answer it in a short message of its own, not in its thinking, before the next step, then go on. */
+  public static readonly steeredInstructions: string;
+  /** The tool a teammate answers the person's message with while its reply runs, on an adapter that `answersPersonByTool`: `teamrun_answer_person`. */
+  public static readonly answerPersonTool: string;
+  /** What `steeredInstructions` says, with `answerPersonTool` as the way to answer, for an adapter that `answersPersonByTool`. */
+  public static readonly steeredToolInstructions: string;
+  /** Why an answer isn't shown when no message of the person's waits for one, and where to write it instead. */
+  public static readonly noMessageToAnswer: string;
   /** How many random bytes a member's MCP token holds before base64url: 32. */
   public static readonly mcpTokenBytes: number;
   /** The refusal of an MCP token that names no member: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted. */
@@ -4240,6 +4347,10 @@ export declare class Resources {
    * @param senderMode The name of the sender's mode.
    */
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /** Who the card names as the sender when an update's restart couldn't read who sent a reply's work. */
+  public static readonly handOffSenderUnknown: string;
+  /** The mode that card names for such a sender. */
+  public static readonly handOffSenderModeUnknown: string;
   /** The From line of the card a message from the command line without a sender token shows before it starts a teammate above read-only. */
   public static readonly commandLineHandOffSide: string;
   /**
@@ -5211,6 +5322,14 @@ export declare class Resources {
   public static readonly cutMessageChanges: string;
   /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
+  /** The id of {@link KeptRepliesMigration}. */
+  public static readonly keptRepliesMigrationId: string;
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  public static readonly keepReply: string;
+  /** Reads the replies that wait for an update. */
+  public static readonly selectKeptReplies: string;
+  /** Lets go of a kept reply by its id, as it starts. */
+  public static readonly deleteKeptReply: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
@@ -5451,6 +5570,8 @@ export declare class Resources {
    * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
    */
   public static readonly steerNotStored: string;
+  /** The refusal of an edit, a removal or a send now of a message that TeamRun is just handing over and can't take back anymore. */
+  public static readonly waitingMessageGoing: string;
   /**
    * What a Steer message says from the moment it is handed to a reply until the reply's answer is stored: the person sees it when that
    * answer never came or couldn't be stored, or TeamRun stopped in between.
@@ -5719,6 +5840,8 @@ export declare class Resources {
   public static readonly selectMessageRowidGaps: string;
   /** The message of a search refused while the search index is owed, which says it isn't ready yet and to try again in a few minutes. */
   public static readonly searchNotReady: string;
+  /** The message of a search refused because its pattern would be over `maximumSearchPatternBytes`, which says to search for a shorter part. */
+  public static readonly searchTooLong: string;
   /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim makes the search index again. */
   public static readonly messagesRenumbered: string;
   /** The log line for a reclaim that made the search index again. */
@@ -5811,6 +5934,14 @@ export declare class Resources {
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
+  /**
+   * Formats the log line of a sent message's files that couldn't be removed.
+   * @param chatId The message's chat.
+   * @param reason Why, as {@link formatFailureReason} gives it.
+   * @returns The line.
+   */
+  public static formatSentFilesNotRemoved(chatId: string, reason: string): string;
+
   /** The log line for a waiting message's files that couldn't be removed; the message's own change goes on. */
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string;
   /** The log line for a deleted chat's waiting files that couldn't be removed; the delete goes on. */
@@ -6455,17 +6586,6 @@ export declare class Resources {
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
-  /** Begins a transaction that takes no lock, for the connection to commit or roll back as it ends its turn. */
-  public static readonly beginEmptyStatement: string;
-  /** Starts a savepoint, and a transaction with it when SQLite has already rolled a failed one back, so `rollbackStatement` always has one to end. */
-  public static readonly savepointStatement: string;
-  /** Rolls back the transaction of a step that failed, inside its turn. */
-  public static readonly rollbackStatement: string;
-  /** Lets the connection's commits return before the disk has the log. SQLite refuses it inside a transaction. */
-  public static readonly commitWithoutFlush: string;
-  /** Makes each commit wait until the disk has the whole log again, as every save of TeamRun's does. SQLite refuses it inside a transaction. */
-  public static readonly commitWithFlush: string;
-  public static readonly unflushedStepFailed: string;
   /**
    * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
@@ -6668,6 +6788,10 @@ export declare class Resources {
   public static readonly sqlitePrimaryCodes: number;
   /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
   public static readonly sqliteDamageCodes: readonly number[];
+  /** SQLite's primary result codes for a disk that refuses: `SQLITE_IOERR` and `SQLITE_FULL`. */
+  public static readonly sqliteDiskCodes: readonly number[];
+  /** The code of a file operation's error on a full disk. */
+  public static readonly fullDiskCode: string;
   /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
   public static readonly timedIdPattern: RegExp;
   /** Selects one message of a chat: `chatId`, `sequence`. */
@@ -6941,6 +7065,44 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+
+  /**
+   * The note appended to a reply that never started because TeamRun closed, when no other reply to its message had started either.
+   */
+  public static readonly replyNotSent: string;
+
+  /**
+   * The note appended to a reply that never started because TeamRun closed, when another teammate may have got the message.
+   */
+  public static readonly replyMaybeNotSent: string;
+
+  /**
+   * How long TeamRun waits, in milliseconds, before it tries again to remove a message that was taken back.
+   */
+  public static readonly sendUndoPause: number;
+
+  /**
+   * How long a message from the queue may take to be saved, in milliseconds, before its chat offers Stop for it.
+   */
+  public static readonly slowSendDelay: number;
+
+  /**
+   * Why a send ended without a message: the person stopped it while it waited for the disk.
+   */
+  public static readonly messageTakenBack: string;
+  /** The note of a reply that an update ended after it had done something. */
+  public static readonly replyInterruptedByUpdate: string;
+  /**
+   * The log's line for replies that couldn't be kept for the start after an update.
+   * @param failure The kind of the failure.
+   */
+  public static formatRepliesNotKept(failure: string): string;
+  /**
+   * The log's line for a chat's kept replies that couldn't start after an update.
+   * @param chatId The chat.
+   * @param failure The kind of the failure.
+   */
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string;
   /**
    * The message an approved plan sends to the reply's responder.
    */
@@ -7080,6 +7242,8 @@ export declare class Resources {
   public static readonly transcriptUserPrefix: string;
   public static readonly transcriptAssistantPrefix: string;
   public static readonly transcriptSeparator: string;
+  public static readonly steeredLabel: string;
+  public static readonly replyGoesOnLabel: string;
   /**
    * What a turn answering a message whose send asked for a wake, `teamrun_send_message` with `wake_when_done` or any `teamrun_message_report`, reads after
    * the message: the sender gets its reply by itself when its turn ends, so it only replies.
@@ -7466,17 +7630,17 @@ export declare class Resources {
    */
   public static readonly dataEvent: string;
   /**
+   * How many passes of the event loop `ProgramOutput` reads for at most: 16 reads of 64 KB are 1 MB, more than a pipe holds on any system.
+   */
+  public static readonly programOutputPasses: number;
+  /**
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
   /** The event a worker thread and its port emit for each message. */
   public static readonly messageEvent: string;
-  /** The event a worker thread emits once it has ended. */
+  /** The event a worker thread or a process emits once it has ended. */
   public static readonly exitEvent: string;
-  /**
-   * The event a process emits once it has ended and its streams have closed.
-   */
-  public static readonly closeEvent: string;
   /**
    * The most cells, the changed lines of the old text times those of the new, a command write's diff compares line by line; past them,
    * texts of as many lines are compared line against line, and others keep one hunk from the first change to the last.
@@ -7769,7 +7933,7 @@ export declare class Resources {
   public static formatPermissionWithoutTurn(module: string, action: string): string;
 
   /**
-   * A teammate's instructions, or the default teammate's: its role, when it has one, then `planToolInstructions`, then the adapter's `backgroundSubAgentsNote` when it has one, then, when the turn has the tools or there is a command, the note on handing work to a teammate with a mention
+   * A teammate's instructions, or the default teammate's: its role, when it has one, then `planToolInstructions`, then `steeredInstructions` when its provider takes a message into a running reply, then the adapter's `backgroundSubAgentsNote` when it has one, then, when the turn has the tools or there is a command, the note on handing work to a teammate with a mention
    * that starts the reply or a line, on reading the chats, messages and teammates and reaching other chats' teammates with TeamRun's tools,
    * `teamrun_send_message` among them, when the turn has them, or with `list-chats`, `list-teammates`, `list-messages` and `send` when it
    * doesn't, on how a message a teammate sent from another chat is named, on answering a default teammate by naming no teammate, and on
@@ -7783,9 +7947,11 @@ export declare class Resources {
    * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
    * which leaves it out.
    * @param edits The person's instruction edits by key, which replace the defaults of the notes they name; none by default.
+   * @param takesSteers Whether the provider takes a message into a running reply, which adds that note; `false` by default.
+   * @param answersByTool Whether that note is `steeredToolInstructions`, for a turn that has `answerPersonTool`; `false` by default.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>): string;
+    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>, takesSteers?: boolean, answersByTool?: boolean): string;
 
   /**
    * The log line when a provider's switch of a chat's running replies to planning rejects, with the provider's kind and the failure's kind.
@@ -7828,10 +7994,12 @@ export declare class Resources {
   /**
    * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
    * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * A sub-agent's note says that a sub-agent ended without naming a task.
    * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
+   * @param isSubAgent Whether the turn started because a sub-agent ended.
    */
-  public static formatWakeNote(description: string | null, command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null, isSubAgent?: boolean): string;
 
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
@@ -8070,8 +8238,8 @@ export declare class Resources {
   public static formatLastingHeldWake(teammate: string, folder: string): string;
 
   /**
-   * What a command's wake waits for.
-   * @param name The command's description.
+   * What a background task's wake waits for.
+   * @param name The background task's description.
    * @returns The text.
    */
   public static formatWatchedCommand(name: string): string;
@@ -8861,6 +9029,11 @@ export declare class Resources {
   public static formatBackgroundTaskNotSaved(taskId: string, reason: string): string;
 
   /**
+   * Composes the message for finished background tasks the database refused to delete, with its reason.
+   */
+  public static formatFinishedTasksNotDeleted(reason: string): string;
+
+  /**
    * Composes the message for a stop the provider refused, with its reason.
    */
   public static formatBackgroundTaskStopFailed(reason: string): string;
@@ -9024,6 +9197,21 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatMessagesNotCompacted(reason: string): string;
+
+  /**
+   * Composes that TeamRun closed while a change waited for the disk.
+   * @param reason Why the disk took nothing.
+   * @returns The sentence.
+   */
+  public static formatSaveUnfinished(reason: string): string;
+
+  /**
+   * Composes the log line of a stopped message that couldn't be taken out of the database, though it wasn't sent.
+   * @param chatId The message's chat, named by its last characters.
+   * @param reason Why it's still there.
+   * @returns The log line.
+   */
+  public static formatSendNotTakenBack(chatId: string, reason: string): string;
 
   /**
    * Composes why a step wasn't taken on a disk that is nearly full.
@@ -9325,6 +9513,11 @@ export declare class Resources {
   public static formatFolderNotAdded(path: string): string;
 
   /**
+   * Composes the refusal of a detach that names another folder than the one the chat has attached by then.
+   */
+  public static formatFolderNotDetached(named: string, attached: string): string;
+
+  /**
    * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
    */
   public static formatFolderNotReleased(folderId: string, reason: string): string;
@@ -9480,6 +9673,12 @@ export declare class Resources {
    * @returns `checkpointTooLargeNote` for a folder too large, else the note with the reason in plain words.
    */
   public static formatCheckpointNotTakenNote(reason: string): string;
+
+  /**
+   * Composes the log message for a reply whose folder the checkpoints module found changed: how many files, before TeamRun leaves out any,
+   * and whether they came from Git's watch of the folder or from reading all of it. It names no file.
+   */
+  public static formatChangesFound(replyId: string, files: number, isWatched: boolean): string;
 
   /**
    * Composes the log message for a reply whose changes the checkpoints module couldn't compare.
@@ -9900,6 +10099,27 @@ export declare class ActiveRun {
   public noteStopper(stop: ReplyStop): void;
 
   /**
+   * True once {@link stopForUpdate} ended the run, unless it was cancelled before.
+   */
+  public get isStoppedByUpdate(): boolean;
+
+  /**
+   * Cancels the run because an update stops the runtime.
+   */
+  public stopForUpdate(): void;
+
+  /**
+   * True once the run was cancelled for another reason than an update that stops the runtime, such as the person's Stop.
+   */
+  public get isStoppedByPerson(): boolean;
+
+  /**
+   * Stops the run of the reply that takes this one's work over, for the same reason this run was stopped, and leaves it alone when this run wasn't.
+   * @param next The run of the reply that takes over.
+   */
+  public passStopTo(next: ActiveRun): void;
+
+  /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
    */
   public get isStoppedAfterTurn(): boolean;
@@ -9946,6 +10166,16 @@ export declare class ActiveRun {
   public awaitDecision(approvalId: string): Promise<ApprovalDecideParams>;
 
   /**
+   * Whether {@link keepOpen} keeps the run open for work that outlives its turn; `false` once it is released or cancelled.
+   */
+  public get isKept(): boolean;
+
+  /**
+   * Whether a helper is among the work {@link keepOpen} keeps the run open for; `false` when only a background command is, which a Stop leaves working.
+   */
+  public get hasHelpers(): boolean;
+
+  /**
    * Checks whether this run is waiting for the named approval.
    * @param approvalId The approval identifier.
    * @returns Whether a live decision exists for the identifier.
@@ -9978,8 +10208,9 @@ export declare class ActiveRun {
    * Keeps the decisions open past the next {@link close}, for the work that outlives the turn, until
    * {@link release} or {@link cancel}; does nothing once the run is cancelled.
    * @param stopAfterTurn How {@link cancelAfterTurn} stops that work.
+   * @param helpersWork Whether a helper is among that work, asked each time {@link hasHelpers} is read.
    */
-  public keepOpen(stopAfterTurn: () => Promise<void>): void;
+  public keepOpen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void;
 
   /**
    * Marks the run cancelled, rejects every pending decision, also one {@link keepOpen} kept, and aborts the signal and the one
@@ -10006,6 +10237,14 @@ export declare class ActiveRun {
    * is the message id, and settles {@link released}. Safe to call repeatedly.
    */
   public release(): void;
+
+  /**
+   * Opens a released run again for work that outlives the turn and started after the release: {@link released} is a new promise, and the run takes
+   * decisions again unless it was cancelled.
+   * @param stopAfterTurn How {@link cancelAfterTurn} stops that work.
+   * @param helpersWork Whether a helper is among that work, asked each time {@link hasHelpers} is read.
+   */
+  public reopen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void;
 }
 
 /**
@@ -11601,21 +11840,34 @@ export declare class MessageChangeCut extends SteppedWork {
 }
 
 /**
- * A transaction whose commit doesn't wait for the disk, for work that can be taken again. SQLite's log is one sequence in which each frame is checked
- * against all before it, so a power loss loses the end of it and nothing in between. Any later commit flushes the whole log, this one included.
+ * A transaction that settles before its changes are on the disk, for what a provider streams into a running reply, for a read that writes such saved
+ * steps into the reply, and for background work that can be taken again. SQLite's log is one sequence in which each frame is checked against all
+ * before it, so a power loss loses the end of it and nothing in between. A later save that waits for the disk waits for this one too.
  */
 export declare class UnflushedTransaction {
   /**
-   * Runs an action in such a transaction, in one turn of the connection, so no other statement or transaction runs while its commits don't wait for
-   * the disk. They wait again before that turn ends, whether the action succeeds, throws or its commit fails. When the log has grown enough for
-   * SQLite to copy it into the file, the commit still waits for the disk.
-   * @param connection The connection to run it on.
+   * Runs an action in such a transaction.
+   * @param connection The connection to run it on. One that saves in the background, as the runtime's does, starts the flush without waiting for it;
+   * on any other each commit waits for the disk itself.
    * @param action Runs the statements. It doesn't begin or end a transaction.
    * @returns A promise of the action's result, once it's committed.
    * @throws What the action threw, or DataException when a statement failed even though the action caught that, or when the commit fails; nothing of
    * it is kept then.
    */
   public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+
+  /**
+   * Makes an open transaction one that settles before its changes are on the disk.
+   * @param transaction The transaction.
+   */
+  public static mark(transaction: SqlTransaction): void;
+
+  /**
+   * Whether a transaction settles before its changes are on the disk.
+   * @param transaction The transaction.
+   * @returns Whether it was marked.
+   */
+  public static isMarked(transaction: SqlTransaction): boolean;
 }
 
 /**
@@ -11894,9 +12146,26 @@ export declare class TurnWake {
    * answered first.
    */
   public readonly followsStop: boolean;
+  /**
+   * The IDs in endedTaskIds that belong to sub-agents.
+   */
+  public readonly endedSubAgentIds: readonly string[];
+  /**
+   * The description or command for each task in a batch, keyed by task ID, or null when the provider supplied neither.
+   */
+  public readonly endedTaskNames: ReadonlyMap<string, string | null>;
+  /**
+   * Whether only sub-agents ended to start this turn.
+   */
+  public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[],
+    endedTaskNames?: ReadonlyMap<string, string | null>);
+  /**
+   * Starts a turn for a provider sub-agent that ended.
+   */
+  public static subAgent(taskId: string, description: string, waitsItsTurn?: boolean): TurnWake;
 }
 
 /**
@@ -13396,7 +13665,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  public detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -13473,6 +13742,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text and the most hits.
    * @returns The hits.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
@@ -13483,6 +13753,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text, possibly blank, and the most chats.
    * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
@@ -13500,6 +13771,7 @@ export declare class ChatsService implements IChatsService {
    * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
@@ -13680,9 +13952,10 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  public endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  public endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, oldest first.
@@ -13728,6 +14001,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public updateStreamedAsync(message: Message): Promise<void>;
 
   /**
    * @inheritdoc
@@ -13792,6 +14070,12 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  public updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -13867,7 +14151,7 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  public clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * @inheritdoc
@@ -14436,8 +14720,12 @@ export declare class HandoverTurn {
    * Whether it holds tool calls, each written as one line.
    */
   public readonly tools: boolean;
+  /**
+   * The sequence numbers of the messages its text shows inside it, those sent into the reply.
+   */
+  public readonly placed: readonly number[];
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[]);
 }
 
 /**
@@ -15134,14 +15422,26 @@ export declare class ReplyEvidence {
    * Whether the paths Git ignores were checked, so none of them is among the changes; when not, ignored files may be listed.
    */
   public readonly isIgnoreChecked: boolean;
+  /**
+   * How many changed files were found, before the ones the provider reported, Git ignores or a bound cuts were left out; 0 when the module
+   * couldn't compare.
+   */
+  public readonly foundFiles: number;
+  /**
+   * Whether the module took the changed files from Git's watch of the folder rather than from reading all of it.
+   */
+  public readonly isWatched: boolean;
 
   /**
    * Evidence the module compared.
    * @param changes The changes kept.
    * @param isComplete Whether nothing was left out.
    * @param isIgnoreChecked Whether the paths Git ignores were checked.
+   * @param foundFiles How many changed files were found before any was left out.
+   * @param isWatched Whether they came from Git's watch of the folder.
    */
-  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean): ReplyEvidence;
+  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean, foundFiles: number,
+    isWatched: boolean): ReplyEvidence;
 
   /**
    * Evidence the module couldn't compare.
@@ -15508,6 +15808,35 @@ export declare class ReplyCheckpoints {
    * @throws {Error} When the module refuses the release, or the signal aborts it.
    */
   public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
+}
+
+/**
+ * Reads a program's output without holding up what else runs in the process, and the end of an ended program's output without waiting for the
+ * output to close, which a program it left behind can keep open.
+ */
+export declare class ProgramOutput {
+  /**
+   * Gives the event loop its turn after each piece of the output: it pauses the stream and lets it go on in the next pass. Call it once for each
+   * pipe a program writes to, after its `data` listener, since the stream flows from then on.
+   * On Windows, Node.js reads a pipe on and on within one pass for as long as each read fills its 64 KB. A program that writes faster than its
+   * output is read would so hold up every timer, reply and stop in the process until it ends. Nothing is lost or reordered: what isn't read
+   * yet waits in the stream and the pipe, and the program with it. There is no fixed wait.
+   * @param stream The pipe of the program's output or error output.
+   * @param readyAsync Resolves once the reader takes more, asked after each piece; at once by default.
+   */
+  public static pace(stream: Readable, readyAsync?: () => Promise<void>): void;
+
+  /**
+   * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
+   * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
+   * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since. Each pass also takes all
+   * that waits in the stream, however small its pieces, so a paced stream has none left.
+   * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
+   * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
+   * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.
+   */
+  public static readRestAsync(stream: Readable): Promise<void>;
 }
 
 /**
@@ -16142,6 +16471,22 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
+/** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
+export interface IPreparedUpdates {
+  /** Whether one is being prepared now. */
+  readonly isUpdating: boolean;
+  /** The number of the last one that is over, for {@link hasRefusedSince}. */
+  readonly lastUpdate: number;
+  /**
+   * Whether one that began to be prepared after another, also one that was given up, refused a program that may be a provider's, so that a reply's
+   * failure is the update's and not its own.
+   * @param update The {@link lastUpdate} read before.
+   * @param kind The kind of the reply's provider.
+   * @param providerId The reply's provider, or null for its kind's own account.
+   */
+  hasRefusedSince(update: number, kind: string, providerId: string | null): boolean;
+}
+
 export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
@@ -16223,10 +16568,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
-   * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
+   * @param entries The entries, as `Resources.formatSustainAllOut` gives them, with their resets' times.
    * @returns A promise that settles once the stopped line is stored.
    */
-  public noteAllOutAsync(entries: string): Promise<void>;
+  public noteAllOutAsync(entries: TimedText): Promise<void>;
 
   /**
    * Whether its launch gate refused the start, so no provider turn ran.
@@ -16301,6 +16646,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
+
+  /**
+   * Whether an update ended the run before it did anything, so its reply is still running in the database and goes back to waiting.
+   */
+  public get hasYielded(): boolean;
+
+  /**
+   * Follows the updates that Noldova Desktop prepares from now on. A failure after one refused the provider's program, and the stop for one, end the
+   * reply as interrupted, or leave it to wait again when it hasn't done anything; a used-up limit and a failure that names an action stay failures.
+   * Any other failure than a refused program's keeps its own reason too.
+   * @param updates The updates being prepared.
+   * @param work The reply's work, which tells whether it can run again.
+   */
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void;
 
   /**
    * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
@@ -16462,11 +16821,24 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public guardLaunch(gate: ILaunchGate): void;
 
   /**
+   * Tells the reply who keeps its run once a helper starts after the run was released, and who hears that a helper's row couldn't be saved.
+   * @param keeper The engine's side.
+   */
+  public keepWith(keeper: IRunKeeper): void;
+
+  /**
    * @inheritdoc
    * @remarks
    * Once the reply has ended, the details of its running sub-agents are stored one at a time, in the order they come, each over the reply as stored.
    */
   public onDetailAsync(detail: TurnDetail): Promise<void>;
+
+  /**
+   * Stores a step of TeamRun's own as `onDetailAsync` stores a provider's, such as a sub-agent's start, end or stop, or a note.
+   * It isn't streamed, so the promise settles only once the step is on the disk.
+   * @param detail The step.
+   */
+  public recordDetailAsync(detail: TurnDetail): Promise<void>;
 
   /**
    * @inheritdoc
@@ -16657,6 +17029,27 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public steer(steer: TurnSteer, isAllowed?: () => boolean): Promise<SteerOutcome>;
 
   /**
+   * Keeps when the model gets a message that waits in the provider's queue.
+   * @param steer The message's steer.
+   * @param read Resolves once the model gets the message.
+   */
+  public onSteerQueued(steer: TurnSteer, read: Promise<void>): void;
+
+  /**
+   * Lets the turn answer a message of the person's that the provider took, once its model has it.
+   * @param steer The message's steer.
+   * @returns A promise that settles once the model has the message, and never for one it doesn't get.
+   */
+  public notePersonsMessageAsync(steer: TurnSteer): Promise<void>;
+
+  /**
+   * Adds the answer to the person's messages the model got since the last one to the reply, as a text.
+   * @param text The answer.
+   * @returns `false`, with nothing added, when no such message waits for an answer or the run has ended.
+   */
+  public answerPersonAsync(text: string): Promise<boolean>;
+
+  /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.
    * @param command The command's tool use id and its move.
    */
@@ -16741,6 +17134,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * `Resources.defaultTurnLimit` by default.
    * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
    * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
+   * @param followReturnAsync Follows the save that returns a queued message taken back while it was going out, until it's on the disk; nobody follows it by default.
    */
   public constructor(
     context: DatabaseContext,
@@ -16767,7 +17161,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
     readIdleCompaction?: () => boolean,
     timer?: ITimer,
     readTurnLimit?: () => number,
-    readMemoryFollowsTeammate?: () => boolean);
+    readMemoryFollowsTeammate?: () => boolean,
+    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -16947,6 +17342,26 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public resumeAgentsAsync(): Promise<void>;
 
   /**
+   * Holds every reply that hasn't started, whoever asked for it, because an update is being prepared and no program can start until it is over. Running
+   * replies go on. A held reply stays pending and is kept in the database, so that the next start answers it once. {@link shutdown} during the update
+   * ends a running reply that has done something as interrupted, and keeps one that hasn't as it keeps a held one.
+   */
+  public prepareUpdate(): void;
+
+  /**
+   * Records that the update being prepared refused to start a program, so that a reply of that provider that fails then waits for the update, or ends
+   * as interrupted by it once it has done something, instead of showing the provider's own words. Any other failure keeps its own reason.
+   * @param kind The kind of the provider whose program it was, or null when it isn't known.
+   * @param providerId The provider whose program it was, or null when it isn't known.
+   */
+  public noteProgramRefused(kind: string | null, providerId: string | null): void;
+
+  /**
+   * Lets everything that waited since {@link prepareUpdate} go, in each chat's usual order, because the update was given up.
+   */
+  public giveUpUpdateAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
@@ -16964,12 +17379,22 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
   public approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
 
   /**
    * @inheritdoc
    */
-  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public takeUnsentBack(params: ChatIdParams): void;
 
   /**
    * @inheritdoc
@@ -16979,7 +17404,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
 
   /**
    * @inheritdoc
@@ -18565,9 +18990,12 @@ export interface IRememberedAppGrants {
   list(): readonly RememberedAppGrant[];
   /**
    * Revokes a remembered grant.
+   * It counts at once and is saved in the background.
    * @returns `false` when the center holds no grant with the id.
    */
   revoke(id: string): boolean;
+  /** Resolves once every revoked grant is saved, or the base has told the person that one couldn't be. */
+  settledAsync(): Promise<void>;
 }
 
 /**
@@ -18608,12 +19036,17 @@ export interface IComputerUseGrantsService {
    */
   listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
   /**
-   * Revokes a grant through the permission center.
+   * Revokes a grant through the permission center, which counts at once, and resolves once that is saved or the base has told the
+   * person that it couldn't be.
    * @throws ServiceException `NotFound` when the id is not a listed grant or the center no longer holds it.
    */
-  revoke(params: ComputerUseGrantIdParams): void;
-  /** Revokes every grant of the deleted chats, for any of their teammates, since a deleted chat's grant reaches nothing. */
-  forget(chatIds: readonly string[]): void;
+  revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  /**
+   * Revokes every grant of the deleted chats, for any of their teammates, since a deleted chat's grant reaches nothing.
+   * The grants count no more once it is called; it resolves once that is saved or the base has told the person that it couldn't be, and
+   * at once when the chats had none.
+   */
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
 }
 
 /**
@@ -18746,8 +19179,8 @@ export declare class ComputerUseGrantsService implements IComputerUseGrantsServi
   public constructor(grants: IRememberedAppGrants, chats: IChatsService, teammates: ITeammatesService,
     descriptions: IAppDescriptions | null, timings: ComputerUseGrantTimings, timer: ITimer);
   public listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
-  public revoke(params: ComputerUseGrantIdParams): void;
-  public forget(chatIds: readonly string[]): void;
+  public revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  public forgetAsync(chatIds: readonly string[]): Promise<void>;
 }
 
 export declare class ReadingPositionsMigration extends SqlMigration {
@@ -19157,6 +19590,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
+export declare class KeptRepliesMigration extends SqlMigration {
+  /** Uses the fixed kept replies migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
@@ -19346,6 +19788,46 @@ export declare class MovedMessages {
   public placeOf(place: number): number;
 }
 
+/**
+ * A text TeamRun writes, with the times that stand in it, so whoever shows it can write them in the person's own format.
+ */
+export declare class TimedText {
+  /**
+   * The text, with its times in 24 hours.
+   */
+  public readonly text: string;
+  /**
+   * The times it holds, in the order they stand.
+   */
+  public readonly times: readonly WrittenTime[];
+  /**
+   * Initializes the text.
+   * @param text The text.
+   * @param times The times it holds; none when absent.
+   */
+  public constructor(text: string, times?: readonly WrittenTime[]);
+  /**
+   * Notes the last time of a text.
+   * @param text The text.
+   * @param words The time's words, whose last place in the text is the time's.
+   * @param at The time, in ISO form.
+   * @returns The text with that one time, or with none when the time can't be read.
+   */
+  public static endingWith(text: string, words: string, at: string): TimedText;
+  /**
+   * Places the text at the end of a longer one.
+   * @param text The longer text, whose last occurrence of this text is this one.
+   * @returns The longer text, with the times at their places in it.
+   */
+  public within(text: string): TimedText;
+  /**
+   * Gives a longer text that starts with this one.
+   * @param text The longer text.
+   * @returns The longer text, with the same times.
+   */
+  public followedBy(text: string): TimedText;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -19410,6 +19892,11 @@ export declare class MessageTable {
    */
   public runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
   /**
+   * Runs an action that only reads as `runInTransactionAsync` does, in an `UnflushedTransaction`: all it can write is a running reply's saved steps
+   * into the reply, so a read never waits for the disk.
+   */
+  public readInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+  /**
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
@@ -19448,8 +19935,10 @@ export declare class MessageTable {
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
    * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * @param message The reply.
+   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
    */
-  public updateOpenAsync(message: Message): Promise<void>;
+  public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
   /**
    * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
@@ -20855,6 +21344,10 @@ export declare class ReplyWork {
    * The turn the provider began on its own that this reply shows, or `null` for a reply to a message.
    */
   public readonly wake: WakeTurn | null;
+  /**
+   * The id of the reply that began the chain of hand-offs this reply belongs to, its own id when it begins one.
+   */
+  public readonly chain: string;
 
   /**
    * Captures the immutable inputs and creates reply cancellation state.
@@ -20964,6 +21457,32 @@ export declare class ReplyWork {
   public sendFrom(origin: ReplyWork): void;
 
   /**
+   * Whether a sender of this reply's work can't be told, as after a restart that couldn't read it, so that the person is asked as for a sender that
+   * may only read.
+   */
+  public get hasUnknownSender(): boolean;
+
+  /**
+   * Whether this reply takes up work that was done before it or read more than its own message, so that it can't simply run again: it continues
+   * another reply, follows a turn its provider began, or read an urgent message.
+   */
+  public get continuesWork(): boolean;
+
+  /**
+   * Whether this reply keeps its place in its chat, because it had started before an update sent it back to waiting.
+   */
+  public get keepsPlace(): boolean;
+
+  /**
+   * Gives this reply the senders it had before a restart.
+   * @param handOffs The hand-offs that had joined it.
+   * @param standsFor The replies and hand-offs it stood in for.
+   * @param sentBy The replies its message was sent by.
+   * @param hasUnknown Whether some of them can't be told.
+   */
+  public takeSenders(handOffs: readonly Message[], standsFor: readonly Message[], sentBy: readonly Message[], hasUnknown: boolean): void;
+
+  /**
    * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
    */
   public get takenIn(): readonly Message[];
@@ -20986,6 +21505,12 @@ export declare class ReplyWork {
    * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
+
+  /**
+   * The same work with its reply pending again and a run of its own, for a reply that an update ended before it did anything.
+   * @returns The work, not started.
+   */
+  public again(): ReplyWork;
 
   /**
    * Marks the reply's turn as started.
@@ -21423,6 +21948,12 @@ export declare class ParticipantContext {
   public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked?: boolean, handOffs?: readonly Message[]): Promise<string>;
 
   /**
+   * Returns what a reply that stopped at a usage limit wrote, in paragraphs and with each message sent into it where it came in, as the
+   * note that asks a continuation to go on from there.
+   */
+  public createContinuedAsync(stopped: Message): Promise<string>;
+
+  /**
    * Returns the first prompt of a new session that a Sustain move starts: the chat before the reply, or before the reply a continuation goes
    * on from, after the teammate's last session reset before the reply, so a reset that lands after the continued reply leaves no earlier history,
    * chosen by `Handover.build` within the target's window, each message with its author, a tool call as one line and a long result
@@ -21489,6 +22020,13 @@ export declare class ParticipantContext {
    * @param transaction The transaction to read in; none by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.

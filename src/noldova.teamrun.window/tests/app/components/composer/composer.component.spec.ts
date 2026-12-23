@@ -51,6 +51,10 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PanelAnsweredParams,
+  PanelName,
+  PanelOutcome,
+  PanelRequestedPayload,
   PersonFlagIdParams,
   PlanUsage,
   PlanUsageParams,
@@ -105,6 +109,7 @@ import { ComposerDefaultService } from "../../../../src/app/services/composer-de
 import { ComposerDraftService } from "../../../../src/app/services/composer-draft.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
+import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
@@ -120,6 +125,7 @@ import { DraftBox } from "../../../fixtures/draft-box.fixture";
 import { DraftCase } from "../../../fixtures/draft-case.fixture";
 import { DraftMixer } from "../../../fixtures/draft-mixer.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FlagAnswerDraftCase } from "../../../fixtures/flag-answer-draft-case.fixture";
@@ -194,6 +200,15 @@ describe("ComposerComponent", () => {
   const summary = (): string | null => picker().getAttribute("aria-label");
   const reason = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
   const holds = (): string | null => Required.of(root().querySelector(".nol-teamrun-composer-card")).getAttribute("data-send-holds");
+  const askPanel = (requestId: string): void =>
+    context.emit(EventName.PanelRequested, new PanelRequestedPayload(requestId, ChatStoreService.of(context).windowId, PanelName.Activity, null, true).toJson());
+  const panelAnswers = (): (readonly [string, PanelOutcome])[] => context.allParametersOf(MethodName.PanelAnswered).map(t => PanelAnsweredParams.fromJson(t))
+    .map(t => [t.requestId, t.outcome] as const);
+  const answerPanels = (): void => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    context.answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null).answer(MethodName.PanelAnswered, () => null);
+    PanelRequests.register(context, ChatStoreService.of(context));
+  };
   const sendButton = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send");
   const rows = (): NodeListOf<HTMLElement> => root().querySelectorAll<HTMLElement>(".nol-teamrun-composer-attachment");
   const previews = (): HTMLImageElement[] => [...root().querySelectorAll<HTMLImageElement>(".nol-teamrun-composer-preview")];
@@ -385,6 +400,7 @@ describe("ComposerComponent", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    PanelRequests.release(context);
     ImageViewerService.release(context);
     PlanUsageStatus.release(context);
     ChatStoreService.release(context);
@@ -5469,6 +5485,128 @@ describe("ComposerComponent", () => {
     expect(context.noticeText()).toBeNull();
   });
 
+  describe("a send that waits for the disk", () => {
+    const stop = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
+    const takenBack = new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent.");
+
+    it.each([
+      { name: "the button", press: (): Promise<void> => click(Required.of(stop())) },
+      { name: "Escape", press: async (): Promise<void> => {
+        box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+        await key("Escape");
+      } }
+    ])("offers Stop once it takes a second, and takes the message back into the box with $name, saying nothing", async ({ press }) => {
+      const clock = new FakeClock(0);
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      const sending = new DeferredResponse();
+      context.answer(MethodName.MessageSend, () => sending.promise).answer(MethodName.ChatCancel, () => {
+        sending.reject(takenBack);
+        return [];
+      });
+      await prepare();
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      clock.advance(Resources.slowSendMilliseconds - 1);
+      await fixture.whenStable();
+      const early = stop();
+      clock.advance(1);
+      await Wait.until(() => expect(stop()?.disabled).toBe(false));
+
+      await press();
+      await Wait.until(() => expect(stop()).toBeNull());
+      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+
+      expect([early, box().value, context.noticeText(), context.count(MethodName.RunningRepliesStop)]).toEqual([null, "ship it", null, 0]);
+      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+    });
+
+    it("sends another chat's message while one waits for the disk, from the other chat's own box", async () => {
+      const waiting = new DeferredResponse();
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? waiting.promise : answered());
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      const first = store.send("ship it", new ComposerSettings("codex", null, null, "a1"), "c1");
+      await render("c2");
+      await ready();
+      await type("and this");
+
+      const during = [store.isActingIn("c1"), store.isActingIn("c2"), store.isBusy(), holds(), sendButton()?.disabled];
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["c1", "c2"]));
+      waiting.resolve(answered());
+
+      expect([during, await first]).toEqual([[true, false, true, "", false], true]);
+    });
+
+    it("sends from a box that moved to another chat while the first chat's message waits, and holds it until its own message went", async () => {
+      const [first, second] = [new DeferredResponse(), new DeferredResponse()];
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? first.promise : second.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect([box().value, box().readOnly]).toEqual(["", false]));
+      await ready();
+      await type("and this");
+      const free = sendButton()?.disabled;
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["c1", "c2"]));
+      first.resolve(answered());
+      await Wait.until(() => expect(ChatStoreService.of(context).isActingIn("c1")).toBe(false));
+      await fixture.whenStable();
+      const held = box().readOnly;
+      second.resolve(answered());
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([free, held, box().value]).toEqual([false, true, ""]);
+    });
+
+    it("asks the chat's own teammate when its box moves to another chat while the message's file is prepared", async () => {
+      const preparation = new DeferredResponse();
+      const team = new TeammateFixture(context);
+      team.members.push(new ChatMember("c2", "bob", "t", null, false));
+      context.answer(MethodName.AttachmentPrepare, () => preparation.promise).answer(MethodName.MessageSend, answered);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1", "alice"));
+      remember(new ComposerSettings("codex", null, null, "a1", "bob"), "c2");
+      await render();
+      await ready();
+      await Wait.until(() => expect(summary()).toContain("Alice"));
+      await type("ship it");
+      await pick([new File(["a"], "mine.txt", { type: "text/plain" })]);
+      await send();
+      await Wait.until(() => expect(context.count(MethodName.AttachmentPrepare)).toBe(1));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect(summary()).toContain("Bob"));
+      preparation.resolve(new MessageAttachment("mine.txt", "text/plain", 1, "D:/data/attachments/prepared/mine.txt").toJson());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text, t.attachments.length])).toEqual([["c1", "alice", "ship it", 1]]);
+    });
+
+    it("offers no Stop for a send that ends within a second", async () => {
+      const clock = new FakeClock(0);
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      context.answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
+      clock.advance(Resources.slowSendMilliseconds);
+      await fixture.whenStable();
+
+      expect(stop()).toBeNull();
+    });
+  });
+
   it("says why a cancel failed and offers Stop again", async () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
       .fail(MethodName.RunningRepliesStop, "Disconnected");
@@ -5771,6 +5909,27 @@ describe("ComposerComponent", () => {
 
       expect([SessionResets.teammatesOf(context), context.count(MethodName.ProviderSignOut), document.querySelector("nol-teamrun-confirm-dialog"), added()])
         .toEqual([[], 0, null, []]);
+    });
+
+    it.each(["Enter", "Save"])("still holds a panel back after a waiting message's edit is saved by %s, since nothing was sent", async way => {
+      await running();
+      await listed(waiting("w1", "first"));
+      let now = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      answerPanels();
+
+      await key("ArrowUp");
+      await type("first, changed");
+      if (way === "Enter")
+        await key("Enter");
+      else
+        await click(present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-save-edit")));
+      await Wait.until(() => expect([edited(), box().value]).toEqual([["w1:first, changed:0"], ""]));
+      askPanel("saved");
+      now += Resources.typingSettleTime;
+      askPanel("settled");
+
+      expect(panelAnswers()).toEqual([["saved", PanelOutcome.Refused], ["settled", PanelOutcome.Done]]);
     });
 
     it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {
@@ -6173,6 +6332,30 @@ describe("ComposerComponent", () => {
       expect([editingNote(), box().value, stored.textOf("c1"), edited()]).toEqual([undefined, "first, changed", "first, changed", []]);
     });
 
+    it("registers a waiting message's edit as unsaved text while its words differ, and releases it when it is emptied, cancelled or saved", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      const started = context.unsavedTexts.size;
+      await type("first, changed");
+      const changed = context.unsavedTexts.size;
+      await type("first");
+      const typedBack = context.unsavedTexts.size;
+      await type("first, changed again");
+      const again = context.unsavedTexts.size;
+      await type("");
+      const emptied = context.unsavedTexts.size;
+      await type("first, changed at last");
+      await escape();
+      const cancelled = context.unsavedTexts.size;
+
+      await key("ArrowUp");
+      await write("first, saved");
+      await fixture.whenStable();
+
+      expect([started, changed, typedBack, again, emptied, cancelled, edited(), context.unsavedTexts.size]).toEqual([0, 1, 0, 1, 0, 0, ["w1:first, saved:0"], 0]);
+    });
+
     it("waits at closing for an edit that is being saved, and keeps its words as the unsent message when that save fails", async () => {
       const stored = new StoredDrafts(context);
       const saving = new DeferredResponse();
@@ -6443,6 +6626,35 @@ describe("ComposerComponent", () => {
     states.push(targets.isTypingInAnyChat());
 
     expect(states).toEqual([false, false, true, false, false]);
+  });
+
+  it("lets a panel open at once after a message is sent, and holds it back for a key pressed after that or text in its box", async () => {
+    let now = 1_000_000;
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    answerPanels();
+    const press = (key: string): boolean => box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    box().focus();
+    press("o");
+    await type("Open the page");
+    askPanel("written");
+
+    press("Enter");
+    await Wait.until(() => expect([sent().map(t => t.text), box().value]).toEqual([["Open the page"], ""]));
+    askPanel("sent");
+    press("a");
+    now += Resources.typingSettleTime - 1;
+    askPanel("pressed after");
+    now += 1;
+    askPanel("settled");
+    await type("And");
+    askPanel("written again");
+
+    expect(panelAnswers()).toEqual([
+      ["written", PanelOutcome.Refused], ["sent", PanelOutcome.Done], ["pressed after", PanelOutcome.Refused], ["settled", PanelOutcome.Done],
+      ["written again", PanelOutcome.Refused]]);
   });
 
   it("opens no picker when a failed reply asks to choose a model while it has no provider", async () => {
@@ -9645,7 +9857,9 @@ describe("ComposerComponent", () => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
     const avatarGap = (): number => space(3);
     const columnSide = (): number => avatarGap() * 2 + AppearanceFixture.measureLook("avatar");
-    const centred = (width: number): number => Math.max(columnSide(), (width - AppearanceFixture.toPixels(Resources.columnWidth)) / 2);
+    const wideFrom = 34;
+    const boxSide = (width: number): number => width < AppearanceFixture.toPixels(wideFrom) ? avatarGap() : columnSide();
+    const centred = (width: number): number => Math.max(boxSide(width), (width - AppearanceFixture.toPixels(Resources.columnWidth)) / 2);
     const usage = (id: string, teammateId: string | null, teammateName: string | null, used: number): Message => new Message(id, "c1", Number(id.slice(1)), MessageAuthor.Provider,
       "m1", MessageStatus.Completed, [], new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
         new ReplyUsage(1, 2, null, new ContextUsage(used, 100, null))), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
@@ -9887,13 +10101,12 @@ describe("ComposerComponent", () => {
       expect(getComputedStyle(field()).borderTopStyle).toBe("none");
     });
 
-    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and folded tight alike", async () => {
+    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and narrow alike", async () => {
       await prepare();
       await render();
       fixture.componentRef.setInput("inPanel", true);
       await fixture.whenStable();
       await ready();
-      const tight = (): boolean => part("form").classList.contains("nol-teamrun-composer-tight");
       const expectInsets = (): void => {
         const form = box(part("form"));
         const frame = box(card());
@@ -9904,10 +10117,8 @@ describe("ComposerComponent", () => {
       };
 
       root().style.width = "40rem";
-      await Wait.until(() => expect(tight()).toBe(false));
       expectInsets();
       root().style.width = "13.75rem";
-      await Wait.until(() => expect(tight()).toBe(true));
       expectInsets();
     });
 
@@ -10149,7 +10360,7 @@ describe("ComposerComponent", () => {
 
     describe("narrowed down to a chat's 13.75rem minimum", () => {
       const levelOf = (): number => [part(".nol-teamrun-composer-provider").classList.contains("nol-teamrun-composer-folded"),
-        part("form").classList.contains("nol-teamrun-composer-tight"), picker().classList.contains("nol-teamrun-composer-folded"),
+        picker().classList.contains("nol-teamrun-composer-folded"),
         part("[role='meter']").classList.contains("nol-teamrun-context-text-only"), access().classList.contains("nol-teamrun-composer-folded"),
         part(".nol-teamrun-composer-context").classList.contains("nol-teamrun-composer-folded"), access().classList.contains("nol-teamrun-composer-in-menu")]
         .filter(Boolean).length;
@@ -10197,14 +10408,15 @@ describe("ComposerComponent", () => {
         const pickerShort = box(picker()).width - box(part(".nol-teamrun-composer-label", picker())).width + box(part(".nol-teamrun-composer-short", picker())).width;
         const chrome = box(card()).width - box(bar).width;
         const held = ends + box(access()).width + box(picker()).width + box(gauge).width + space(1) * 5 + chrome;
-        const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome + avatarGap() * 2;
+        const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome;
         const figure = box(part(".nol-teamrun-context-text", gauge)).width + space(1);
         const glyphAlone = short - accessMinimum + AppearanceFixture.measureLook("icon") + edges(access());
         const shortLabel = box(part(".nol-teamrun-composer-short", picker())).width;
         const shortest = Math.min(pickerShort,
           pickerShort - shortLabel + ComposerBar.shortestName * Number.parseFloat(getComputedStyle(part(".nol-teamrun-composer-summary", picker())).fontSize));
-        const rem = (pixels: number): number => pixels / AppearanceFixture.toPixels(1);
-        return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1) + columnSide() * 2), rem(held + columnSide() * 2), rem(held + avatarGap() * 2),
+        const stepsAside = AppearanceFixture.toPixels(1 / 8);
+        const rem = (card: number): number => (card + boxSide(card + avatarGap() * 2 + stepsAside) * 2) / AppearanceFixture.toPixels(1);
+        return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1)), rem(held),
           rem(short + box(gauge).width), rem(short + figure), rem(glyphAlone + figure), rem(glyphAlone - pickerShort + shortest - space(1))];
       };
 
@@ -10247,6 +10459,25 @@ describe("ComposerComponent", () => {
           .toEqual([[ComposerBar.lineHidden, true, true], [true, true, true, true], [true, true, true, true], [true, true]]);
       });
 
+      it("shows the permissions' whole label where the bar only just fits", async ({ signal }) => {
+        await open();
+        await resize(64, signal);
+        const label = (): number => box(part(".nol-teamrun-composer-label", access())).width;
+        const whole = label();
+        const step = 1 / 512;
+        const need = Required.of(unfoldedNeeds()[ComposerBar.unfolded]);
+        let width = need - step * 32;
+        await resize(width, signal);
+        const below = levelOf();
+        while (levelOf() !== ComposerBar.unfolded && width < need + step * 32) {
+          width += step;
+          await resize(width, signal);
+        }
+
+        expect([below, levelOf()]).toEqual([ComposerBar.lineHidden, ComposerBar.unfolded]);
+        expect(label()).toBeGreaterThanOrEqual(whole - 0.02);
+      });
+
       it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow, and still unfolds once the full label fits", async ({ signal }) => {
         await open();
         await resize(64, signal);
@@ -10255,9 +10486,9 @@ describe("ComposerComponent", () => {
         const label = part(".nol-teamrun-composer-label", picker());
         const folded = [levelOf(), label.scrollWidth > label.clientWidth, box(label).right <= box(picker()).right + 0.5, root().scrollWidth <= root().clientWidth];
 
-        await resize(Required.of(points[ComposerBar.tight]) + 1 / 16, signal);
+        await resize(Required.of(points[ComposerBar.lineHidden]) + 1 / 16, signal);
 
-        expect([folded, levelOf()]).toEqual([[ComposerBar.buttonShort, true, true, true], ComposerBar.tight]);
+        expect([folded, levelOf()]).toEqual([[ComposerBar.buttonShort, true, true, true], ComposerBar.lineHidden]);
       });
 
       it("keeps a folded provider line's hidden text inside the card, so a long line gives the chat no sideways overflow, and still unfolds once it fits", async ({ signal }) => {
@@ -10292,14 +10523,15 @@ describe("ComposerComponent", () => {
             new WidthBand("the middle third of the widths", 1),
             new WidthBand("the narrowest third of the widths", 2)
           ])("over $widths", ({ band }) => {
-            it("folds the line, the inset, the picker, the gauge's track, the permissions' label, the gauge and the permissions, never overflowing",
+            it("folds the line, the picker, the gauge's track, the permissions' label, the gauge and the permissions, never overflowing",
               async ({ signal }) => {
               const bands = 3;
               await open(100, mode, planFirst);
               await resize(64, signal);
               const points = unfoldedNeeds();
               const folds = points.filter(t => t > 13.75).length;
-              const widest = Math.ceil(Required.of(points[0]) * 4) / 4 + 0.25;
+              const everFolded = wideFrom + (columnSide() - avatarGap()) * 2 / AppearanceFixture.toPixels(1);
+              const widest = Math.ceil(Math.max(Required.of(points[0]), everFolded) * 4) / 4 + 0.25;
               const count = (widest - 13.75) / 0.25 + 1;
               const first = Math.floor(count * band / bands);
               const end = Math.floor(count * (band + 1) / bands);
@@ -10308,10 +10540,12 @@ describe("ComposerComponent", () => {
                 await resize(point - 1 / 16, signal);
               await resize(before, signal);
               const levels: number[] = [levelOf()];
+              const widths: number[] = [before];
               for (let width = widest - first * 0.25; width > widest - end * 0.25; width -= 0.25) {
                 await resize(width, signal);
                 const level = levelOf();
                 levels.push(level);
+                widths.push(width);
                 const bar = part(".nol-teamrun-composer-bar");
                 const shown = [...bar.children].filter(t => !t.classList.contains("nol-teamrun-composer-space") && getComputedStyle(t).display !== "none"
                   && getComputedStyle(t).visibility === "visible");
@@ -10328,11 +10562,11 @@ describe("ComposerComponent", () => {
                   inside(part(".nol-teamrun-composer-glyph", picker()), picker()),
                   Object.isNull(risky()) !== warned]).toEqual([width, true, true, true, true, true, true, true, true, true]);
                 AppearanceFixture.expectPixels(box(Required.of(sendButton())).right, box(bar).right);
-                AppearanceFixture.expectPixels(box(card()).left - box(part("form")).left,
-                  level >= ComposerBar.tight ? avatarGap() : centred(box(part("form")).width));
+                AppearanceFixture.expectPixels(box(card()).left - box(part("form")).left, centred(box(part("form")).width));
               }
               const steps = levels.slice(1).map((t, index) => t - Required.of(levels[index]));
-              expect([levels, steps.every(t => t === 0 || t === 1)]).toEqual([levels, true]);
+              const isWidened = (index: number): boolean => Required.of(widths[index]) >= wideFrom && Required.of(widths[index + 1]) < wideFrom;
+              expect([levels, steps.every((t, index) => isWidened(index) ? t <= 0 : t === 0 || t === 1)]).toEqual([levels, true]);
               expect([band === 0 ? levels[1] : ComposerBar.unfolded, band === bands - 1 ? levels.at(-1) : folds]).toEqual([ComposerBar.unfolded, folds]);
             });
           });

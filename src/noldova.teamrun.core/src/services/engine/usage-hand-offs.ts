@@ -77,7 +77,7 @@ export class UsageHandOffs {
       if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync(candidate.providerId))
         && !await this.isOutAsync(candidate, reply.chatId, outside))
         candidates.push(candidate);
-    if (item.run.isCancelled) {
+    if (item.run.isStoppedByPerson) {
       await this.cancelPendingAsync(item);
       return true;
     }
@@ -112,9 +112,8 @@ export class UsageHandOffs {
     if (!Object.isNull(next)) {
       next.standIn(item);
       work.splice(index + 1, 0, next);
-      this.state.runs.set(next.message.id, next.run);
-      if (item.run.isCancelled)
-        next.run.cancel();
+      this.state.follow(next);
+      item.run.passStopTo(next.run);
     }
     this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
     if (!Object.isNull(next))

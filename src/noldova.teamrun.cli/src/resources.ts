@@ -9,8 +9,8 @@
 import type { JsonObject } from "@noldova/context.json";
 import {
   type Approval, type ChatMemberSettings, type ChatReplySettings, type ContentClip, type ContentRange, type Chat,
-  type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
+  type ChatRewindResult, type ChatSearchHit, type ChatStoppedReply, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender,
+  type MessageSendResult, MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
   ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -25,6 +25,10 @@ export class Resources {
   public static readonly wordSeparator: string = " ";
   public static readonly listSeparator: string = ", ";
   public static readonly emptyList: string = "(none)";
+  public static readonly anySpacePattern: RegExp = /\s/gu;
+  public static readonly messageTime: Intl.DateTimeFormat = new Intl.DateTimeFormat("en-US", {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
+  });
 
   public static readonly projectsCommand: string = "teamrun.listProjects";
   public static readonly chatsCommand: string = "teamrun.listChats";
@@ -33,6 +37,8 @@ export class Resources {
   public static readonly deleteChatCommand: string = "teamrun.deleteChat";
   public static readonly waitingStatus: string = "Waiting for a reply";
   public static readonly unreadStatus: string = "Not read";
+  public static readonly continuedStatus: string = "continued";
+  public static readonly paragraphSeparator: string = "\n\n";
   public static readonly followingLimit: number = 50;
   public static readonly messagesCommand: string = "teamrun.listMessages";
   public static readonly sendCommand: string = "teamrun.send";
@@ -95,7 +101,9 @@ export class Resources {
   public static readonly promptValue: string = "prompt";
 
   public static readonly notFoundCode: string = "NotFound";
-  public static readonly noWorkingReply: string = "The chat has no working reply.";
+  public static readonly nothingWorking: string = "No reply or helper was working in the chat.";
+  public static readonly nothingStopped: string = "Nothing was stopped: what worked had already ended or was being stopped.";
+  public static readonly andSeparator: string = " and ";
   public static readonly inputArgument: string = "-";
   public static readonly homePattern: RegExp = /^~(?=$|[\\/])/u;
   public static readonly byteOrderMarkPattern: RegExp = /^\uFEFF/;
@@ -307,8 +315,22 @@ export class Resources {
     return `${text}${Resources.lineSeparator}The live check's chat ${chatId} stays; delete-chat ${chatId} removes it.`;
   }
 
-  public static formatMessage(message: Message, status: string, author: string, text: string): string {
-    return `#${message.sequence} ${author} (${status}): ${text}`;
+  public static formatMessage(message: Message, status: string, author: string, period: string, text: string): string {
+    return `#${message.sequence} ${author} (${status}), ${period}: ${text}`;
+  }
+
+  public static formatSteeredStatus(status: string, into: number | null): string {
+    return `${status}, came in during ${Object.isNull(into) ? "an earlier reply" : `#${into}`}`;
+  }
+
+  public static formatSteerElsewhere(sequence: number): string {
+    return `[#${sequence} came in here, during this reply]`;
+  }
+
+  public static formatPeriod(start: string, end: string | null): string {
+    const from = new Date(start);
+    const text = Resources.messageTime.formatRange(from, Object.isNull(end) ? from : new Date(end));
+    return text.replace(Resources.anySpacePattern, Resources.wordSeparator);
   }
 
   public static formatReplyHeader(author: string): string {
@@ -387,8 +409,18 @@ export class Resources {
     return [sent, ...notes].join(Resources.lineSeparator);
   }
 
-  public static formatStopped(replies: readonly Message[]): string {
-    return `Stopped ${Resources.formatIds(replies.map(t => t.id))}.`;
+  public static formatStopped(replies: readonly ChatStoppedReply[]): string {
+    const cancelled = replies.filter(t => !t.helpersOnly).map(t => t.reply);
+    const helped = replies.filter(t => t.helpersOnly).map(t => t.reply);
+    const parts = [
+      ...cancelled.length === 0 ? [] : [Resources.formatReplies(cancelled)],
+      ...helped.length === 0 ? [] : [`the helpers of ${Resources.formatReplies(helped)}`]
+    ];
+    return `Stopped ${parts.join(Resources.andSeparator)}.`;
+  }
+
+  private static formatReplies(replies: readonly Message[]): string {
+    return `the ${replies.length === 1 ? "reply" : "replies"} ${Resources.formatIds(replies.map(t => t.id))}`;
   }
 
   public static formatApproval(approval: Approval): string {

@@ -12,25 +12,8 @@ import { expect } from "playwright/test";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
-import { type TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
-
-class Teammates {
-  public static readonly WIDTH: number = 1280;
-  public static readonly HEIGHT: number = 800;
-  public static readonly TALL: number = 1000;
-
-  public static async sizeAsync(app: TeamRunApp, height: number): Promise<void> {
-    if (Object.isNull(DocsShot.folder))
-      return;
-    await app.electronApp.evaluate(({ BrowserWindow }, wanted) => {
-      for (const shown of BrowserWindow.getAllWindows())
-        shown.setContentSize(wanted.width, wanted.height);
-    }, { width: Teammates.WIDTH, height });
-    await expect.poll(() => app.page.evaluate(() => innerHeight),
-      { message: `the window ${height}px tall, which needs a screen at least twice that, as README's docs shots command gives`, timeout: 30_000 })
-      .toBe(height);
-  }
-}
+import { DocsWindow } from "../fixtures/docs-window.ts";
+import { test } from "../fixtures/teamrun-app.fixture.ts";
 
 test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, its Model list, a custom context window, a chat's own mode and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
@@ -45,7 +28,7 @@ test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer,
   await expect(teammates.getByText(DocsTeam.TESTER, { exact: true })).toBeVisible({ timeout: 60_000 });
   await DocsShot.takeAsync(page, "teammates-tab", teammates);
 
-  await Teammates.sizeAsync(app, Teammates.TALL);
+  await DocsWindow.sizeAsync(app, DocsWindow.TALL);
   await teammates.getByRole("button", { name: `Edit ${DocsTeam.REVIEWER}`, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(DocsTeam.REVIEWER);
@@ -86,7 +69,7 @@ test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer,
   await models.getByRole("option", { name: "GPT-5.5-Mini", exact: true }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await Teammates.sizeAsync(app, Teammates.HEIGHT);
+  await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT);
 
   await DocsTeam.openAsync(page, DocsTeam.CHAT);
   await composer.fill(`@${DocsTeam.REVIEWER} Look over the last change.`);

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { windowPart } from "@noldova/browser.window";
 import browserPackage from "@noldova/browser.window/package.json";
 import {
@@ -126,6 +126,23 @@ describe("PanelRequests", () => {
       { name: Resources.conversationDocumentName, instance: "c9" }
     ]);
     expect(answers()).toEqual(["r1", "r2", "r3", "r4"].map(t => [t, windowOf(), PanelOutcome.Done]));
+  });
+
+  it("lets go of the messages of the chat whose tab it closes, of which its window hears no close", async () => {
+    PanelRequests.release(context);
+    ChatStoreService.release(context);
+    context = SampleData.createContext().answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null)
+      .answer(MethodName.PanelAnswered, () => null);
+    store = ChatStoreService.of(context);
+    PanelRequests.register(context, store);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await store.conversationInView("c1");
+    expect(store.isHistoryLoaded("c1")).toBe(true);
+
+    request(PanelName.Chat, "c1", false);
+
+    expect(context.closedDocuments.map(t => t.instance)).toEqual(["c1"]);
+    expect(store.historyOf("c1")).toBeNull();
   });
 
   it("shows each view without instances for an open and hides the dock that holds it for a close, opening and closing no document", () => {
@@ -255,26 +272,85 @@ describe("PanelRequests", () => {
 
     expect(context.ranCommands).toEqual([
       { name: "browser.openPage", commandArguments: { profileKey: "p1", instance: "c1" } },
-      { name: "browser.openPage", commandArguments: { profileKey: "teamrun-chats", instance: "c9" } }
+      { name: "browser.openPage", commandArguments: { profileKey: "teamrun-chats", instance: "c9" } },
+      { name: "browser.closePage", commandArguments: { profileKey: "teamrun-chats", instance: "c9" } }
     ]);
-    expect(context.closedDocuments).toEqual([{ name: "browser.page", instance: "c9" }]);
+    expect(context.closedDocuments).toEqual([]);
     expect(context.openedDocuments).toEqual([]);
     expect([...answers()].sort((a, b) => a[0].localeCompare(b[0]))).toEqual(["r1", "r2", "r3"].map(t => [t, windowOf(), PanelOutcome.Done]));
   });
 
-  it("opens a chat's page with arguments the Browser's own command takes, for a chat in a project and one outside projects", async () => {
+  it("opens and closes a moved chat's page in the workspace that page was opened in, and tries no other workspace when it fails for another reason", async () => {
+    const chat = SampleData.conversation.withProjectId("p2", SampleData.timestamp).withProjectId("p3", SampleData.timestamp);
+    vi.spyOn(store, "conversation").mockReturnValue(chat);
+    const elsewhere = new Error("The page c1 is open on another workspace.");
+    elsewhere.name = Resources.browserOtherWorkspaceError;
+    const asked: JsonValue[] = [];
+    let failure = elsewhere;
+    let workspace = "p1";
+    vi.spyOn(context, "runCommandAsync").mockImplementation((name, commandArguments) => {
+      const profileKey = JsonReader.fromValue(commandArguments).readString("profileKey");
+      asked.push([name, profileKey]);
+      return profileKey === workspace ? Promise.resolve(null) : Promise.reject(failure);
+    });
+
+    request(PanelName.Page, chat.id, true, "r1");
+    await Wait.until(() => expect(answers()).toHaveLength(1));
+    request(PanelName.Page, chat.id, false, "r2");
+    await Wait.until(() => expect(answers()).toHaveLength(2));
+    workspace = "p9";
+    request(PanelName.Page, chat.id, true, "r3");
+    await Wait.until(() => expect(answers()).toHaveLength(3));
+    failure = new Error("No Browser module.");
+    request(PanelName.Page, chat.id, true, "r4");
+    await Wait.until(() => expect(answers()).toHaveLength(4));
+
+    expect(asked).toEqual([...["browser.openPage", "browser.closePage", "browser.openPage"].flatMap(t => ["p3", "p2", "p1"].map(u => [t, u])), ["browser.openPage", "p3"]]);
+    expect(answers().map(t => t[2])).toEqual([PanelOutcome.Done, PanelOutcome.Done, PanelOutcome.Failed, PanelOutcome.Failed]);
+  });
+
+  it("opens again and closes the page a chat had open in the Browser itself before it moved into a project and on to another one", async () => {
+    const id = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    let chat = new Chat(id, null, "First", SampleData.timestamp, SampleData.timestamp);
+    vi.spyOn(store, "conversation").mockImplementation(() => chat);
+    const browser = new BrowserPartContext();
+    vi.spyOn(browser, "requestAsync").mockImplementation(method => method === "browser.claimPage"
+      ? Promise.resolve({ isClaimed: true, isHere: false, record: null, agentName: null }) : Promise.reject(new Error("No answer.")));
+    vi.spyOn(browser, "listOpenDocumentsAsync").mockResolvedValue([id]);
+    await windowPart.activateAsync(browser);
+    vi.spyOn(context, "runCommandAsync").mockImplementation((name, commandArguments) =>
+      browser.commands.find(t => t.name === name)?.runAsync(commandArguments ?? null) ?? Promise.reject(new Error(`No command ${name}.`)));
+
+    request(PanelName.Page, id, true, "r1");
+    await Wait.until(() => expect(answers()).toHaveLength(1));
+    chat = chat.withProjectId("0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", SampleData.timestamp).withProjectId("0199a1b2-c3d4-7e5f-8a9b-2c1d2e3f4a5b", SampleData.timestamp);
+    request(PanelName.Page, id, true, "r2");
+    await Wait.until(() => expect(answers()).toHaveLength(2));
+    request(PanelName.Page, id, false, "r3");
+    await Wait.until(() => expect(answers()).toHaveLength(3));
+
+    expect(answers().map(t => t[2])).toEqual([PanelOutcome.Done, PanelOutcome.Done, PanelOutcome.Done]);
+    expect(browser.openedDocuments.map(t => t.instance)).toEqual([id, id]);
+    expect(browser.closedDocuments.map(t => t.instance)).toEqual([id]);
+    await windowPart.deactivateAsync();
+  });
+
+  it("opens and closes a chat's page with arguments the Browser's own commands take, for a chat in a project and one outside projects", async () => {
     const inProject = new Chat("0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", "First", SampleData.timestamp,
       SampleData.timestamp);
     vi.spyOn(store, "conversation").mockImplementation(t => t === inProject.id ? inProject : null);
     const browser = new BrowserPartContext();
     await windowPart.activateAsync(browser);
-    const openPage = browser.commands.find(t => t.name === "browser.openPage");
+    const isTaken = (name: string, commandArguments: JsonValue): boolean => browser.commands.some(t => t.name === name && t.isApplicable(commandArguments));
 
     request(PanelName.Page, inProject.id, true, "r1");
     request(PanelName.Page, "0199a1b2-c3d4-7e5f-8a9b-2c1d2e3f4a5b", true, "r2");
-    await Wait.until(() => expect(answers()).toHaveLength(2));
+    request(PanelName.Page, inProject.id, false, "r3");
+    request(PanelName.Page, "0199a1b2-c3d4-7e5f-8a9b-2c1d2e3f4a5b", false, "r4");
+    await Wait.until(() => expect(answers()).toHaveLength(4));
 
-    expect(context.ranCommands.map(t => openPage?.isApplicable(t.commandArguments ?? null))).toEqual([true, true]);
+    expect(context.ranCommands.map(t => [t.name, isTaken(t.name, t.commandArguments ?? null)]))
+      .toEqual(["browser.openPage", "browser.openPage", "browser.closePage", "browser.closePage"].map(t => [t, true]));
     expect(browser.inAppBrowsers).toHaveLength(1);
     await windowPart.deactivateAsync();
   });

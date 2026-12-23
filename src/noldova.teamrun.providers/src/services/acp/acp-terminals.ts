@@ -20,6 +20,7 @@ import type { IAcpTerminalExit } from "../../interfaces/i-acp-terminal-exit.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import { AcpTerminalLaunch } from "../../models/acp-terminal-launch.js";
+import { LeftProcess } from "../../models/left-process.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
 import { TailOutput } from "../../models/tail-output.js";
@@ -40,6 +41,7 @@ export class AcpTerminals {
   private readonly tree: IProcessTree;
   private readonly platform: string;
   private readonly terminals: Map<string, IAcpTerminal> = new Map();
+  private left: readonly LeftProcess[] = [];
   private sessionId: string | null = null;
   private settle: (() => void) | null = null;
   private fail: ((error: unknown) => void) | null = null;
@@ -66,6 +68,11 @@ export class AcpTerminals {
 
   public handles(method: string): boolean {
     return Resources.acpTerminalMethods.includes(method);
+  }
+
+  public adoptLeft(earlier: AcpTerminals): void {
+    this.left = [...earlier.left, ...this.left];
+    earlier.left = [];
   }
 
   public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void,
@@ -106,10 +113,11 @@ export class AcpTerminals {
   }
 
   public async stopAll(): Promise<void> {
-    await Promise.all([...this.terminals.values()].map(t => this.kill(t).catch(() => undefined)));
+    await Promise.all([this.endLeft(), ...[...this.terminals.values()].map(t => this.kill(t).catch(() => undefined))]);
   }
 
   public endAll(): void {
+    void this.endLeft();
     for (const terminal of this.terminals.values())
       void this.kill(terminal).catch(() => undefined);
   }
@@ -179,6 +187,8 @@ export class AcpTerminals {
     started.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
       const exit = { exitCode: Object.isNull(terminal.startedBy) ? null : code, signal };
       terminal.exit = exit;
+      if (started.isOutputHeld && !Object.isUndefined(started.pid) && !Object.isNull(started.endedAt))
+        this.left = [...this.left, new LeftProcess(started.pid, launched, started.endedAt)];
       exited.resolve(exit);
       this.ended(terminalId, terminal, exit.exitCode);
     });
@@ -219,6 +229,12 @@ export class AcpTerminals {
     this.enqueue(work).then(() => this.settle?.(), (error: unknown) => this.fail?.(error));
   }
 
+  private async endLeft(): Promise<void> {
+    const left = this.left;
+    this.left = [];
+    await Promise.all(left.map(t => this.tree.endLeftovers(t.processId, t.launched, t.exited).catch(() => undefined)));
+  }
+
   private async kill(terminal: IAcpTerminal): Promise<void> {
     if (!Object.isNull(terminal.exit))
       return;
@@ -227,7 +243,7 @@ export class AcpTerminals {
     const startedBy = terminal.startedBy;
     if (Object.isUndefined(processId) || Object.isNull(startedBy) || !await this.tree.endOwnTree(processId, startedBy)) {
       if (!Object.isUndefined(processId))
-        await this.tree.endLeftovers(processId, terminal.launched, this.timer.now());
+        await this.tree.endLeftovers(processId, terminal.launched, terminal.process.endedAt ?? this.timer.now());
       await terminal.process.stopAsync();
     }
     await this.exitedAsync(terminal.process);

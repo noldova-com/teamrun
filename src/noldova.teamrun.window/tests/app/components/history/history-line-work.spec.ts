@@ -398,14 +398,14 @@ describe("HistoryComponent with the work of replies to other chats on their line
   it.each([
     ...[0, 1].flatMap(cut => [
       new EarlierPageCase(`running, right after its start, cut ${cut}`, false, cut, String.empty, MessageStatus.Running,
-        running(["2 commands · 12:03 PM"]), running([...started, "2 commands · 12:03 PM"], true)),
+        running(["1 task finished · 12:03 PM"]), running([...started, "1 task finished · 12:03 PM"], true)),
       new EarlierPageCase(`ended, right after its start, cut ${cut}`, false, cut, "Passed.", MessageStatus.Completed,
         ended([passed]), ended([...started, "no name | no time | Passed."], true))
     ]),
     new EarlierPageCase("running, after another group, cut 0", true, 0, String.empty, MessageStatus.Running,
-      running(["3 commands · 12:02–12:03 PM"]), running([...started, working], true)),
+      running(["1 task finished · 12:02–12:03 PM"]), running([...started, working], true)),
     new EarlierPageCase("running, after another group, cut 1", true, 1, String.empty, MessageStatus.Running,
-      running(["2 commands · 12:03 PM"]), running([...started, working], true)),
+      running(["1 task finished · 12:03 PM"]), running([...started, working], true)),
     new EarlierPageCase("ended, after another group, cut 0", true, 0, "Passed.", MessageStatus.Completed,
       ended(["Worked for 1s · 12:02 PM", passed]), ended([...started, worked, passed], true)),
     new EarlierPageCase("ended, after another group, cut 1", true, 1, "Passed.", MessageStatus.Completed,
@@ -529,6 +529,21 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
     expect([answerAt < viewport.bottom, head().top >= viewport.top - 1, answer.top < viewport.bottom]).toEqual([isAnswerShown, true, true]);
     expect(Math.abs(isAnswerShown ? answer.top - answerAt : head().top - pressedAt)).toBeLessThan(1);
+  });
+
+  it("keeps the time beside shortened names when both fit on a wide working line", async () => {
+    feed.view.element().style.width = "76rem";
+    feed.from("Bartholomew Featherstonehaugh", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
+      .from("Alexandria of the second team", "Second.", 2).replyWith(at(LineSteps.ran, 2), 2)
+      .from("Maximilian Montgomery-Wolfe", "Third.", 3).replyWith(at(LineSteps.ran, 3), 3, MessageStatus.Running);
+    await feed.openAsync();
+
+    const label = Required.of(feed.all(".work-head .sent-toggle")[0]).getBoundingClientRect();
+    const time = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
+    expect(feed.all(".work-names")[0]?.textContent).toContain("…");
+    expect(time.height).toBeGreaterThan(0);
+    expect(time.top).toBeLessThan(label.bottom);
+    expect(time.left).toBeGreaterThanOrEqual(label.right);
   });
 
   describe.each([12, 13, 18])("with Message text size %d", size => {

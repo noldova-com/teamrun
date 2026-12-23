@@ -16,6 +16,7 @@ import "@noldova/context.core";
 import { GitCheckException } from "../../exceptions/git-check.exception.js";
 import { IgnoredPaths } from "../../models/ignored-paths.js";
 import { Resources } from "../../resources.js";
+import { ProgramOutput } from "../programs/program-output.js";
 
 export class GitIgnores {
   public async hasHistoryBeforeAsync(folder: string, since: number, signal: AbortSignal): Promise<boolean> {
@@ -201,9 +202,10 @@ export class GitIgnores {
       child.stdout.on(Resources.dataEvent, (text: string) => {
         output += text;
       });
+      ProgramOutput.pace(child.stdout);
       child.stdin.on(Resources.errorEvent, stop);
       child.once(Resources.errorEvent, settle);
-      child.once(Resources.closeEvent, settle);
+      child.once(Resources.exitEvent, (code: number | null) => void ProgramOutput.readRestAsync(child.stdout).then(() => settle(code)));
       child.stdin.end(input);
       signal?.addEventListener(Resources.abortEvent, stop, { once: true });
     });
