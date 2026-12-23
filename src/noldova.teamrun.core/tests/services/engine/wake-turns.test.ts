@@ -92,7 +92,7 @@ export class WakeTurnsTests {
     Assert.isNotNull(reply);
     Assert.isNotNull(listener);
 
-    const wake = await listener.onWakeAsync(new TurnWake(taskId, command, false, null, false, false, [taskId], false, isSubAgent));
+    const wake = await listener.onWakeAsync(new TurnWake(taskId, command, false, null, false, false, [taskId], false, isSubAgent ? [taskId] : []));
     Assert.isNotNull(wake);
     wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", "fake-small", null, null), null));
     await host.engine.waitForIdle();

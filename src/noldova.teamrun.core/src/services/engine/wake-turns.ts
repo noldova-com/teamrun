@@ -351,11 +351,12 @@ export class WakeTurns {
       const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         for (const taskId of taskIds) {
-          const kept = new ChatWake(Guid.createVersion7().toString(), wake.isSubAgent ? ChatWakeKind.SubAgent : ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
+          const isSubAgent = wake.endedSubAgentIds.includes(taskId);
+          const kept = new ChatWake(Guid.createVersion7().toString(), isSubAgent ? ChatWakeKind.SubAgent : ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
           await this.wakes.addAsync(kept, transaction);
           await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits, ending), step.hop, step.turns,
-            ChatWakes.taskViewOf(wake.isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
+            ChatWakes.taskViewOf(isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
         }
       });
       await this.sendWakesAsync(source.chatId);

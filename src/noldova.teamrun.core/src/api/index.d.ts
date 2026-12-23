@@ -7858,8 +7858,10 @@ export declare class Resources {
   /**
    * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
    * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * A sub-agent's note says that a sub-agent ended without naming a task.
    * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
+   * @param isSubAgent Whether the turn started because a sub-agent ended.
    */
   public static formatWakeNote(description: string | null, command: string | null, isSubAgent?: boolean): string;
 
@@ -11848,12 +11850,16 @@ export declare class TurnWake {
    */
   public readonly followsStop: boolean;
   /**
-   * Whether the provider started this turn because a sub-agent ended.
+   * The IDs in endedTaskIds that belong to sub-agents.
+   */
+  public readonly endedSubAgentIds: readonly string[];
+  /**
+   * Whether only sub-agents ended to start this turn.
    */
   public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, isSubAgent?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[]);
   /**
    * Starts a turn for a provider sub-agent that ended.
    */
