@@ -93,6 +93,8 @@ Previous and next recent chat move through your five most recent chats, and stop
 ### Help
 
 - **TeamRun documentation:** opens this documentation in your browser.
+  On Windows and Linux it's second, below **Check for updates**.
+  On macOS it's first, since **Check for updates** is in the TeamRun menu.
 
 ### Commands without a menu
 
