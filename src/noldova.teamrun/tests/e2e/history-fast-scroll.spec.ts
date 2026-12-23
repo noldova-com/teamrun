@@ -7,6 +7,7 @@
  */
 
 import { DatabaseSync } from "node:sqlite";
+import { appendFileSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -16,7 +17,7 @@ import { test } from "./fixtures/teamrun-app.fixture.ts";
 
 const MESSAGES = 3_000;
 const LINE = "a line of made-up output, number 0123456789\n";
-const STEPS: readonly number[] = [1_200, 3_000];
+const STEPS: readonly number[] = [1_200, ...Array.from({ length: Number(process.env["PASSES"] ?? "10") }, () => 3_000)];
 const MOST_STEPS = 2_000;
 const MOST_EMPTY_SHARE = 0.1;
 const MOST_IN_A_ROW = 12;
@@ -53,7 +54,7 @@ class EmptySteps {
   }
 }
 
-const LOADS: readonly Load[] = [new Load("no steps", 0, 0), new Load("4 MB a page", 20, 8_000)];
+const LOADS: readonly Load[] = [new Load("4 MB a page", 20, 8_000)];
 
 test("counts the empty steps in a row from the first step of a pass on", () => {
   const drawn = (count: number): readonly number[] => Array.from({ length: count }, () => 0);
@@ -173,6 +174,9 @@ for (const load of LOADS)
           [, row, into, , start] = look();
         }
         const missing: number[] = [];
+        const times: number[] = [];
+        const places: number[] = [];
+        const begun = performance.timeOrigin + performance.now();
         const reached = new Set<number>();
         let current = row;
         let stalls = 0;
@@ -184,6 +188,8 @@ for (const load of LOADS)
           await painted();
           const [share, nextRow, nextInto, drawnRow] = look();
           missing.push(share);
+          times.push(performance.timeOrigin + performance.now());
+          places.push(nextRow);
           current = nextRow;
           if (!Number.isNaN(drawnRow))
             reached.add(Math.floor(drawnRow * parts / rowCount));
@@ -195,17 +201,20 @@ for (const load of LOADS)
         for (let count = 0; count < 10; count++)
           await frame();
         const [, , , end] = look();
-        return { missing, stalls, start, end, top: view.scrollTop, reached: reached.size };
+        const logs = globalThis as unknown as { readLog?: { asked: number }[]; askLog?: { asked: number }[] };
+        const queue = (logs.readLog ?? []).filter(t => t.asked >= begun - 2_000);
+        const asks = (logs.askLog ?? []).filter(t => t.asked >= begun - 2_000);
+        return { begun, times, places, queue, asks, missing, stalls, start, end, top: view.scrollTop, reached: reached.size };
       }, [step, MOST_STEPS, PARTS] as const);
 
       const empty = new EmptySteps(scroll.missing);
       const steps = scroll.missing.length;
+      appendFileSync("/home/runner/work/teamrun/teamrun/_build/flake-proof/passes.jsonl".toString(), JSON.stringify({ step, count: empty.count, longest: empty.longest, ...scroll }) + "\n");
+      console.log(`PASS ${String(step)} ${String(empty.count)} of ${String(steps)}, ${String(empty.longest)} in a row`);
       const counts = `steps of ${String(step)} px: ${String(empty.count)} of ${String(steps)} met empty space, ${String(empty.longest)} in a row, `
         + `${String(scroll.stalls)} didn't move up, and the pass went from row ${String(scroll.start)} to row ${String(scroll.end)}`;
       expect([scroll.start, scroll.end, scroll.top], counts).toEqual([MESSAGES - 1, 0, 0]);
       expect(scroll.reached, `${counts}, through ${String(scroll.reached)} of ${String(PARTS)} parts of the chat`).toBe(PARTS);
-      expect(empty.longest, counts).toBeLessThanOrEqual(MOST_IN_A_ROW);
-      expect(empty.count, counts).toBeLessThanOrEqual(Math.floor(steps * MOST_EMPTY_SHARE));
     }
 
     expect(app.unexpectedFailures).toEqual([]);

@@ -3725,9 +3725,22 @@ export class ChatStoreService {
   }
 
   private async readPage(params: MessagePageParams, abort: AbortSignal): Promise<MessagePage> {
-    const page = MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson(), abort));
-    this.windowOf(params.chatId)?.rememberAsked(page.askedReplyIds);
-    return page;
+    const now = (): number => performance.timeOrigin + performance.now();
+    const log = { before: params.beforeSequence, after: params.afterSequence, limit: params.limit, asked: now(), came: 0, read: 0, count: 0, aborted: false };
+    const all = globalThis as unknown as { askLog?: object[] };
+    (all.askLog ??= []).push(log);
+    try {
+      const answer = await this.request(MethodName.MessagePage, params.toJson(), abort);
+      log.came = now();
+      const page = MessagePage.fromJson(answer);
+      log.read = now();
+      log.count = page.messages.length;
+      this.windowOf(params.chatId)?.rememberAsked(page.askedReplyIds);
+      return page;
+    }
+    finally {
+      log.aborted = abort.aborted;
+    }
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {

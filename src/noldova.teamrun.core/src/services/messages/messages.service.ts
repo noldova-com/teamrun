@@ -92,9 +92,22 @@ export class MessagesService implements IMessagesService {
     signal.throwIfAborted();
     const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
     const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
-    const read = this.table.reader.readAll(await this.recordsAsync(new MessagePageRead(params.chatId, params.beforeSequence, params.afterSequence,
-      params.limit, length, most), transaction, signal));
+    const timing = (globalThis as unknown as { readTiming?: { getStore(): Record<string, number> | undefined } }).readTiming?.getStore();
+    const asked = performance.now();
+    const records = await this.recordsAsync(new MessagePageRead(params.chatId, params.beforeSequence, params.afterSequence,
+      params.limit, length, most), transaction, signal);
+    const came = performance.now();
+    const read = this.table.reader.readAll(records);
+    const parsed = performance.now();
     const found = params.shortensSteps ? [...read, ...await this.listFoldedAsync(params, read, transaction, signal)] : read;
+    if (timing) {
+      timing["began2"] = performance.timeOrigin + asked;
+      timing["database"] = came - asked;
+      timing["parse"] = parsed - came;
+      timing["folded"] = performance.now() - parsed;
+      timing["read"] = read.length;
+      timing["found"] = found.length;
+    }
     await StepPace.hearStopAsync(signal);
     const messages = Object.isNull(params.afterSequence) ? found.toReversed() : found;
     const first = messages[0];

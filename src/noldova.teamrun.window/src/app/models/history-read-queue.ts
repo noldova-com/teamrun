@@ -16,16 +16,23 @@ export class HistoryReadQueue {
 
   public async runAsync<T>(start: number, abort: AbortSignal, read: () => Promise<T>, isAsked: () => boolean = () => false): Promise<T> {
     const turn = new HistoryReadTurn(start, abort, isAsked);
+    const now = (): number => performance.timeOrigin + performance.now();
+    const log = { start, asked: now(), taken: 0, ended: 0, aborted: 0 };
+    const all = globalThis as unknown as { readLog?: object[] };
+    (all.readLog ??= []).push(log);
+    abort.addEventListener("abort", () => { log.aborted = now(); }, { once: true });
     this.waiting = [...this.waiting, turn];
     abort.addEventListener("abort", () => this.leave(turn), { once: true });
     this.schedule();
     const isTaken = await turn.taken;
+    log.taken = isTaken ? now() : -1;
     const patience = setTimeout(() => this.leave(turn), Resources.historyReadPatienceMilliseconds);
     try {
       abort.throwIfAborted();
       return await read();
     }
     finally {
+      log.ended = now();
       clearTimeout(patience);
       if (isTaken)
         this.leave(turn);
