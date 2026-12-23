@@ -367,12 +367,15 @@ export class ChatsService implements IChatsService {
     return new ChatMissingFolders(params.chatId, folders.filter((_, index) => states[index] !== FolderState.Present));
   }
 
-  public async detachFolderAsync(params: ChatIdParams, guardAsync: () => Promise<void> = ChatsService.unguardedAsync,
+  public async detachFolderAsync(params: ChatFolderAttachParams, guardAsync: () => Promise<void> = ChatsService.unguardedAsync,
     leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void> = ChatsService.unleftAsync): Promise<Chat> {
     for (;;) {
       const chat = await this.requireAsync(params.chatId);
-      if (Object.isNull(chat.attachedFolder))
+      const attached = chat.attachedFolder;
+      if (Object.isNull(attached))
         return chat;
+      if (!ProfileFolderPath.isSame(attached, params.folder))
+        throw new ServiceException(ErrorCode.Conflict, Resources.formatFolderNotDetached(params.folder, attached), [params.folder, attached]);
       await this.requireNoOpenReplyAsync(chat.id);
       const roots = await this.rootsOfAsync(chat);
       const detached = await this.holdingAsync(roots, async () => {
@@ -756,7 +759,7 @@ export class ChatsService implements IChatsService {
 
   public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
     const holding = ChatsService.searchPattern(params.query);
-    return this.context.database.connection.runInTransactionAsync(async transaction => {
+    return this.table.readInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
       const word = params.query.trim();
       const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)

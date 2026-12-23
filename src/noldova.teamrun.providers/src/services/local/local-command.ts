@@ -35,7 +35,6 @@ export class LocalCommand {
   private unread: string = String.empty;
   private given: string = String.empty;
   private spawnedBy: number | null = null;
-  private exitedAt: number | null = null;
   private code: number | null = null;
   private failure: string | null = null;
   private isFollowed: boolean = false;
@@ -56,9 +55,6 @@ export class LocalCommand {
     this.child.once(Resources.spawnEvent, () => {
       this.spawnedBy = Date.now();
     });
-    this.child.once(Resources.exitEvent, () => {
-      this.exitedAt = Date.now();
-    });
     this.child.once(Resources.errorEvent, (error: Error) => this.end(null, error.message));
     this.child.once(Resources.closeEvent, (code: number | null) => this.end(code, null));
   }
@@ -73,8 +69,8 @@ export class LocalCommand {
 
   public get exit(): LeftProcess | null {
     const processId = this.child.pid;
-    return this.isStopped || Object.isUndefined(processId) || Object.isNull(this.exitedAt) ? null
-      : new LeftProcess(processId, this.launched, this.exitedAt);
+    const endedAt = this.child.endedAt;
+    return this.isStopped || Object.isUndefined(processId) || Object.isNull(endedAt) ? null : new LeftProcess(processId, this.launched, endedAt);
   }
 
   public get result(): LocalToolResult {
@@ -133,9 +129,9 @@ export class LocalCommand {
   private async endTreeAsync(): Promise<void> {
     const processId = this.child.pid;
     if (!Object.isUndefined(processId)) {
-      if (Object.isNull(this.exitedAt) && !Object.isNull(this.spawnedBy))
+      if (!this.child.hasExited && !Object.isNull(this.spawnedBy))
         await this.sources.tree.endOwnTree(processId, this.spawnedBy);
-      await this.sources.tree.endLeftovers(processId, this.launched, this.exitedAt ?? Date.now());
+      await this.sources.tree.endLeftovers(processId, this.launched, this.child.endedAt ?? Date.now());
     }
     this.child.kill();
     const passed = Promise.withResolvers<void>();

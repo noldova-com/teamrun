@@ -42,6 +42,24 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
+  public async tellsATeammateToAnswerAMessageSentWhileItRepliesOnlyWhenItsProviderTakesOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const settings = new RequestedSettings("fake", null, null);
+    const provider = await host.providerOfAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "takes none", settings, provider.id));
+    await host.engine.waitForIdle();
+    const { id, displayName, abilities } = host.adapter.descriptor;
+    Assert.isNotNull(abilities);
+    host.adapter.descriptor = new ProviderKind(id, displayName, true, false, null, null, false, null, false, null, false, null,
+      new ProviderAbilities({ ...abilities.cells, [ProviderAbility.SteerTurn]: AbilityCell.works(AbilitySource.Outside) }));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "takes one", settings, provider.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("false:true", host.adapter.requests.map(t => String(t.instructions?.includes(Resources.steeredInstructions))).join(":"));
+  }
+
+  @TestMethod
   public async makesTheChatsScratchFolderForItsFirstTurnAndHandsEachTurnTheSameOneOutsideTheChatsFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [chat, other] = [await host.createChatAsync(), await host.chats.createAsync(new ChatCreateParams(null, null))];

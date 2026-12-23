@@ -49,6 +49,10 @@ export class SourceChoices {
     return expansion;
   }
 
+  public opens(messageId: string): boolean {
+    return [...this.entries()].some(t => t.startsWith(`${messageId}:`));
+  }
+
   public static lineKeyOf(messageId: string, index: number): string {
     return `${messageId}:${index}`;
   }

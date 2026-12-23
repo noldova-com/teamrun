@@ -11,8 +11,8 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, TurnDetail, type TurnSteer } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -22,6 +22,7 @@ import {
   type Chat,
   ChatResponder,
   ChatResponderParams,
+  DetailKind,
   ErrorCode,
   EventName,
   Harness,
@@ -32,11 +33,14 @@ import {
   MessageSender,
   MessageSendParams,
   MessageStatus,
+  MethodName,
   OrganizationChat,
   OrganizationParent,
+  PersonAnswerParams,
   ProviderEnabledParams,
   QuestionAnswer,
   QuestionOption,
+  Request,
   RequestedSettings,
   Resources as ProtocolResources,
   SenderEnvironment,
@@ -49,8 +53,11 @@ import {
   WaitingMessageIdParams,
   SteerHold
 } from "@noldova/teamrun.protocol";
+import { BoundedWait } from "../../fixtures/bounded-wait.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FullDisk } from "../../fixtures/full-disk.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class WaitingSendsTests {
@@ -90,6 +97,106 @@ export class WaitingSendsTests {
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.areEqual("Next", host.adapter.requests[1]?.prompt);
     Assert.isTrue(host.adapter.requests[1]?.freshPrompt?.includes("Look at this too") === true, String(host.adapter.requests[1]?.freshPrompt));
+  }
+
+  @TestMethod
+  public async showsTheAnswerToThePersonsMessagesWordForWordOnceForAllAndRefusesOneWithoutAMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.offerSteer(host, () => Promise.resolve(true));
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const token = SenderEnvironment.read(host.adapter.requests[0]?.environment ?? {}) ?? String.empty;
+    const refusals: (string | undefined)[] = [];
+    const answerAsync = async (text: string): Promise<void> => {
+      const response = await host.dispatcher.dispatch(new Request("r1", MethodName.PersonAnswer, new PersonAnswerParams(token, text).toJson()));
+      refusals.push(response.info?.name);
+    };
+    const steerAsync = async (text: string, sent: string): Promise<void> => {
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Steer));
+      await host.until(`the message ${text}`, async () => await WaitingSendsTests.sentAsync(host, chat.id) === sent);
+    };
+
+    await answerAsync("Too early.");
+    await steerAsync("One", "First,One");
+    await steerAsync("Two", "First,One,Two");
+    await answerAsync("**Both**,\n\n- yes");
+    await answerAsync("Progress.");
+    await steerAsync("Three", "First,One,Two,Three");
+    host.adapter.lastListener?.onThinking();
+    const thoughtBefore = host.listener.count(EventName.ReplyThinking);
+    await answerAsync("Third.");
+    host.adapter.lastListener?.onThinking();
+    const thoughtAfter = host.listener.count(EventName.ReplyThinking);
+    release();
+    await host.engine.waitForIdle();
+    await answerAsync("Too late.");
+
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, undefined, ErrorCode.Conflict, undefined, ErrorCode.Unauthorized]),
+      JSON.stringify(refusals));
+    Assert.areEqual("1,2", [thoughtBefore, thoughtAfter].join(","));
+    Assert.areEqual(JSON.stringify([["Text", "**Both**,\n\n- yes"], ["Text", "Third."]]), JSON.stringify(reply?.details
+      .filter(t => JSON.stringify(t.payload) === JSON.stringify({ [ProtocolResources.answersPersonField]: true })).map(t => [t.kind, t.text])));
+  }
+
+  @TestMethod
+  public async letsEachMessageTheProviderQueuedGetItsOwnAnswerOnceItsModelGotIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reads: PromiseWithResolvers<void>[] = [];
+    const release = WaitingSendsTests.offerSteer(host, t => {
+      const read = Promise.withResolvers<void>();
+      reads.push(read);
+      host.adapter.lastListener?.onSteerQueued?.(t, read.promise);
+      return Promise.resolve(true);
+    });
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const token = SenderEnvironment.read(host.adapter.requests[0]?.environment ?? {}) ?? String.empty;
+    const refusals: (string | undefined)[] = [];
+    const answerAsync = async (text: string): Promise<void> => {
+      const response = await host.dispatcher.dispatch(new Request("r1", MethodName.PersonAnswer, new PersonAnswerParams(token, text).toJson()));
+      refusals.push(response.info?.name);
+    };
+    for (const text of ["One", "Two"])
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Steer));
+    await host.until("both messages", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,One,Two");
+
+    await answerAsync("Too early.");
+    for (const [index, read] of reads.entries()) {
+      read.resolve();
+      await read.promise;
+      await answerAsync(`Answer ${String(index + 1)}`);
+      await answerAsync("Progress.");
+    }
+    release();
+    await host.engine.waitForIdle();
+
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, undefined, ErrorCode.Conflict, undefined, ErrorCode.Conflict]), JSON.stringify(refusals));
+    Assert.areEqual("Answer 1,Answer 2", reply?.details.filter(t => t.text.startsWith("Answer")).map(t => t.text).join());
+  }
+
+  @TestMethod
+  public async keepsTheCallThatAnswersThePersonAndItsResultOutOfTheReplysSteps(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.holdTurn = async () => {
+      for (const detail of [
+        new TurnDetail(DetailKind.Note, "Answer", { tool: "mcp__teamrun__teamrun_answer_person", toolUseId: "u1", servedTool: Resources.answerPersonTool }, "i1"),
+        new TurnDetail(DetailKind.Note, "Shown to the person.", { toolUseId: "u1", isError: false }, null),
+        new TurnDetail(DetailKind.Note, "Answer again", { status: "completed" }, "i1"),
+        new TurnDetail(DetailKind.Note, "Listed", { tool: "mcp__teamrun__teamrun_list_chats", toolUseId: "u2", servedTool: "teamrun_list_chats" }, "i2"),
+        new TurnDetail(DetailKind.Note, "A note", null, null)])
+        await host.adapter.lastListener?.onDetailAsync(detail);
+    };
+
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual("Listed,A note", reply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join());
   }
 
   @TestMethod
@@ -160,7 +267,7 @@ export class WaitingSendsTests {
       steers.push(t.text);
       return Promise.resolve(true);
     });
-    await host.until("both steers", async () => await listAsync() === "Later:Queue:null");
+    await host.until("both steers", async () => steers.includes("Two") && await listAsync() === "Later:Queue:null");
     release();
     await host.engine.waitForIdle();
 
@@ -385,7 +492,7 @@ export class WaitingSendsTests {
     await new Promise(resolve => setImmediate(resolve));
     const connection = host.context.database.connection;
     const allow = new SqlQuery(WaitingSendsTests.allowUpdates);
-    await WaitingSendsTests.refuseUpdatesAsync(host);
+    await WaitingSendsTests.refuseHandOverAsync(host);
     const write = host.log.write.bind(host.log);
     host.log.write = line => {
       write(line);
@@ -507,7 +614,7 @@ export class WaitingSendsTests {
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
     const queued = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Queued"), MessageDelivery.Queue));
-    await WaitingSendsTests.refuseUpdatesAsync(host);
+    await WaitingSendsTests.refuseHandOverAsync(host);
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
     const notKept = Resources.formatSteeredMessageNotKept(chat.id, WaitingSendsTests.refusal);
     await host.until("the failed try", () => host.log.lines.includes(notKept));
@@ -539,19 +646,26 @@ export class WaitingSendsTests {
     host.adapter.questionPosts = [];
     const [question] = await host.approvals.listAsync(new ChatIdParams(chat.id));
     Assert.isDefined(question);
-    await WaitingSendsTests.refuseUpdatesAsync(host);
+    await WaitingSendsTests.refuseHandOverAsync(host);
     const connection = host.context.database.connection;
     const runInTransactionAsync = connection.runInTransactionAsync.bind(connection);
     const take = Promise.withResolvers<void>();
-    let takes = 0;
-    connection.runInTransactionAsync = async work => {
-      takes += 1;
-      if (takes === 1)
-        await take.promise;
-      return await runInTransactionAsync(work);
-    };
+    let isTakeHeld = false;
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name === EventName.WaitingMessagesChanged && !isTakeHeld)
+          connection.runInTransactionAsync = async work => {
+            const isTake = !isTakeHeld;
+            isTakeHeld = true;
+            ChangeSignal.notify();
+            if (isTake)
+              await take.promise;
+            return await runInTransactionAsync(work);
+          };
+      }
+    });
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
-    await host.until("the held take", () => takes === 1);
+    await host.until("the held take", () => isTakeHeld);
     const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
     let checks = 0;
@@ -598,7 +712,7 @@ export class WaitingSendsTests {
     });
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
-    await WaitingSendsTests.refuseUpdatesAsync(host);
+    await WaitingSendsTests.refuseHandOverAsync(host);
     const write = host.log.write.bind(host.log);
     const thrown: string[] = [];
     host.log.write = line => {
@@ -636,10 +750,10 @@ export class WaitingSendsTests {
     await host.adapter.requested(1);
     const connection = host.context.database.connection;
     const runInTransactionAsync = connection.runInTransactionAsync.bind(connection);
-    let failed = 0;
+    let saved = 0;
     connection.runInTransactionAsync = async work => await runInTransactionAsync(async transaction => {
       const result = await work(transaction);
-      if (result instanceof WaitingMessage && failed++ === 0)
+      if (result instanceof WaitingMessage && ++saved === 2)
         throw new Error("The disk is full");
       return result;
     });
@@ -828,7 +942,7 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
-  public async keepsASteerInTheDatabaseAsUncertainWhileItIsHandedOverAndHidesItFromThePerson(): Promise<void> {
+  public async keepsASteerInTheDatabaseAsUncertainWhileItIsHandedOverAndShowsThePersonTheMessageItCantChange(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const answer = Promise.withResolvers<boolean>();
@@ -843,16 +957,21 @@ export class WaitingSendsTests {
     const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
     await host.until("the steer in flight", () => steers.length === 1);
     const kept = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM waitingMessages WHERE id = ?", [added.id]));
-    const listed = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length;
-    const refused = await Assert.throwsAsync(() => host.engine.removeWaitingAsync(new WaitingMessageIdParams(added.id)), ServiceException);
+    const listed = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    const edited = new WaitingMessageEditParams(added.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Edited"));
+    const id = new WaitingMessageIdParams(added.id);
+    const refusals = [await Assert.throwsAsync(() => host.engine.editWaitingAsync(edited), ServiceException),
+      await Assert.throwsAsync(() => host.engine.sendWaitingNowAsync(id), ServiceException),
+      await Assert.throwsAsync(() => host.engine.removeWaitingAsync(id), ServiceException)];
     answer.resolve(true);
     await host.until("the steered message", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,Steered");
     release();
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([JSON.stringify(added.withFailure(Resources.steerUncertain).toJson())]), JSON.stringify(kept.map(t => t.readString("json"))));
-    Assert.areEqual(0, listed);
-    Assert.areEqual(ErrorCode.NotFound, refused.info.name);
+    Assert.areEqual(JSON.stringify([added.toJson()]), JSON.stringify(listed.map(t => t.toJson())));
+    Assert.areEqual(new Array(3).fill(`${ErrorCode.Conflict}|${Resources.waitingMessageGoing}`).join(), refusals.map(t => `${t.info.name}|${t.message}`).join());
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
     Assert.areEqual(1, host.adapter.requests.length);
   }
 
@@ -909,30 +1028,212 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
-  public async keepsAQueuedMessageWhenNeitherItsSendNorItsFailureCanBeStored(): Promise<void> {
+  @TestData("add", "First,Kept,Next")
+  @TestData("reply", "First,Next,Kept")
+  @TestData("send", "First,Kept")
+  @TestData("edit", "First,Changed")
+  @TestData("remove", "First")
+  @TestData("wait", "First,Kept")
+  public async triesAQueuedMessageOnceUntilTheChatChangesOrTheDiskWorksWhenNeitherItsSendNorItsFailureCanBeStored(way: string, sent: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
+    await using tries = await WaitingSendsTests.blockAsync(host, [chat], ["Kept"]);
+    Assert.areEqual(1, tries.count);
+    const [added] = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    Assert.isDefined(added);
+    await tries.endAsync();
+    if (way === "add")
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
+    if (way === "reply")
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"));
+    if (way === "send")
+      await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(added.id));
+    if (way === "edit")
+      await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Changed")));
+    if (way === "remove")
+      await host.engine.removeWaitingAsync(new WaitingMessageIdParams(added.id));
+    if (way === "reply")
+      await host.adapter.requested(2);
+    host.timer.advance(Resources.sendUndoPause);
+    await host.adapter.requested(sent.split(",").length);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Kept null", `${added.message.text} ${added.failure}`);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+    Assert.areEqual(sent, await WaitingSendsTests.sentAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async sendsEveryChatsWaitingMessagesInTheirOrderByItselfOnceTheDiskWorksAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chats = [await host.createChatAsync(), await host.createChatAsync()];
+    const [one, two] = chats;
+    Assert.isDefined(one);
+    Assert.isDefined(two);
+    await using tries = await WaitingSendsTests.blockAsync(host, chats, ["Second", "Third"]);
+    Assert.areEqual(2, tries.count);
+
+    const again = host.timer.delayed;
+    host.timer.advance(Resources.sendUndoPause);
+    await BoundedWait.endAsync(again);
+    await host.engine.waitForIdle();
+    Assert.areEqual(2, tries.count);
+    const shown = (await host.engine.listWaitingAsync(new ChatIdParams(one.id))).messages;
+    await tries.endAsync();
+    host.timer.advance(Resources.sendUndoPause);
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Second null,Third null", shown.map(t => `${t.message.text} ${t.failure}`).join());
+    Assert.areEqual("First,Second,Third", await WaitingSendsTests.sentAsync(host, one.id));
+    Assert.areEqual("First,Second,Third", await WaitingSendsTests.sentAsync(host, two.id));
+    Assert.areEqual(0, host.timer.pendingWithin(Resources.sendUndoPause));
+  }
+
+  @TestMethod
+  @TestData("errcode", 13)
+  @TestData("errcode", 778)
+  @TestData("code", "ENOSPC")
+  public async keepsAQueuedMessageWaitingWhenOnlyItsSendIsTooBigForTheDiskAndSendsItByItselfOnceTheDiskWorks(field: string, code: number | string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    for (const text of ["Second", "Third"])
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Queue));
+    const refusal = Object.assign(new Error("The disk is full"), { [field]: code });
     const insertAsync = host.messages.insertAsync.bind(host.messages);
-    let full = true;
+    let isFull = true;
+    let tries = 0;
     host.messages.insertAsync = async (message, transaction) => {
-      if (full)
-        throw new Error("The disk is full");
+      if (isFull) {
+        tries += 1;
+        throw refusal;
+      }
       await insertAsync(message, transaction);
     };
-    await WaitingSendsTests.refuseUpdatesAsync(host);
 
-    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Kept"), MessageDelivery.Queue));
+    release();
     await host.engine.waitForIdle();
-    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
-    full = false;
-    await host.context.database.connection.executeAsync(new SqlQuery(WaitingSendsTests.allowUpdates));
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
+    const first = tries;
+    host.timer.advance(Resources.sendUndoPause);
+    await host.until("the next try", () => tries > first);
+    await host.engine.waitForIdle();
+    const second = tries;
+    const shown = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    isFull = false;
+    host.timer.advance(Resources.sendUndoPause);
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(first + 1, second);
+    Assert.areEqual("Second null,Third null", shown.map(t => `${t.message.text} ${t.failure}`).join());
+    Assert.areEqual("First,Second,Third", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatWaitingMessageNotSent(chat.id, Resources.formatFailureKind(refusal))).length);
+    Assert.areEqual(0, host.timer.pendingWithin(Resources.sendUndoPause));
+  }
+
+  @TestMethod
+  public async stillSendsAMessageThatWaitsForTheDiskWhenAnotherOneAddedMeanwhileCantBeFreed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await using tries = await WaitingSendsTests.blockAsync(host, [chat], ["Kept"]);
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"),
+      MessageDelivery.Queue));
+
+    await tries.endAsync();
+    host.timer.advance(Resources.sendUndoPause);
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const left = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+
+    Assert.areEqual("First,Kept", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(`${added.id} ${Resources.waitingMessageNotSent}`, left.map(t => `${t.id} ${t.failure}`).join());
+    Assert.areEqual(Resources.waitingMessageNotSent, added.failure);
+  }
+
+  @TestMethod
+  @TestData("add", "First,Kept,Next")
+  @TestData("send", "First,Kept")
+  @TestData("edit", "First,Changed")
+  @TestData("remove", "First,Last")
+  public async triesAWaitingMessageAgainAtAChangeOfTheQueueThoughTheQueueCantBeShown(way: string, sent: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await using tries = await WaitingSendsTests.blockAsync(host, [chat], way === "remove" ? ["Kept", "Last"] : ["Kept"]);
+    const kept = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages, 0);
+    await tries.endAsync();
+    const publish = host.events.publish.bind(host.events);
+    let refused = 0;
+    host.events.publish = event => {
+      if (event.name === EventName.WaitingMessagesChanged && refused === 0) {
+        refused += 1;
+        throw new Error("The list can't be shown");
+      }
+      publish(event);
+    };
+
+    if (way === "add")
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
+    if (way === "send")
+      await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(kept.id));
+    if (way === "edit")
+      await host.engine.editWaitingAsync(new WaitingMessageEditParams(kept.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Changed")));
+    if (way === "remove")
+      await host.engine.removeWaitingAsync(new WaitingMessageIdParams(kept.id));
+    await host.adapter.requested(sent.split(",").length);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, refused);
+    Assert.areEqual(sent, await WaitingSendsTests.sentAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async waitsForTheDiskOnceMoreWhenTheChatCantBeReadAsItsMessageGoesOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await using tries = await WaitingSendsTests.blockAsync(host, [chat], ["Second"]);
+    await tries.endAsync();
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    host.messages.findOpenReplyAsync = () => {
+      host.messages.findOpenReplyAsync = findOpenReplyAsync;
+      return Promise.reject(new Error("The chat can't be read"));
+    };
+
+    host.timer.advance(Resources.sendUndoPause);
+    await host.until("the logged failure", () => host.log.lines.includes(Resources.formatChatSendingStopped(chat.id, "Error")));
+    await host.engine.waitForIdle();
+    const requests = host.adapter.requests.length;
+    host.timer.advance(Resources.sendUndoPause);
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([added.toJson()]), JSON.stringify(waiting.map(t => t.toJson())));
-    Assert.areEqual("Kept,Next", await WaitingSendsTests.sentAsync(host, chat.id));
-    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+    Assert.areEqual(1, requests);
+    Assert.areEqual("First,Second", await WaitingSendsTests.sentAsync(host, chat.id));
+  }
+
+  @TestMethod
+  @TestData("delete")
+  @TestData("close")
+  public async sendsNoMessageThatWaitedForTheDiskOnceItsChatIsDeletedOrTeamRunCloses(way: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await using tries = await WaitingSendsTests.blockAsync(host, [chat], ["Second"]);
+    Assert.areEqual(1, tries.count);
+
+    if (way === "close")
+      await BoundedWait.endAsync(host.engine.shutdown());
+    await tries.endAsync();
+    if (way === "delete")
+      await host.chats.deleteAsync(new ChatIdParams(chat.id));
+    host.timer.advance(Resources.sendUndoPause);
+    await new Promise(resolve => setImmediate(resolve));
+    await host.context.database.connection.runInTransactionAsync(() => Promise.resolve());
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(0, host.timer.pendingWithin(Resources.sendUndoPause));
   }
 
   @TestMethod
@@ -1025,15 +1326,15 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
-  public async sendsATakenMessageLaterWhenNeitherTheWaitingListCouldBeReadNorThatLogged(): Promise<void> {
+  public async sendsATakenMessageOnceWhenNeitherTheWaitingListCouldBeShownNorThatLogged(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const release = WaitingSendsTests.holdFirst(host);
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
-    const queued = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Queued"), MessageDelivery.Queue));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Queued"), MessageDelivery.Queue));
     const notShown = Resources.formatWaitingMessagesNotShown(chat.id, "Error");
-    const notSent = Resources.formatWaitingMessageNotSent(chat.id, "Error");
+    const stopped = Resources.formatChatSendingStopped(chat.id, "Error");
     const publish = host.events.publish.bind(host.events);
     const write = host.log.write.bind(host.log);
     let refused = 0;
@@ -1051,15 +1352,15 @@ export class WaitingSendsTests {
     };
 
     release();
-    await host.until("the logged failure", () => host.log.lines.includes(notSent));
+    await host.until("the logged failure", () => host.log.lines.includes(stopped));
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(1, refused);
-    Assert.areEqual(JSON.stringify([queued.toJson()]), JSON.stringify(waiting.map(t => t.toJson())));
+    Assert.areEqual("1,0", [refused, waiting.length].join());
     Assert.areEqual("First,Queued,Next", await WaitingSendsTests.sentAsync(host, chat.id));
     Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
   }
@@ -1114,14 +1415,15 @@ export class WaitingSendsTests {
     const connection = host.context.database.connection;
     const runInTransactionAsync = connection.runInTransactionAsync.bind(connection);
     const queryAsync = connection.queryAsync.bind(connection);
-    let takenOff = false;
+    let saved = 0;
     connection.runInTransactionAsync = async work => {
       const result = await runInTransactionAsync(work);
-      takenOff ||= result instanceof WaitingMessage;
+      if (result instanceof WaitingMessage)
+        saved += 1;
       return result;
     };
     connection.queryAsync = query => {
-      if (takenOff && failed.length === 0 && query.text.includes("FROM waitingMessages WHERE chatId")) {
+      if (saved === 2 && failed.length === 0 && query.text.includes("FROM waitingMessages WHERE chatId")) {
         failed.push(chat.id);
         return Promise.reject(failure);
       }
@@ -2106,8 +2408,31 @@ export class WaitingSendsTests {
     };
   }
 
-  private static async refuseUpdatesAsync(host: CoreHost, delivery: MessageDelivery | null = null): Promise<void> {
-    const limit = Object.isNull(delivery) ? "" : ` WHEN NEW.json LIKE '%"delivery":"${delivery}"%'`;
+  private static async blockAsync(host: CoreHost, chats: readonly Chat[], queued: readonly string[]): Promise<FullDisk> {
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => gate.promise;
+    for (const chat of chats)
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(chats.length);
+    for (const chat of chats)
+      for (const text of queued)
+        await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Queue));
+    const disk = new FullDisk(host, chats.length, () => host.context.database.connection.executeAsync(new SqlQuery(WaitingSendsTests.allowUpdates)));
+    await WaitingSendsTests.refuseUpdatesAsync(host);
+    gate.resolve();
+    await host.engine.waitForIdle();
+    return disk;
+  }
+
+  private static refuseUpdatesAsync(host: CoreHost, delivery: MessageDelivery | null = null): Promise<void> {
+    return WaitingSendsTests.refuseUpdatesWhenAsync(host, Object.isNull(delivery) ? "" : ` WHEN NEW.json LIKE '%"delivery":"${delivery}"%'`);
+  }
+
+  private static refuseHandOverAsync(host: CoreHost): Promise<void> {
+    return WaitingSendsTests.refuseUpdatesWhenAsync(host, ` WHEN instr(NEW.json, '${Resources.steerUncertain.replaceAll("'", "''")}') > 0`);
+  }
+
+  private static async refuseUpdatesWhenAsync(host: CoreHost, limit: string): Promise<void> {
     await host.context.database.connection.executeAsync(new SqlQuery(
       `CREATE TEMP TRIGGER refused BEFORE UPDATE ON main.waitingMessages${limit} BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`));
   }

@@ -145,8 +145,8 @@ export class OrganizationCardComponent {
       await this.placement.attachFolder(chat);
   }
 
-  protected async detachFolder(chat: Chat): Promise<void> {
-    await this.placement.detachFolder(chat);
+  protected detachFolder(chat: Chat): void {
+    this.placement.detachFolder(chat);
   }
 
   protected move(key: string): void {

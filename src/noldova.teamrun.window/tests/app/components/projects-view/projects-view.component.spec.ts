@@ -79,6 +79,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { TeamRunCommands } from "../../../../src/app/teamrun-commands";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -919,6 +920,12 @@ describe("ProjectsViewComponent", () => {
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-confirm");
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBe("E:/other"));
     await choose(conversationRow(scratch.title), Resources.detachFolderLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const kept = context.count(MethodName.ChatFolderDetach);
+    await choose(conversationRow(scratch.title), Resources.detachFolderLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
@@ -932,7 +939,7 @@ describe("ProjectsViewComponent", () => {
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);
-    expect(ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId).toBe("c5");
+    expect([kept, ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId]).toEqual([0, "c5"]);
     expect(await rowMenu(scratch.title)).toEqual(own);
   });
 
@@ -3761,6 +3768,12 @@ describe("ProjectsViewComponent", () => {
       await pick(Resources.moveToFolderLabel);
       const unchosen = context.folderChoices;
       await choose(teammateRow("Grok"), Resources.detachFolderLabel);
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(false);
+      const kept = context.count(MethodName.ChatFolderDetach);
+      await choose(teammateRow("Grok"), Resources.detachFolderLabel);
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
       await Wait.until(() => expect(context.count(MethodName.ChatFolderDetach)).toBe(1));
       context.chosenFolder = "D:/agy";
       await choose(teammateRow("Agy"), Resources.attachFolderLabel);
@@ -3771,6 +3784,7 @@ describe("ProjectsViewComponent", () => {
         [Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel], [Resources.moveToAnotherProjectLabel]]);
       expect(moves).toEqual([[SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel],
         [SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel]]);
+      expect(kept).toBe(0);
       expect(opusMoves).toEqual([SampleData.otherProject.name, Resources.moveToFolderLabel]);
       expect([ChatMoveParams.fromJson(requestOf(MethodName.ChatMove)).projectId, unchosen]).toEqual([SampleData.otherProject.id, 1]);
       expect([ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId, context.count(MethodName.OrganizationChatOpen)])

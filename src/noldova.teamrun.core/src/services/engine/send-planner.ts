@@ -11,9 +11,10 @@ import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AuthStatus, type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
-  MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
-  type Provider, type RequestedSettings, Resources as ProtocolResources, type Teammate, TeammateFallback, TeammateMention, UrgentDelivery } from "@noldova/teamrun.protocol";
+import { AuthStatus, type Chat, type ChatMember, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message,
+  type MessageAttachment, MessageAuthor, MessageDetail, MessageListParams, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus,
+  type Organization, OrganizationParent, type PersonFlag, type Provider, type RequestedSettings, Resources as ProtocolResources, type Teammate, TeammateFallback, TeammateMention,
+  UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -30,6 +31,7 @@ import { ChatTitle } from "../../models/chat-title.js";
 import type { GroupPlace } from "../../models/group-place.js";
 import { Guid } from "../../models/guid.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { SavingSend } from "../../models/saving-send.js";
 import type { SendAllowance } from "../../models/send-allowance.js";
 import { SendAsk } from "../../models/send-ask.js";
 import { StoredSend } from "../../models/stored-send.js";
@@ -40,6 +42,7 @@ import type { DatabaseContext } from "../database-context.js";
 import type { OrganizationService } from "../organization/organization.service.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
+import { AttachmentRemovals } from "../removals/attachment-removals.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ChatTitles } from "./chat-titles.js";
@@ -50,7 +53,9 @@ import { MentionCheck } from "./mention-check.js";
 import type { PermissionAsks } from "./permission-asks.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
+import type { SavingSends } from "./saving-sends.js";
 import { SendPlan } from "./send-plan.js";
+import { SentMessageSave } from "./sent-message-save.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -64,6 +69,8 @@ export class SendPlanner {
   private readonly events: IEventSink;
   private readonly places: ReplyPlaces;
   private readonly attachments: AttachmentStore;
+  private readonly removals: AttachmentRemovals;
+  private readonly savingSends: SavingSends;
   private readonly state: TurnState;
   private readonly teammateReplies: TeammateReplies;
   private readonly permissions: PermissionAsks;
@@ -96,7 +103,7 @@ export class SendPlanner {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, sends: ISendPlannerCallbacks, teammateReplies: TeammateReplies,
     permissions: PermissionAsks, titles: ChatTitles, organization: OrganizationService, wakes: ChatWakes, sustain: SustainRouter, completions: Map<string, Promise<void>>,
-    followed: Map<ReplyWork, Promise<void>>, readHopLimit: () => number, readTurnLimit: () => number) {
+    followed: Map<ReplyWork, Promise<void>>, savingSends: SavingSends, readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -105,6 +112,8 @@ export class SendPlanner {
     this.registry = services.registry;
     this.events = services.events;
     this.attachments = services.attachments;
+    this.removals = new AttachmentRemovals(services.context, services.attachments, services.log);
+    this.savingSends = savingSends;
     this.places = services.places;
     this.state = state;
     this.teammateReplies = teammateReplies;
@@ -171,9 +180,20 @@ export class SendPlanner {
     });
   }
 
-  public async sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
+  public sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
     signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
-    revoked: AbortSignal | null = null, waitingId: string | null = null, place: GroupPlace | null = null): Promise<MessageSendResult> {
+    revoked: AbortSignal | null = null, queued: SavingSend | null = null, place: GroupPlace | null = null): Promise<MessageSendResult> {
+    const isFromPerson = Object.isNull(params.senderToken) && Object.isNull(outside) && Object.isNull(prompt);
+    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson);
+    const runAsync = (): Promise<MessageSendResult> =>
+      this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
+    return Object.isNull(queued) ? this.savingSends.followAsync(send, isFromPerson ? signal : undefined, runAsync) : runAsync();
+  }
+
+  private async sendFollowedAsync(send: SavingSend, params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
+    signal: AbortSignal | undefined, outside: MessageSender | null, commandLine: boolean, revoked: AbortSignal | null,
+    place: GroupPlace | null): Promise<MessageSendResult> {
+    const waitingId = send.queued?.waitingId ?? null;
     const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
     const isAsked = this.state.agentStops.isStopped && Object.isNull(params.senderToken)
       && (Object.isNull(waitingId) ? Object.isNull(marked) : this.state.agentStops.lets(waitingId));
@@ -189,7 +209,7 @@ export class SendPlanner {
         plan = await this.planSendAsync(params, true, plan.origin);
       }
       try {
-        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked, waitingId, place, isAsked);
+        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked, waitingId, place, isAsked, send);
       }
       catch (error) {
         if (!Object.isNull(allowed) || round >= Resources.sendAskRounds || !SendPlanner.isChanged(error))
@@ -205,23 +225,23 @@ export class SendPlanner {
 
   private async storeAsync(plan: SendPlan, shown: string | null, params: MessageSendParams, prompt: string | null, marked: MessageSender | null,
     outside: MessageSender | null, revoked: AbortSignal | null, waitingId: string | null, place: GroupPlace | null,
-    isAsked: boolean): Promise<MessageSendResult> {
+    isAsked: boolean, send: SavingSend): Promise<MessageSendResult> {
     const { chat, folder, origin, sender, group } = plan;
     let used = plan;
     const sending = Object.isNull(origin) ? undefined : this.state.replyRuns.get(origin);
     const generation = Object.isUndefined(sending) ? null : await sending.requireSendAsync(chat.id);
     const projectLease = this.context.projectActivity.enterTurn(folder.path);
-    let attachments: readonly MessageAttachment[] = [];
     let sent: Message | null = null;
     let work: readonly ReplyWork[] = [];
     const completion = Promise.withResolvers<void>();
     void completion.promise.catch(SendPlanner.ignore);
     try {
       const now = new Date().toISOString();
-      attachments = this.attachments.save(params.attachments);
-      const { message, pending, wake, opening, joined, joining, flags, moved } = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const attachments = this.attachments.save(params.attachments);
+      let answered: readonly PersonFlag[] = [];
+      const storeAsync = async (transaction: SqlTransaction): Promise<StoredSend> => {
         await this.requireUnmovedAsync(chat, transaction);
-        const busy = !Object.isNull(await this.messages.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
+        const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
         const joining = Object.isNull(sender) && Object.isNull(place) ? null : this.findGroup(chat.id);
         if (busy && Object.isNull(joining))
           throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
@@ -264,18 +284,17 @@ export class SendPlanner {
             [], null, null, isQuiet);
         const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0 ? watchOf(origin, pending, false) : null;
         const quiet = params.wakeWhenDone || Object.isNull(origin) || origin.message.chatId === chat.id ? [] : pending.map(t => watchOf(origin, [t], true));
-        let joined = false;
+        const joined: ChatMember[] = [];
         for (const participant of called) {
           const member = new ChatMemberParams(chat.id, participant.id);
-          if (Object.isNull(await this.chats.findMemberAsync(member, transaction))) {
-            await this.chats.addMemberAsync(member, transaction);
-            joined = true;
-          }
+          if (Object.isNull(await this.chats.findMemberAsync(member, transaction)))
+            joined.push(await this.chats.addMemberAsync(member, transaction));
         }
         const moved = await this.places.makeRoomAsync(room, pending.length + 1, transaction);
         await this.messages.insertAsync(message, transaction);
         for (const item of pending)
           await this.messages.insertAsync(item.message, transaction);
+        answered = await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction);
         const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds, pending.map(t => t.message.teammateId),
           transaction);
         for (const watch of Object.isNull(wake) ? quiet : [wake])
@@ -289,7 +308,13 @@ export class SendPlanner {
         if (revoked?.aborted === true)
           throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
         return new StoredSend(message, pending, wake, opening, joined, joining, flags, moved);
-      });
+      };
+      const { message, pending, wake, opening, joined, joining, flags, moved } = await this.savingSends.saveAsync(send, new SentMessageSave(chat.id,
+        storeAsync,
+        (stored, transaction) => this.takeBackAsync(stored, answered, transaction),
+        () => this.attachments.discard(attachments),
+        () => this.removals.finishAsync(AttachmentNames.sent(attachments.map(t => t.path)),
+          t => Resources.formatSentFilesNotRemoved(chat.id, Resources.formatFailureReason(t)))));
       sent = message;
       work = pending;
       this.places.tell(moved, [message, ...pending.map(t => t.message)]);
@@ -310,21 +335,28 @@ export class SendPlanner {
         this.state.groups.set(message.id, pending);
         this.completions.set(message.id, completion.promise);
       }
-      for (const item of pending)
-        this.state.runs.set(item.message.id, item.run);
+      for (const item of pending) {
+        this.state.follow(item, Resources.replyNotSent);
+        if (!Object.isNull(send.stop)) {
+          item.run.noteStopper(send.stop);
+          item.run.cancel();
+        }
+      }
       this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
       for (const item of pending)
         this.events.publish(new Event(EventName.MessageCreated, item.message.toJson()));
+      send.queued?.endSend();
       if (!Object.isNull(flags))
         this.events.publish(new Event(EventName.PersonFlagsChanged, flags.toJson()));
-      if (joined || !Object.isNull(opening))
+      if (joined.length > 0 || !Object.isNull(opening))
         this.events.publish(new Event(EventName.StateInvalidated, null));
       if (!Object.isNull(opening))
         await this.titles.beginAsync(chat.id, opening,SendPlanner.titleModelOf(pending[0]));
       if (pending.length === 0 || !Object.isNull(into)) {
         this.titles.end(chat.id);
         this.context.projectActivity.leave(projectLease);
-        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed, params.urgent ? await this.deliverUrgentAsync(pending) : null);
+        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed,
+          params.urgent ? await this.deliverUrgentAsync(pending.filter(t => !t.run.isCancelled)) : null);
       }
       const execution = this.executeRepliesAsync(pending, folder).finally(async () => {
         for (const item of pending) {
@@ -346,9 +378,7 @@ export class SendPlanner {
     catch (error) {
       const chatId = sent?.chatId ?? null;
       try {
-        if (Object.isNull(chatId))
-          this.attachments.discard(attachments);
-        else
+        if (!Object.isNull(chatId))
           await this.failPendingRepliesAsync(work, error);
       }
       finally {
@@ -373,6 +403,49 @@ export class SendPlanner {
     }
   }
 
+  private async takeBackAsync(stored: StoredSend, answered: readonly PersonFlag[], transaction: SqlTransaction): Promise<void> {
+    const { message, pending, opening, joined, flags } = stored;
+    if (Object.isNull(await this.messages.findAsync(message.id, transaction)) || await this.isTakenBackAsync(pending, transaction))
+      return;
+    const later = await this.messages.listAsync(new MessageListParams(message.chatId, message.sequence + pending.length), transaction);
+    if (later.length > 0)
+      await this.cancelUnsentAsync(pending, transaction);
+    else {
+      await this.chats.removeFromAsync(message.chatId, message.sequence, transaction);
+      await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, AttachmentNames.sent(message.attachments.map(t => t.path)), transaction);
+      await this.removeJoinedAsync(joined, transaction);
+      if (!Object.isNull(opening))
+        await this.chats.giveTitleAsync(message.chatId, Resources.defaultChatTitle, transaction);
+    }
+    const left = new Set((flags?.flags ?? answered).map(t => t.id));
+    for (const flag of answered.filter(t => !left.has(t.id)))
+      await this.context.personFlags.addAsync(flag, transaction);
+  }
+
+  private async isTakenBackAsync(pending: readonly ReplyWork[], transaction: SqlTransaction): Promise<boolean> {
+    for (const { message } of pending)
+      if ((await this.messages.findAsync(message.id, transaction))?.status === MessageStatus.Cancelled)
+        return true;
+    return false;
+  }
+
+  private async removeJoinedAsync(joined: readonly ChatMember[], transaction: SqlTransaction): Promise<void> {
+    for (const member of joined) {
+      const params = new ChatMemberParams(member.chatId, member.teammateId);
+      const now = await this.chats.findMemberAsync(params, transaction);
+      const answers = (await this.requireChatAsync(member.chatId, transaction)).responder?.teammateId === member.teammateId;
+      if (!answers && JSON.stringify(now?.toJson()) === JSON.stringify(member.toJson()))
+        await this.chats.removeMemberAsync(params, transaction);
+    }
+  }
+
+  private async cancelUnsentAsync(pending: readonly ReplyWork[], transaction: SqlTransaction): Promise<void> {
+    const now = new Date().toISOString();
+    for (const { message } of pending)
+      await this.messages.updateAsync(message.withDetail(new MessageDetail(message.details.length, DetailKind.Note, Resources.messageTakenBack, null, now))
+        .withStatus(MessageStatus.Cancelled, now), transaction);
+  }
+
   private static openingOf(chat: Chat, sequence: number, text: string, attachments: readonly MessageAttachment[]): string | null {
     const opening = [text, ...attachments.map(t => t.name)].join(Resources.lineSeparator);
     return sequence === 0 && chat.title === Resources.defaultChatTitle && !chat.titleChosen && !String.isNullOrWhitespace(opening) ? opening : null;
@@ -390,7 +463,7 @@ export class SendPlanner {
     const origin = Object.isNull(params.senderToken) ? null : allowedFor ?? this.requireTurn(params.senderToken);
     const sender = Object.isNull(origin) ? null : await this.senderOfAsync(origin, transaction);
     const group = this.findGroup(chat.id);
-    const busy = !Object.isNull(await this.messages.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(group);
+    const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(group);
     if (busy && (Object.isNull(group) || (Object.isNull(sender) && Object.isNull(place))))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
 

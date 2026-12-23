@@ -21,11 +21,11 @@ export class ResourcesTests {
     const command = Resources.formatRunningCommand("npm test");
     const helper = Resources.formatRunningHelper("Check the tests");
 
-    Assert.areEqual("This chat can't move to a project while the background command \"npm test\" is still running in its folder. "
+    Assert.areEqual("This chat can't move to a project while the background task \"npm test\" is still running in its folder. "
       + "Stop it or wait for it to end, then try again.", Resources.formatChatWorkRunning(Resources.chatMoveChange, [command]));
-    Assert.areEqual("This chat can't detach its folder while the background command \"npm test\" and the helper \"Check the tests\" are still running in "
+    Assert.areEqual("This chat can't detach its folder while the background task \"npm test\" and the helper \"Check the tests\" are still running in "
       + "its folder. Stop them or wait for them to end, then try again.", Resources.formatChatWorkRunning(Resources.chatDetachChange, [command, helper]));
-    Assert.areEqual("This chat can't attach a folder while the background command \"npm test\", the helper \"Check the tests\" and a teammate's background "
+    Assert.areEqual("This chat can't attach a folder while the background task \"npm test\", the helper \"Check the tests\" and a teammate's background "
       + "work are still running in its folder. Stop them or wait for them to end, then try again.",
       Resources.formatChatWorkRunning(Resources.chatAttachChange, [command, helper, Resources.runningReplyWork]));
   }
@@ -316,6 +316,29 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public asksATeammateWhoseProviderTakesAMessageWhileItRepliesToAnswerItFirstAfterItsPlanLine(): void {
+    const steered = Resources.steeredInstructions;
+    const edits = new Map<string, string>([[InstructionKey.Steered, "Answer at once."]]);
+
+    Assert.areEqual("When the person sends a message while your reply is running, answer it first, before your next step, in a short message of its own, "
+      + "then go on with the work; don't keep the answer for the reply's end. Write the answer as normal text: the person doesn't get what stays in your thinking, "
+      + "so an answer you only thought isn't given yet. If the answer needs work first, say so in one line right away. "
+      + "If the message changes the work, say what changes.", steered);
+    Assert.areEqual(`${Resources.planToolInstructions}\n${steered}`,
+      Resources.formatTeammateInstructions(null, null, false, null, null, [], Resources.noInstructionEdits, true));
+    Assert.areEqual(`Review.\n\n${Resources.planToolInstructions}\nAnswer at once.\n${Resources.formatScratchNote("/s")}`,
+      Resources.formatTeammateInstructions("Review.", null, false, null, "/s", [], edits, true));
+    Assert.areEqual(`${Resources.planToolInstructions}\n${Resources.steeredToolInstructions}`,
+      Resources.formatTeammateInstructions(null, null, false, null, null, [], Resources.noInstructionEdits, true, true));
+    Assert.areEqual("When the person sends a message while your reply is running, answer it first, before your next step, with `teamrun_answer_person`: "
+      + "the person doesn't get what you write between two steps, only what that tool shows and your reply's last text. "
+      + "Then go on with the work; don't keep the answer for the reply's end. If the answer needs work first, say so in one line right away. "
+      + "If the message changes the work, say what changes. Use the tool only for that, never for progress.",
+    Resources.instructionDefaultOf(InstructionKey.SteeredTool));
+    Assert.isFalse(Resources.formatTeammateInstructions(null, "acme teamrun", true).includes(steered));
+  }
+
+  @TestMethod
   public keepsTheTextsItSplitsIntoAnEditableAndALockedPartAsTheyWereWithNoEdit(): void {
     const tools = Resources.formatTeammateInstructions(null, null, true);
     const command = Resources.formatTeammateInstructions(null, "teamrun", false);
@@ -372,6 +395,7 @@ export class ResourcesTests {
       Resources.formatSubAgentInstructions("Review.", scratch, extras));
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
     Assert.areEqual("The folder \"/gone\" is missing, can't be read or didn't answer in time, so it wasn't added.", Resources.formatFolderNotAdded("/gone"));
+    Assert.areEqual("This chat no longer works in the folder \"/site\" but in \"/docs\", so no folder was detached.", Resources.formatFolderNotDetached("/site", "/docs"));
   }
 
   @TestMethod

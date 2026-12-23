@@ -7,7 +7,7 @@
  */
 
 import {
-  Component, DestroyRef, type InputSignal, type Signal, type WritableSignal, computed, effect, inject, input, signal, untracked, viewChild
+  Component, DestroyRef, type InputSignal, type Signal, type WritableSignal, computed, effect, inject, input, signal, untracked
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -16,8 +16,8 @@ import {
   type Chat, ChatMemberSettings, type ChatScratch, NameOrder, type Organization, ProviderAbility, type ProviderModel, type Teammate
 } from "@noldova/teamrun.protocol";
 import {
-  DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
-  MenuTriggerDirective, TooltipDirective
+  DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupComponent, MenuItemActionDirective, MenuItemComponent, MenuItemRowComponent,
+  MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, OverlaySide, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -39,14 +39,15 @@ import { OrganizationCatalog } from "../../services/organization-catalog";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ScratchFolders } from "../../services/scratch-folders";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
+import { CutPathDirective } from "../cut-path.directive";
 import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.component";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammate-pull-requests.component";
 
 @Component({
   selector: "nol-teamrun-conversation-members",
-  imports: [IconButtonComponent, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
-    TeammateAvatarComponent, TeammatePullRequestsComponent, TooltipDirective],
+  imports: [CutPathDirective, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemActionDirective, MenuItemComponent, MenuItemRowComponent, MenuSeparatorComponent,
+    MenuTriggerDirective, TeammateAvatarComponent, TeammatePullRequestsComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
@@ -75,22 +76,25 @@ export class ConversationMembersComponent {
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
-  protected readonly mainFolder: Signal<MainFolder | null> = computed(() => {
-    const chat = this.conversation();
-    return Object.isNull(chat) ? null : this.mainFolderOf(chat);
-  });
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
   private readonly extrasLabel: Signal<string | null> = computed(() => this.extraFolders().length === 0 ? null
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
-  protected readonly mainNameId: string = `${this.folderIdPrefix}-main-name`;
-  protected readonly mainPathId: string = `${this.folderIdPrefix}-main-path`;
-  protected readonly mainDescription: string = `${this.mainNameId} ${this.mainPathId}`;
-  protected readonly scratchNameId: string = `${this.folderIdPrefix}-scratch-name`;
-  protected readonly scratchPathId: string = `${this.folderIdPrefix}-scratch-path`;
-  protected readonly scratchDescription: string = `${this.scratchNameId} ${this.scratchPathId}`;
+  protected readonly folderError: Signal<string | null> = computed(() => {
+    const chat = this.conversation();
+    return !Object.isNull(chat) && this.isFolderUnread(chat) ? this.organizations.loadError() : null;
+  });
+  protected readonly attachableChat: Signal<Chat | null> = computed(() => {
+    const chat = this.conversation();
+    const isAttachable = !Object.isNull(chat) && Object.isNull(chat.attachedFolder) && Object.isNull(chat.projectId);
+    return isAttachable && (!Object.isNull(this.mainFolderOf(chat)) || this.isFolderUnread(chat)) ? chat : null;
+  });
+  protected readonly mainRowId: string = `${this.folderIdPrefix}-main`;
+  protected readonly scratchRowId: string = `${this.folderIdPrefix}-scratch`;
+  protected readonly end: OverlayAlignment = OverlayAlignment.End;
+  protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly folderShowLabel: string = FolderShowLabel.of(navigator.platform);
   private readonly scratch: WritableSignal<ChatScratch | null> = signal(null);
   private readonly scratchSize: WritableSignal<number | null> = signal(null);
@@ -103,7 +107,6 @@ export class ConversationMembersComponent {
       : Resources.formatScratchFolderLine(scratch.items.length, this.scratchSize()));
   });
   private scratchReading: AbortController = new AbortController();
-  private readonly foldersTrigger: Signal<MenuTriggerDirective> = viewChild.required("foldersTrigger", { read: MenuTriggerDirective });
   protected readonly foldersGlyph: Signal<IconName> = computed(() => Object.isNull(this.attachedFolder()) ? Resources.extraFoldersIcon
     : Resources.attachFolderIcon);
   protected readonly foldersLabel: Signal<string> = computed(() => {
@@ -188,7 +191,7 @@ export class ConversationMembersComponent {
     });
   }
 
-  private mainFolderOf(chat: Chat): MainFolder | null {
+  protected mainFolderOf(chat: Chat): MainFolder | null {
     if (!Object.isNull(chat.attachedFolder))
       return this.namedFolderOf(chat.attachedFolder, this.store.isAttachedFolderMissing(chat));
     if (!Object.isNull(chat.projectId)) {
@@ -207,7 +210,7 @@ export class ConversationMembersComponent {
     return new MainFolder(path, this.folderNameOf(path), isMissing);
   }
 
-  protected isFolderUnread(chat: Chat): boolean {
+  private isFolderUnread(chat: Chat): boolean {
     return !Object.isNull(ConversationMembersComponent.organizationIdOf(chat)) && !this.organizations.listed() && Object.isNull(this.organizationOf(chat));
   }
 
@@ -224,16 +227,20 @@ export class ConversationMembersComponent {
     return this.missingFolders().includes(folder);
   }
 
-  protected extraPathId(index: number): string {
-    return `${this.folderIdPrefix}-extra-${index}-path`;
+  protected extraRowId(index: number): string {
+    return `${this.folderIdPrefix}-extra-${index}`;
   }
 
-  protected async removeFolder(folder: string): Promise<void> {
-    this.foldersTrigger().toggle();
-    await this.store.removeFolder(this.conversationId(), folder);
+  protected shortPath(path: string): string {
+    return Resources.formatHomePath(path, this.store.homeFolder());
   }
 
-  protected async readScratch(): Promise<void> {
+  protected readFolders(): void {
+    void this.store.learnDataFolder();
+    void this.readScratch();
+  }
+
+  private async readScratch(): Promise<void> {
     this.leaveScratch();
     const { signal } = this.scratchReading = new AbortController();
     this.scratch.set(null);
@@ -267,13 +274,12 @@ export class ConversationMembersComponent {
     dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
-  protected async showScratchInFolder(): Promise<void> {
-    const path = this.scratchPath();
+  protected async showFolder(path: string, name: string): Promise<void> {
     try {
       await this.context.showInFolderAsync(path);
     }
     catch {
-      this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(Resources.scratchFolderTitle), this.conversationId());
+      this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(name), this.conversationId());
     }
   }
 

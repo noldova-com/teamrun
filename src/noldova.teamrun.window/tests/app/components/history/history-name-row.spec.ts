@@ -211,7 +211,7 @@ describe("HistoryComponent with a reply's time worked and status on its name row
         const counts = nameText();
         const time = Required.of(feed.all(`${row} .nol-message-time`)[0]);
         const wrapped = (): boolean => counts.getBoundingClientRect().top >= time.getBoundingClientRect().bottom;
-        expect(counts.innerText).toBe("2 background commands · 1 sub-agent · 1 failed");
+        expect(counts.innerText).toBe("2 tasks finished · 1 sub-agent · 1 failed");
         expect(wrapped()).toBe(false);
         let width = 900;
         while (width > 300 && !wrapped()) {

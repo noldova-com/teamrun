@@ -64,6 +64,12 @@ A chain of teammates messaging each other stops at **Teammate hand-offs** in [Se
 
 ## TeamRun's database
 
+**It says "Waiting for the disk".**
+TeamRun can't save right now, for example because the disk its data is on is full or was disconnected.
+It tries again by itself, and the notice goes away once a save works.
+Until then a message you send isn't sent yet: wait, or choose **Stop** to take it back into the box.
+If you quit TeamRun meanwhile, such a message is not sent, and the next start doesn't send it by itself.
+
 **The database file is large.**
 Before 0.0.24, TeamRun kept a copy of a whole message each time it changed, so a busy install's database could grow by gigabytes a day.
 From 0.0.24 it keeps only the latest copy, and the first start after the update deletes the older ones.
@@ -215,7 +221,7 @@ TeamRun takes one fx provider per computer, since it uses your own fx and its si
 Signed out, fx refuses to start a session.
 Choose **Sign in** on its row, which runs `fx login`.
 
-fx can't keep its session through a rewind, report plan usage, show sub-agents or stop a background command in TeamRun.
+fx can't keep its session through a rewind, report plan usage, show sub-agents or stop a background task in TeamRun.
 A rewind still works: the next reply starts a fresh session that is told what was said before.
 
 ## Pi
@@ -232,7 +238,7 @@ Choose one in Pi itself, then refresh the provider.
 **Sign in** opens Pi in a terminal: type `/login`, then `/quit`.
 TeamRun checks the sign-in when Pi quits.
 
-Pi can't report plan usage, show sub-agents or run background commands in TeamRun.
+Pi can't report plan usage, show sub-agents or run background tasks in TeamRun.
 Servers you share with Pi take their values only from Pi's environment, so a saved secret or a sign-in doesn't reach it.
 
 ## Still stuck?

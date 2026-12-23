@@ -164,6 +164,7 @@ export enum MethodName {
   SubAgentStop = "SubAgentStop",
   CommandStart = "CommandStart",
   PersonFlagList = "PersonFlagList",
+  PersonAnswer = "PersonAnswer",
   PersonFlagAdd = "PersonFlagAdd",
   PersonFlagRemove = "PersonFlagRemove",
   PersonFlagDone = "PersonFlagDone",

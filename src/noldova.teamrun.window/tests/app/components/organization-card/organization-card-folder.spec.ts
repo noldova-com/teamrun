@@ -20,6 +20,7 @@ import { OrganizationLayoutService } from "../../../../src/app/services/organiza
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { Resources } from "../../../../src/resources";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -114,8 +115,15 @@ describe("OrganizationCardComponent's folder", () => {
     await openMenu();
     const after = [worksIn(), labels().slice(-3)];
     menuItem(Resources.detachFolderLabel).click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const detached = context.count(MethodName.ChatFolderDetach);
+    await choose(Resources.detachFolderLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(placeOf()?.attachedFolder).toBeNull());
 
+    expect(detached).toBe(0);
     expect([before, after, opened]).toEqual([
       ["Alice works in its own folder", [Resources.moveToProjectLabel, Resources.attachFolderLabel]],
       ["Alice works in site", [Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel]],

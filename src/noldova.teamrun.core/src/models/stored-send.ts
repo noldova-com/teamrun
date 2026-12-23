@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Message, PersonFlagsPayload } from "@noldova/teamrun.protocol";
+import type { ChatMember, Message, PersonFlagsPayload } from "@noldova/teamrun.protocol";
 
 import type { ChatWake } from "./chat-wake.js";
 import type { MovedMessages } from "./moved-messages.js";
@@ -17,13 +17,13 @@ export class StoredSend {
   public readonly pending: ReplyWork[];
   public readonly wake: ChatWake | null;
   public readonly opening: string | null;
-  public readonly joined: boolean;
+  public readonly joined: readonly ChatMember[];
   public readonly joining: ReplyWork[] | null;
   public readonly flags: PersonFlagsPayload | null;
   public readonly moved: MovedMessages;
 
-  public constructor(message: Message, pending: ReplyWork[], wake: ChatWake | null, opening: string | null, joined: boolean, joining: ReplyWork[] | null,
-    flags: PersonFlagsPayload | null, moved: MovedMessages) {
+  public constructor(message: Message, pending: ReplyWork[], wake: ChatWake | null, opening: string | null, joined: readonly ChatMember[],
+    joining: ReplyWork[] | null, flags: PersonFlagsPayload | null, moved: MovedMessages) {
     this.message = message;
     this.pending = pending;
     this.wake = wake;

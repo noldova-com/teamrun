@@ -247,7 +247,7 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect(rows()).toEqual(["true", "false", null]));
     part = await part.createdAgainAsync();
 
-    expect(closed).toEqual(["3 background tasks ended · 1 failed", null]);
+    expect(closed).toEqual(["2 tasks finished · 1 sub-agent · 1 failed", null]);
     expect(opened).toEqual([Resources.wakeTasksLabel, labels, ["false", "false", null], 0]);
     expect(both).toEqual([["true", "true", null], ["All passed"], labels.slice(0, 2)]);
     expect(rows()).toEqual(["true", "false", null]);

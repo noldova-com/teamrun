@@ -15,7 +15,9 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 
 A layout you changed stays as you left it.
-**Reset the layout**, in the base app, puts every tab back where it started.
+The **View** menu lists every dock and panel, with a check on each open one.
+On Windows and Linux, the **Layout** button in the top bar lists them too.
+**Reset the layout**, in the same menus, puts every tab back where it started.
 
 ## The Explorer
 
@@ -69,6 +71,12 @@ What each does is on [Chats](chats.md) and [Projects and folders](projects.md).
 
 ## The menus
 
+### File
+
+On Windows and Linux, the last row closes TeamRun as a whole: **Exit** on Windows, and **Quit** on Linux, with Ctrl+Q.
+On macOS it's **TeamRun › Quit TeamRun**, with Cmd+Q.
+While work still runs or a text isn't saved, TeamRun asks first.
+
 ### Chat
 
 | Item | Key on Windows and Linux | Key on macOS |
@@ -98,6 +106,8 @@ Previous and next recent chat move through your five most recent chats, and stop
 - **TeamRun documentation:** opens this documentation in your browser.
   On Windows and Linux it's second, below **Check for updates**.
   On macOS it's first, since **Check for updates** is in the TeamRun menu.
+- **About TeamRun:** on Windows and Linux, Help's last row opens **Settings › About**, which tells TeamRun's version.
+  On macOS, **About TeamRun** is in the TeamRun menu.
 
 ### Commands without a menu
 

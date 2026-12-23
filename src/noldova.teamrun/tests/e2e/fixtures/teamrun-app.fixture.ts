@@ -258,6 +258,13 @@ export class TeamRunApp {
     }).toPass({ timeout: TeamRunApp.TAB_TIMEOUT });
   }
 
+  public static async openMenuAsync(page: Page, title: string, place: string): Promise<Locator> {
+    await page.locator("nol-menu-bar").getByRole("menuitem", { name: title, exact: true }).click({ timeout: TeamRunApp.TAB_TIMEOUT });
+    const menu = page.locator(`.cdk-overlay-container nol-menu[data-place="${place}"]`);
+    await expect(menu).toBeVisible();
+    return menu;
+  }
+
   public static async chooseSettingsPageAsync(page: Page, title: string): Promise<void> {
     const settings = page.locator("nol-settings");
     const select = settings.locator(".nol-settings-page-select").getByRole("button");

@@ -140,7 +140,7 @@ When you choose **Ask**, or set Noldova Desktop's **Check for updates** to **Onl
 
 What runs isn't stopped for an update:
 
-- **Codex** waits until no reply and no background command uses it.
+- **Codex** waits until no reply and no background task uses it.
   A message you send to a Codex teammate while it installs starts its reply right after.
 - **A provider npm installs** has its files replaced where they are, so its new replies wait until npm is done, and say so.
 - **The others** update beside the version in use.

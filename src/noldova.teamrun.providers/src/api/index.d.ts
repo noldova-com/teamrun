@@ -862,6 +862,11 @@ export declare class AppServerException extends ProvidersException {
    * @param error The error the server returned.
    */
   public constructor(method: string, error: JsonRpcError);
+
+  /**
+   * Whether the server doesn't know the request's method, as an older Codex, which answers it as a request it can't read.
+   */
+  public get isUnknownMethod(): boolean;
 }
 
 /**
@@ -5328,6 +5333,8 @@ export declare class Resources {
   public static readonly closeEvent: string;
   public static readonly exitEvent: string;
   public static readonly endEvent: string;
+  public static readonly drainEvent: string;
+  public static readonly pauseEvent: string;
   public static readonly abortEvent: string;
   public static readonly pathVariable: string;
   public static readonly parentDirectory: string;
@@ -5781,6 +5788,15 @@ export declare class Resources {
    * nothing when its model starts to poll one.
    */
   public static readonly codexPollQuiet: number;
+  /**
+   * Milliseconds a move waits before it asks Codex again for the list of its running commands, when the list lacks one that would move; each further wait
+   * is twice as long, up to `codexListPauseLimit`.
+   */
+  public static readonly codexListPause: number;
+  /**
+   * The longest a move waits before it asks Codex again for the list of its running commands, in milliseconds.
+   */
+  public static readonly codexListPauseLimit: number;
   /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
@@ -6692,6 +6708,14 @@ export declare class Resources {
    */
   public static readonly codexChildRequestAnswers: ReadonlyMap<string, CodexChildAnswer>;
   public static readonly unsupportedServerRequestCode: number;
+  /**
+   * `-32601`, the JSON-RPC code of a request whose method the server doesn't know.
+   */
+  public static readonly unknownMethodCode: number;
+  /**
+   * `-32600`, with which Codex answers a request it can't read, such as one whose method its version doesn't have.
+   */
+  public static readonly codexInvalidRequestCode: number;
   public static readonly serverRequestFailedCode: number;
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;
@@ -7051,6 +7075,7 @@ export declare class Resources {
   public static readonly piTextDelta: string;
   public static readonly piThinkingDelta: string;
   public static readonly piAssistantRole: string;
+  public static readonly piUserRole: string;
   public static readonly piErrorStopReason: string;
   public static readonly piHandledDisposition: string;
   public static readonly piImageType: string;
@@ -8286,6 +8311,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatAppServerError(method: string, message: string, code: number): string;
+
+  /**
+   * Formats the words in which Codex says that it doesn't know a method: "unknown variant" and the method between backticks.
+   * @param method The method.
+   * @returns The text.
+   */
+  public static formatCodexUnknownMethod(method: string): string;
 
   /**
    * Formats the message for a request made while the app-server is not running.
@@ -9729,6 +9761,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * `true`: its turns take TeamRun's tools.
    */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   /**
    * The `claude` provider, its profile's usual folder, which is also its one person folder, decided from TeamRun's own environment
    * until `refreshDescriptorAsync` decides it from the environment Claude Code is given.
@@ -12813,6 +12847,14 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public silence(ids: readonly string[]): void;
 
   /**
+   * Reads which commands Codex lists as background terminals. Codex reports a command a moment before it lists it, and ends one it doesn't list yet with the
+   * turn it interrupts.
+   * @param signal Ends the reading before its next page, as when the command it is for ended.
+   * @returns The listed commands' item ids, or `null` when this Codex has no such list; any other refusal rejects.
+   */
+  public readListedAsync(signal: AbortSignal): Promise<ReadonlySet<string> | null>;
+
+  /**
    * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
    * once {@link startMovedAsync} ran; a poll that ends before that was cut off by the move.
    * @param ids The commands' item ids.
@@ -12841,16 +12883,22 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
  * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
  * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
- * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
+ * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since
+ * going on would cut that off, and until Codex lists each of those commands or their first wait ends, since an interruption ends one it doesn't list yet.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**
    * @param turn The turn, whose asks it watches.
    * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
+   * @param timer Spaces the readings of Codex's list.
    * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
+   * @param readListed Reads the item ids of the commands Codex lists as background terminals, or `null` when this Codex has no such list; its signal aborts
+   * once the answer no longer matters. A move fails with its error, and the command stays where it is.
+   * @param catchUp Resolves once every notification that came so far has been handled, so a move decides on what Codex has already said.
    * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
    */
-  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
+  public constructor(turn: CodexTurn, listener: ITurnListener, timer: ITimer, createQuiet: (elapsed: () => void) => Deadline,
+    readListed: (signal: AbortSignal) => Promise<ReadonlySet<string> | null>, catchUp: () => Promise<void>,
     goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
 
   /**
@@ -14923,6 +14971,12 @@ export declare class StartedProcess extends EventEmitter {
   public get isOutputHeld(): boolean;
 
   /**
+   * When the program ended, in milliseconds since the epoch, once it has. `exit` comes later, after the program's last output was read, so
+   * whoever tells the program's own children from later programs goes by this time.
+   */
+  public get endedAt(): number | null;
+
+  /**
    * Whether the program has ended.
    */
   public get hasExited(): boolean;
@@ -14965,8 +15019,12 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once all that the program itself wrote has been read and every stop asked for before
-   * has finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
+   * Reports that the program ended. {@link StartedProcess.hasExited} is `true` at once; `exit` comes once all that the program wrote has been
+   * given, in order, to whoever reads its output, so a consumer that acts on `exit` has the program's last words. An output nobody reads, or whose
+   * reader has paused, holds up neither: what the program wrote waits there for its reader. Both outputs then end, so nothing that a program it
+   * left behind writes later reaches them.
+   * `close` follows once every stop asked for before has finished, also when it failed, so that on Windows each `taskkill` that was to end the
+   * program has ended too, and once each output that was being read when the program ended has been read to its end.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
@@ -15697,6 +15755,8 @@ export declare class PiAdapter implements IProviderAdapter {
   public readonly planMode: string | null;
   /** `true`: TeamRun's extension adds TeamRun's MCP server to a turn's Pi through `pi.registerMcpServer`, with the turn's tools token. */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   /** `null`: Pi has no sub-agents of its own. */
   public readonly backgroundSubAgentsNote: InstructionKey | null;
 
@@ -15935,6 +15995,15 @@ export declare class PiTurn {
    * after it are still handled.
    */
   public handle(event: JsonReader): Promise<void>;
+
+  /**
+   * Keeps a steer about to go into Pi's queue and reports it to the listener. Pi's `message_start` of a user message, after the prompt's own, says its
+   * model got the oldest one still kept.
+   */
+  public queueSteer(steer: TurnSteer): void;
+
+  /** Drops a steer Pi refused. */
+  public dropSteer(steer: TurnSteer): void;
 }
 
 /**

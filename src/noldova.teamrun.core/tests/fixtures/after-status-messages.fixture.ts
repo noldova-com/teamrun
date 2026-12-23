@@ -30,4 +30,8 @@ export class AfterStatusMessages extends MessagesService {
     if (message.status === this.status)
       await this.after();
   }
+
+  public override updateStreamedAsync(message: Message): Promise<void> {
+    return this.updateAsync(message);
+  }
 }

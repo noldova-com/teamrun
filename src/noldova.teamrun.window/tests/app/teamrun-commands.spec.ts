@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import { windowPart } from "@noldova/browser.window";
-import { type CommandContribution, LinkPlace } from "@noldova/desktop.window";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { type CommandContribution, LinkPlace, RuntimeRequestException } from "@noldova/desktop.window";
 import {
   AuthStatus,
   Chat,
@@ -455,6 +456,30 @@ describe("TeamRun's commands", () => {
     expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
   });
 
+  it("takes back the selected conversation's message while it waits for the disk", async () => {
+    const saving = new DeferredResponse();
+    await load(t => t.answer(MethodName.MessageListOpen, () => [])
+      .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson())
+      .answer(MethodName.MessageSend, () => saving.promise).answer(MethodName.ChatCancel, () => {
+        saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+        return [];
+      }));
+    const stop = command(Resources.stopReplyCommand);
+    await store.selectConversation("c1");
+    const sending = store.send("ship it", new ComposerSettings("codex", "gpt-5.4", "high", "provider-1"));
+    const early = stop.isEnabled(null);
+    store.markSlowSend("c1");
+    const offered = stop.isEnabled(null);
+
+    await stop.runAsync(null);
+    const isSent = await sending;
+    store.clearSlowSend("c1");
+
+    expect([early, offered, isSent, stop.isEnabled(null), context.count(MethodName.RunningRepliesStop)]).toEqual([false, true, false, false, 0]);
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+    expect(context.shownNotices(Resources.messageNotSentNotice)).toEqual([]);
+  });
+
   it.each([MessageStatus.Pending, MessageStatus.AwaitingApproval])("offers no Stop while the selected conversation's only open reply is %s", async status => {
     const open = SampleData.withStatus(SampleData.reply, status);
     await load(t => t.answer(MethodName.MessageListOpen, () => [open.toJson()])
@@ -587,7 +612,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("shows TeamRun's database file, selected, in the system's file manager, at the path TeamRun's runtime gives", async () => {
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     await load(t => t.answer(MethodName.DataFolderRead, () => folder.toJson()));
     const show = command(Resources.showDataFolderCommand);
     expect(show.isEnabled(null)).toBe(true);
@@ -599,7 +624,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("fails with the runtime's reason and shows nothing when the folder can't be read, and with the file manager's when it can't show the file", async () => {
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     await load(t => t.fail(MethodName.DataFolderRead, "The runtime is gone."));
     const show = command(Resources.showDataFolderCommand);
 

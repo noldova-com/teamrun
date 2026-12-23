@@ -61,7 +61,7 @@ export class Resources {
   public static readonly markdownImageSelector: string = ".nol-markdown-image";
   public static readonly flashedEntrySelector: string = ".work-entry-flashed";
   public static readonly workAddressPattern: RegExp = /^\s*(?:@[\p{L}\p{N}_-]+[,:]?\s*)+/u;
-  public static readonly workBackgroundCommand: string = "Background command";
+  public static readonly workBackgroundCommand: string = "Background task";
   public static readonly workFailedWord: string = "Failed";
   public static readonly workRowSelector: string = ".work-row";
   public static readonly loneStepAttribute: string = "data-lone-step";
@@ -120,7 +120,11 @@ export class Resources {
   public static readonly messagePageSize: number = 50;
   public static readonly historyReadsAtOnce: number = 1;
   public static readonly historyReadPatienceMilliseconds: number = 200;
+  public static readonly slowSendMilliseconds: number = 1_000;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly stepTextLimit: number = 16 * 1024 * 1024;
+  public static readonly stepTextTarget: number = 12 * 1024 * 1024;
+  public static readonly stepTextDelayMilliseconds: number = 1_000;
   public static readonly failureWithoutError: string = "no error given";
   public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
@@ -716,14 +720,21 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly replaceFolderIcon: IconName = "sync_alt";
+  public static readonly showFolderIcon: IconName = "open_in_new";
+  public static readonly folderContentsIcon: IconName = "format_list_bulleted";
   public static readonly addFolderLabel: string = "Add a folder…";
-  public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly mainFolderNote: string = "Main";
   public static readonly ownFolderLabel: string = "TeamRun's own folder for this chat";
-  public static readonly extraFoldersLabel: string = "Extra folders";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
+  public static readonly menuItemPathSelector: string = ".nol-menu-item-description";
+  public static readonly detachFolderTitle: string = "Detach the folder from this chat?";
+  public static readonly detachFolderConfirmLabel: string = "Detach";
+  public static readonly removeFolderTitle: string = "Remove the folder from this chat?";
+  public static readonly removeFolderConfirmLabel: string = "Remove";
   public static readonly forgetTitle: string = "Forget project";
   public static readonly forgetConfirmLabel: string = "Forget";
   public static readonly rewindLabel: string = "Rewind to here";
@@ -1054,6 +1065,7 @@ export class Resources {
     ["teamrun_reset_session", new ToolStepWords("Resetting a session", "Reset a session", "reset a session")],
     ["teamrun_move_command_to_background", new ToolStepWords("Moving a command to the background", "Moved a command to the background",
       "move a command to the background")],
+    ["teamrun_answer_person", new ToolStepWords("Answering you", "Answered you", "answer you")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
     ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
@@ -1064,7 +1076,7 @@ export class Resources {
     ["teamrun_start_sub_agent", new ToolStepWords("Starting a sub-agent", "Started a sub-agent", "start a sub-agent")],
     ["teamrun_wait_sub_agents", new ToolStepWords("Waiting for sub-agents", "Waited for sub-agents", "wait for sub-agents")],
     ["teamrun_stop_sub_agent", new ToolStepWords("Stopping a sub-agent", "Stopped a sub-agent", "stop a sub-agent")],
-    [Resources.backgroundStepTool, new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
+    [Resources.backgroundStepTool, new ToolStepWords("Starting a background task", "Started a background task", "start a background task")],
     ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
     ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
     ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
@@ -1135,11 +1147,11 @@ export class Resources {
   public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
   public static readonly workUnstartedPattern: RegExp = /^couldn't run: /u;
   public static readonly workTaskPattern: RegExp = /^ended as (\w+)$/u;
-  public static readonly wakeOldTaskLabel: string = "A sub-agent or background command of this chat ended";
+  public static readonly wakeOldTaskLabel: string = "A sub-agent or background task of this chat ended";
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
   public static readonly wakeTasksLabel: string = "The background work that ended";
-  public static readonly wakeCommandOutputLabel: string = "The command's last lines";
+  public static readonly wakeCommandOutputLabel: string = "The task's last lines";
   public static readonly wakeSubAgentResultLabel: string = "The sub-agent's summary";
   public static readonly wakeReminderLabel: string = "The reminder";
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";
@@ -1689,7 +1701,7 @@ export class Resources {
   public static readonly abilityGroupChoices: string = "Choices";
   public static readonly abilityGroupModes: string = "Modes and approvals";
   public static readonly abilityGroupReply: string = "In a reply";
-  public static readonly abilityGroupSubAgents: string = "Sub-agents and commands";
+  public static readonly abilityGroupSubAgents: string = "Sub-agents and tasks";
   public static readonly abilityGroupMcpServers: string = "MCP servers";
   public static readonly abilityGroupSignIn: string = "Sign-in and install";
   public static readonly abilityGroupCommands: string = "/ commands";
@@ -1781,6 +1793,7 @@ export class Resources {
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-quiet-header";
+  public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
@@ -3235,7 +3248,7 @@ export class Resources {
     if (kind === ProtocolResources.wakeReminderTask)
       return `Reminder for ${name ?? "an earlier time"}${Object.isNull(ending) ? String.empty : `${Resources.workSeparator}Not started: ${ending}`}`;
     const command = kind === ProtocolResources.wakeCommandTask;
-    const work = Object.isNull(name) ? `${command ? "A background command" : "A sub-agent"} of this chat` : `${command ? "Background command" : "Sub-agent"} "${name}"`;
+    const work = Object.isNull(name) ? `${command ? "A background task" : "A sub-agent"} of this chat` : `${command ? "Background task" : "Sub-agent"} "${name}"`;
     const words = Object.isNull(ending) && !command ? Resources.workDidNotComeBack : Resources.formatWorkEnding(ending);
     return words.length === 0 ? work : `${work}${Resources.workSeparator}${words}`;
   }
@@ -3244,12 +3257,18 @@ export class Resources {
     const { kind, name } = notice;
     if (kind === WaitingNoticeKind.Chat)
       return Object.isNull(name) ? "The work in another chat ended" : `The work in "${name}" ended`;
-    const work = kind === WaitingNoticeKind.Command ? "Background command" : "Sub-agent";
+    const work = kind === WaitingNoticeKind.Command ? "Background task" : "Sub-agent";
     return Object.isNull(name) ? `${work} ended` : `${work} "${name}" ended`;
   }
 
-  public static formatTasksWakeLabel(count: number, failed: number): string {
-    return `${Resources.formatBackgroundTasks(count)} ended${Resources.formatGroupedFailed(failed)}`;
+  public static formatTasksWakeLabel(count: number, failed: number, agents: number = 0, reminders: number = 0): string {
+    const finished = count - agents - reminders;
+    return [
+      ...finished === 0 ? [] : [Resources.formatBackgroundTasks(finished)],
+      ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
+      ...reminders === 0 ? [] : [Resources.formatWorkReminders(reminders)],
+      ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
+    ].join(Resources.workSeparator);
   }
 
   public static formatWorkEnding(ending: string | null): string {
@@ -3978,6 +3997,14 @@ export class Resources {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
   }
 
+  public static formatDetachFolderText(attached: string): string {
+    return `From the next turn, this chat's teammates work in the chat's default folder instead of "${attached}". Nothing in "${attached}" is deleted.`;
+  }
+
+  public static formatRemoveFolderText(folder: string): string {
+    return `From the next turn, "${folder}" is no longer one of the folders this chat's teammates work in. Nothing in it is deleted.`;
+  }
+
   public static formatExtraFoldersLabel(count: number, missing: number): string {
     const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
     return missing === 0 ? folders : `${folders}, ${missing} missing`;
@@ -3995,8 +4022,15 @@ export class Resources {
     return missing ? `${folder} (missing)` : folder;
   }
 
+  public static formatHomePath(path: string, home: string | null): string {
+    if (Object.isNull(home) || !path.startsWith(home))
+      return path;
+    const rest = path.slice(home.length);
+    return rest.length === 0 || Resources.folderSeparator.test(rest.charAt(0)) ? `${ProtocolResources.mentionTilde}${rest}` : path;
+  }
+
   public static formatRemoveFolderLabel(folder: string): string {
-    return `Remove ${folder} from chat`;
+    return `Remove ${folder}`;
   }
 
   public static formatExtraFoldersRefused(provider: string, reason: string): string {
@@ -5038,12 +5072,8 @@ export class Resources {
       : status === ToolCallStatus.Succeeded || status === ToolCallStatus.Running || status === ToolCallStatus.Pending ? String.empty : Resources.workStepEndings[status];
   }
 
-  public static formatBackgroundCommands(count: number): string {
-    return `${count} background ${count === 1 ? "command" : "commands"}`;
-  }
-
   public static formatBackgroundTasks(count: number): string {
-    return `${count} background ${count === 1 ? "task" : "tasks"}`;
+    return `${count} ${count === 1 ? "task" : "tasks"} finished`;
   }
 
   public static formatWorkCommands(count: number): string {
@@ -5056,10 +5086,6 @@ export class Resources {
 
   public static formatWorkSubAgents(count: number): string {
     return `${count} ${count === 1 ? "sub-agent" : "sub-agents"}`;
-  }
-
-  public static formatWorkTasks(count: number): string {
-    return `${count} tasks`;
   }
 
   public static formatWorkFailed(count: number): string {

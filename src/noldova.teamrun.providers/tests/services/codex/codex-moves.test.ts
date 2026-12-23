@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { existsSync, writeFileSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { type MovableCommand, Resources as CoreResources, TurnOutcome, TurnSteer } from "@noldova/teamrun.core";
@@ -28,8 +29,11 @@ export class CodexMovesTests {
     new DeltaStream(this.listener, 1));
   private readonly asked: string[] = [];
   private answer: Promise<void> = Promise.resolve();
-  private readonly moves: CodexMoves = new CodexMoves(this.turn, this.listener, t => new Deadline(this.timer, Resources.codexPollQuiet, t),
-    t => this.record(t));
+  private readonly lists: (Promise<ReadonlySet<string> | null> | ReadonlySet<string> | null)[] = [];
+  private readonly listSignals: AbortSignal[] = [];
+  private readonly unhandled: (() => Promise<void>)[] = [];
+  private readonly moves: CodexMoves = new CodexMoves(this.turn, this.listener, this.timer, t => new Deadline(this.timer, Resources.codexPollQuiet, t),
+    t => this.list(t), () => this.unhandled.shift()?.() ?? Promise.resolve(), t => this.record(t));
 
   @TestMethod
   public async offersACommandInItsFirstWaitAndWithdrawsItOnceItEnds(): Promise<void> {
@@ -105,8 +109,12 @@ export class CodexMovesTests {
     await this.pollAsync("c-1");
     await this.passQuietAsync();
     const polledAgain = this.offers();
+    const answer = Promise.withResolvers<void>();
+    this.answer = answer.promise;
     const ending = this.offer(1).move();
+    await this.settleAsync();
     await this.endAsync("c-1");
+    answer.resolve();
 
     Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([moved, await ending]));
     Assert.areEqual(JSON.stringify(["c-1", "c-1"]), JSON.stringify(afterTheMove));
@@ -139,6 +147,149 @@ export class CodexMovesTests {
     Assert.isTrue(moved.every(t => t));
     Assert.areEqual("npm run dev + npm test", this.asked.join());
     Assert.areEqual(JSON.stringify(["c-1,c-2", "c-1,c-2"]), JSON.stringify([this.offers(), this.listener.settledCommands.join()]));
+  }
+
+  @TestMethod
+  public async goesOnOnceCodexListsEveryCommandInItsFirstWait(): Promise<void> {
+    this.lists.push(new Set(), new Set(["c-1"]), new Set(["c-1", "c-2"]));
+    await this.startAsync("c-1", "npm run dev", "1");
+    await this.startAsync("c-2", "npm test", "2");
+    const moving = this.offer(0).move();
+    await this.settleAsync();
+    this.timer.advance(Resources.codexListPause);
+    await this.settleAsync();
+    this.timer.advance(2 * Resources.codexListPause);
+
+    Assert.isTrue(await moving);
+    Assert.areEqual(0, this.lists.length);
+    Assert.areEqual("npm run dev + npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async movesACommandCodexReportedBeforeTheListItIsMissingFrom(): Promise<void> {
+    this.lists.push(new Set(["c-1"]), new Set(["c-1", "c-2"]));
+    this.unhandled.push(() => Promise.resolve(), () => this.startAsync("c-2", "npm test", "2"));
+    await this.startAsync("c-1", "npm run dev", "1");
+
+    Assert.isTrue(await this.offer(0).move());
+    Assert.areEqual(0, this.lists.length);
+    Assert.areEqual("npm run dev + npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async asksForTheListAtGrowingPausesUntilTheCommandsFirstWaitEnds(): Promise<void> {
+    this.lists.push(new Set(), new Set(), new Set());
+    await this.startAsync("c-1", "npm test", "1");
+    const left: number[] = [];
+    const moving = this.offer(0).move();
+    for (const passed of [0, Resources.codexListPause - 1, 1, 2 * Resources.codexListPause - 1, 1]) {
+      this.timer.advance(passed);
+      await this.settleAsync();
+      left.push(this.lists.length);
+    }
+    const early = this.asked.join();
+    await this.countAsync();
+
+    Assert.isTrue(await moving);
+    Assert.areEqual(JSON.stringify([2, 2, 1, 1, 0]), JSON.stringify(left));
+    Assert.areEqual(JSON.stringify(["", "npm test"]), JSON.stringify([early, this.asked.join()]));
+  }
+
+  @TestMethod
+  public async asksForTheListAtMostOneLongestPauseLaterAfterManyInterruptedPauses(): Promise<void> {
+    this.lists.push(new Set());
+    await this.startAsync("c-1", "npm test", "1");
+    const moving = this.offer(0).move();
+    await this.settleAsync();
+    for (let item = 0; item < 40; item++) {
+      this.lists.push(new Set());
+      await this.sendAsync("item/started", { threadId: "t-1", item: { id: `r-${String(item)}`, type: "reasoning" } });
+      await this.settleAsync();
+      await this.endAsync(`r-${String(item)}`);
+      await this.settleAsync();
+    }
+    const left = [this.lists.length];
+    this.lists.push(new Set());
+    for (const passed of [Resources.codexListPauseLimit - 1, 1]) {
+      this.timer.advance(passed);
+      await this.settleAsync();
+      left.push(this.lists.length);
+    }
+    await this.countAsync();
+
+    Assert.isTrue(await moving);
+    Assert.areEqual(JSON.stringify([0, 1, 0]), JSON.stringify(left));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsTheMoveOfACommandThatEndsWhileAnotherIsUnlisted(isBefore: boolean): Promise<void> {
+    const held = Promise.withResolvers<ReadonlySet<string>>();
+    this.lists.push(held.promise);
+    await this.startAsync("c-1", "npm test", "1");
+    if (isBefore)
+      await this.startAsync("c-2", "npm run dev", "2");
+    const moving = this.offer(0).move();
+    await this.settleAsync();
+    if (!isBefore)
+      await this.startAsync("c-2", "npm run dev", "2");
+    await this.endAsync("c-1");
+    const moved = await Promise.race([moving, this.settleAsync()]);
+    held.resolve(new Set());
+
+    Assert.areEqual(JSON.stringify([false, ""]), JSON.stringify([moved, this.asked.join()]));
+  }
+
+  @TestMethod
+  public async goesOnWhenCodexCantListItsCommands(): Promise<void> {
+    this.lists.push(null);
+    await this.startAsync("c-1", "npm test", "1");
+
+    Assert.isTrue(await this.offer(0).move());
+    Assert.areEqual("npm test", this.asked.join());
+  }
+
+  @TestMethod
+  public async asksForNoListOfACommandPastItsFirstWait(): Promise<void> {
+    await this.startAsync("c-1", "npm test", "1");
+    await this.countAsync();
+    await this.passQuietAsync();
+
+    Assert.isTrue(await this.offer(1).move());
+    Assert.areEqual("npm test", this.asked.join());
+  }
+
+  @TestMethod
+  @TestData("handling", "end", false)
+  @TestData("handling", "close", false)
+  @TestData("listing", "end", false)
+  @TestData("listing", "close", false)
+  @TestData("listing", "round", true)
+  @TestData("pausing", "end", false)
+  @TestData("pausing", "close", false)
+  public async waitsForNoListOnceTheCommandItsFirstWaitOrTheTurnEnds(step: string, how: string, expected: boolean): Promise<void> {
+    const held = Promise.withResolvers<ReadonlySet<string>>();
+    if (step === "handling")
+      this.unhandled.push(() => new Promise<void>(() => undefined));
+    this.lists.push(step === "listing" ? held.promise : new Set());
+    await this.startAsync("c-1", "npm test", "1");
+    const moving = this.offer(0).move();
+    await this.settleAsync();
+    if (how === "end")
+      await this.endAsync("c-1");
+    else if (how === "round")
+      await this.countAsync();
+    else
+      this.moves.close();
+    const moved = await moving;
+    if (step === "listing")
+      held.reject(new Error("The list came too late."));
+    await this.settleAsync();
+
+    Assert.areEqual(expected, moved);
+    Assert.areEqual(expected ? "npm test" : "", this.asked.join());
+    Assert.areEqual(step === "handling" ? "" : "true", this.listSignals.map(t => t.aborted).join());
   }
 
   @TestMethod
@@ -320,6 +471,70 @@ export class CodexMovesTests {
   }
 
   @TestMethod
+  @TestData("late")
+  @TestData("fail")
+  @TestData("unknown")
+  public async movesACommandCodexListsLateOrCantListAsync(list: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: list });
+    const listener = new RecordingTurnListener();
+    try {
+      const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      const moved = await this.offerOf(listener).move();
+      const result = await running;
+
+      Assert.areEqual(JSON.stringify([true, TurnOutcome.Completed, "turn-2"]), JSON.stringify([moved, result.outcome, result.nativeTurnId]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async movesTheCommandCodexReportsWithItsListTooAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "joined" });
+    const listener = new RecordingTurnListener();
+    const handling = Promise.withResolvers<void>();
+    listener.heldDetailText = Resources.formatPlanDetail(0, 1);
+    listener.heldDetail = handling.promise;
+    try {
+      const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      const moving = this.offerOf(listener).move();
+      await Wait.until(() => Object.isNull(listener.heldDetail), "The plan did not arrive with the list.");
+      await setImmediate();
+      handling.resolve();
+      const moved = await moving;
+      const result = await running;
+
+      Assert.areEqual(JSON.stringify([true, "turn-2"]), JSON.stringify([moved, result.nativeTurnId]));
+      Assert.areEqual(CoreResources.formatInstruction(InstructionKey.CodexMove, new Map(),
+        new Map([[CoreResources.commandVariable, ["\"npm run dev\"", "\"npm test\""].join(Resources.listSeparator)]])), WaitingCodex.textOf(listener));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("unnamed", "JsonException")
+  @TestData("broken", "AppServerException")
+  public async leavesACommandWhereItIsWhenCodexsListCantBeReadAsync(list: string, expected: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: list });
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+    try {
+      const running = adapter.runTurn(host.createRequest("movable"), listener, stop.signal);
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      const refusal = await Assert.throwsAsync(() => this.offerOf(listener).move(), Error);
+      stop.abort();
+      const result = await running;
+
+      Assert.areEqual(JSON.stringify([expected, 0, "turn-1"]), JSON.stringify([refusal.name, listener.taskStarts.length, result.nativeTurnId]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async wakesNoOneForAMovedCommandTheTurnThatGoesOnPollsAndReads(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "polledAfter" });
@@ -420,28 +635,41 @@ export class CodexMovesTests {
   }
 
   @TestMethod
-  @TestData(false, "accept", TurnOutcome.Interrupted)
-  @TestData(true, "accept", TurnOutcome.Interrupted)
-  @TestData(true, "endedNext", TurnOutcome.Completed)
-  public async endsTheReplyWhenThePersonStopsItDuringAMoveUnlessItEndedByItself(isStarting: boolean, interrupt: string, outcome: TurnOutcome): Promise<void> {
+  @TestData("listing", "accept", TurnOutcome.Interrupted)
+  @TestData("interrupting", "accept", TurnOutcome.Interrupted)
+  @TestData("starting", "accept", TurnOutcome.Interrupted)
+  @TestData("starting", "endedNext", TurnOutcome.Completed)
+  public async endsTheReplyWhenThePersonStopsItDuringAMoveUnlessItEndedByItself(step: string, interrupt: string, outcome: TurnOutcome): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "hold", TEAMRUN_FAKE_CODEX_INTERRUPT: interrupt });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "hold", TEAMRUN_FAKE_CODEX_INTERRUPT: interrupt,
+      TEAMRUN_FAKE_CODEX_LIST: step === "listing" ? "held" : "whole" });
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
+    if (step === "interrupting")
+      listener.onSteerable = t => {
+        if (Object.isNull(t))
+          controller.abort();
+      };
     try {
       const running = adapter.runTurn(host.createRequest("movable", host.createProvider()), listener, controller.signal);
       await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
       const moving = this.offerOf(listener).move();
-      if (isStarting)
+      if (step === "listing")
+        await Wait.until(() => existsSync(host.directory.resolve("profile", "list")), "Codex was not asked for its list.");
+      else if (step === "starting")
         await Wait.until(() => existsSync(host.directory.resolve("profile", "move-held")), "The reply did not try to go on.");
-      controller.abort();
+      if (step !== "interrupting")
+        controller.abort();
       await moving;
       const result = await running;
 
       Assert.areEqual(outcome, result.outcome);
-      Assert.areEqual(isStarting ? "turn-2" : "turn-1", result.nativeTurnId);
+      Assert.areEqual(step === "starting" ? "turn-2" : "turn-1", result.nativeTurnId);
     }
-    finally { await adapter.shutdown(); }
+    finally {
+      writeFileSync(host.directory.resolve("profile", "list-release"), "");
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
@@ -541,8 +769,16 @@ export class CodexMovesTests {
     return command;
   }
 
-  private startAsync(id: string, command: string): Promise<void> {
-    return this.sendAsync("item/started", { threadId: "t-1", item: { id, type: "commandExecution", command, status: "inProgress" } });
+  private list(signal: AbortSignal): Promise<ReadonlySet<string> | null> {
+    this.listSignals.push(signal);
+    const listed = this.lists.shift();
+    if (Object.isUndefined(listed))
+      throw new Error("The commands were listed once more than expected.");
+    return Promise.resolve(listed);
+  }
+
+  private startAsync(id: string, command: string, processId: string | null = null): Promise<void> {
+    return this.sendAsync("item/started", { threadId: "t-1", item: { id, type: "commandExecution", command, processId, status: "inProgress" } });
   }
 
   private endAsync(id: string): Promise<void> {
@@ -572,7 +808,7 @@ export class CodexMovesTests {
   }
 
   private async settleAsync(): Promise<void> {
-    for (let turn = 0; turn < 5; turn++)
+    for (let turn = 0; turn < 20; turn++)
       await Promise.resolve();
   }
 }
