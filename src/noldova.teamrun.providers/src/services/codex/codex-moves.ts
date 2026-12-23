@@ -176,7 +176,7 @@ export class CodexMoves implements INotificationHandler {
 
   private async moveAsync(id: string): Promise<boolean> {
     let pause = Resources.codexListPause;
-    while (await this.isRunningAsync(id)) {
+    for (await this.catchUpAsync(id); this.isRunning(id); await this.catchUpAsync(id)) {
       if (!Object.isNull(this.going))
         await this.going;
       else if (this.isBusy)
@@ -185,9 +185,9 @@ export class CodexMoves implements INotificationHandler {
         await this.goOnAsync(id);
       else {
         await this.noteListedAsync(id);
-        if (!this.areKept(id)) {
+        if (this.isRunning(id) && !this.areKept(id)) {
           await this.pauseAsync(pause);
-          pause *= 2;
+          pause = Math.min(2 * pause, Resources.codexListPauseLimit);
         }
       }
     }
@@ -198,13 +198,14 @@ export class CodexMoves implements INotificationHandler {
     return this.commands.has(id) && !this.moved.has(id) && !this.isClosed;
   }
 
-  private async isRunningAsync(id: string): Promise<boolean> {
-    await Promise.race([this.catchUp(), this.untilAsync(() => !this.isRunning(id))]);
-    return this.isRunning(id);
+  private async catchUpAsync(id: string): Promise<void> {
+    const ended = new AbortController();
+    await Promise.race([this.catchUp(), this.untilAsync(() => !this.isRunning(id), ended.signal)]);
+    ended.abort();
   }
 
-  private async untilAsync(isMet: () => boolean): Promise<ReadonlySet<string>> {
-    while (!isMet())
+  private async untilAsync(isMet: () => boolean, signal: AbortSignal): Promise<ReadonlySet<string>> {
+    while (!signal.aborted && !isMet())
       await this.changed.promise;
     return new Set();
   }
@@ -225,7 +226,8 @@ export class CodexMoves implements INotificationHandler {
 
   private async noteListedAsync(id: string): Promise<void> {
     const ended = new AbortController();
-    const listed = await Promise.race([this.readListed(ended.signal), this.untilAsync(() => !this.isRunning(id) || this.areKept(id))]);
+    const listed = await Promise.race([this.readListed(ended.signal),
+      this.untilAsync(() => !this.isRunning(id) || this.areKept(id), ended.signal)]);
     ended.abort();
     for (const [key, command] of this.commands)
       if (Object.isNull(listed) || listed.has(key))

@@ -1703,6 +1703,7 @@ export class Resources {
   public static readonly idleLimit: number = 1_800_000;
   public static readonly codexPollQuiet: number = 5_000;
   public static readonly codexListPause: number = 25;
+  public static readonly codexListPauseLimit: number = 1_000;
   public static readonly stopReportWait: number = 60_000;
   public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;

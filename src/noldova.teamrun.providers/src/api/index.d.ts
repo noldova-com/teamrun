@@ -5754,9 +5754,13 @@ export declare class Resources {
   public static readonly codexPollQuiet: number;
   /**
    * Milliseconds a move waits before it asks Codex again for the list of its running commands, when the list lacks one that would move; each further wait
-   * is twice as long.
+   * is twice as long, up to `codexListPauseLimit`.
    */
   public static readonly codexListPause: number;
+  /**
+   * The longest a move waits before it asks Codex again for the list of its running commands, in milliseconds.
+   */
+  public static readonly codexListPauseLimit: number;
   /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */

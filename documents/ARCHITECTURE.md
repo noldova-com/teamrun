@@ -2043,7 +2043,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The interruption ends every first wait of the round, so a move takes each command still in one along: the note names them all, and a manager's move lists the others as already in the background.
   An interrupted turn drops the messages steered into it that the model hasn't read, so `CodexSteers` keeps each one until Codex completes the `userMessage` item with its `clientId`, and the turn that goes on starts with the unread ones, before the note.
   Codex reports a command a moment before it registers it, and an interruption in between ends it, so a move first waits until `thread/backgroundTerminals/list` holds every command still in its first wait, or that wait ends.
-  It asks for the list at growing pauses from `Resources.codexListPause`, and decides only once every notification that came before the answer has been handled.
+  It asks for the list at growing pauses from `Resources.codexListPause` to `Resources.codexListPauseLimit`, and decides only once every notification that came before the answer has been handled.
   An older Codex without that request moves at once, and any other refusal fails the move and leaves the command where it is.
   A review and a compaction offer no move, since the turn after the interruption would be neither.
   When the person stops the turn, Codex leaves its commands running too: TeamRun ends the ones still in their first wait through `thread/backgroundTerminals/terminate`, and the end of the one the turn waited on after that (`CodexMoves.waitedOn`) wakes no one, also when an earlier reply started it; a command being moved counts as moved.

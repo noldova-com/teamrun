@@ -53,6 +53,7 @@ export class FakeCodexAppServer {
   private readonly terminals: Map<string, Json[]> = new Map();
   private lateTerminals: Json[] | null = null;
   private hasJoined: boolean = false;
+  private hasHeldList: boolean = false;
   private endsTerminal: boolean = false;
   private pendingResume: (() => void) | null = null;
   private beforeInterrupted: (() => void) | null = null;
@@ -764,6 +765,11 @@ export class FakeCodexAppServer {
         { id, result: { data: listed } }
       ].map(t => JSON.stringify(t) + "\n").join(""));
       this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "held" && !this.hasHeldList) {
+      this.hasHeldList = true;
+      FakeCodexAppServer.holdUntilReleased("list", threadId, () => this.respond(id, { data: this.terminals.get(threadId) ?? [] }));
       return;
     }
     if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "unnamed") {
