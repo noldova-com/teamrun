@@ -9,7 +9,7 @@
 import { type FactoryProvider, InjectionToken, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
@@ -2390,8 +2390,11 @@ export class ChatStoreService {
   }
 
   public async showChatPageAsync(conversationId: string): Promise<void> {
-    const profileKey = this.conversation(conversationId)?.projectId ?? ProtocolResources.projectlessPageProfile;
-    await this.context.runCommandAsync(Resources.browserOpenPageCommand, { [Resources.browserProfileKeyField]: profileKey, [Resources.browserInstanceField]: conversationId });
+    await this.context.runCommandAsync(Resources.browserOpenPageCommand, this.chatPageOf(conversationId));
+  }
+
+  public async closeChatPageAsync(conversationId: string): Promise<void> {
+    await this.context.runCommandAsync(Resources.browserClosePageCommand, this.chatPageOf(conversationId));
   }
 
   public showChatPage(conversationId: string): void {
@@ -2511,6 +2514,13 @@ export class ChatStoreService {
     if (!Object.isObject(payload))
       throw new ModelCatalogUnavailableException(kind, providerId);
     return ProviderModelList.fromJson(payload);
+  }
+
+  private chatPageOf(conversationId: string): JsonObject {
+    return {
+      [Resources.browserProfileKeyField]: this.conversation(conversationId)?.projectId ?? ProtocolResources.projectlessPageProfile,
+      [Resources.browserInstanceField]: conversationId
+    };
   }
 
   private fileShareOf(answer: JsonValue): FileShare {
