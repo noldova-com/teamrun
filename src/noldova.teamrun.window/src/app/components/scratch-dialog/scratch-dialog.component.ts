@@ -189,7 +189,8 @@ export class ScratchDialogComponent {
 
   private endsDragOrSelection(event: MouseEvent): boolean {
     const moved = Math.hypot(event.clientX - this.heldAt.x, event.clientY - this.heldAt.y);
-    return event.detail > 0 && (moved > Resources.clickMoveLimit || (moved > 0 || event.detail > 2) && getSelection()!.type === Resources.rangeSelectionType);
+    const selects = moved > 0 || event.shiftKey || event.detail > 2;
+    return event.detail > 0 && (moved > Resources.clickMoveLimit || selects && getSelection()!.type === Resources.rangeSelectionType);
   }
 
   private isWaiting(row: ScratchRow): boolean {

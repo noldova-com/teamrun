@@ -567,7 +567,11 @@ describe("ScratchDialogComponent", () => {
         ["from the name to the size", () => dragAsync(".nol-teamrun-scratch-label", 1, ".nol-teamrun-scratch-size", 20)],
         ["from the date to the name", () => dragAsync(".nol-teamrun-scratch-changed", 20, ".nol-teamrun-scratch-label", 10)],
         ["from the box to the name", () => dragAsync("input", 8, ".nol-teamrun-scratch-label", 10)],
-        ["three clicks that select the name", () => userEvent.tripleClick(label, { delay: 50 })]]);
+        ["three clicks that select the name", () => userEvent.tripleClick(label, { delay: 50 })],
+        ["Shift and a click that select a part of the name", () => {
+          getSelection()!.collapse(letter.startContainer, 1);
+          return userEvent.click(label, { modifiers: ["Shift"] });
+        }]]);
 
       for (const [name, gesture] of gestures)
         for (const isTicked of [false, true]) {
@@ -587,6 +591,11 @@ describe("ScratchDialogComponent", () => {
         userEvent.dragAndDrop(name, name, { sourcePosition: { x: from, y: 8 }, targetPosition: { x: to, y: 8 } });
 
       await dragAsync(end - 8, end - 6);
+      await Wait.until(() => expect(box.checked).toBe(true));
+      getSelection()!.removeAllRanges();
+      await userEvent.click(name, { modifiers: ["Shift"], position: { x: end - 8, y: 8 } });
+      await Wait.until(() => expect(box.checked).toBe(false));
+      await userEvent.click(name);
       await Wait.until(() => expect(box.checked).toBe(true));
       await dragAsync(end - 30, end - 6);
       expect(box.checked).toBe(true);
