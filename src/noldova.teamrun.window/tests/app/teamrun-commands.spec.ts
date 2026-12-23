@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import { windowPart } from "@noldova/browser.window";
-import type { CommandContribution } from "@noldova/desktop.window";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { type CommandContribution, RuntimeRequestException } from "@noldova/desktop.window";
 import {
   AuthStatus,
   Chat,
