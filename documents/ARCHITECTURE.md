@@ -807,7 +807,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An app-server TeamRun retires, closes when idle or lets go after its last lease stops through the same path as a release: a stop that fails is logged with `formatCodexStopFailed` and keeps the app-server with its provider until its process exits, so a later release stops it again.
   Each such stop is kept until it ends, and a release or the shutdown waits for that provider's or every stop under way before it collects the app-servers to stop, so one whose stop fails during the release or shutdown is stopped again.
   A check commits only if the provider still has the key it was checked with, and a sign-out of a keyed provider is verified by a check of the provider without its key, since the key still signs it in; a check that fails or can't read the sign-in makes the sign-out fail with `formatSignOutUnverified` and leaves the provider's keyed status, and a provider turned off while it signs out gets no check.
-  The window's Server address hint for Codex says that an empty address uses the Codex sign-in or the key under Signs in with.
+  The window's Server address hint for Codex says that an empty address uses the Codex sign-in, and in Edit provider, which shows Signs in with, also the key chosen there.
   The provider's row in `teamrun.sqlite` keeps the answer, as `authStatus` and `identity`:
 
   | Kind | How the check asks | `identity` holds |

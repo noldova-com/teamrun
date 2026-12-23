@@ -165,4 +165,5 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--nol-space-2);
+  scroll-margin-block-end: calc(var(--nol-space-3) + var(--nol-border-width));
 }
