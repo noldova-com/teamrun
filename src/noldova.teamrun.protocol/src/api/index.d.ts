@@ -3154,6 +3154,8 @@ export declare class Resources {
    * Name of the field that carries a message's `WireMessageKind`, a provider kind's id, or another kind: `kind`.
    */
   public static readonly kindField: string;
+  /** The wire field with when the daily backups stopped. */
+  public static readonly stoppedSinceField: string;
   /**
    * Name of the field that correlates requests and responses: `id`.
    */
