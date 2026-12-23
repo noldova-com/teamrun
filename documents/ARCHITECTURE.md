@@ -1438,21 +1438,36 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Before it, a reply's every later step appended the whole message again, and a busy install's feed grew by about 3 GB a day, 7.9 of its 8 GB in superseded `Message` updates.
   The `20261213110000_CoalescedChanges` migration deletes every `Update` row but each entity's latest, with `secure_delete` at `FAST` for that delete only, since deleting 1 GB of rows with it on wrote 1 GB of write-ahead log in 2.3 s on the Linux test machine, and with it at `FAST` 2 MB in 34 ms; it owes `vacuum`, and the next start's reclaim gives the freed pages back, 1 GB in 1.5 s there, and truncates every one, so nothing deleted stays in the file.
   The file shrinks because its database opens with `secure_delete` on, which zeroes a deleted row's bytes, and with incremental `auto_vacuum`: in the app, Noldova Desktop opens `teamrun.sqlite` that way and converts an earlier file once, and context's own SQLite connection, which only the core's tests open, does the same.
-  `MessageSearch` matches the text as one quoted phrase, case-insensitively, the last saved first by the index's rowid, so it stops at the result limit, and counts at most 1,001 matches from the same index: past 1,000 the total is 1,000 and `capped`, which Noldova Desktop will show as 1,000+.
+  `MessageSearch` matches the inner text as one quoted phrase, case-insensitively, the last saved first by the index's rowid, and returns at most the result limit.
+  Once the count passes 1,000 the total is 1,000 and `capped`, which Noldova Desktop will show as 1,000+.
   So typing reads the index rather than every message's JSON.
-  The phrase is the text as it was typed, with the spaces around it, which the index's trigrams hold like any other character, so `" AI "` finds the word on its own and not "main".
+  In chat titles and messages, the first and last spaces of a query each match a space, a line break (CR or LF) or the corresponding end of the text.
+  For example, `" AI "` finds "AI tools" and "Ask AI" and excludes "AI!" and "main".
+  Inner spaces remain literal.
+  If the case-expanded GLOB would exceed SQLite’s 50,000-byte pattern limit, the search returns no results and leaves the query intact.
+  A GLOB checks these boundaries on the text padded with one space at each end before applying the result and count limits.
+  If the query has at least three characters but the inner text has fewer, this check reads the index text directly.
+  Trigrams alone would miss a message containing only "AI".
+  For every query, `MessageSearch` reads batches below the previous batch's oldest rowid, newest first, and stops after the batch that passes the count cap.
+  The SQL casts the cursor to an integer so FTS5 can start at that row even when the driver binds a number as a floating-point value.
+  Each batch checks index readiness and releases the connection before yielding to the event loop without a timed wait, so replies and other reads can continue between batches.
+  A later insert above the cursor stays out of this search and a change to an older message can be visible in a later batch.
   `ChatSearch`, which the `teamrun search` command asks, reads the same index for a chat whose title doesn't match, with the open replies, which the index leaves out, and says search isn't ready while the index is owed.
   It takes the message of each chat updated last that has the text within one `Text` detail, since the index joins a message's details with spaces: `IX_messages_chatId_updatedAt` gives a chat's found messages in that order, so it reads the JSON of few of them.
   For a text of 1 or 2 characters it reads the index's whole text, with the GLOB below and no limit of rows, so it misses no older message; a person runs it once, where typing in the window searches at each character.
   A message's rowid follows the order it was saved in, which is its `createdAt` order, since each insert sets `createdAt` to its own time and no migration has rebuilt `messages`; they part only for messages saved within the same moment or after the clock went back, and then the order saved wins.
   A trigram is 3 characters, which the index can't match for a shorter text, so a text of 1 or 2 characters reads the text of the last 2,000 index rows, `Resources.shortSearchRows`, with a GLOB, the last saved first, and counts at most 1,001 of them the same way.
   Each character of the GLOB is a bracket of every character up to U+1FFFF that folds with it, `Resources.foldClassOf`: a character folds to the lower case of its upper case, or to its own lower case when its upper case is more than one character, such as ς with σ and Σ, µ with μ, ß with ẞ, ǅ with Ǆ and ǆ, or ᾈ with ᾀ, so it folds as the index does.
-  The table is made once, on the first short search, and over-folding, such as ı with i, only finds more, never less than a longer text.
+  The table is made once on first use and skips characters whose upper and lower case are both unchanged.
+  Over-folding, such as ı with i, only finds more, never less than a longer text.
   Among those rows it finds what a longer text finds and more; when the index has more rows, the result is `capped` with 1,000 as its total, since older ones went unread, so a longer text never counts more.
   Until Noldova Desktop shows `capped`, the window answers a capped search with at least 1,000, so the person never sees a short text count fewer than a longer one.
   The bound keeps a short text's answer in the tens of milliseconds whatever the history's size, since `ChatsService` answers on the runtime's one event loop: about 6 ms for 2,000 rows of 360 characters and 40 ms for 2,400 characters each on Linux x64, where reading all of 200,000 rows took about 1 second.
-  A search that finds fewer messages than its limit counts those it found and runs no count.
-  The window sends a message search only once the one before it has answered, and drops one typed over while it waited, so a slow answer never queues others behind it.
+  Each batch counts its own matches and reads only the messages still needed for the result page.
+  For a nonblank title query, `ChatFind` reads chats in descending rowid batches, counting matching titles and keeping the most recently updated matches across batches.
+  Typing another letter cancels the previous title or message search.
+  The window passes the cancellation signal through the dispatcher to Core, which stops before the next batch.
+  The window drops superseded queries while waiting for a pending request to finish.
   The index is keyed by a rowid `messages` doesn't fix, and SQLite allows a `VACUUM` to renumber such rowids, packing them, so the reclaim reads how many rowids below the largest one `messages` lacks before and after its `VACUUM`; when the count changed, the index is owed and the reclaim runs once more.
   It records the index as owed work right before the `VACUUM` and clears it in the transaction it begins right after, in the same turn of the connection, when the count didn't change, or at once when the `VACUUM` failed, so a crash in between leaves it owed, and no search queued meanwhile reads the old rowids.
   Only the reclaim makes the index again, `SearchIndexRebuild`, after the first window's loads, never as the database opens and never inside a search, so there's one owner of the work and it never holds a start.
@@ -1538,7 +1553,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A rewind that restores files puts back the whole folder when a message it removes can't be read, since the files that reply changed aren't known.
   The start ends the open replies it can read, then ends the ones it can't by their status alone and leaves their JSON as it is.
   Deletes and rewinds take the ids from the rows, not from the JSON.
-- `ChatFind` reads `chats` with a `LIKE` over each title, case-insensitively for ASCII, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
+- `ChatFind` reads `chats` with a case-insensitive GLOB over each padded title, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
 - A new chat is named after its first message, whoever sent it: while the chat still has the default title and no one chose one, `ChatEngine` gives it the message's first characters, or its first file's name, in the send's own transaction.
   `ChatTitles` then asks a model for a better title in a background session and returns at once, so asking never holds or fails the chat's turn.
   It asks the model of the Title model setting, `teamrun.titleModel`, whose value is the provider's id and the model's, when that provider still exists, is enabled and isn't signed out; then the model answering the first message, the first mentioned teammate's when there are several, and none when no one answers.

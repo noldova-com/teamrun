@@ -1775,16 +1775,16 @@ export class ChatStoreService {
     return isMoved;
   }
 
-  public async findChats(query: string): Promise<ChatFindResult> {
+  public async findChats(query: string, signal?: AbortSignal): Promise<ChatFindResult> {
     const params = new ChatFindParams(query, Resources.searchLimit);
-    const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson()));
+    const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new ChatFindResult(hits, found.total - (found.hits.length - hits.length));
   }
 
-  public async searchMessages(query: string): Promise<MessageSearchResult> {
+  public async searchMessages(query: string, signal?: AbortSignal): Promise<MessageSearchResult> {
     const params = new ChatSearchParams(query, Resources.searchLimit);
-    const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson()));
+    const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new MessageSearchResult(hits, found.total - (found.hits.length - hits.length), found.capped);
   }

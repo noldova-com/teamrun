@@ -11337,7 +11337,7 @@ export declare class ChatSearchResult {
  */
 export declare class ChatFindParams {
   /**
-   * The text to find, trimmed; blank for the latest chats.
+   * The text as typed, or empty for the latest chats.
    */
   public readonly query: string;
   /**
@@ -11347,7 +11347,7 @@ export declare class ChatFindParams {
 
   /**
    * Initializes the parameters.
-   * @param query The text to find, which is trimmed; blank for the latest chats.
+   * @param query The text as typed. Whitespace alone asks for the latest chats.
    * @param limit How many chats at most; an integer from 1 to 100.
    * @throws ArgumentException when the limit is outside 1–100.
    */
