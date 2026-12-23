@@ -15,12 +15,17 @@ import { Resources } from "../resources.js";
 
 export class ToolUpdateChecks implements IToolUpdateChecks {
   private readonly listeners: (() => void)[] = [];
+  private readonly choiceListeners: (() => void)[] = [];
   private choice: string;
   private hasChecked: boolean = false;
 
   public constructor(settings: IModuleSettings) {
     this.choice = ToolUpdateChecks.choiceOf(settings.read(Resources.updateChecksSetting));
     settings.onChanged(Resources.updateChecksSetting, t => this.choose(ToolUpdateChecks.choiceOf(t.value)));
+  }
+
+  public get isOff(): boolean {
+    return this.choice !== Resources.automaticUpdateChecks && this.choice !== Resources.atStartUpdateChecks;
   }
 
   public takeCheck(): boolean {
@@ -34,9 +39,15 @@ export class ToolUpdateChecks implements IToolUpdateChecks {
     this.listeners.push(listener);
   }
 
+  public onChosen(listener: () => void): void {
+    this.choiceListeners.push(listener);
+  }
+
   private choose(choice: string): void {
     const allowed = this.allows();
     this.choice = choice;
+    for (const listener of this.choiceListeners)
+      listener();
     if (!allowed && this.allows())
       for (const listener of this.listeners)
         listener();

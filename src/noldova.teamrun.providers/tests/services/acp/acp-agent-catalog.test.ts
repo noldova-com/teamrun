@@ -310,7 +310,7 @@ export class AcpAgentCatalogTests {
       await catalog.openAsync(new AcpStoredAgent(name, "Droid", entry("1.0.0")), async t => { saved.push(t); });
       const installation = opened.installation(0);
       Assert.areEqual(Resources.formatGeneralAcpNotFound("Droid"), Assert.throws(() => opened.agents.at(0)?.launch(null, null), ExecutableNotFoundException).message);
-      await installation.install(() => undefined, new AbortController().signal, () => undefined);
+      await installation.install(() => undefined, new AbortController().signal, () => undefined, () => undefined);
 
       Assert.areEqual("2.0.0", JsonReader.fromValue(saved[0]).readNonBlankString("version"));
       const launch = opened.agent(0).launch(null, null);
@@ -376,7 +376,7 @@ export class AcpAgentCatalogTests {
       const installAsync = async (index: number): Promise<boolean> => {
         await catalog.openAsync(stored, async () => undefined);
         const before = opened.installation(index).isInstalled;
-        await opened.installation(index).install(() => undefined, new AbortController().signal, () => undefined);
+        await opened.installation(index).install(() => undefined, new AbortController().signal, () => undefined, () => undefined);
         return before;
       };
 

@@ -19,6 +19,7 @@ Every other problem shows as a notification:
 | A message wasn't sent | TeamRun refused a message, and says why. | **Open chat**, and when a provider is the reason, **Enable provider** while it is disabled and **Manage providers**. |
 | A reply failed | A reply failed while its chat wasn't on screen. It is titled by the teammate and shows the reply's last error. | **Open chat**. |
 | Something didn't load | A part of the window failed to load, such as the providers, the list of projects, chats and teammates, or a chat. | **Try again**, and **Open chat** for a chat. |
+| A provider couldn't be updated | TeamRun tried to install a provider's new version by itself, and says why it failed. The version you had stays in use, and TeamRun tries again later. | It opens the Providers tab. |
 | "Couldn't …" | Another action failed, such as "Couldn't rename the chat" or "Couldn't sign in to Work", with the reason. | **Open chat** when it acted on a chat. It stays until you dismiss it. |
 
 A notification goes by itself once the problem is over: for example, once you send in that chat, open the chat, or the load works.
