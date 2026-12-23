@@ -7,7 +7,7 @@
  */
 
 import { ServiceException } from "@noldova/teamrun.services";
-import { type ChatIdParams, DetailKind, ErrorCode, Event, EventName, type Message, MessageDetail, type MessageIdParams,
+import { type ChatIdParams, ChatStoppedReply, DetailKind, ErrorCode, Event, EventName, type Message, MessageDetail, type MessageIdParams,
   type MessageIdsParams, MessageStatus } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -66,19 +66,20 @@ export class ReplyStops {
     return this.requireMessageAsync(params.messageId);
   }
 
-  public async cancelChatAsync(params: ChatIdParams, teammateName: string | null = null): Promise<readonly Message[]> {
+  public async cancelChatAsync(params: ChatIdParams, teammateName: string | null = null): Promise<readonly ChatStoppedReply[]> {
     const stop = new ReplyStop(teammateName);
     const isReached = this.savingSends.stopChat(params.chatId, stop);
     const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
-    const kept = [...new Set([...this.state.kept, ...group ?? []])].filter(t => t.message.chatId === params.chatId && t.run.hasHelpers);
+    const kept = [...new Set([...this.state.kept, ...this.state.unsaved.keys(), ...group ?? []])]
+      .filter(t => t.message.chatId === params.chatId && (t.run.hasHelpers || this.state.unsaved.has(t)));
     if (Object.isUndefined(group) || Object.isUndefined(completion)) {
       if (kept.length === 0 && isReached)
         return [];
       if (kept.length === 0)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
       await Promise.all(kept.map(t => this.stopAsync(t)));
-      return this.readAsync(kept);
+      return this.readStoppedAsync(kept, true);
     }
 
     const open = group.filter(t => !t.isEnded && !t.run.isCancelled);
@@ -92,8 +93,8 @@ export class ReplyStops {
     const listed = [...open, ...group.filter(t => !known.has(t))].filter(t => !this.listedByStop.has(t));
     for (const item of listed)
       this.listedByStop.add(item);
-    const cancelled = (await this.readAsync(listed)).filter(t => t.status === MessageStatus.Cancelled);
-    return [...cancelled, ...await this.readAsync(kept.filter((_, index) => taken[index]))];
+    const cancelled = (await this.readStoppedAsync(listed, false)).filter(t => t.reply.status === MessageStatus.Cancelled);
+    return [...cancelled, ...await this.readStoppedAsync(kept.filter((_, index) => taken[index]), true)];
   }
 
   public async stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]> {
@@ -109,9 +110,21 @@ export class ReplyStops {
     return [...unsent, ...await Promise.all(running.map(t => this.requireMessageAsync(t.message.id)))];
   }
 
+  public async stopForSendAsync(group: readonly ReplyWork[], follow: (work: Promise<void>) => void): Promise<void> {
+    const kept = group.filter(t => t.run.isKept || this.state.unsaved.has(t));
+    for (const item of kept)
+      follow(this.stopHelpersAsync(item).then(() => undefined));
+    await Promise.all(group.filter(t => !kept.includes(t)).map(t => this.stopAsync(t)));
+  }
+
   public async stopAsync(item: ReplyWork): Promise<void> {
     if (item.run.isKept) {
       await item.run.cancelAfterTurn();
+      return;
+    }
+    const repair = this.state.unsaved.get(item);
+    if (!Object.isUndefined(repair)) {
+      await repair();
       return;
     }
     item.run.cancel();
@@ -162,8 +175,8 @@ export class ReplyStops {
     }
   }
 
-  private readAsync(items: readonly ReplyWork[]): Promise<readonly Message[]> {
-    return Promise.all(items.map(t => this.requireMessageAsync(t.message.id)));
+  private readStoppedAsync(items: readonly ReplyWork[], helpersOnly: boolean): Promise<readonly ChatStoppedReply[]> {
+    return Promise.all(items.map(async t => new ChatStoppedReply(await this.requireMessageAsync(t.message.id), helpersOnly)));
   }
 
   private async stopHelpersAsync(item: ReplyWork): Promise<boolean> {
@@ -189,11 +202,13 @@ export class ReplyStops {
 
   private async cancelAfterTurnAsync(messageId: string): Promise<Message> {
     const run = this.state.runs.get(messageId);
-    if (Object.isUndefined(run) || !run.isOpen) {
+    const stopAsync = run?.isOpen === true ? (): Promise<void> => run.cancelAfterTurn()
+      : [...this.state.unsaved].find(([t]) => t.message.id === messageId)?.[1];
+    if (Object.isUndefined(stopAsync)) {
       await this.requireMessageAsync(messageId);
       throw new ServiceException(ErrorCode.Conflict, Resources.formatMessageNotOpen(messageId), [messageId]);
     }
-    await run.cancelAfterTurn();
+    await stopAsync();
     return this.requireMessageAsync(messageId);
   }
 }

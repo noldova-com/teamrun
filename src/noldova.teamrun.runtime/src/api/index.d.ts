@@ -2366,7 +2366,7 @@ export declare class FittedTools implements IPageToolRegistry {
 export declare class StoppedReplies {
   /**
    * The short answer for what a cancel stopped.
-   * @param result The messages of the stopped replies and of the ended ones whose helpers were stopped, as `MethodName.ChatCancel` gives them.
+   * @param result The `ChatStoppedReply` of each stopped reply and of each ended one whose helpers were stopped, as `MethodName.ChatCancel` gives them.
    * @returns `stopped`, with each stopped reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate, and
    * `helpersStopped`, with the same of each ended reply whose helpers were stopped.
    */

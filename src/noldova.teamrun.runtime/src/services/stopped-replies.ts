@@ -7,16 +7,16 @@
  */
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { Message, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ChatStoppedReply, type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
 export class StoppedReplies {
   public static answerOf(result: JsonValue): JsonObject {
-    const replies = JsonReader.fromValue({ [Resources.stoppedField]: result }).readObjectArray(Resources.stoppedField).map(t => Message.fromJson(t.toJson()));
+    const replies = JsonReader.fromValue({ [Resources.stoppedField]: result }).readObjectArray(Resources.stoppedField).map(t => ChatStoppedReply.fromJson(t.toJson()));
     return {
-      [Resources.stoppedField]: replies.filter(t => t.status === MessageStatus.Cancelled).map(t => StoppedReplies.nameOf(t)),
-      [Resources.helpersStoppedField]: replies.filter(t => t.status !== MessageStatus.Cancelled).map(t => StoppedReplies.nameOf(t))
+      [Resources.stoppedField]: replies.filter(t => !t.helpersOnly).map(t => StoppedReplies.nameOf(t.reply)),
+      [Resources.helpersStoppedField]: replies.filter(t => t.helpersOnly).map(t => StoppedReplies.nameOf(t.reply))
     };
   }
 

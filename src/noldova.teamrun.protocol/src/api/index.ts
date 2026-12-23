@@ -371,6 +371,7 @@ export { PlanStep } from "../models/plan-step.js";
 export { QuestionOption } from "../models/question-option.js";
 export { ReplyPart } from "../models/reply-part.js";
 export { ReplyPlan } from "../models/reply-plan.js";
+export { ChatStoppedReply } from "../models/chat-stopped-reply.js";
 export { SubAgent } from "../models/sub-agent.js";
 export { CommandStartParams } from "../models/methods/command-start-params.js";
 export { PersonFlagList } from "../models/methods/person-flag-list.js";

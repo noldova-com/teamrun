@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ReplyEndedException, ReplyStop } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ErrorCode, QuestionAnswer } from "@noldova/teamrun.protocol";
 
@@ -237,6 +237,43 @@ export class ActiveRunTests {
     Assert.areEqual(ErrorCode.Conflict, (await waiting).info.name);
     Assert.areEqual("false,false", [kept.isOpen, cancelled.isOpen].join(","));
     await Promise.all([kept.released, cancelled.released]);
+  }
+
+  @TestMethod
+  @TestData(false, false, "accept")
+  @TestData(false, true, "refused")
+  @TestData(true, false, "refused")
+  public async opensAgainForLateWorkWithANewReleaseAndTakesDecisionsUnlessItWasCancelled(byCancel: boolean, afterTurn: boolean, answer: string): Promise<void> {
+    const run = new ActiveRun("msg-1");
+    const stops: string[] = [];
+    run.keepOpen(ActiveRunTests.stopNothing, () => true);
+    run.close();
+    if (afterTurn)
+      await run.cancelAfterTurn();
+    if (byCancel)
+      run.cancel();
+    run.release();
+    const first = run.released;
+
+    run.reopen(() => {
+      stops.push("late");
+      return Promise.resolve();
+    }, () => true);
+    let released = false;
+    void run.released.then(() => { released = true; });
+    const asked = run.awaitDecision("late").then(t => t.optionId, () => "refused");
+    run.decide(new ApprovalDecideParams("late", "accept"));
+    const answered = await asked;
+    const open = [run.isOpen, run.isKept, run.hasHelpers, released].join();
+    await run.cancelAfterTurn();
+    run.release();
+    await run.released;
+
+    Assert.areEqual(answer, answered);
+    Assert.areEqual("true,true,true,false", open);
+    Assert.areEqual("late", stops.join());
+    Assert.isFalse(run.isOpen);
+    Assert.isFalse(first === run.released);
   }
 
   private static stopNothing(): Promise<void> {

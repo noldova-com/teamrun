@@ -9,8 +9,8 @@
 import type { JsonObject } from "@noldova/context.json";
 import {
   type Approval, type ChatMemberSettings, type ChatReplySettings, type ContentClip, type ContentRange, type Chat,
-  type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
+  type ChatRewindResult, type ChatSearchHit, type ChatStoppedReply, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender,
+  type MessageSendResult, MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
   ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -409,9 +409,9 @@ export class Resources {
     return [sent, ...notes].join(Resources.lineSeparator);
   }
 
-  public static formatStopped(replies: readonly Message[]): string {
-    const cancelled = replies.filter(t => t.status === MessageStatus.Cancelled);
-    const helped = replies.filter(t => t.status !== MessageStatus.Cancelled);
+  public static formatStopped(replies: readonly ChatStoppedReply[]): string {
+    const cancelled = replies.filter(t => !t.helpersOnly).map(t => t.reply);
+    const helped = replies.filter(t => t.helpersOnly).map(t => t.reply);
     const parts = [
       ...cancelled.length === 0 ? [] : [Resources.formatReplies(cancelled)],
       ...helped.length === 0 ? [] : [`the helpers of ${Resources.formatReplies(helped)}`]

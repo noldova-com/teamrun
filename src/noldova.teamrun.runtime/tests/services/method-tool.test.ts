@@ -24,6 +24,7 @@ import type { JsonObject } from "@noldova/context.json";
 import type { IOrganizationService } from "@noldova/teamrun.core";
 import {
   Chat,
+  ChatStoppedReply,
   Department,
   DetailKind,
   ErrorCode,
@@ -351,9 +352,10 @@ export class MethodToolTests {
     const steps = Array.from({ length: 3_000 }, (_, index) => new MessageDetail(index, DetailKind.Command, `$ step ${index}`, { output: "line ".repeat(200) }, "t"));
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     const stopped = [
-      new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Cancelled, steps, provenance, "t", "t", "t", [], "t2", "Bob"),
-      new Message("r2", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Cancelled, [], provenance, "t", null, "t"),
-      new Message("r3", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed, steps, provenance, "t", "t", "t", [], "t3", "Ann")
+      new ChatStoppedReply(new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Cancelled, steps, provenance, "t", "t", "t", [], "t2", "Bob"), false),
+      new ChatStoppedReply(new Message("r2", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Cancelled, [], provenance, "t", null, "t"), false),
+      new ChatStoppedReply(new Message("r3", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed, steps, provenance, "t", "t", "t", [], "t3", "Ann"), true),
+      new ChatStoppedReply(new Message("r4", "c1", 3, MessageAuthor.Provider, null, MessageStatus.Cancelled, steps, provenance, "t", "t", "t", [], "t2", "Bob"), true)
     ];
 
     const result = await MethodToolTests.toolOf("teamrun_cancel_replies", new ChangeServices(), RecordingMethod.answering(stopped.map(t => t.toJson())))
@@ -361,7 +363,7 @@ export class MethodToolTests {
 
     Assert.areEqual(JSON.stringify({
       stopped: [{ id: "r1", teammateId: "t2", teammateName: "Bob" }, { id: "r2", teammateId: null, teammateName: null }],
-      helpersStopped: [{ id: "r3", teammateId: "t3", teammateName: "Ann" }]
+      helpersStopped: [{ id: "r3", teammateId: "t3", teammateName: "Ann" }, { id: "r4", teammateId: "t2", teammateName: "Bob" }]
     }),
       result.content.map(t => t.value).join("+"));
   }

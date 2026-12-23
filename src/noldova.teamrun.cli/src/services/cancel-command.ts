@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { ChatIdParams, Message, MethodName, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
+import { ChatIdParams, ChatStoppedReply, MethodName, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -32,11 +32,11 @@ export class CancelCommand extends TeamRunCommand {
     return new CliCommandResult(stopped.map(t => t.toJson()), stopped.length === 0 ? Resources.nothingStopped : Resources.formatStopped(stopped));
   }
 
-  private async cancelAsync(chatId: string, signal: AbortSignal): Promise<readonly Message[] | null> {
+  private async cancelAsync(chatId: string, signal: AbortSignal): Promise<readonly ChatStoppedReply[] | null> {
     const token = SenderEnvironment.read(this.environment);
     const params = { ...new ChatIdParams(chatId).toJson(), ...Object.isNull(token) ? {} : { [ProtocolResources.senderTokenField]: token } };
     try {
-      return await this.client.listAsync(MethodName.ChatCancel, params, signal, t => Message.fromJson(t));
+      return await this.client.listAsync(MethodName.ChatCancel, params, signal, t => ChatStoppedReply.fromJson(t));
     }
     catch (error) {
       if (!RuntimeClient.isConflict(error))

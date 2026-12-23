@@ -66,6 +66,7 @@ import {
   type PersonAnswerParams,
   type ReportCommandMoveParams,
   type CommandMoveResult,
+  type ChatStoppedReply,
   type Project,
   Provenance,
   type ProviderMode,
@@ -167,6 +168,7 @@ import { ReplySettingsReader } from "./reply-settings.reader.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { ReplyTurns } from "./reply-turns.js";
 import { OwedWakes } from "./owed-wakes.js";
+import { RunKeeper } from "./run-keeper.js";
 import { RunningWork } from "./running-work.js";
 import { UrgentSends } from "./urgent-sends.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
@@ -386,7 +388,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       findOpenReplyAsync: chatId => this.savingSends.findOpenReplyAsync(chatId),
       followUrgent: chatId => this.urgentSends.follow(chatId),
       requireWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.requireWorkFolderAsync(chat, prepare, transaction),
-      stopAsync: item => this.replyStops.stopAsync(item),
+      stopForSendAsync: (chatId, group) => this.replyStops.stopForSendAsync(group, t => this.track(chatId, t)),
       isIdleAsync: (chatId, held) => this.isIdleAsync(chatId, undefined, held),
       beginSending: chatId => this.beginSending(chatId),
       endSending: chatId => this.endSending(chatId),
@@ -1008,9 +1010,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
   }
 
-  public async cancelChatAsync(params: ChatIdParams, senderToken: string | null = null): Promise<readonly Message[]> {
+  public async cancelChatAsync(params: ChatIdParams, senderToken: string | null = null): Promise<readonly ChatStoppedReply[]> {
     const unsent = this.savingSends.openReplyIds;
-    return await this.holdRemindersAsync(await this.replyStops.cancelChatAsync(params, Object.isNull(senderToken) ? null : this.teammateWith(senderToken)), unsent);
+    const stopped = await this.replyStops.cancelChatAsync(params, Object.isNull(senderToken) ? null : this.teammateWith(senderToken));
+    await this.holdRemindersAsync(stopped.filter(t => !t.helpersOnly).map(t => t.reply), unsent);
+    return stopped;
   }
 
   public takeUnsentBack(params: ChatIdParams): void {
@@ -1055,6 +1059,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.keptSessions.forgetAsync(chatId);
       this.ownCompactions.forget(chatId);
     }
+    for (const item of [...this.state.unsaved.keys()].filter(t => chatIds.includes(t.message.chatId)))
+      this.state.unsaved.delete(item);
     this.sharedFailures.forget(chatIds);
     this.stoppedCommands.forget(chatIds);
     this.lastingWorks.forget(chatIds);
@@ -1196,6 +1202,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const ended = await Promise.allSettled([
       ...working.map(t => this.replyStops.stopAsync(t)),
       ...lasting.map(t => t.cancelAfterTurn()),
+      ...[...this.state.unsaved.values()].map(t => t()),
       this.childRuns.stopSubAgentsAsync(),
       this.ownCompactions.stopAllAsync()
     ]);
@@ -1817,16 +1824,43 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private closeRun(item: ReplyWork): void {
     item.run.close();
-    if (item.run.isOpen) {
-      this.state.kept.add(item);
-      void item.run.released.then(() => {
-        this.state.kept.delete(item);
-        this.endRun(item.message);
-        this.track(item.message.chatId, this.settleWakesAsync(item.message.chatId, []));
-      });
-    }
+    if (item.run.isOpen)
+      this.keepRun(item);
     else
       this.endRun(item.message);
+  }
+
+  private keepRun(item: ReplyWork): void {
+    if (this.state.kept.has(item))
+      return;
+    this.state.kept.add(item);
+    void this.endKeptAsync(item);
+  }
+
+  private async endKeptAsync(item: ReplyWork): Promise<void> {
+    let released: Promise<void>;
+    do {
+      released = item.run.released;
+      await released;
+    } while (item.run.released !== released);
+    this.state.kept.delete(item);
+    this.endRun(item.message);
+    this.track(item.message.chatId, this.settleWakesAsync(item.message.chatId, []));
+  }
+
+  private keepAgain(item: ReplyWork): boolean {
+    if (this.state.closing)
+      return false;
+    this.state.follow(item);
+    this.keepRun(item);
+    return true;
+  }
+
+  private noteUnsaved(item: ReplyWork, repair: (() => Promise<void>) | null): void {
+    if (Object.isNull(repair))
+      this.state.unsaved.delete(item);
+    else
+      this.state.unsaved.set(item, repair);
   }
 
   private endRun(reply: Message): void {
@@ -1859,6 +1893,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.guardMode(this.modeGate);
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item);
+    run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));
     run.followReads(() => this.readsLeftAsync(run, item.message, requested));
     return run;
   }

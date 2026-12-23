@@ -9,7 +9,7 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { ChatIdParams, Message, MessageStatus, SenderEnvironment } from "@noldova/teamrun.protocol";
+import { ChatIdParams, ChatStoppedReply, Message, MessageStatus, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -19,7 +19,8 @@ export class CancelCommandTests {
   @TestMethod
   public async stopsTheChatInOneAskAndNamesEveryReplyItStopped(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.chatCancel", () => ["m2", "m3", "m4"].map((t, index) => SampleData.reply(t, "c1", index + 1, MessageStatus.Cancelled).toJson()));
+    context.answer("teamrun.chatCancel", () => ["m2", "m3", "m4"].map((t, index) =>
+      new ChatStoppedReply(SampleData.reply(t, "c1", index + 1, MessageStatus.Cancelled), false).toJson()));
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
@@ -41,13 +42,15 @@ export class CancelCommandTests {
   }
 
   @TestMethod
-  @TestData("m3", "m1", "Stopped the reply m3 and the helpers of the reply m1.")
-  @TestData("", "m1,m2", "Stopped the helpers of the replies m1, m2.")
-  public async namesTheEndedRepliesWhoseHelpersItStopped(cancelled: string, helped: string, text: string): Promise<void> {
+  @TestData("m3", "m1", MessageStatus.Completed, "Stopped the reply m3 and the helpers of the reply m1.")
+  @TestData("", "m1,m2", MessageStatus.Completed, "Stopped the helpers of the replies m1, m2.")
+  @TestData("m3", "m1", MessageStatus.Cancelled, "Stopped the reply m3 and the helpers of the reply m1.")
+  @TestData("", "m1", MessageStatus.Cancelled, "Stopped the helpers of the reply m1.")
+  public async namesTheEndedRepliesWhoseHelpersItStopped(cancelled: string, helped: string, status: MessageStatus, text: string): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     const answered = [
-      ...cancelled.split(",").filter(t => t.length > 0).map(t => SampleData.reply(t, "c1", 3, MessageStatus.Cancelled)),
-      ...helped.split(",").map((t, index) => SampleData.reply(t, "c1", index + 1, MessageStatus.Completed))
+      ...cancelled.split(",").filter(t => t.length > 0).map(t => new ChatStoppedReply(SampleData.reply(t, "c1", 3, MessageStatus.Cancelled), false)),
+      ...helped.split(",").map((t, index) => new ChatStoppedReply(SampleData.reply(t, "c1", index + 1, status), true))
     ];
     context.answer("teamrun.chatCancel", () => answered.map(t => t.toJson()));
 

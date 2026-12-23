@@ -21,7 +21,7 @@ export class ActiveRun {
   private stopAfterTurn: (() => Promise<void>) | null = null;
   private helpersWork: (() => boolean) | null = null;
   private readonly decisions: Map<string, PromiseWithResolvers<ApprovalDecideParams>> = new Map();
-  private readonly ending: PromiseWithResolvers<void> = Promise.withResolvers();
+  private ending: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly asking: PromiseWithResolvers<void> = Promise.withResolvers();
   private cancelled: boolean = false;
   private closed: boolean = false;
@@ -202,6 +202,14 @@ export class ActiveRun {
     this.closed = true;
     this.rejectDecisions();
     this.ending.resolve();
+  }
+
+  public reopen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void {
+    this.closed = false;
+    this.kept = true;
+    this.ending = Promise.withResolvers();
+    this.stopAfterTurn = stopAfterTurn;
+    this.helpersWork = helpersWork;
   }
 
   private rejectDecisions(): void {
