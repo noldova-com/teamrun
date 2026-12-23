@@ -686,6 +686,8 @@ describe("ActivityBlockComponent", () => {
 
   it("says only how a sub-agent's own step ended when it failed, with no sign, depth or line of its own", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    AppearanceFixture.apply();
+    onTestFinished(() => AppearanceFixture.reset());
     const command = (sequence: number, title: string, exitCode: number): MessageDetail => new MessageDetail(sequence, DetailKind.Command, `$ ${title}\nout`,
       { command: title, status: exitCode === 0 ? "completed" : "failed", exitCode, title }, SampleData.timestamp, 0);
     const agent = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -701,10 +703,9 @@ describe("ActivityBlockComponent", () => {
       [getComputedStyle(Required.of(icon)).color === getComputedStyle(Required.of(title)).color, Required.of(title).getBoundingClientRect().left - Required.of(icon).getBoundingClientRect().right]);
     const own = (): DOMRect[] => [".call-glyph", ".call-title"].map(t => Required.of(root.querySelector(t)).getBoundingClientRect());
     expect(shown).toEqual([[], ["· Failed (exit code 1)"]]);
-    await Wait.until(() => {
-      agent.detectChanges();
-      expect(icons()).toEqual([0, 1].map(() => [true, expect.closeTo(Required.of(own()[1]).left - Required.of(own()[0]).right, 1)]));
-    });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(root.querySelector(".nol-tool-call-fold-kind")).toBeNull();
+    expect(icons()).toEqual([0, 1].map(() => [true, expect.closeTo(Required.of(own()[1]).left - Required.of(own()[0]).right, 1)]));
   });
 
   describe("in the reply history, which reads a reply's steps once one opens", () => {
