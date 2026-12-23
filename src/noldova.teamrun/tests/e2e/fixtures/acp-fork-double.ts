@@ -13,7 +13,7 @@ const SESSION: string = "fork-session";
 const FORK: string = [
   "const child = require(\"node:child_process\").spawn(process.execPath, [\"-e\", \"setInterval(() => undefined, 1000)\"], { stdio: \"inherit\" });",
   "require(\"node:fs\").writeFileSync(process.env.FORK_PIDS, child.pid + \" \" + process.pid);",
-  "process.stdout.write(\"ready\\n\", () => process.exit(0));"
+  "setInterval(() => require(\"node:fs\").existsSync(process.env.FORK_PIDS + \".finish\") && process.stdout.write(\"ready\\n\", () => process.exit(0)), 50);"
 ].join(" ");
 const pending = new Map<number, (message: JsonReader) => void>();
 const pidFile = process.argv[2] ?? "";

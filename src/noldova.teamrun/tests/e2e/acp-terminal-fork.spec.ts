@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -66,13 +66,22 @@ test("a command of an added ACP agent, run once from its card, is finished once 
   await ask.getByRole("button", { name: "Run once", exact: true }).click();
   await expect.poll(() => TeamRunApp.readPid(pids), TeamRunApp.pollOf(60_000)).not.toBeNull();
   const [child, root] = readFileSync(pids, "utf8").trim().split(" ").map(t => TeamRunApp.processOf(Number(t)));
-  await expect.poll(() => hasEnded(root), TeamRunApp.pollOf(30_000)).toBe(true);
-  expect(hasEnded(child), "the forked child runs after the command's first process exited").toBe(false);
 
   await page.getByRole("tab", { name: "Background tasks", exact: true }).click();
   const tasks = page.locator("nol-teamrun-background-tasks-view");
   await expect(tasks).toBeVisible();
-  await expect(tasks.locator(".nol-tool-call-cancel")).toHaveCount(0, { timeout: 30_000 });
+  const finished = tasks.locator(".tasks-group").filter({ has: page.getByRole("button", { name: /^Finished/u }) });
+  const running = tasks.locator(".tasks-group").filter({ hasNot: page.getByRole("button", { name: /^Finished/u }) });
+  await expect(running.locator("[data-nol-teamrun-task]")).toHaveCount(1, { timeout: 30_000 });
+  await expect(running.locator(".nol-tool-call-cancel")).toHaveCount(1);
+  await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(0);
+  expect(hasEnded(root), "the command's first process runs while its task does").toBe(false);
+
+  writeFileSync(`${pids}.finish`, "");
+  await expect.poll(() => hasEnded(root), TeamRunApp.pollOf(30_000)).toBe(true);
+  await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(1, { timeout: 30_000 });
+  await expect(running.locator("[data-nol-teamrun-task]")).toHaveCount(0);
+  await expect(tasks.locator(".nol-tool-call-cancel")).toHaveCount(0);
   expect(hasEnded(child), "the forked child runs on after its command is finished").toBe(false);
 
   expect(app.quit()).toContain("\"outcome\":\"Quit\"");

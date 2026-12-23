@@ -16,6 +16,8 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class StartedProcessTests {
+  private static readonly WRITES: number = 1000;
+
   @TestMethod
   public async passesInputAndOutputThroughOnceAttachedAndClosesAfterTheEnd(): Promise<void> {
     const started = new StartedProcess();
@@ -95,7 +97,7 @@ export class StartedProcessTests {
     const write = (): void => {
       pipe.write("y");
       written++;
-      if (!isClosed)
+      if (!isClosed && written < StartedProcessTests.WRITES)
         setImmediate(write);
     };
 
@@ -105,6 +107,7 @@ export class StartedProcessTests {
     write();
     await closed;
     const writtenAtClose = written;
+    Assert.isTrue(writtenAtClose < StartedProcessTests.WRITES, "The output was read until the other program stopped writing.");
     await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
 
     Assert.isTrue(read.startsWith("END") && started.isOutputHeld);

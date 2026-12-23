@@ -22,6 +22,8 @@ export class ProgramOutputTests {
 const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { detached: true, stdio: ["ignore", "inherit", "ignore"], windowsHide: true });
 holder.unref();
 holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${String(ProgramOutputTests.LENGTH)}) + " END"));`;
+  private static readonly WRITES: number = 200;
+  private static readonly NEXT_OUTPUT_LIMIT: number = 5000;
 
   @TestMethod
   public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftHoldsItsOutput(): Promise<void> {
@@ -41,28 +43,25 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
 
   @TestMethod
   public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftWritesToItsOutputWithoutAPause(): Promise<void> {
-    const flood = "const { writeSync } = require('node:fs'); for (;;) try { writeSync(1, 'y'.repeat(500)); } "
+    const flood = "const { writeSync } = require('node:fs'); const end = Date.now() + 15000; while (Date.now() < end) try { writeSync(1, 'y'.repeat(500)); } "
       + "catch (error) { if (error.code !== 'EAGAIN') process.exit(); }";
     const script = ProgramOutputTests.SCRIPT.replace("\"setTimeout(() => undefined, 90000)\"", JSON.stringify(flood));
     const program = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let output = String.empty;
-    let isDone = false;
-    let after = 0;
-    program.stdout.setEncoding("utf8").on("data", (text: string) => {
-      output += text.replaceAll("y", String.empty);
-      after += isDone ? text.length : 0;
-    });
-    await once(program, "exit");
+    program.stdout.setEncoding("utf8").on("data", (text: string) => output += text.replaceAll("y", String.empty));
+    try {
+      await once(program, "exit");
 
-    await ProgramOutput.readRestAsync(program.stdout);
+      await ProgramOutput.readRestAsync(program.stdout);
 
-    const [holder, body, end] = output.split(" ");
-    isDone = true;
-    while (after === 0)
-      await setImmediate();
-    process.kill(Number(holder));
-    program.stdout.destroy();
-    Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END"]), JSON.stringify([body?.length, end]));
+      const [, body, end] = output.split(" ");
+      await once(program.stdout, "data", { signal: AbortSignal.timeout(ProgramOutputTests.NEXT_OUTPUT_LIMIT) });
+      Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END"]), JSON.stringify([body?.length, end]));
+    }
+    finally {
+      program.stdout.destroy();
+      program.kill();
+    }
   }
 
   @TestMethod
@@ -88,7 +87,7 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
     let isDone = false;
     let passes = 0;
     const writing = (async (): Promise<void> => {
-      while (!isDone) {
+      while (!isDone && passes < ProgramOutputTests.WRITES) {
         output.write("y");
         passes++;
         await setImmediate();
