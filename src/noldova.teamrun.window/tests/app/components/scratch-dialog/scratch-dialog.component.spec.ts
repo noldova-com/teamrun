@@ -273,8 +273,9 @@ describe("ScratchDialogComponent", () => {
 
     context.emit(EventName.MessageCreated, next.toJson());
     await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBeDefined());
+    chat.folderSizes = new Map([["map-builds", 7 * ScratchChat.megabyte], ["photos", 6 * ScratchChat.megabyte]]);
     held.release();
-    await ScratchDialogPart.countedAsync();
+    await Wait.until(() => expect(ScratchDialogPart.rows().filter(t => t.startsWith("map-builds | 7 MB")).length).toBe(1));
     const during = chat.counted.length;
     context.emit(EventName.MessageUpdated, SampleData.withStatus(next, MessageStatus.Completed).toJson());
     await Wait.until(() => expect(chat.counted.length).toBe(5));
