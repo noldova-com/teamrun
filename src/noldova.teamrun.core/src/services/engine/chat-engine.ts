@@ -1817,11 +1817,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private closeRun(item: ReplyWork): void {
     item.run.close();
-    if (item.run.isOpen)
+    if (item.run.isOpen) {
+      this.state.kept.add(item);
       void item.run.released.then(() => {
+        this.state.kept.delete(item);
         this.endRun(item.message);
         this.track(item.message.chatId, this.settleWakesAsync(item.message.chatId, []));
       });
+    }
     else
       this.endRun(item.message);
   }

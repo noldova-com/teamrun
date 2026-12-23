@@ -12,6 +12,7 @@ import { type ChatIdParams, DetailKind, ErrorCode, Event, EventName, type Messag
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ReplyStop } from "../../models/reply-stop.js";
 import type { ReplyWork } from "../../models/reply-work.js";
@@ -24,6 +25,7 @@ import type { TurnState } from "./turn-state.js";
 export class ReplyStops {
   private readonly messages: IMessagesService;
   private readonly events: IEventSink;
+  private readonly log: ILog | null;
   private readonly state: TurnState;
   private readonly completions: Map<string, Promise<void>>;
   private readonly followed: ReadonlyMap<ReplyWork, Promise<void>>;
@@ -37,6 +39,7 @@ export class ReplyStops {
     followed: ReadonlyMap<ReplyWork, Promise<void>>, savingSends: SavingSends, keptReplies: KeptReplies) {
     this.messages = services.messages;
     this.events = services.events;
+    this.log = services.log;
     this.state = state;
     this.completions = completions;
     this.followed = followed;
@@ -68,21 +71,29 @@ export class ReplyStops {
     const isReached = this.savingSends.stopChat(params.chatId, stop);
     const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
-    if (isReached && Object.isUndefined(group))
-      return [];
-    if (Object.isUndefined(group) || Object.isUndefined(completion))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
+    const kept = [...new Set([...this.state.kept, ...group ?? []])].filter(t => t.message.chatId === params.chatId && t.run.hasHelpers);
+    if (Object.isUndefined(group) || Object.isUndefined(completion)) {
+      if (kept.length === 0 && isReached)
+        return [];
+      if (kept.length === 0)
+        throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
+      await Promise.all(kept.map(t => this.stopAsync(t)));
+      return this.readAsync(kept);
+    }
 
     const open = group.filter(t => !t.isEnded && !t.run.isCancelled);
     const known = new Set(group);
     for (const item of open)
       item.run.noteStopper(stop);
-    await Promise.all(group.map(t => this.stopAsync(t)));
+    const helped = Promise.all(kept.map(t => this.stopHelpersAsync(t)));
+    await Promise.all(group.filter(t => !kept.includes(t)).map(t => this.stopAsync(t)));
+    const taken = await helped;
     await completion;
     const listed = [...open, ...group.filter(t => !known.has(t))].filter(t => !this.listedByStop.has(t));
     for (const item of listed)
       this.listedByStop.add(item);
-    return (await Promise.all(listed.map(t => this.requireMessageAsync(t.message.id)))).filter(t => t.status === MessageStatus.Cancelled);
+    const cancelled = (await this.readAsync(listed)).filter(t => t.status === MessageStatus.Cancelled);
+    return [...cancelled, ...await this.readAsync(kept.filter((_, index) => taken[index]))];
   }
 
   public async stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]> {
@@ -99,6 +110,10 @@ export class ReplyStops {
   }
 
   public async stopAsync(item: ReplyWork): Promise<void> {
+    if (item.run.isKept) {
+      await item.run.cancelAfterTurn();
+      return;
+    }
     item.run.cancel();
     item.wake?.cancel();
     if (item.isStarted || item.isEnded)
@@ -144,6 +159,21 @@ export class ReplyStops {
     }
     finally {
       this.stopping.delete(item);
+    }
+  }
+
+  private readAsync(items: readonly ReplyWork[]): Promise<readonly Message[]> {
+    return Promise.all(items.map(t => this.requireMessageAsync(t.message.id)));
+  }
+
+  private async stopHelpersAsync(item: ReplyWork): Promise<boolean> {
+    try {
+      await this.stopAsync(item);
+      return true;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatAgentNotStopped(Resources.formatFailureKind(error)));
+      return false;
     }
   }
 

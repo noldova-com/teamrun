@@ -36,7 +36,7 @@ Teammates can work with TeamRun itself:
 - **Flags:** put one line in front of you, for something to decide or look at that can wait, and take it back; see [Flags for you](messages.md#flags-for-you).
 - **Helpers:** start a helper to share the work; see [below](#helpers).
 - **Background tasks:** run a command in the background; see [Terminals](terminals.md#background-tasks).
-- **Stop:** stop a chat's working replies.
+- **Stop:** stop a chat's working replies and helpers.
 - **Move to background:** move the command a direct report's reply waits on to the background; see [Move a command to the background](approving.md#move-a-command-to-the-background).
 
 ### Which settings a teammate runs with

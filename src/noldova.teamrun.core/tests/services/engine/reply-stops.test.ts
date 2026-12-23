@@ -8,10 +8,11 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, ChatMemberParams, Harness, Message, MessageIdParams,
-  MessageIdsParams, MessageSendParams, MessageStatus, ObservedSettings, type Teammate, TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { ApprovalAsk, type ITurnListener, Resources, TaskEnd, TaskStart, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, BackgroundTaskStatus, ChatIdParams, ChatMemberParams, ErrorCode, Harness, Message,
+  MessageIdParams, MessageIdsParams, MessageSendParams, MessageStatus, ObservedSettings, RequestedSettings, type Teammate, TeammateCreateParams,
+  TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -305,6 +306,107 @@ export class ReplyStopsTests {
 
     Assert.areEqual(`${woken}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
     Assert.areEqual([MessageStatus.Running, MessageStatus.Pending].join(","), after);
+  }
+
+  @TestMethod
+  @TestData(false, false, "helper")
+  @TestData(false, true, "helper,helper")
+  @TestData(true, false, "helper")
+  @TestData(true, true, "helper,helper")
+  public async stopsTheHelperOfAnEndedReplyWithTheChatAndLeavesItsOwnStopToTryAgain(isEarlier: boolean, refuses: boolean, asked: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ReplyStopsTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = team;
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    const stops: string[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        await ReplyStopsTests.startHelperAsync(ReplyStopsTests.listenerOf(host), "helper", stops, refuses);
+      host.adapter.holdUntilAbort = host.adapter.requests.length === 2;
+    };
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, isEarlier ? "@Alice go" : "@Alice @Bob go", null, null, [],
+      isEarlier ? [alice.id] : team.map(t => t.id)));
+    let running = first.replies.at(1);
+    if (isEarlier) {
+      await host.engine.waitForIdle();
+      running = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go on", null, null, [], [bob.id]))).replies.at(0);
+    }
+    await host.adapter.requested(2);
+    await host.until("the held second turn", () => host.adapter.holdUntilAbort, host.runs());
+
+    const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    const together = stops.join();
+    const ended = await host.engine.cancelAsync(new MessageIdParams(Listed.at(first.replies, 0).id));
+
+    Assert.areEqual([running?.id, ...refuses ? [] : [ended.id]].join(), stopped.map(t => t.id).join());
+    Assert.areEqual("helper", together);
+    Assert.areEqual(asked, stops.join());
+    Assert.areEqual(MessageStatus.Completed, ended.status);
+    Assert.areEqual(refuses ? 1 : 0, host.log.lines.filter(t => t.startsWith("A stopped reply couldn't")).length);
+  }
+
+  @TestMethod
+  public async stopsTheHelpersThatWorkOnInAChatWithoutARunningReplyAndSaysWhenOneRefuses(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(project);
+    const stops: string[] = [];
+    const listeners: ITurnListener[] = [];
+    const replies: Message[] = [];
+    host.adapter.afterDetails = async () => {
+      const listener = ReplyStopsTests.listenerOf(host);
+      await ReplyStopsTests.startHelperAsync(listener, `helper-${String(listeners.push(listener))}`, stops, true);
+    };
+    for (const place of [chat, other]) {
+      const sent = await host.engine.sendAsync(new MessageSendParams(place.id, "go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      replies.push(...sent.replies);
+      await host.engine.waitForIdle();
+    }
+
+    const refusal = await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(chat.id)), ServiceException);
+    const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await Listed.at(listeners, 0).onTaskEndedAsync(new TaskEnd("helper-1", BackgroundTaskStatus.Stopped, null));
+    const nothing = await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(chat.id)), ServiceException);
+
+    Assert.areEqual(ErrorCode.ProviderError, refusal.info.name);
+    Assert.areEqual(`${Listed.at(replies, 0).id}:${MessageStatus.Completed}`, stopped.map(t => `${t.id}:${t.status}`).join());
+    Assert.areEqual("helper-1,helper-1", stops.join());
+    Assert.areEqual(ErrorCode.Conflict, nothing.info.name);
+  }
+
+  @TestMethod
+  public async leavesABackgroundCommandOfAnEndedReplyWorkingAndSaysThatNoReplyOrHelperWas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const stops: string[] = [];
+    host.adapter.afterDetails = () => ReplyStopsTests.listenerOf(host).onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => {
+      stops.push("watch");
+      return Promise.resolve();
+    }));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    const nothing = await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(chat.id)), ServiceException);
+
+    Assert.areEqual(ErrorCode.Conflict, nothing.info.name);
+    Assert.areEqual(`No reply or helper was working in the chat "${chat.id}".`, nothing.info.message);
+    Assert.areEqual("", stops.join());
+  }
+
+  private static async startHelperAsync(listener: ITurnListener, id: string, stops: string[], refusesFirst: boolean): Promise<void> {
+    await listener.onTaskStartedAsync(new TaskStart(id, "Explore", () => {
+      stops.push(id);
+      return refusesFirst && stops.length === 1 ? Promise.reject(new RangeError("still busy")) : Promise.resolve();
+    }, id));
+  }
+
+  private static listenerOf(host: CoreHost): ITurnListener {
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    return listener;
   }
 
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {

@@ -58,7 +58,7 @@ It prints the ids of the message and of the replies it started, without waiting 
 
 To stop a chat's replies: `<app command> teamrun cancel <chatId>`
 
-`cancel` stops the chat's working replies, hand-offs among them, and names the ones it stopped.
+`cancel` stops the chat's working replies, hand-offs among them, and the helpers that work on after a reply has ended, and names what it stopped.
 
 No command answers an approval: only you answer one, in the window.
 See [Approving](../src/pages/approving.md).

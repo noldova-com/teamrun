@@ -120,7 +120,7 @@ export class ActiveRunTests {
     run.keepOpen(() => {
       stops.push("stop");
       return stops.length === 1 ? Promise.reject(new Error("refused")) : Promise.resolve();
-    });
+    }, () => true);
     run.close();
     const waiting = ActiveRunTests.rejection(run.awaitDecision("late"));
 
@@ -194,15 +194,18 @@ export class ActiveRunTests {
   @TestMethod
   public async keepsItsDecisionsOpenPastTheTurnsCloseUntilReleased(): Promise<void> {
     const run = new ActiveRun("msg-1");
+    Assert.isFalse(run.hasHelpers);
     const waiting = run.awaitDecision("during");
     let released = false;
     void run.released.then(() => { released = true; });
 
-    run.keepOpen(ActiveRunTests.stopNothing);
+    run.keepOpen(ActiveRunTests.stopNothing, () => true);
     run.close();
     const late = run.awaitDecision("late");
     Assert.isTrue(run.signal.aborted);
     Assert.isTrue(run.isOpen);
+    Assert.isTrue(run.isKept);
+    Assert.isTrue(run.hasHelpers);
     Assert.isTrue(run.decide(new ApprovalDecideParams("late", "accept")));
     Assert.areEqual("accept", (await late).optionId);
     const rejected = ActiveRunTests.rejection(waiting);
@@ -212,6 +215,8 @@ export class ActiveRunTests {
 
     Assert.areEqual(ErrorCode.Conflict, (await rejected).info.name);
     Assert.isFalse(run.isOpen);
+    Assert.isFalse(run.isKept);
+    Assert.isFalse(run.hasHelpers);
     Assert.isTrue(released);
     Assert.areEqual(ErrorCode.Conflict, (await ActiveRunTests.rejection(run.awaitDecision("after"))).info.name);
     Assert.isFalse(run.isCancelled);
@@ -220,13 +225,13 @@ export class ActiveRunTests {
   @TestMethod
   public async closesItsDecisionsOnACancelEvenWhenKeptOpenAndKeepsNoneOpenOnceCancelled(): Promise<void> {
     const kept = new ActiveRun("msg-1");
-    kept.keepOpen(ActiveRunTests.stopNothing);
+    kept.keepOpen(ActiveRunTests.stopNothing, () => true);
     kept.close();
     const waiting = ActiveRunTests.rejection(kept.awaitDecision("late"));
     kept.cancel();
     const cancelled = new ActiveRun("msg-2");
     cancelled.cancel();
-    cancelled.keepOpen(ActiveRunTests.stopNothing);
+    cancelled.keepOpen(ActiveRunTests.stopNothing, () => true);
     cancelled.close();
 
     Assert.areEqual(ErrorCode.Conflict, (await waiting).info.name);

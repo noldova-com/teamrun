@@ -19,6 +19,7 @@ export class ActiveRun {
   private readonly controller: AbortController = new AbortController();
   private afterTurnController: AbortController | null = null;
   private stopAfterTurn: (() => Promise<void>) | null = null;
+  private helpersWork: (() => boolean) | null = null;
   private readonly decisions: Map<string, PromiseWithResolvers<ApprovalDecideParams>> = new Map();
   private readonly ending: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly asking: PromiseWithResolvers<void> = Promise.withResolvers();
@@ -115,6 +116,14 @@ export class ActiveRun {
     return !this.closed;
   }
 
+  public get isKept(): boolean {
+    return this.kept;
+  }
+
+  public get hasHelpers(): boolean {
+    return this.kept && this.helpersWork?.() === true;
+  }
+
   public get released(): Promise<void> {
     return this.ending.promise;
   }
@@ -162,9 +171,10 @@ export class ActiveRun {
     return this.afterTurnController.signal;
   }
 
-  public keepOpen(stopAfterTurn: () => Promise<void>): void {
+  public keepOpen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void {
     this.kept = !this.cancelled;
     this.stopAfterTurn = stopAfterTurn;
+    this.helpersWork = helpersWork;
   }
 
   public cancel(): void {

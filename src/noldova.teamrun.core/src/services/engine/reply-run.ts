@@ -1744,7 +1744,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.steerTo = null;
     this.heldFor = null;
     if (this.runningSubAgents.size > 0 || this.runningTasks.size > 0)
-      this.run.keepOpen(() => this.stopSubAgentsAsync());
+      this.run.keepOpen(() => this.stopSubAgentsAsync(), () => this.hasHelpers());
     this.run.close();
     if (this.run.isStoppedAfterTurn)
       await this.stopSubAgentsAsync().catch((error: unknown) => this.logNotStopped(error));
@@ -1793,6 +1793,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (refusals.length > 0)
       throw new ServiceException(ErrorCode.ProviderError, Resources.formatBackgroundTaskStopFailed(ReplyRun.describe(refusals[0])), [this.message.id]);
+  }
+
+  private hasHelpers(): boolean {
+    return this.runningSubAgents.size > 0 || [...this.runningTasks.values()].some(t => !Object.isNull(t.subAgentId));
   }
 
   private hasTask(subAgentId: string): boolean {
