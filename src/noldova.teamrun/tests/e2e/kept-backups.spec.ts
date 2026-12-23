@@ -106,7 +106,8 @@ test("older backups that have missing data are kept until the person lets them g
   await stopped.getByRole("button", { name: "Settings", exact: true }).click();
   await TeamRunApp.chooseSettingsPageAsync(stopped, "TeamRun");
   await rowNote.scrollIntoViewIfNeeded();
-  await expect(rowNote).toContainText("older backups, ", { timeout: 120_000 });
+  await expect(rowNote).toContainText("so no new one is made. Kept: 3 older backups, ", { timeout: 120_000 });
+  await expect(rowNote).toContainText("Last backup: ");
   for (const look of LOOKS) {
     await stopped.emulateMedia({ colorScheme: look });
     await shootAsync(stopped, "several", look);

@@ -72,6 +72,12 @@ describe("DailyBackupNote", () => {
     ]);
   });
 
+  it("doesn't say there is no backup yet while older ones are kept", async () => {
+    await start(new DailyBackup(null, null, null, "No new one is made.", [new KeptBackup(null, madeAt, 1_288_490_189, "/data/backups/c.sqlite")]));
+
+    expect(note()).toBe("No new one is made. Kept: 1 older backup, 1.2 GB.");
+  });
+
   it("reads it again after each try and when the runtime starts again, and keeps the line when a read fails", async () => {
     await start(none);
     context.answer(MethodName.DailyBackupRead, () => made.toJson());
