@@ -54,6 +54,7 @@ export interface IProviderAdapter {
   listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[] | null>;
   forkSession(request: ForkRequest): Promise<ForkedSession>;
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
+  retireProgramsAsync?(): Promise<void>;
   openSessionAsync?(request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
   sessionOpenedAt?(nativeSessionId: string): number | null;
   readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;

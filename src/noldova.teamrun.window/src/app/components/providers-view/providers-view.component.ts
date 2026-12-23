@@ -52,6 +52,7 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { ProviderRows } from "../../services/provider-rows";
+import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { FirstTeammateComponent } from "../first-teammate/first-teammate.component";
 import { ProviderAddComponent } from "../provider-add/provider-add.component";
@@ -165,6 +166,7 @@ export class ProvidersViewComponent {
   private readonly searchRunning: WritableSignal<boolean> = signal(false);
   private readonly searchedAt: WritableSignal<number | null> = signal(null);
   private readonly clock: ClockService = inject(ClockService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService));
   private readonly announcer: Announcer = inject(Announcer);
@@ -377,6 +379,8 @@ export class ProvidersViewComponent {
       return Resources.formatInstalling(installation);
     if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installed && !Object.isNull(installation.update))
       return Resources.formatKindUpdate(installation.update);
+    if (!Object.isNullOrUndefined(installation?.updatedVersion) && !Object.isNullOrUndefined(installation.updatedAt))
+      return Resources.formatUpdatedNote(installation.updatedVersion, this.times.shortDate(installation.updatedAt));
     return this.store.tools().get(kind)?.updateHint ?? null;
   }
 

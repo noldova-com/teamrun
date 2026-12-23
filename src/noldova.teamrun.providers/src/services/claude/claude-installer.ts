@@ -76,7 +76,8 @@ export class ClaudeInstaller implements IProviderKindInstallation {
     return new ProviderKindVersions(installed, latest);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const target = this.target;
     if (Object.isNull(target))
       throw new InstallFailedException(Resources.claudeNoBuild);
@@ -84,6 +85,7 @@ export class ClaudeInstaller implements IProviderKindInstallation {
     let committed = false;
     try {
       const version = await this.readLatest(signal);
+      chosen(version);
       const build = await this.readBuild(version, target, signal);
       const program = join(staging, this.programName(target));
       await ReleaseDownload.save(build, program, Resources.claudeDisplayName, progress, signal);

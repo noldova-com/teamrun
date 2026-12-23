@@ -557,6 +557,13 @@ export class ClaudeAdapter implements IProviderAdapter {
     return refused;
   }
 
+  public async retireProgramsAsync(): Promise<void> {
+    const open = [...this.chats].filter(t => !t.isClosed);
+    for (const chat of open)
+      chat.retire();
+    await Promise.all(open.filter(t => t.isClosed).map(t => t.closing));
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const chat of [...this.chats].filter(t => !t.isClosed && nativeSessionIds.some(s => s === t.sessionId)))
       chat.retire();
