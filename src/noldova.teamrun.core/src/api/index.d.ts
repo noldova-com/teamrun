@@ -7,7 +7,7 @@
  */
 
 import type { Stats } from "node:fs";
-import type { FileReadResult } from "node:fs/promises";
+import type { FileHandle, FileReadResult } from "node:fs/promises";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
@@ -32,6 +32,7 @@ import type {
   ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
+  ApprovalRefusal,
   ApprovalOption,
   HiddenRequest,
   ApprovalQuestion,
@@ -55,6 +56,8 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
+  PictureSize,
+  ShownSize,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -1769,6 +1772,30 @@ export interface IProjectsService {
   readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
+   * Reads the size a picture in a chat's folder shows at, through the probe's limit and deadline on such reads.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops.
+   * @returns What the read found.
+   * @throws Error what the read throws that is no file system error.
+   */
+  readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+
+  /**
    * Finds a project by id.
    * @param projectId The project id.
    * @param transaction The transaction to read in, or none.
@@ -2254,16 +2281,18 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds chats for the window's search: with a blank text the latest updated, else those whose title contains it
    * (case-insensitively for ASCII), the latest updated first, each with its teammates' names, and how many match in all.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    */
-  searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -2517,9 +2546,10 @@ export interface IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
@@ -2590,6 +2620,21 @@ export interface IMessagesService {
    * @returns Whether a stored message had its id and was replaced.
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Saves an ended reply that was read before, keeping the picture sizes stored since then.
+   * @param message The reply to save; its own picture sizes are not used.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether it was saved: false for a message that is gone.
+   */
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
+   * @param messageId The reply's id.
+   * @param sizes The sizes.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -2845,6 +2890,12 @@ export interface IApprovalsService {
    * @param transaction The transaction to work in; a new one when left out.
    */
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -2942,6 +2993,15 @@ export interface IProvidersService {
    * when it was deleted while the check ran, and `ErrorCode.Unavailable` when it is disabled.
    */
   checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
+   * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
+   * @param params The provider id.
+   * @returns The provider as recorded.
+   * @throws ServiceException as `checkAsync` does.
+   */
+  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
    * Lists a provider's own MCP servers by name and state, through its adapter, for the MCP servers panel.
@@ -3247,7 +3307,7 @@ export interface IChatEngine {
    * draw, link, save or store the path, no folder has a file at it, naming every path tried,
    * or `ProjectImageReader` refuses the file, such as a missing file or one whose bytes aren't an
    * image, read within the project folder or, for a stored copy, within the `images` folder; `ErrorCode.TooLarge` above
-   * `maximumAttachmentReadBytes`.
+   * `maximumAttachmentReadBytes`; `ErrorCode.Unavailable`, naming the file, when its folder's drive doesn't answer in time.
    */
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
 
@@ -4175,6 +4235,10 @@ export declare class Resources {
    * @param senderMode The name of the sender's mode.
    */
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /** Who the card names as the sender when an update's restart couldn't read who sent a reply's work. */
+  public static readonly handOffSenderUnknown: string;
+  /** The mode that card names for such a sender. */
+  public static readonly handOffSenderModeUnknown: string;
   /** The From line of the card a message from the command line without a sender token shows before it starts a teammate above read-only. */
   public static readonly commandLineHandOffSide: string;
   /**
@@ -5146,6 +5210,14 @@ export declare class Resources {
   public static readonly cutMessageChanges: string;
   /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
+  /** The id of {@link KeptRepliesMigration}. */
+  public static readonly keptRepliesMigrationId: string;
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  public static readonly keepReply: string;
+  /** Reads the replies that wait for an update. */
+  public static readonly selectKeptReplies: string;
+  /** Lets go of a kept reply by its id, as it starts. */
+  public static readonly deleteKeptReply: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
@@ -5653,28 +5725,28 @@ export declare class Resources {
   /** The log line for a reclaim that made the search index again. */
   public static readonly messageTextRemade: string;
   /**
-   * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
+   * Reads the next batch below an exclusive rowid. Returns its oldest rowid as `id`, rows read as `position`,
+   * matching rowids as `foundRows` and their number as `count`. Takes a GLOB pattern, rowid and batch size.
    */
-  public static readonly selectMessagesMatching: string;
+  public static readonly selectSearchStep: string;
   /**
-   * Counts the messages whose text matches an FTS5 phrase, at most a limit, as `count`.
+   * Reads the matching messages and chats for a JSON array of rowids, newest first, up to the remaining result limit.
    */
-  public static readonly countMessagesMatching: string;
+  public static readonly selectSearchHits: string;
   /**
-   * Selects, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, each with its chat's
-   * JSON as `chat`, the last saved first by the index's rowid, at most a limit; for a text shorter than a trigram, which the index
-   * can't match.
+   * Number of rows in the first batch of a search.
    */
-  public static readonly selectMessagesContaining: string;
+  public static readonly firstSearchStepRows: number;
   /**
-   * Counts, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, at most a limit, as
-   * `count`.
+   * Maximum rows per batch as the search adapts to the time each read takes.
    */
-  public static readonly countMessagesContaining: string;
-  /**
-   * Counts the last saved index rows, at most a limit, as `count`.
-   */
-  public static readonly countLatestIndexed: string;
+  public static readonly maximumSearchStepRows: number;
+  /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
+  public static readonly selectEdgeStep: string;
+  /** Reads a batch of phrase rowids below a cursor, newest first. */
+  public static readonly selectPhraseStep: string;
+  /** Returns 1 as count when an older index row remains, otherwise 0. */
+  public static readonly hasEarlierIndexRow: string;
   /**
    * Selects the latest updated chats, at most a limit.
    */
@@ -5683,14 +5755,8 @@ export declare class Resources {
    * Counts every chat, as `count`.
    */
   public static readonly countChats: string;
-  /**
-   * Selects the chats whose title matches a LIKE pattern, the latest updated first, at most a limit.
-   */
-  public static readonly selectChatsByTitleLimited: string;
-  /**
-   * Counts the chats whose title matches a LIKE pattern, as `count`.
-   */
-  public static readonly countChatsByTitle: string;
+  /** Reads a batch of chats below a rowid, with their rowid as id and 1 as count when the title matches. */
+  public static readonly selectTitleStep: string;
   /**
    * Selects the names of a chat's teammates, in the order they joined.
    */
@@ -5700,6 +5766,8 @@ export declare class Resources {
    * index's text.
    */
   public static readonly trigramLength: number;
+  /** Maximum UTF-8 bytes in a search pattern accepted by SQLite GLOB. */
+  public static readonly maximumSearchPatternBytes: number;
   /**
    * The most index rows a text shorter than a trigram reads, the last saved: 2,000, so its answer stays in the tens of
    * milliseconds whatever the history's size; past them its result is `capped`.
@@ -6489,7 +6557,7 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title matches a LIKE pattern, the latest first.
+   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
    */
   public static readonly selectChatsByTitle: string;
   /**
@@ -6507,21 +6575,9 @@ export declare class Resources {
   public static readonly foundRowsColumn: string;
   /**
    * Selects the message updated last in a chat, among the found rowids, that has a `Text` detail matching a GLOB pattern on its own: the
-   * chat's id, the rowids as a JSON array, and the pattern.
+   * chat's id, the rowids as a JSON array, and the pattern. Each detail is padded with a space at each end.
    */
   public static readonly selectLatestHolding: string;
-  /**
-   * The characters a LIKE pattern escapes: the backslash, the percent sign, the underscore.
-   */
-  public static readonly likeEscapePattern: RegExp;
-  /**
-   * The LIKE escape character: a backslash.
-   */
-  public static readonly likeEscapePrefix: string;
-  /**
-   * The LIKE wildcard: a percent sign.
-   */
-  public static readonly likeWildcard: string;
   /**
    * The GLOB wildcard: an asterisk.
    */
@@ -6713,6 +6769,10 @@ export declare class Resources {
    */
   public static readonly updateMessage: string;
   /**
+   * Adds the picture sizes to a settled message that has none, changing nothing else in its JSON: the list, the bytes it adds, `updatedAt`, `id`.
+   */
+  public static readonly addMessagePictureSizes: string;
+  /**
    * Deletes the approvals of a conversation's messages: `chatId`.
    */
   public static readonly deleteApprovalsByChat: string;
@@ -6882,6 +6942,19 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+  /** The note of a reply that an update ended after it had done something. */
+  public static readonly replyInterruptedByUpdate: string;
+  /**
+   * The log's line for replies that couldn't be kept for the start after an update.
+   * @param failure The kind of the failure.
+   */
+  public static formatRepliesNotKept(failure: string): string;
+  /**
+   * The log's line for a chat's kept replies that couldn't start after an update.
+   * @param chatId The chat.
+   * @param failure The kind of the failure.
+   */
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string;
   /**
    * The message an approved plan sends to the reply's responder.
    */
@@ -7072,13 +7145,21 @@ export declare class Resources {
    */
   public static readonly scratchNameInvalid: string;
   /**
-   * How many items of a scratch folder are read at a time: 8.
+   * How many items of a scratch folder are read at a time: 256.
    */
   public static readonly scratchReadsAtOnce: number;
   /**
    * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
    */
   public static readonly scratchSizeKeptTime: number;
+  /**
+   * How long a count waits for a disk that answers nothing before it fails, in milliseconds: 30,000.
+   */
+  public static readonly scratchStuckTime: number;
+  /**
+   * The failure of a count whose disk answered nothing for that long.
+   */
+  public static readonly scratchCountStuck: string;
   /**
    * The preference that keeps the cleanup rules: `scratchRules`.
    */
@@ -8822,6 +8903,16 @@ export declare class Resources {
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
 
   /**
+   * Composes the log line for a reply whose pictures' sizes couldn't be read or saved after it ended.
+   */
+  public static formatPictureSizesNotKept(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the refusal of a reply's image whose folder's drive didn't answer in time.
+   */
+  public static formatWrittenImageUnanswered(path: string): string;
+
+  /**
    * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
    * @param chatId The chat.
    * @param failureKind The kind of the failure.
@@ -9161,6 +9252,11 @@ export declare class Resources {
   public static formatProviderDisabled(label: string): string;
 
   /**
+   * Composes the message refusing the person's send to a provider that is signed out, in the words the message box uses.
+   */
+  public static formatProviderNotSignedIn(kind: string): string;
+
+  /**
    * Composes why nothing was installed when the version offered is no longer the one to update to.
    */
   public static formatVersionNotOffered(name: string, version: string): string;
@@ -9325,7 +9421,8 @@ export declare class Resources {
   public static formatRootPathNotAbsolute(rootPath: string): string;
 
   /**
-   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` shows its own error alone.
+   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` or `ReplyAction.SignIn`
+   * shows its own error alone.
    */
   public static formatTurnFailed(error: string): string;
   /**
@@ -9367,12 +9464,6 @@ export declare class Resources {
    */
   public static formatChangesNotCompared(replyId: string, failureKind: string): string;
 
-  /**
-   * Renders a query as a case-insensitive LIKE pattern with its wildcards escaped.
-   * @param query The text to find.
-   * @returns The pattern.
-   */
-  public static formatLikePattern(query: string): string;
 
   /**
    * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
@@ -9463,7 +9554,7 @@ export declare class Resources {
 
   /**
    * Renders a text as a GLOB pattern that finds it anywhere, each character that folds with others as a bracket of its fold class,
-   * and each GLOB special in brackets, so it matches case-insensitively as the trigram index does.
+   * and each GLOB special in brackets. An outer space matches a space, CR or LF, including padding at the ends of the text.
    * @param query The text to find.
    * @returns The pattern.
    */
@@ -9785,6 +9876,27 @@ export declare class ActiveRun {
    * @param stop The stop.
    */
   public noteStopper(stop: ReplyStop): void;
+
+  /**
+   * True once {@link stopForUpdate} ended the run, unless it was cancelled before.
+   */
+  public get isStoppedByUpdate(): boolean;
+
+  /**
+   * Cancels the run because an update stops the runtime.
+   */
+  public stopForUpdate(): void;
+
+  /**
+   * True once the run was cancelled for another reason than an update that stops the runtime, such as the person's Stop.
+   */
+  public get isStoppedByPerson(): boolean;
+
+  /**
+   * Stops the run of the reply that takes this one's work over, for the same reason this run was stopped, and leaves it alone when this run wasn't.
+   * @param next The run of the reply that takes over.
+   */
+  public passStopTo(next: ActiveRun): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -10207,6 +10319,10 @@ export declare class SignInCheck {
    * The check's error, or `null` when it succeeded.
    */
   public readonly error: string | null;
+  /**
+   * Whether the provider has no sign-in and answers without one, so `AuthStatus.LoggedIn` stands for no sign-in that a sign-out could have left.
+   */
+  public readonly runsWithoutSignIn: boolean;
 
   /**
    * Initializes the check.
@@ -10214,8 +10330,15 @@ export declare class SignInCheck {
    * @param identity The observed identity, or `null`.
    * @param harnessVersion The observed harness version, or `null`.
    * @param error The check's error, or `null`.
+   * @param runsWithoutSignIn Whether the provider has no sign-in and answers without one; `false` by default.
    */
-  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null);
+  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null,
+    runsWithoutSignIn?: boolean);
+
+  /**
+   * The status of the provider's own sign-in alone: `AuthStatus.LoggedOut` when it runs without one, otherwise the observed status.
+   */
+  public get ownStatus(): AuthStatus;
 }
 
 /**
@@ -12549,7 +12672,8 @@ export declare class FolderProbe {
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
-    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>);
+    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>);
 
   /**
    * Checks a path.
@@ -12588,6 +12712,119 @@ export declare class FolderProbe {
    * deadline passes.
    */
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, sharing the limit of `checkLinkedAsync`. One picture of a folder is read at a time, and
+   * while a folder's read has passed its deadline unanswered, its other pictures answer at once and start no read, so a stalled drive holds one
+   * thread and keeps no other folder's pictures from being read.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read found, or `PictureRead.unread` once the timings' deadline passes, the runtime stops or while the reads are stalled.
+   * @throws Error what the read throws that is no file system error, such as a fault in the reader.
+   */
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+}
+
+/**
+ * Counts the steps a file read has ended, so its reader's caller can tell a slow drive from one that doesn't answer.
+ */
+export declare class ReadProgress {
+  /**
+   * How many steps have ended.
+   */
+  public get steps(): number;
+  /**
+   * Counts one more ended step.
+   */
+  public advance(): void;
+  /**
+   * Waits for a step and counts it once it ends well.
+   * @param step The step.
+   * @returns What the step gave.
+   * @throws Error what the step throws, as it is and uncounted.
+   */
+  public afterAsync<T>(step: Promise<T>): Promise<T>;
+}
+
+/**
+ * What reading a picture's size in one folder found.
+ */
+export declare class PictureRead {
+  /**
+   * No file at that path inside the folder, so another folder may have it.
+   */
+  public static readonly missing: PictureRead;
+  /**
+   * A file that is there, or may be, and whose size wasn't read.
+   */
+  public static readonly unread: PictureRead;
+  /**
+   * Whether the search for the picture ends with this folder.
+   */
+  public readonly isFound: boolean;
+  /**
+   * The size the picture shows at, or `null` when none was read.
+   */
+  public readonly size: ShownSize | null;
+  /**
+   * Initializes the answer.
+   * @param isFound Whether the search for the picture ends with this folder.
+   * @param size The size, or `null`.
+   */
+  public constructor(isFound: boolean, size: ShownSize | null);
+}
+
+/**
+ * Finds a regular file inside a folder without touching anything outside it.
+ */
+export declare class FileWithin {
+  /**
+   * Follows a path part by part from the folder's real path. A symbolic link or junction is followed only once its target is known to lie in the
+   * folder, and at most `Resources.maximumLinkHops` of them.
+   * @param root The folder.
+   * @param path The file's absolute path.
+   * @param progress Counts each file call that ended; nobody is told by default.
+   * @returns The file's real path, or `null` when the path leads outside, to anything but a regular file, or can't be read.
+   * @throws Error what a file call throws that is no file system error.
+   */
+  public static findAsync(root: string, path: string, progress?: ReadProgress): Promise<string | null>;
+  /**
+   * Tells whether a path lies in a folder by the two paths alone.
+   * @param folder The folder.
+   * @param path The path.
+   * @returns Whether it is the folder or lies in it.
+   */
+  public static isInside(folder: string, path: string): boolean;
+}
+
+/**
+ * Reads the size of a picture file in a folder, off the caller's thread.
+ */
+export declare class PictureFile {
+  /**
+   * Finds the file with `FileWithin.findAsync`, opens it without blocking, checks that the path still leads to the opened file, and reads only its
+   * header.
+   * @param path The picture's absolute path.
+   * @param within The folder it must lie in.
+   * @returns The size, `PictureRead.missing` when the folder has no such file, or `PictureRead.unread` when the file changed meanwhile or can't be read.
+   * @throws Error what a file call throws that is no file system error.
+   */
+  public static readAsync(path: string, within: string): Promise<PictureRead>;
 }
 
 /**
@@ -12795,6 +13032,30 @@ export declare class ProjectsService implements IProjectsService {
    * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
    */
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, through the probe's limit and deadline on such reads.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops.
+   * @returns What the read found.
+   * @throws Error what the read throws that is no file system error.
+   */
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
 
   /**
    * Finds a project by id.
@@ -13131,8 +13392,8 @@ export declare class ChatsService implements IChatsService {
   public setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Finds the conversations whose title contains a text, with SQLite's `LIKE`, or whose messages do, through the `messageText` index as
-   * `searchMessagesAsync` reads it, a text of fewer than 3 characters in the last 2,000 index rows only: one hit per conversation, the title
+   * Finds the conversations whose title or messages contain the text. An outer space matches a space, a line break or a text edge.
+   * Even a short query looks through the entire index, with one hit per conversation, the title
    * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
    * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
@@ -13142,28 +13403,31 @@ export declare class ChatsService implements IChatsService {
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
   /**
-   * Finds chats for the window's search through SQLite's `LIKE` over each chat's title: with a blank text the latest updated
+   * Finds chats for the window's search by matching a GLOB against each padded title: with a blank text the latest updated
    * chats, else those whose title contains it, the latest updated first, at most the limit, each with the names of its
    * teammates in the order they joined, and a count of every chat that matches.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
-   * which indexes spaces as it does other characters, as one quoted phrase, so a
-   * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
+   * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
+   * Each batch reads the index in its own
+   * transaction and releases the connection between batches. An older row can change before its batch is read.
+   * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
-  public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -13342,9 +13606,10 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  public endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  public endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, oldest first.
@@ -13395,6 +13660,8 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -13452,6 +13719,12 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  public updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -14498,6 +14771,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -15797,6 +16075,22 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
+/** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
+export interface IPreparedUpdates {
+  /** Whether one is being prepared now. */
+  readonly isUpdating: boolean;
+  /** The number of the last one that is over, for {@link hasRefusedSince}. */
+  readonly lastUpdate: number;
+  /**
+   * Whether one that began to be prepared after another, also one that was given up, refused a program that may be a provider's, so that a reply's
+   * failure is the update's and not its own.
+   * @param update The {@link lastUpdate} read before.
+   * @param kind The kind of the reply's provider.
+   * @param providerId The reply's provider, or null for its kind's own account.
+   */
+  hasRefusedSince(update: number, kind: string, providerId: string | null): boolean;
+}
+
 export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
@@ -15956,6 +16250,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
+
+  /**
+   * Whether an update ended the run before it did anything, so its reply is still running in the database and goes back to waiting.
+   */
+  public get hasYielded(): boolean;
+
+  /**
+   * Follows the updates that Noldova Desktop prepares from now on. A failure after one refused the provider's program, and the stop for one, end the
+   * reply as interrupted, or leave it to wait again when it hasn't done anything; a used-up limit and a failure that names an action stay failures.
+   * Any other failure than a refused program's keeps its own reason too.
+   * @param updates The updates being prepared.
+   * @param work The reply's work, which tells whether it can run again.
+   */
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void;
 
   /**
    * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
@@ -16591,6 +16899,26 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public resumeAgentsAsync(): Promise<void>;
 
   /**
+   * Holds every reply that hasn't started, whoever asked for it, because an update is being prepared and no program can start until it is over. Running
+   * replies go on. A held reply stays pending and is kept in the database, so that the next start answers it once. {@link shutdown} during the update
+   * ends a running reply that has done something as interrupted, and keeps one that hasn't as it keeps a held one.
+   */
+  public prepareUpdate(): void;
+
+  /**
+   * Records that the update being prepared refused to start a program, so that a reply of that provider that fails then waits for the update, or ends
+   * as interrupted by it once it has done something, instead of showing the provider's own words. Any other failure keeps its own reason.
+   * @param kind The kind of the provider whose program it was, or null when it isn't known.
+   * @param providerId The provider whose program it was, or null when it isn't known.
+   */
+  public noteProgramRefused(kind: string | null, providerId: string | null): void;
+
+  /**
+   * Lets everything that waited since {@link prepareUpdate} go, in each chat's usual order, because the update was given up.
+   */
+  public giveUpUpdateAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
@@ -16960,7 +17288,7 @@ export declare class RequestDispatcher {
 }
 
 /**
- * Reads an image file inside a project folder, for a reply's written images.
+ * Reads an image file inside a project folder, for a reply's written images, off the caller's thread.
  */
 export declare class ProjectImageReader {
   /**
@@ -16968,25 +17296,27 @@ export declare class ProjectImageReader {
    * The file is opened without blocking, read whole, and judged by its content; a file that changes while it is read is refused.
    * @param rootPath The project folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended, the bytes at most 1 MiB a call; nobody is told by default.
    * @returns The file's name, media type, size and base64 bytes.
    * @throws ServiceException `ErrorCode.NotFound` for a relative path, a path or link that leads outside the folder, a file that is gone,
    * changed or not a regular file, or one that is not a PNG, JPEG, GIF or WebP image; `ErrorCode.TooLarge` above `maximumAttachmentReadBytes`;
    * any error a file call raises that is not the file system's, as it is.
    */
-  public static read(rootPath: string, path: string): AttachmentContent;
+  public static readAsync(rootPath: string, path: string, progress?: ReadProgress): Promise<AttachmentContent>;
   /**
-   * Reads an image file as `read` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
+   * Reads an image file as `readAsync` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
    * @param rootPath The folder the file must lie inside.
    * @param path The file's absolute path.
    * @param copies Where a copy of the checked bytes is kept and shared, or `null` to share the file itself, for a file already in the data folder.
+   * @param progress Counts each file call that ended, as `readAsync` does.
    * @returns The file's name, media type and size, and the path to share: the copy's, or the file's real path.
-   * @throws ServiceException as `read` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
+   * @throws ServiceException as `readAsync` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
    */
-  public static share(rootPath: string, path: string, copies: SharedImages | null): MessageAttachment;
+  public static shareAsync(rootPath: string, path: string, copies: SharedImages | null, progress?: ReadProgress): Promise<MessageAttachment>;
 }
 
 /**
- * Keeps the copies of written images that `ProjectImageReader.share` shares with a window's page, in one folder of the data folder.
+ * Keeps the copies of written images that `ProjectImageReader.shareAsync` shares with a window's page, in one folder of the data folder.
  * Each copy is named by the SHA-256 of its bytes and its kind's extension, so two different images never share a name, and an image shared
  * again reuses its copy. A copy is in use until a share's lifetime after it was written or last shared, and is never removed while in use.
  */
@@ -17045,6 +17375,13 @@ export declare class ImageSizeReader {
    * @throws Error when the file can't be opened or read.
    */
   public static readFile(path: string): ImageHeader | null;
+  /**
+   * Reads the header from an open image file as `readFile` does, in the same chunks, but off the caller's thread, and leaves the file open.
+   * @param file The open file.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none.
+   * @throws Error when the file can't be read.
+   */
+  public static readOpenedAsync(file: FileHandle): Promise<ImageHeader | null>;
 }
 
 /**
@@ -18792,6 +19129,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
+export declare class KeptRepliesMigration extends SqlMigration {
+  /** Uses the fixed kept replies migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
@@ -19073,6 +19419,12 @@ export declare class MessageTable {
    * @returns Whether the message was written.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its JSON and its `Update` to the change feed. Only that field is written, so the steps and their
+   * stored values stay as they are.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean>;
   /**
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
@@ -19687,7 +20039,12 @@ export declare class ScratchActivity {
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */
 export declare class ScratchMeter {
-  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  /** Creates a meter that waits by a timer, Node's own unless another is given. */
+  public constructor(timer?: ITimer);
+  /**
+   * Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing.
+   * A count whose disk answers nothing for 30 seconds fails with `Unavailable`, and the next one starts.
+   */
   public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
   /** Reads what is at a path, a link itself, or `null` when it can't be read. */
   public static statAsync(path: string): Promise<Stats | null>;
@@ -20469,6 +20826,10 @@ export declare class ReplyWork {
    * The turn the provider began on its own that this reply shows, or `null` for a reply to a message.
    */
   public readonly wake: WakeTurn | null;
+  /**
+   * The id of the reply that began the chain of hand-offs this reply belongs to, its own id when it begins one.
+   */
+  public readonly chain: string;
 
   /**
    * Captures the immutable inputs and creates reply cancellation state.
@@ -20578,6 +20939,32 @@ export declare class ReplyWork {
   public sendFrom(origin: ReplyWork): void;
 
   /**
+   * Whether a sender of this reply's work can't be told, as after a restart that couldn't read it, so that the person is asked as for a sender that
+   * may only read.
+   */
+  public get hasUnknownSender(): boolean;
+
+  /**
+   * Whether this reply takes up work that was done before it or read more than its own message, so that it can't simply run again: it continues
+   * another reply, follows a turn its provider began, or read an urgent message.
+   */
+  public get continuesWork(): boolean;
+
+  /**
+   * Whether this reply keeps its place in its chat, because it had started before an update sent it back to waiting.
+   */
+  public get keepsPlace(): boolean;
+
+  /**
+   * Gives this reply the senders it had before a restart.
+   * @param handOffs The hand-offs that had joined it.
+   * @param standsFor The replies and hand-offs it stood in for.
+   * @param sentBy The replies its message was sent by.
+   * @param hasUnknown Whether some of them can't be told.
+   */
+  public takeSenders(handOffs: readonly Message[], standsFor: readonly Message[], sentBy: readonly Message[], hasUnknown: boolean): void;
+
+  /**
    * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
    */
   public get takenIn(): readonly Message[];
@@ -20600,6 +20987,12 @@ export declare class ReplyWork {
    * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
+
+  /**
+   * The same work with its reply pending again and a run of its own, for a reply that an update ended before it did anything.
+   * @returns The work, not started.
+   */
+  public again(): ReplyWork;
 
   /**
    * Marks the reply's turn as started.
@@ -20763,6 +21156,10 @@ export declare class ModeGate {
  */
 export declare class ModeGateVerdict {
   /**
+   * The reason to record when this verdict refuses an approval.
+   */
+  public readonly refusalReason: ApprovalRefusal;
+  /**
    * The refusal, or `null` when the item passes.
    */
   public readonly refusal: string | null;
@@ -20780,8 +21177,9 @@ export declare class ModeGateVerdict {
    * @param refusal The refusal, or `null` when the item passes.
    * @param stops Whether the refusal stops the run.
    * @param generation The generation the check read, or empty when nothing was checked.
+   * @param refusalReason The reason to record for a refusal, by default a mode change.
    */
-  public constructor(refusal: string | null, stops: boolean, generation?: string);
+  public constructor(refusal: string | null, stops: boolean, generation?: string, refusalReason?: ApprovalRefusal);
 }
 
 /**
@@ -21098,6 +21496,13 @@ export declare class ParticipantContext {
    * @param transaction The transaction to read in; none by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.

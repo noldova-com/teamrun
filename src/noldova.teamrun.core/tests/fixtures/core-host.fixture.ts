@@ -73,6 +73,7 @@ import { FakeSharedMcpAccounts } from "./fake-shared-mcp-accounts.fixture.js";
 import { FakeSharedMcpSignIn } from "./fake-shared-mcp-sign-in.fixture.js";
 import { FakeToolUpdateChecks } from "./fake-tool-update-checks.fixture.js";
 import { HeldFolderStat } from "./held-folder-stat.fixture.js";
+import { HeldPictureReads } from "./held-picture-reads.fixture.js";
 import { RecordingEventListener } from "./recording-event-listener.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
@@ -90,7 +91,9 @@ export class CoreHost implements AsyncDisposable {
   public readonly checkpoints: FakeCheckpoints = new FakeCheckpoints();
   public readonly folderStat: HeldFolderStat = new HeldFolderStat();
   public readonly timer: ManualTimer = new ManualTimer();
-  public readonly folders: FolderProbe = new FolderProbe(this.folderStat.statAsync, new FolderCheckTimings(1_000, 500), this.timer);
+  public readonly pictureReads: HeldPictureReads = new HeldPictureReads();
+  public readonly folders: FolderProbe = new FolderProbe(this.folderStat.statAsync, new FolderCheckTimings(1_000, 500), this.timer, undefined, undefined,
+    (path, within) => this.pictureReads.readAsync(path, within));
   public readonly attachments: AttachmentStore;
   public readonly drafts: DraftsService;
   public readonly projects: ProjectsService;

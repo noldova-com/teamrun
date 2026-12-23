@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
 import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
-  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, ProviderIdParams, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -86,8 +86,10 @@ export class ReplyTurns {
   private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
+  private readonly track: IEngineCallbacks["track"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
+  private readonly waitAgainAsync: IReplyTurnsCallbacks["waitAgainAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
@@ -120,8 +122,10 @@ export class ReplyTurns {
     this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
+    this.track = callbacks.track;
     this.isIdleAsync = callbacks.isIdleAsync;
     this.releaseAdopted = turns.releaseAdopted;
+    this.waitAgainAsync = turns.waitAgainAsync;
   }
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
@@ -227,14 +231,21 @@ export class ReplyTurns {
         try {
           this.releaseAdopted(item);
           await this.replySustain.noteLimitAsync(item.provider, run);
+          if (run.isSignInRefused && !Object.isNull(item.provider))
+            this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
-          if (!compacts)
+          if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
         }
       }
+    }
+    if (run.hasYielded) {
+      this.state.continuing.delete(reply.id);
+      await this.waitAgainAsync(item, work);
+      return;
     }
     if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
       if (chat.sessionReset) {
@@ -253,6 +264,10 @@ export class ReplyTurns {
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
+  }
+
+  private async noteSignInRefusedAsync(providerId: string): Promise<void> {
+    await this.providers.noteSignInRefusedAsync(new ProviderIdParams(providerId));
   }
 
   public async openSessionAsync(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings,
@@ -399,6 +414,8 @@ export class ReplyTurns {
         senders.push(new HandOffSender(message.sender.name, Resources.commandLineHandOffSide, Resources.handOffReadOnlyLevel, true));
       else if (message.author === MessageAuthor.Provider && !Object.isNull(message.provenance))
         senders.push(this.senderOf(ReplyTurns.handOffNameOf(message.teammateName, message.provenance.requested.kind), message.provenance.requested, message));
+    if (item.hasUnknownSender)
+      senders.push(new HandOffSender(Resources.handOffSenderUnknown, Resources.handOffSenderModeUnknown, Resources.handOffReadOnlyLevel));
     return senders;
   }
 

@@ -8,6 +8,7 @@
 
 export { ApprovalKind } from "../enums/approval-kind.js";
 export { ApprovalOutcome } from "../enums/approval-outcome.js";
+export { ApprovalRefusal } from "../enums/approval-refusal.js";
 export { ApprovalScope } from "../enums/approval-scope.js";
 export { PermissionDetailKind } from "../enums/permission-detail-kind.js";
 export { PermissionRisk } from "../enums/permission-risk.js";
@@ -251,6 +252,7 @@ export { FileChangeReader } from "../services/file-change.reader.js";
 export { ReplyStartReader } from "../services/reply-start.reader.js";
 export { PlainReplyReader } from "../services/plain-reply.reader.js";
 export { ImageHeader } from "../models/image-header.js";
+export { PictureSize } from "../models/picture-size.js";
 export { ShownSize } from "../models/shown-size.js";
 export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";

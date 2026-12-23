@@ -20,12 +20,12 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
-import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
-  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
-  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
-  SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
+  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PictureSize,
+  PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage,
+  RequestedSettings, SenderEnvironment, ShownSize, SteerHold, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
+  SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -196,6 +196,7 @@ export class ReplyRunTests {
     const texts = (await host.messages.findAsync(approval.messageId))?.details.map(t => t.text) ?? [];
 
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
+    Assert.areEqual(ApprovalRefusal.ModeChanged, saved?.refusal);
     Assert.isTrue(active.isCancelled);
     Assert.isTrue(texts.some(t => t.includes(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
     await Assert.throwsAsync(() => run.requireSendAsync("other"), ServiceException);
@@ -226,6 +227,7 @@ export class ReplyRunTests {
     updating.mock.restore();
     const saved = await host.approvals.findAsync(approval.id);
 
+    Assert.areEqual(ApprovalRefusal.Stopped, saved?.refusal);
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
     Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
   }
@@ -929,7 +931,9 @@ export class ReplyRunTests {
     const failure = await Assert.throwsAsync(() => withdrawn, ServiceException);
     Assert.areEqual(ErrorCode.Conflict, failure.info.name);
     Assert.areEqual(first.id, failure.info.arguments[0]);
-    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(first.id))?.status);
+    const saved = await host.approvals.findAsync(first.id);
+    Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+    Assert.areEqual(ApprovalRefusal.Withdrawn, saved?.refusal);
     Assert.areEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(second.id))?.status);
     Assert.areEqual([first.id].join(","), ReplyRunTests.updatedApprovals(host).join(","));
     Assert.areEqual(MessageStatus.AwaitingApproval, (await host.messages.findAsync(reply.id))?.status);
@@ -1789,6 +1793,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async keepsThePictureSizesSavedAfterALateNoteReadItsReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const held = Promise.withResolvers<boolean>();
+    run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+    const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    await run.endStoppedAsync();
+    const sizes = [new PictureSize("/work/sun.png", new ShownSize(120, 60))];
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = async (id, transaction) => {
+      const found = await find(id, transaction);
+      Assert.isTrue(await host.messages.addPictureSizesAsync(id, sizes));
+      return found;
+    };
+
+    held.resolve(true);
+    const moved = await moving;
+    host.messages.findAsync = find;
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([["tu1"], []]), JSON.stringify([moved.moved, moved.unrecorded]));
+    Assert.areEqual(Resources.formatCommandMoved(null), String(stored?.details.at(-1)?.text));
+    Assert.areEqual(JSON.stringify(sizes), JSON.stringify(stored?.pictureSizes));
+  }
+
+  @TestMethod
   public async reportsACommandThatWentToTheBackgroundWithAnotherAsSkipped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2522,11 +2556,13 @@ export class ReplyRunTests {
     const { reply, active, listener, executed } = await ReplyRunTests.hold(host);
     await listener.onDetailAsync(new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", null, "Explore", null, SubAgentStatus.Running, true).toJson(), "a1"));
     const asked = listener.onApprovalRequested(ReplyRunTests.ask("asked"));
+    const pending = await ReplyRunTests.pendingAsync(host, reply.id, "asked");
 
     active.cancel();
     await executed;
 
     await Assert.throwsAsync(() => asked, ServiceException);
+    Assert.areEqual(ApprovalRefusal.Stopped, (await host.approvals.findAsync(pending.id))?.refusal);
     Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
     Assert.isFalse(active.isOpen);
     await Assert.throwsAsync(() => listener.onApprovalRequested(ReplyRunTests.ask("late")), ServiceException);
@@ -2613,6 +2649,257 @@ export class ReplyRunTests {
     Assert.areEqual(SubAgentStatus.Stopped, ReplyRunTests.subAgentStatus(cancelled));
     Assert.areEqual(SubAgentStatus.Stopped, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
     Assert.areEqual(ErrorCode.Conflict, (await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(id)), ServiceException)).info.name);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsTheSubAgentsOfAReplyWhoseTurnEndedThoughItsApprovalsOrTheReplyCannotBeRead(failsApprovals: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const stops: string[] = [];
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
+      new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
+    host.adapter.afterDetails = () => ReplyRunTests.listenerOf(host).onTaskStartedAsync(new TaskStart("a1", "Explore", () => {
+      stops.push("a1");
+      return Promise.resolve();
+    }, "a1"));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listPending = host.approvals.listPendingAsync.bind(host.approvals);
+    const find = host.messages.findAsync.bind(host.messages);
+    const fail = (): Promise<never> => Promise.reject(new RangeError("The disk is full."));
+
+    if (failsApprovals)
+      host.approvals.listPendingAsync = fail;
+    else
+      host.messages.findAsync = fail;
+    const failure = await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(id)), RangeError);
+    const stopped = stops.join();
+    host.approvals.listPendingAsync = listPending;
+    host.messages.findAsync = find;
+    const cancelled = await host.engine.cancelAsync(new MessageIdParams(id));
+
+    Assert.areEqual("The disk is full.", failure.message);
+    Assert.areEqual("a1", stopped);
+    Assert.areEqual(id, cancelled.id);
+  }
+
+  @TestMethod
+  @TestData("approvals", false, false, "")
+  @TestData("approvals", false, true, "A stopped reply couldn't be ended cleanly: RangeError")
+  @TestData("approvals", true, false, "")
+  @TestData("reply", false, false, "")
+  @TestData("reply", false, true, "A stopped reply couldn't be ended cleanly: RangeError")
+  @TestData("save", false, false, "")
+  @TestData("save", false, true, "A stopped reply couldn't be ended cleanly: RangeError")
+  public async stopsASubAgentOnceWhoseTaskStartsDuringAStopOfItsReplyAndShowsItRunningUntilItsOwnEnd(held: string, fails: boolean, refuses: boolean,
+    logged: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    const stops: string[] = [];
+    const passed: string[] = [];
+    const release = Promise.withResolvers<void>();
+    const holdAsync = async (place: string): Promise<void> => {
+      if (passed.includes(place) || place !== "approvals" && !passed.includes("approvals"))
+        return;
+      passed.push(place);
+      ChangeSignal.notify();
+      if (place === held)
+        await release.promise;
+    };
+    const listPending = host.approvals.listPendingAsync.bind(host.approvals);
+    const find = host.messages.findAsync.bind(host.messages);
+    const update = host.messages.updateAsync.bind(host.messages);
+    host.approvals.listPendingAsync = async (messageId, transaction) => {
+      await holdAsync("approvals");
+      return listPending(messageId, transaction);
+    };
+    host.messages.findAsync = async (messageId, transaction) => {
+      await holdAsync("reply");
+      return find(messageId, transaction);
+    };
+    host.messages.updateAsync = async (message, transaction) => {
+      await holdAsync("save");
+      await update(message, transaction);
+    };
+
+    const cancelling = Promise.allSettled([host.engine.cancelAsync(new MessageIdParams(id))]);
+    let isOver = false;
+    void cancelling.then(() => {
+      isOver = true;
+      ChangeSignal.notify();
+    });
+    try {
+      await host.until("the held step or the stop's end", () => passed.includes(held) || isOver);
+      Assert.isFalse(isOver);
+      await listener.onTaskStartedAsync(new TaskStart("a1", "Explore", () => {
+        stops.push("a1");
+        return refuses ? Promise.reject(new RangeError("still busy")) : Promise.resolve();
+      }, "a1"));
+      if (fails)
+        release.reject(new RangeError("The disk is full."));
+    }
+    finally {
+      release.resolve();
+      await cancelling;
+      host.approvals.listPendingAsync = listPending;
+      host.messages.findAsync = find;
+      host.messages.updateAsync = update;
+    }
+    const [cancelled] = await cancelling;
+    const after = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
+    await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
+
+    Assert.areEqual(fails ? "rejected" : "fulfilled", cancelled.status);
+    Assert.areEqual("a1", stops.join());
+    Assert.areEqual(SubAgentStatus.Running, after);
+    Assert.areEqual(SubAgentStatus.Completed, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
+    Assert.areEqual(logged, host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
+  }
+
+  @TestMethod
+  @TestData("start", "", SubAgentStatus.Running)
+  @TestData("end", "", SubAgentStatus.Completed)
+  @TestData("start,finish", "", SubAgentStatus.Stopped)
+  @TestData("start", "finish", SubAgentStatus.Stopped)
+  @TestData("start,finish,end", "", SubAgentStatus.Completed)
+  @TestData("start", "finish,end", SubAgentStatus.Completed)
+  public async marksASubAgentByWhatIsTrueOnceItsStoppedMarkIsSaved(first: string, second: string, status: SubAgentStatus): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    const ends: Promise<void>[] = [];
+    const steps = new Map<string, () => Promise<void>>([
+      ["start", () => listener.onTaskStartedAsync(new TaskStart("t1", "Explore", () => Promise.resolve(), "a1"))],
+      ["finish", () => listener.onTaskEndedAsync(new TaskEnd("t1", BackgroundTaskStatus.Stopped))],
+      ["end", () => {
+        ends.push(listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed)));
+        return Promise.resolve();
+      }]
+    ]);
+    const during = [first, second];
+    const update = host.messages.updateAsync.bind(host.messages);
+    host.messages.updateAsync = async (message, transaction) => {
+      for (const step of during.shift()?.split(",") ?? [])
+        await steps.get(step)?.();
+      await update(message, transaction);
+    };
+
+    await host.engine.cancelAsync(new MessageIdParams(id));
+    await Promise.all(ends);
+
+    Assert.areEqual(status, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
+  }
+
+  @TestMethod
+  public async showsASubAgentRunningAgainWhenItsTaskStartsAfterItsStoppedMark(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    const stopped = ReplyRunTests.subAgentStatus(await host.engine.cancelAsync(new MessageIdParams(id)));
+
+    await listener.onTaskStartedAsync(new TaskStart("t1", "Explore", () => Promise.reject(new RangeError("still busy")), "a1"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Not the helper's", null, null, "other"));
+    const running = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
+    await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
+
+    Assert.areEqual(SubAgentStatus.Stopped, stopped);
+    Assert.areEqual(SubAgentStatus.Running, running);
+    Assert.areEqual(SubAgentStatus.Completed, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
+  }
+
+  @TestMethod
+  public async logsWhenASubAgentCantBeShownRunningAgainAfterItsStoppedMarkAndKeepsItsRealEnd(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    await host.engine.cancelAsync(new MessageIdParams(id));
+    const update = host.messages.updateAsync.bind(host.messages);
+    host.messages.updateAsync = () => Promise.reject(new RangeError("The disk is full."));
+
+    await listener.onTaskStartedAsync(new TaskStart("t1", "Explore", () => Promise.resolve(), "a1"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Not the helper's", null, null, "other"));
+    host.messages.updateAsync = update;
+    const unsaved = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
+    await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
+
+    Assert.areEqual("A stopped reply couldn't be ended cleanly: RangeError", host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
+    Assert.areEqual(SubAgentStatus.Stopped, unsaved);
+    Assert.areEqual(SubAgentStatus.Completed, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
+  }
+
+  @TestMethod
+  public async stopsASubAgentThatItsParentStartsWhileTheStopSavesTheParentsMark(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const child = new TurnDetail(DetailKind.SubAgent, "Read", new SubAgent("a2", "Explore", "Read", null, SubAgentStatus.Running, true).toJson(), "a2", "a1");
+    const other = new TurnDetail(DetailKind.SubAgent, "Test", new SubAgent("a3", "Explore", "Test", null, SubAgentStatus.Running, true).toJson(), "a3");
+    host.adapter.extraDetails = [other, ReplyRunTests.helper(SubAgentStatus.Running)];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    const reported: Promise<void>[] = [];
+    const update = host.messages.updateAsync.bind(host.messages);
+    host.messages.updateAsync = async (message, transaction) => {
+      if (reported.length === 0)
+        reported.push(listener.onDetailAsync(child));
+      await update(message, transaction);
+    };
+
+    await host.engine.cancelAsync(new MessageIdParams(id));
+    await Promise.all(reported);
+
+    const statuses = (await ReplyRunTests.messageAsync(host, id)).details.filter(t => t.kind === DetailKind.SubAgent)
+      .map(t => `${t.text}:${SubAgent.fromJson(t.payload).status}`);
+    Assert.areEqual("Test:Stopped,Explore:Stopped,Read:Stopped", statuses.join());
+  }
+
+  @TestMethod
+  public async keepsAnAnswerThatArrivesWhileAStopCancelsAnotherQuestionOfTheReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
+    host.adapter.afterDetails = async () => {
+      for (const question of ["msg-1", "msg-2"])
+        await ReplyRunTests.listenerOf(host).onQuestionsPostedAsync(new QuestionAsk(question, "request_user_input_async", ReplyRunTests.questions().questions));
+    };
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const second = Listed.at(await host.approvals.listPendingAsync(id), 1);
+    const updated = host.listener.count(EventName.ApprovalUpdated);
+    const updatePending = host.approvals.updatePendingAsync.bind(host.approvals);
+    host.approvals.updatePendingAsync = async approval => {
+      if (approval.id !== second.id)
+        await host.approvals.updateAsync(second.withDecision("answer", "t2"));
+      return await updatePending(approval);
+    };
+
+    await host.engine.cancelAsync(new MessageIdParams(id));
+
+    Assert.areEqual(ApprovalStatus.Approved, (await host.approvals.findAsync(second.id))?.status);
+    Assert.areEqual(0, (await host.approvals.listPendingAsync(id)).length);
+    Assert.areEqual(updated + 1, host.listener.count(EventName.ApprovalUpdated));
   }
 
   @TestMethod
@@ -3487,6 +3774,10 @@ export class ReplyRunTests {
     const found = (await host.approvals.listPendingAsync(replyId)).find(t => t.summary === summary);
     Assert.isDefined(found);
     return found;
+  }
+
+  private static helper(status: SubAgentStatus): TurnDetail {
+    return new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", "Explore", "Explore", null, status, true).toJson(), "a1");
   }
 
   private static subAgentStatus(message: Message): SubAgentStatus {

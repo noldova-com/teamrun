@@ -51,15 +51,11 @@ describe("StepsPointer", () => {
     expect(popup.isConnected).toBe(false);
   });
 
-  it("fails for a popup that goes later than a second after Escape reached the page", async () => {
-    const late = popup;
-    onEscape(() => late.animate({ opacity: [1, 0] }, 1_500).addEventListener("finish", () => late.remove()));
+  it("fails for a popup that stays open for as long as it waits, and goes only then", async () => {
+    const closing = pointer.closeAsync(".escape-popup").finally(() => popup.remove());
 
-    await expect(pointer.closeAsync(".escape-popup")).rejects.toThrow("to have a length of +0 but got 1");
-  });
-
-  it("fails for a popup that stays open", async () => {
-    await expect(pointer.closeAsync(".escape-popup")).rejects.toThrow("to have a length of +0 but got 1");
+    await expect(closing).rejects.toThrow("to have a length of +0 but got 1");
+    expect(popup.isConnected).toBe(false);
   });
 
   it.each([

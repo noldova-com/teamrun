@@ -712,4 +712,56 @@ describe("ChatDraft", () => {
 
     expect([closed, box.text, drafted.textOf("c1")]).toEqual(["old\n\nedited", "old\n\nedited\n\nagain", "old\n\nedited\n\nagain"]);
   });
+
+  it("registers text as unsaved as soon as it is typed, releases it once it is saved, and registers what is typed next anew", async () => {
+    const stored = new StoredDrafts(context);
+    const held = stored.holdSave();
+    const box = await DraftBox.openAsync(drafts);
+    const opened = context.unsavedTexts.size;
+
+    box.type("h");
+    box.type("hello");
+    const typed = [context.unsavedTexts.size, context.unsavedTextCount];
+    const saving = drafts.save();
+    await Wait.until(() => expect(DraftRequests.saved(context)).toHaveLength(1));
+    const during = context.unsavedTexts.size;
+    held.resolve(null);
+    await saving;
+    const saved = context.unsavedTexts.size;
+    box.type("hello again");
+
+    expect([opened, typed, during, saved, context.unsavedTexts.size, context.unsavedTextCount]).toEqual([0, [1, 1], 1, 0, 1, 2]);
+  });
+
+  it("keeps unsaved text registered while a save fails and while it is sent, and releases it once it is sent or cleared", async () => {
+    context.fail(MethodName.DraftSave, "disk full");
+    const box = await DraftBox.openAsync(drafts);
+    box.type("sent");
+    await box.draft.flush();
+    const failed = context.unsavedTexts.size;
+    box.draft.startSending();
+    const sending = context.unsavedTexts.size;
+    box.draft.endSending(true);
+    const sent = context.unsavedTexts.size;
+    box.show();
+
+    box.type("cleared");
+    const typed = context.unsavedTexts.size;
+    box.type("");
+
+    expect([failed, sending, sent, typed, context.unsavedTexts.size]).toEqual([1, 1, 0, 1, 0]);
+  });
+
+  it("registers each chat's unsaved text on its own, and releases a deleted chat's", async () => {
+    await store.initialize();
+    const first = await DraftBox.openAsync(drafts);
+    const second = await DraftBox.openAsync(drafts, "c2");
+    first.type("first");
+    second.type("second");
+    const both = [...context.unsavedTexts];
+
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+
+    expect([both.length, [...context.unsavedTexts]]).toEqual([2, both.slice(1)]);
+  });
 });

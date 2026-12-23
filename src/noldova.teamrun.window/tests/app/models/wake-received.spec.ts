@@ -34,6 +34,6 @@ describe("WakeReceived", () => {
     const received = new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Completed, "The login fix is in."), new WakeReply("Carol", MessageStatus.Failed, null),
       new WakeReply("Dave", MessageStatus.Completed, "The tests pass after the fix.")], null, null);
 
-    expect(["  TESTS pass ", "fix", "deploy", "  ", null].map(t => received.repliesHolding(t))).toEqual([[2], [0, 2], [0, 1, 2], [0, 1, 2], [0, 1, 2]]);
+    expect([" TESTS pass ", " fix ", "fix", "deploy", "  ", null].map(t => received.repliesHolding(t))).toEqual([[2], [0], [0, 2], [0, 1, 2], [0, 1, 2], [0, 1, 2]]);
   });
 });

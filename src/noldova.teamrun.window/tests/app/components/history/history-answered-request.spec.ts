@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Approval, ApprovalKind, ApprovalStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalRefusal, ApprovalStatus, MethodName, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -31,4 +31,39 @@ describe("HistoryComponent with an answered request", () => {
 
       expect(parts.filter(t => t.checkVisibility()).map(t => t.innerText.trim())).toEqual(shown);
     });
+
+  it.each([
+    [ApprovalKind.Command, ApprovalRefusal.Expired, "Expired", "Nobody answered this request in time."],
+    [ApprovalKind.Command, ApprovalRefusal.Stopped, "Withdrawn", "The reply was stopped before this request was answered."],
+    [ApprovalKind.Command, ApprovalRefusal.Withdrawn, "Withdrawn", "The teammate withdrew this request."],
+    [ApprovalKind.Permission, ApprovalRefusal.Withdrawn, "Withdrawn", "This request was withdrawn before it was answered."],
+    [ApprovalKind.Command, ApprovalRefusal.ModeChanged, "Denied by TeamRun", "TeamRun denied this request because the permission mode changed."],
+    [ApprovalKind.Command, ApprovalRefusal.Restricted, "Denied by TeamRun", "TeamRun denied this request because the permission mode doesn't allow it."],
+    [ApprovalKind.Command, null, "Denied by you", "You,"]
+  ] as const)("shows who ended a %s request with reason %s", async (kind, reason, label, explanation) => {
+    const options = reason === ApprovalRefusal.ModeChanged ? SampleData.approval.options.filter(t => t.id === "yes") : SampleData.approval.options;
+    const pending = kind === ApprovalKind.Permission
+      ? new Approval("q1", "r9", kind, "notes.deleteItem", "Delete a note", new PermissionPayload("notes", null, PermissionRisk.High, []).toJson(), options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null)
+      : new Approval("q1", "r9", kind, "commandExecution", "npm test", { command: "npm test", cwd: "/work/trails" }, options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const answered = reason === null ? pending.withDecision("no", SampleData.timestamp)
+      : pending.withRefusal(reason === ApprovalRefusal.Restricted ? "no" : null, SampleData.timestamp, reason);
+    feed = new OtherChatsFeed("42rem").own("Check the tests.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });
+    feed.context.answer(MethodName.ApprovalList, () => [answered.toJson()]);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".nol-teamrun-answered")).toHaveLength(1));
+    const outcome = Required.of(feed.all(".nol-teamrun-answer-outcome")[0]);
+    expect(outcome.innerText.trim()).toBe(`· ${label}`);
+    expect(outcome.scrollWidth).toBeLessThanOrEqual(outcome.clientWidth);
+    Required.of(feed.all(".nol-teamrun-answered .nol-teamrun-answer-toggle")[0]).click();
+    await Wait.until(() => expect(feed.all(".nol-teamrun-answer-card")).toHaveLength(1));
+    const card = Required.of(feed.all(".nol-teamrun-answer-card")[0]);
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+    expect(card.innerText).toContain(explanation);
+    expect(card.querySelector(".nol-permission-card-outcome-label")?.textContent?.trim()).toBe(label.split(" by ")[0]);
+    expect(card.querySelector("button:not([disabled])")).toBeNull();
+    if (reason !== null)
+      expect(card.innerText).not.toContain("You,");
+  });
 });

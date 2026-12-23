@@ -38,12 +38,13 @@ export class ViewedImage {
       ImageDimensions.ofShown(attachment.shownSize));
   }
 
-  public static written(conversationId: string, messageId: string, path: string, sequence: number | null = null): ViewedImage {
+  public static written(conversationId: string, messageId: string, path: string, sequence: number | null = null,
+    size: ShownSize | null = null): ViewedImage {
     const name = ViewedImage.nameOf(path);
     const extension = Resources.imageExtensionPattern.exec(name)![0].toLowerCase();
     const version = Object.isNull(sequence) ? String.empty : `${sequence}${Resources.imageKeySeparator}`;
     return new ViewedImage(`${messageId}${Resources.imageKeySeparator}${version}${path}`, conversationId, name,
-      Resources.writtenImageMediaTypes[extension]!, path, null, messageId);
+      Resources.writtenImageMediaTypes[extension]!, path, null, messageId, ImageDimensions.ofShown(size));
   }
 
   public static fromData(key: string, conversationId: string, name: string, mediaType: string, data: string): ViewedImage {

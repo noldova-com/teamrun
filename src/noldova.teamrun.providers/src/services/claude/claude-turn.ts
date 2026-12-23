@@ -305,7 +305,7 @@ export class ClaudeTurn {
   }
 
   private handleRetry(message: SDKAPIRetryMessage, query: IClaudeQuery): void {
-    const refusable = !Object.isNull(this.keyLabel) || !Object.isNull(this.server);
+    const refusable = !Object.isNull(this.keyLabel) || !Object.isNull(this.server) || message.attempt > 1;
     if (refusable && (message.error_status === Resources.unauthorizedStatus || message.error === Resources.authenticationFailedError)) {
       this.refuse();
       void query.interrupt().catch(() => undefined);
@@ -327,8 +327,10 @@ export class ClaudeTurn {
   private refuse(): void {
     if (!Object.isNull(this.server))
       this.settle(TurnOutcome.Failed, Resources.formatClaudeServerRefused(this.server));
+    else if (Object.isNull(this.keyLabel))
+      this.settle(TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn);
     else
-      this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? Resources.claudeSignInRefused : Resources.formatClaudeKeyRefused(this.keyLabel));
+      this.settle(TurnOutcome.Failed, Resources.formatClaudeKeyRefused(this.keyLabel));
   }
 
   private reportCompacting(compacting: boolean): void {
