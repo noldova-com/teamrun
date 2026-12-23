@@ -18,7 +18,7 @@ import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
 const DAILY: string = "teamrun-daily-";
-const NOTE: RegExp = /^Last backup: .*\d, \d+(?:\.\d)? [KM]B\.$/u;
+const NOTE: RegExp = /^Last backup: .*\d:\d{2}.*, \d+(?:\.\d)? [KM]B\.$/u;
 
 test("the daily backup shows when it was made, and restores the chats when the database is damaged", async ({ app }, testInfo) => {
   test.setTimeout(600_000);
