@@ -10,14 +10,18 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import type { Page } from "playwright/test";
 
+import { HeapPaths } from "./heap-paths.ts";
+
 export class HeapTexts {
   private static readonly COLLECTIONS: number = 3;
   private static readonly LONG_TEXT: number = 1_000;
   private static readonly TEXT_TYPE: string = "string";
 
   private readonly held: ReadonlyMap<string, readonly number[]>;
+  private readonly heap: JsonReader;
 
-  private constructor(held: ReadonlyMap<string, readonly number[]>) {
+  private constructor(heap: JsonReader, held: ReadonlyMap<string, readonly number[]>) {
+    this.heap = heap;
     this.held = held;
   }
 
@@ -42,6 +46,14 @@ export class HeapTexts {
     return this.held.get(name) ?? [];
   }
 
+  public withHolders(message: string, names: readonly string[]): string {
+    const name = names[0];
+    if (Object.isUndefined(name))
+      return message;
+    const paths = new HeapPaths(this.heap);
+    return [`${message}; what holds ${name}:`, ...this.copiesOf(name).map(t => paths.pathTo(t))].join("\n");
+  }
+
   private static of(heap: JsonReader, name: RegExp): HeapTexts {
     const meta = heap.readObject("snapshot").readObject("meta");
     const fields = meta.readStringArray("node_fields");
@@ -60,8 +72,8 @@ export class HeapTexts {
         continue;
       const found = name.exec(String(strings[Number(node[fields.indexOf("name")])]))?.[0];
       if (!Object.isUndefined(found))
-        held.set(found, [...held.get(found) ?? [], size]);
+        held.set(found, [...held.get(found) ?? [], start]);
     }
-    return new HeapTexts(held);
+    return new HeapTexts(heap, held);
   }
 }

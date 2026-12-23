@@ -144,6 +144,19 @@ describe("TreeFocus", () => {
     expect([ignored, passed, host.renamed]).toEqual([[], false, ["a"]]);
   });
 
+  it("asks to keep an item's tab from Enter with Ctrl or Meta alone, and keeps that key's own default from the page", async () => {
+    host.item("a").focus();
+    for (const keys of ["{Enter}", "{Control>}{Shift>}{Enter}{/Shift}{/Control}", "{Control>}{Alt>}{Enter}{/Alt}{/Control}",
+      "{Control>}{Meta>}{Enter}{/Meta}{/Control}"])
+      await userEvent.keyboard(keys);
+    const ignored = [...host.kept];
+
+    const passed = [{ ctrlKey: true }, { metaKey: true }].map(t =>
+      host.item("a").element.dispatchEvent(new KeyboardEvent("keydown", { key: Resources.enterKey, bubbles: true, cancelable: true, ...t })));
+
+    expect([ignored, passed, host.kept]).toEqual([[], [false, false], ["a", "a"]]);
+  });
+
   it("leaves arrows with Alt or Meta to the page", async () => {
     host.item("a").focus();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");

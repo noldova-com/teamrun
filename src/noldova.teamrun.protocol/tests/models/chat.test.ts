@@ -210,6 +210,26 @@ export class ChatTests {
   }
 
   @TestMethod
+  public keepsTheBrowserWorkspacesItMovedAwayFromTheLatestFirstThroughEveryCopyAndJsonAndDropsTheOneItMovesBackTo(): void {
+    const outside = Chat.fromJson({ ...ChatTests.json, projectId: null });
+    const moved = outside.withProjectId("prj-1", "t4").withProjectId("prj-2", "t5");
+    const copies = [moved.withTitle("Renamed", "t6"), moved.withFolder("F:/company"), moved.withOwnFolder("D:/data/chats/conv-1"), moved.withAttachedFolder("E:/site", "t6"),
+      moved.withExtraFolders(["E:/api"], "t6"), moved.withSessionReset(true, "t6"), moved.withForkedSession(null, "t6"), moved.withResponder(new ChatResponder("bob")),
+      moved.withResponder(null), moved.withoutOrganizationChat(), moved.withPlace(null, "t6"), moved.asEdited(), moved.withChosenTitle("Chosen", "t6"),
+      moved.withGitHubAccountAnswer("ada", true, "t6"), moved.withPlanFirst(true).withPlanApproved("bob"),
+      moved.withPlanFirst(true).withPlanApproved(null).withPlanReopened(null), moved.withPlanFirst(false), Chat.fromJson(moved.toJson())];
+
+    Assert.areEqual(JSON.stringify(["teamrun-chats", []]), JSON.stringify([outside.pageWorkspace, outside.pageWorkspaces]));
+    Assert.areEqual(JSON.stringify(["prj-2", ["prj-1", "teamrun-chats"]]), JSON.stringify([moved.pageWorkspace, moved.pageWorkspaces]));
+    Assert.areEqual(JSON.stringify(copies.map(() => ["prj-1", "teamrun-chats"])), JSON.stringify(copies.map(t => t.pageWorkspaces)));
+    Assert.areEqual(JSON.stringify(["prj-2", "teamrun-chats"]), JSON.stringify(moved.withProjectId("prj-1", "t6").pageWorkspaces));
+    Assert.areEqual(JSON.stringify(["prj-1", "teamrun-chats"]), JSON.stringify(moved.withProjectId("prj-2", "t6").pageWorkspaces));
+    Assert.isFalse(Object.hasOwn(outside.toJson(), "pageWorkspaces"));
+    Assert.throws(() => Chat.fromJson({ ...ChatTests.json, pageWorkspaces: [" "] }), ArgumentException);
+    Assert.areEqual("$.pageWorkspaces", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, pageWorkspaces: "prj-1" }), JsonException).path);
+  }
+
+  @TestMethod
   public marksAndClearsTheSessionReset(): void {
     const chat = Chat.fromJson({ id: "conv-1", projectId: "prj-1", title: "Old", createdAt: "t1", updatedAt: "t2" });
 

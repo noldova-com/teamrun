@@ -33,19 +33,32 @@ export class RuntimeToolSession implements ITurnToolSession {
   private readonly record: (call: ToolCallRecord) => void;
   private readonly calls: ServedCalls;
   private readonly opened: ((result: ToolResult) => void) | null;
+  private readonly former: readonly ToolSession[];
+  private pageSession: ToolSession;
 
   public constructor(session: ToolSession, openPage: ((signal: AbortSignal) => Promise<void>) | null = null, timer: ITimer = new NodeTimer(),
-    record: (call: ToolCallRecord) => void = () => undefined, calls: ServedCalls = new ServedCalls(), opened: ((result: ToolResult) => void) | null = null) {
+    record: (call: ToolCallRecord) => void = () => undefined, calls: ServedCalls = new ServedCalls(), opened: ((result: ToolResult) => void) | null = null,
+    former: readonly ToolSession[] = []) {
     this.session = session;
+    this.pageSession = session;
     this.openPage = openPage;
     this.timer = timer;
     this.record = record;
     this.calls = calls;
     this.opened = opened;
+    this.former = [...former];
   }
 
   public get id(): string {
     return this.session.id;
+  }
+
+  private get allSessions(): readonly ToolSession[] {
+    return [this.session, ...this.former];
+  }
+
+  public isSession(id: string): boolean {
+    return this.allSessions.some(t => t.id === id);
   }
 
   public listToolsAsync(): Promise<readonly JsonObject[]> {
@@ -70,11 +83,12 @@ export class RuntimeToolSession implements ITurnToolSession {
   }
 
   public end(): void {
-    this.session.end();
+    for (const session of this.allSessions)
+      session.end();
   }
 
   private async callAgainOnOpenPageAsync(name: string, input: JsonObject, signal: AbortSignal, callId: string): Promise<ToolResult | ToolFailure> {
-    const result = await this.session.callAsync(name, input, RuntimeToolSession.optionsOf(signal, callId));
+    const result = await this.callWhereThePageIsAsync(name, input, signal, callId);
     if (!RuntimeToolSession.isPageClosed(result) || Object.isNull(this.openPage) || signal.aborted)
       return result;
     const ends = this.timer.now() + Math.max(0, ...this.session.listTools().filter(t => t.name === name).map(t => t.deadline.default));
@@ -92,7 +106,7 @@ export class RuntimeToolSession implements ITurnToolSession {
     closed: ToolFailure): Promise<ToolResult | ToolFailure> {
     if (signal.aborted)
       return closed;
-    const result = await this.session.callAsync(name, input, RuntimeToolSession.optionsOf(signal, callId));
+    const result = await this.callWhereThePageIsAsync(name, input, signal, callId);
     if (!RuntimeToolSession.isPageClosed(result) || this.timer.now() + Resources.pageShowStep > ends)
       return result;
     try {
@@ -104,6 +118,21 @@ export class RuntimeToolSession implements ITurnToolSession {
     return this.callOnceThePageShowsAsync(name, input, signal, callId, ends, result);
   }
 
+  private async callWhereThePageIsAsync(name: string, input: JsonObject, signal: AbortSignal, callId: string): Promise<ToolResult | ToolFailure> {
+    const first = Resources.browserTools.includes(name) ? this.pageSession : this.session;
+    const result = await first.callAsync(name, input, RuntimeToolSession.optionsOf(signal, callId));
+    if (!RuntimeToolSession.isElsewhere(result))
+      return result;
+    for (const session of this.allSessions.filter(t => t !== first)) {
+      const found = await session.callAsync(name, input, RuntimeToolSession.optionsOf(signal, callId));
+      if (RuntimeToolSession.isElsewhere(found))
+        continue;
+      this.pageSession = session;
+      return found;
+    }
+    return result;
+  }
+
   private static optionsOf(signal: AbortSignal, callId: string): IToolCallOptions {
     const options: IToolCallOptions & { readonly callId: string } = { signal, callId };
     return options;
@@ -111,6 +140,10 @@ export class RuntimeToolSession implements ITurnToolSession {
 
   private static isPageClosed(result: ToolResult | ToolFailure): result is ToolFailure {
     return result.isFailure && result.moduleCode === Resources.browserViewClosedCode;
+  }
+
+  private static isElsewhere(result: ToolResult | ToolFailure): boolean {
+    return result.isFailure && result.moduleCode === Resources.browserUnboundCode;
   }
 
   private static isServed(name: string): boolean {

@@ -19,7 +19,7 @@ import { Required } from "./required.fixture";
   template: `
     @for (key of keys(); track key) {
       <div [nolTeamrunTreeItem]="tree" [treeKey]="key" [treeLabel]="key" [treeParent]="parents.get(key) ?? null" [treeExpanded]="true"
-        (renamed)="renamed.push(key)">{{ key }}</div>
+        (renamed)="renamed.push(key)" (kept)="kept.push(key)">{{ key }}</div>
     }
     @for (key of otherKeys; track key) {
       <div [nolTeamrunTreeItem]="other" [treeKey]="key" [treeLabel]="key">{{ key }}</div>
@@ -32,6 +32,7 @@ export class TreeFocusHost {
   public readonly parents: ReadonlyMap<string, string> = new Map([["a1", "a"], ["a2", "a"]]);
   public readonly preferred: WritableSignal<string | null> = signal(null);
   public readonly renamed: string[] = [];
+  public readonly kept: string[] = [];
   public readonly items: Signal<readonly TreeItemDirective[]> = viewChildren(TreeItemDirective);
   public readonly reversed: WritableSignal<boolean> = signal(false);
   public readonly tree: TreeFocus = new TreeFocus(computed(() => this.reversed() ? this.items().toReversed() : this.items()), this.preferred, inject(Injector));

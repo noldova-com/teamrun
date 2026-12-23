@@ -50,7 +50,7 @@ export class McpToolCalls {
   }
 
   public async stopSessionAsync(session: string, reason: string): Promise<void> {
-    const open = this.sessions.find(t => t.session.id === session);
+    const open = this.sessions.find(t => t.session.isSession(session));
     if (Object.isUndefined(open))
       return;
     open.stopped = true;
@@ -98,14 +98,14 @@ export class McpToolCalls {
     if (Object.isNull(this.tools))
       return null;
     const token = await this.members.issueAsync(reply.chatId, reply.teammateId);
-    const projectId = (await this.requireChatAsync(reply.chatId)).projectId;
+    const chat = await this.requireChatAsync(reply.chatId);
     const scope = Resources.formatToolScope(reply.chatId, reply.teammateId);
     const host: IMcpToolHost = {
       listToolsAsync: signal => this.listToolsOf(scope, signal),
       callToolAsync: (name, input, signal) => this.callToolOf(scope, name, input, signal)
     };
-    const session = this.tools.open(scope, reply.chatId, reply.teammateId, folder.path, projectId,
-      this.nameOf(reply), call => run.noteToolCall(call));
+    const session = this.tools.open(scope, reply.chatId, reply.teammateId, folder.path, chat.projectId,
+      this.nameOf(reply), call => run.noteToolCall(call), chat.pageWorkspaces);
     const endpoint = Object.isNull(this.tools.endpoint) ? null : new McpEndpoint(this.tools.endpoint, this.sessionTokens, session.id);
     const tools = new TurnTools(host, this.tools.approvedTools, endpoint);
     this.sessionTokens.open(session.id, token);

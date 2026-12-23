@@ -100,6 +100,17 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.showFinishedTasks",
+      "title": "Show finished tasks",
+      "description": "Turn off to hide tasks and keep their output.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.otherChatMessages",
       "title": "Messages from other chats",
       "description": "How a chat shows a message a teammate's reply sent to another chat, the line saying no reply came back from work sent to another chat, and a message or answer that comes from another chat. Folded shows only their line, which opens them; Open shows their whole text. One you open or fold yourself stays that way while its chat is open.",
