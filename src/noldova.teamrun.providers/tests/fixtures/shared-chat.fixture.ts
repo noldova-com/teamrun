@@ -16,6 +16,7 @@ import { AppServerClientInfo, type ILeftoverSweep, type IProcessTree, LocalAdapt
 
 import type { ILocalChatServerAnswer } from "../interfaces/i-local-chat-server-answer.js";
 import type { ISharedTurnOptions } from "../interfaces/i-shared-turn-options.js";
+import { CleanUp } from "./clean-up.fixture.js";
 import { LocalChatServer } from "./local-chat-server.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { ServerLives } from "./server-lives.fixture.js";
@@ -92,12 +93,8 @@ export class SharedChat implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.adapter.shutdown();
-    await this.starter.closedAsync();
-    await this.server[Symbol.asyncDispose]();
-    await this.lives[Symbol.asyncDispose]();
-    this.records[Symbol.dispose]();
-    this.directory[Symbol.dispose]();
-    this.models[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.starter.stoppedAsync(CleanUp.stops([this.adapter.shutdown()])), () => this.starter.closedAsync(),
+      () => this.server[Symbol.asyncDispose](), () => this.lives[Symbol.asyncDispose](), () => this.records[Symbol.dispose](),
+      () => this.directory[Symbol.dispose](), () => this.models[Symbol.dispose]());
   }
 }
