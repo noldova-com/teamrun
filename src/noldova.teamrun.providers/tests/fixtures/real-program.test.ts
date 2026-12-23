@@ -9,6 +9,8 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -16,6 +18,7 @@ import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { RealProgram } from "./real-program.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
+import { Wait } from "./wait.fixture.js";
 
 @TestClass
 export class RealProgramTests {
@@ -38,6 +41,7 @@ export class RealProgramTests {
     await reached;
     child.kill();
     await exited;
+    await Wait.reachAsync(() => program.state.includes("ended first"), "The program's end was not seen.");
     await program.untilAsync(() => existsSync(file), RealProgramTests.MISSING);
 
     Assert.isTrue(!wasThere && existsSync(file));
@@ -66,6 +70,37 @@ export class RealProgramTests {
   }
 
   @TestMethod
+  public async readsTheLastOutputBeforeTheEndCounts(): Promise<void> {
+    const started = new StartedProcess();
+    started.attachInput(1, new PassThrough(), () => Promise.resolve());
+    const program = new RealProgram(started);
+    let output = "";
+    started.stdout.on("data", (chunk: Buffer) => output += String(chunk));
+
+    started.end(0, null);
+    const written = RealProgramTests.writeAsync(started.stdout, "ready");
+    while (!program.hasReached(() => output === "ready", RealProgramTests.MISSING))
+      await setImmediate();
+    await written;
+
+    Assert.areEqual("ready", output);
+  }
+
+  @TestMethod
+  public async readsTheLastErrorsBeforeTheEndCounts(): Promise<void> {
+    const started = new StartedProcess();
+    started.attachInput(1, new PassThrough(), () => Promise.resolve());
+    const program = new RealProgram(started);
+
+    started.end(4, null);
+    const written = RealProgramTests.writeAsync(started.stderr, "no room");
+    const error = await Assert.throwsAsync(() => program.untilAsync(() => false, RealProgramTests.MISSING), Error);
+    await written;
+
+    Assert.areEqual(`${RealProgramTests.MISSING} The program ended first, with exit code 4. Its errors: no room`, error.message);
+  }
+
+  @TestMethod
   public async failsOnceTheProgramCouldNotStart(): Promise<void> {
     const program = new RealProgram(spawn("teamrun-no-such-program", [], { windowsHide: true }));
 
@@ -90,5 +125,12 @@ export class RealProgramTests {
     const [ended] = await once(run, "close");
 
     Assert.areEqual(JSON.stringify([code, told.length === 0 ? "" : `A test still waited: ${told}`]), JSON.stringify([ended, errors]));
+  }
+
+  private static async writeAsync(stream: PassThrough, text: string): Promise<void> {
+    for (const letter of text) {
+      stream.write(letter);
+      await setImmediate();
+    }
   }
 }

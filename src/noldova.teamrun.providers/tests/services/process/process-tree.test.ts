@@ -923,7 +923,7 @@ export class ProcessTreeTests {
   private static async start(path: string, ...modes: FakeTaskTreeMode[]): Promise<number[]> {
     const programs = modes.map(t => FakeTaskTree.watch(path, 1, t));
     const missing = "The task tree did not get every mode's process.";
-    await Wait.reachAsync(() => programs.every(t => t.hasReached(() => FakeTaskTree.read(path).length === modes.length, missing)), () => `${missing} ${programs.map(t => t.state).join(" ")}`);
+    await Wait.reachAsync(() => programs.map(t => t.hasReached(() => FakeTaskTree.read(path).length === modes.length, missing)).every(t => t), () => `${missing} ${programs.map(t => t.state).join(" ")}`);
     return FakeTaskTree.read(path);
   }
 
