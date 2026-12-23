@@ -197,6 +197,7 @@ export class RuntimePart implements IRuntimePart {
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
   private agentStops: Registration[] = [];
+  private updateStop: (() => void) | null = null;
   private subscriptions: EventSubscription[] = [];
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
@@ -236,6 +237,8 @@ export class RuntimePart implements IRuntimePart {
     for (const registration of this.agentStops)
       registration[Symbol.dispose]();
     this.agentStops = [];
+    this.updateStop?.();
+    this.updateStop = null;
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -293,8 +296,17 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
+  private static followUpdate(context: IRuntimePartContext, engine: ChatEngine): void {
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
+    else
+      void engine.giveUpUpdateAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error))));
+  }
+
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
-    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
+    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform,
+      origin => this.engine?.noteProgramRefused(origin?.kind ?? null, origin?.providerId ?? null));
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
@@ -354,6 +366,9 @@ export class RuntimePart implements IRuntimePart {
       context.tools.onResumed(() => void engine.resumeAgentsAsync()
         .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
     ];
+    this.updateStop = context.updates.onChanged(() => RuntimePart.followUpdate(context, engine));
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
     if (context.tools.isStopped)
       await engine.stopAgentsAsync();
     await drafts.sweepAsync();
