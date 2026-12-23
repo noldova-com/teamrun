@@ -810,6 +810,7 @@ describe("BackgroundTasksViewComponent", () => {
     await userEvent.keyboard("{Enter}");
     await answerDelete();
     expect(deletes().disabled).toBe(true);
+    await Wait.until(() => expect(document.activeElement).toBe(document.body));
     expect(BackgroundTaskClearParams.fromJson(context.parametersOf(MethodName.BackgroundTaskClearFinished)!).toJson())
       .toEqual(new BackgroundTaskClearParams(SampleData.conversation.id, at(-10)).toJson());
     answer.resolve(cleared().toJson());
@@ -838,13 +839,16 @@ describe("BackgroundTasksViewComponent", () => {
   it("shows why a delete failed under Finished's heading with Delete still on and focused, and drops it on the next try", async () => {
     await create();
     await Wait.until(() => expect(titles(finished())).toHaveLength(2));
-    context.fail(MethodName.BackgroundTaskClearFinished, "The runtime is busy.");
+    const answer = new DeferredResponse();
+    context.answer(MethodName.BackgroundTaskClearFinished, () => answer.promise);
 
     deletes().focus();
     await userEvent.keyboard("{Enter}");
     await answerDelete();
+    await Wait.until(() => expect(document.activeElement).toBe(document.body));
+    answer.reject(new Error("The runtime is busy."));
     await Wait.until(() => expect(texts(".tasks-delete-error")).toEqual(["The runtime is busy."]));
-    expect(document.activeElement).toBe(deletes());
+    await Wait.until(() => expect(document.activeElement).toBe(deletes()));
     expect([finished().querySelector(".tasks-delete-error")?.getAttribute("role"), deletes().disabled, titles(finished())])
       .toEqual(["alert", false, ["false", "make"]]);
 

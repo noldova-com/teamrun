@@ -190,8 +190,7 @@ export class BackgroundTasksViewComponent {
 
   protected remember(task: BackgroundTask, call: ToolCall, views: ToolCallViews): void {
     this.place.keep(this.rowOf(task.id));
-    if (this.viewsOf(task, call).isExpanded(call) !== views.isExpanded(call))
-      this.folds.update(t => new Map([...t, [task.id, !views.isExpanded(call)]]));
+    this.folds.update(t => new Map([...t, [task.id, !views.isExpanded(call)]]));
     this.views.update(t => new Map([...t, [task.id, views]]));
   }
 
