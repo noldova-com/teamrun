@@ -380,8 +380,9 @@ export class ComposerComponent {
       const id = this.responderId();
       return Object.isNull(id) || Object.isNull(store.teammate(id)) ? null : id;
     });
+    const canAsk = (teammateId: string): boolean => [null, TeammateStopReason.SignedOut].includes(store.teammateStopReason(teammateId));
     this.addressed = computed(() => [...new Set(MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => t.teammateId))]
-      .filter(t => [null, TeammateStopReason.SignedOut].includes(store.teammateStopReason(t))).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
+      .filter(t => canAsk(t)).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
     this.several = computed(() => this.addressed().length > 1);
     this.settingsId = computed(() => {
@@ -479,13 +480,15 @@ export class ComposerComponent {
       const responder = this.responder();
       return mentioned.length > 0 ? mentioned : Object.isNull(responder) ? null : [responder];
     });
-    const parties = computed(() => [...new Set([...this.memberTeammates(), ...recipients() ?? []])].filter(t => !store.isTeammateUnavailable(t.id)));
+    const parties = computed(() => [...new Set([...this.memberTeammates(), ...recipients() ?? []])].filter(t => canAsk(t.id)));
     const takesImages = (teammate: Teammate): boolean | null => {
       const model = teammate.settingsWith(store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.settings ?? null).model;
       return ProviderModel.findIn(this.catalogOf(teammate)?.models ?? [], model)?.supportsImages ?? null;
     };
-    this.imagesUnsupported = computed(() => hasImages()
-      && [...parties().map(takesImages), ...Object.isNull(recipients()) ? [this.selectedModel()?.supportsImages] : []].every(t => t === false));
+    this.imagesUnsupported = computed(() => {
+      const answers = [...parties().map(takesImages), ...Object.isNull(recipients()) ? [this.selectedModel()?.supportsImages] : []];
+      return hasImages() && answers.length > 0 && answers.every(t => t === false);
+    });
     this.imagesLeftOut = computed(() => {
       const named = recipients();
       if (!hasImages())
@@ -495,9 +498,10 @@ export class ComposerComponent {
       return named.filter(t => takesImages(t) === false).map(t => t.name);
     });
     effect(() => {
-      const teammates = [...this.memberTeammates(), ...this.addressed(), ...hasImages() ? parties() : []].flatMap(t => {
+      const members = this.memberTeammates().filter(t => !store.isTeammateUnavailable(t.id));
+      const teammates = [...members, ...this.addressed(), ...hasImages() ? parties() : []].flatMap(t => {
         const provider = store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) || (store.isTeammateUnavailable(t.id) && !this.addressed().includes(t)) ? [] : [new CatalogSource(provider.kind, t.providerId)];
+        return Object.isUndefined(provider) ? [] : [new CatalogSource(provider.kind, t.providerId)];
       });
       const kind = this.kind();
       const wanted: readonly CatalogSource[] = Object.isNull(this.responder()) || Object.isNull(kind) ? teammates : [...teammates, new CatalogSource(kind, this.ownProvider())];

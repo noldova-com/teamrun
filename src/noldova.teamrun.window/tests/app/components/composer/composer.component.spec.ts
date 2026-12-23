@@ -4743,6 +4743,58 @@ describe("ComposerComponent", () => {
     expect([sent()[0]?.text, sent()[0]?.responderTeammateId, sent()[0]?.requested?.kind]).toEqual(["Any news?", null, "codex"]);
   });
 
+  it.each([
+    { title: "sends a picture to", takes: true, held: "", said: undefined },
+    { title: "holds a picture for", takes: false, held: SendHold.ImagesUnsupported, said: Resources.modelImagesUnsupported }
+  ])("$title a chosen teammate marked signed out by what its own model takes, while its model list doesn't say the same", async ({ takes, held, said }) => {
+    const data = new TeammateFixture(context);
+    const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
+    data.teammates.push(new Teammate("zoe", "Zoe", null, loggedOut.id, Harness.Provider, null, null, "t", "t"));
+    data.members = [new ChatMember("c1", "zoe", "t", null, false)];
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), loggedOut.toJson()])
+      .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+      .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, takes)]));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await render();
+    await ready();
+
+    await pick([imageFile("image.png")]);
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await Wait.until(() => expect([holds(), alert(), reason()]).toEqual([held, said, undefined]));
+    await type("what is this?");
+    await key("Enter");
+    if (takes)
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect(sent().map(t => [t.responderTeammateId, t.attachments.length])).toEqual(takes ? [["zoe", 1]] : []);
+  });
+
+  it.each([
+    { title: "deleted", providers: [SampleData.provider] },
+    { title: "turned off", providers: [SampleData.provider, providerOf("claude").withEnabled(false)] }
+  ])("says nothing about a picture while the provider of the chat's only teammate is $title, and still resets that teammate's session", async ({ providers }) => {
+    const data = new TeammateFixture(context);
+    data.teammates.push(new Teammate("zoe", "Zoe", null, providers.at(1)?.id ?? "missing", Harness.Provider, null, null, "t", "t"));
+    data.members = [new ChatMember("c1", "zoe", "t", null, false)];
+    context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson()).answer(MethodName.ProviderList, () => providers.map(t => t.toJson()));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await render();
+    await pick([imageFile("image.png")]);
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await type("what is this?");
+    const held = [holds(), root().textContent?.includes(Resources.modelImagesUnsupported)];
+
+    await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove")));
+    await type("/reset");
+    const resets = holds();
+    await key("Enter");
+    await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["zoe"]));
+
+    expect([held, resets, sent()]).toEqual([[SendHold.TeammateStopped, false], "", []]);
+  });
+
   it("sends a kept message to the chosen teammate once its provider is signed in again, never to the default teammate", async () => {
     const data = new TeammateFixture(context);
     const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);

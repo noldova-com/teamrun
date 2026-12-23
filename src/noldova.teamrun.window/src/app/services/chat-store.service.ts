@@ -1318,6 +1318,8 @@ export class ChatStoreService {
       return TeammateStopReason.ProviderDeleted;
     if (!provider.enabled)
       return TeammateStopReason.ProviderTurnedOff;
+    if (this.isRetiredKind(provider.kind))
+      return TeammateStopReason.KindMissing;
     if (provider.authStatus === AuthStatus.LoggedOut)
       return TeammateStopReason.SignedOut;
     return this.hasKind(provider.kind) ? null : TeammateStopReason.KindMissing;

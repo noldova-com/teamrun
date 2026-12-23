@@ -288,8 +288,10 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut).toJson());
     expect([stop("alice"), stop("bob")])
       .toEqual([[TeammateStatus.CannotWork, TeammateStopReason.SignedOut], [TeammateStatus.CannotWork, TeammateStopReason.SignedOut]]);
-    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "retired").toJson());
-    expect(stop("alice")).toEqual([TeammateStatus.CannotWork, TeammateStopReason.KindMissing]);
+    for (const status of [AuthStatus.LoggedIn, AuthStatus.LoggedOut]) {
+      context.emit(EventName.ProviderUpdated, provider(status, "retired").toJson());
+      expect(stop("alice"), status).toEqual([TeammateStatus.CannotWork, TeammateStopReason.KindMissing]);
+    }
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn).toJson());
     expect([stop("alice"), stop("bob")]).toEqual([[TeammateStatus.Idle, null], [TeammateStatus.Idle, null]]);
   });
