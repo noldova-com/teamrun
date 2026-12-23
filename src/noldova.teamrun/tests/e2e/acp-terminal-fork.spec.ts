@@ -74,12 +74,13 @@ test("a command of an added ACP agent, run once from its card, is finished once 
   const running = tasks.locator(".tasks-group").filter({ hasNot: page.getByRole("button", { name: /^Finished/u }) });
   await expect(running.locator("[data-nol-teamrun-task]")).toHaveCount(1, { timeout: 30_000 });
   await expect(running.locator(".nol-tool-call-cancel")).toHaveCount(1);
-  await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(0);
+  await expect(finished).toHaveCount(0);
   expect(hasEnded(root), "the command's first process runs while its task does").toBe(false);
 
   writeFileSync(`${pids}.finish`, "");
   await expect.poll(() => hasEnded(root), TeamRunApp.pollOf(30_000)).toBe(true);
-  await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(1, { timeout: 30_000 });
+  await finished.getByRole("button", { name: "Finished 1", exact: true }).click({ timeout: 30_000 });
+  await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(1);
   await expect(running.locator("[data-nol-teamrun-task]")).toHaveCount(0);
   await expect(tasks.locator(".nol-tool-call-cancel")).toHaveCount(0);
   expect(hasEnded(child), "the forked child runs on after its command is finished").toBe(false);
