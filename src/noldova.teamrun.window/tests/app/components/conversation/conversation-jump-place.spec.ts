@@ -8,6 +8,7 @@
 
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   AttachmentInput,
@@ -23,7 +24,7 @@ import {
   type WaitingMessage,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode, VirtualListComponent } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 import { page, userEvent } from "vitest/browser";
 
@@ -71,14 +72,14 @@ describe("ConversationComponent's Jump to latest", () => {
     fixture.componentRef.setInput("instance", "c1");
     Object.assign((fixture.nativeElement as HTMLElement).style, { width, height: "700px" });
     fixture.autoDetectChanges();
-    await Wait.until(() => expect(partOf(".nol-virtual-list-viewport").scrollTop).toBeGreaterThan(200), MarkdownWait.coldImport);
-    await fixture.whenStable();
-    const viewport = partOf(".nol-virtual-list-viewport");
     await Wait.until(() => {
-      viewport.dispatchEvent(new WheelEvent("wheel"));
-      viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 300;
-      expect(jump().classList.contains("nol-virtual-list-jump-shown")).toBe(true);
-    });
+      expect(partOf(".nol-virtual-list-viewport").scrollTop).toBeGreaterThan(200);
+      expect(fixture.debugElement.query(By.directive(VirtualListComponent)).injector.get(VirtualListComponent).isSettled()).toBe(true);
+    }, MarkdownWait.coldImport);
+    const viewport = partOf(".nol-virtual-list-viewport");
+    viewport.dispatchEvent(new WheelEvent("wheel"));
+    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 300;
+    await Wait.until(() => expect(jump().classList.contains("nol-virtual-list-jump-shown")).toBe(true));
   };
 
   const expectAt = (place: number): Promise<void> => Wait.until(() => expect(Math.abs(aboveBox() - place)).toBeLessThan(1));

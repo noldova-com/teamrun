@@ -1505,6 +1505,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Before each step `DiskRoom` reads the disk's free space, and with less than 100 MB, `Resources.compactionReserveBytes`, the work stops and stays owed, since a disk filled to its end keeps the next start from opening the database.
   The reclaim writes only the JSON, never through `saveFactsAsync`, so a message's row of `messageFacts` and its entry in `messageText` stay as they are, and the index grows by nothing.
   A message whose JSON can't be read stays as it is, and the log says how many did.
+  A message that keeps a shortened step it couldn't read stays as it is too.
   An earlier TeamRun refuses a database with these tables too, whether the reclaim is done or not, since it would show only the heads.
   A new statement on `messages` that needs a detail's value goes through `MessageTable`; one that looks for a text in the row adds that text to `Resources.searchedTexts`, and one that reads a field of a long list reads only what the head keeps.
   A migration that changes the JSON in `messages` joins the open replies' rows first, and leaves `storedValues`, `storedMarks` and `storedLength` as they are, or puts the values back before it changes them.
@@ -1514,7 +1515,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The Claude, Codex, Pi and ACP adapters read what their provider sends through `JsonDepth` too, so a line or a tool's input nested deeper than 64 levels loses only what is beyond them, not the step, the turn or the connection; Claude still runs a tool the person allowed with its whole input.
 - A saved message that can't be read never takes its chat, the search, a rewind, a delete or the start with it.
   `MessageTable` hands its rows to `StoredMessageReader`, as `ApprovalsService` does.
-  A step that can't be read becomes a note that says so and keeps the step's JSON as text, and a message whose other fields can't be read becomes one such note of TeamRun's, so saving either again loses nothing.
+  A step that can't be read becomes a note that says so and keeps the step's JSON as text, and a message whose other fields can't be read becomes one such note of TeamRun's, and saving either again changes nothing that couldn't be read.
+  When a message with such a note is written whole, `MessageTable` reads its row in the same transaction and `UnreadableSteps` puts each of those steps back as it is stored, also one whose stored value is gone or on a damaged part of the database, `StoredValues.keepOnlyAsync` keeps the uses of the values they name, and the rest of the message isn't shortened again.
+  It reads the stored values only when a note isn't one the stored step itself explains, since after a read that finds damage SQLite refuses every later write of that transaction, also after a savepoint's rollback.
+  A message that stands for a row that can't be read at all isn't written, so a late note on it fails as on a deleted one and is named in the log.
   The window shows both as a line with the info icon, and a step without a state, since TeamRun doesn't know how it ended.
   A message whose JSON isn't valid, or lacks an id, a chat or a place, takes them from its row's columns, so it keeps its place, and a page that holds only such a message still leads to the ones around it.
   An approval that can't be read is left out; the log names each message and approval once, by its row's id.
