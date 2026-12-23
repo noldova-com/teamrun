@@ -13,6 +13,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import { AngularReportNames } from "./parts/angular-report-names.ts";
 import { AngularReportTimes } from "./parts/angular-report-times.ts";
 import { AngularSpecs } from "./parts/angular-specs.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
@@ -42,6 +43,7 @@ export class AngularTimesCommand {
     const runs = (await this.readAsync(AngularTimesCommand.LIST)).split("\n").map(t => t.trim()).filter(t => t.length > 0);
     if (runs.length === 0)
       throw new ProcessException("main has no successful run to take the times from.");
+    const names = await AngularReportNames.readAsync(this.root);
     const folders = new TemporaryFolder();
     const work = await folders.createAsync(process.platform, "teamrun-angular-times-");
     try {
@@ -49,7 +51,7 @@ export class AngularTimesCommand {
       for (const run of runs) {
         const folder = path.join(work, run);
         await this.readAsync(["run", "download", run, "--dir", folder, "--pattern", AngularTimesCommand.REPORTS]);
-        await times.addAsync(folder);
+        await times.addAsync(folder, names);
       }
       const source = path.join(this.root, AngularTimesCommand.SOURCE);
       const kept = [...times.average()].filter(([spec]) => existsSync(path.join(source, spec)));

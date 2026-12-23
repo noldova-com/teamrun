@@ -11,8 +11,8 @@ import path from "node:path";
 
 import "@noldova/context.core";
 
-import { TotalsException } from "../totals/totals.exception.ts";
 import { JsonFields } from "../totals/json-fields.ts";
+import { TotalsException } from "../totals/totals.exception.ts";
 
 export class AngularReportTimes {
   private static readonly REPORT_FILE: string = "angular-blob.json";
@@ -23,8 +23,12 @@ export class AngularReportTimes {
 
   private readonly targets: Map<string, Map<string, number[]>> = new Map();
 
-  public async addAsync(folder: string): Promise<void> {
-    for (const name of await readdir(folder)) {
+  public async addAsync(folder: string, names: readonly string[]): Promise<void> {
+    const found = await readdir(folder);
+    const missing = names.filter(t => !found.includes(t));
+    if (missing.length > 0)
+      throw new TotalsException(`The run ${path.basename(folder)} lacks the reports ${missing.join(", ")}.`);
+    for (const name of names) {
       const target = AngularReportTimes.REPORT_FOLDER.exec(name)?.groups?.["target"];
       if (Object.isUndefined(target))
         continue;

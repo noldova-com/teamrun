@@ -56,7 +56,7 @@ describe("AngularSpecs", () => {
   it("leaves part 1, which installs and builds the app too, 260 seconds fewer of the spec files", async () => {
     const folder = mkdtempSync(path.join(tmpdir(), "angular-specs-"));
     folders.push(folder);
-    const times = { "long.spec.ts": 150, "middle.spec.ts": 120, "short.spec.ts": 3 };
+    const times = { "long.spec.ts": 230, "middle.spec.ts": 40, "short.spec.ts": 3 };
     writeFileSync(path.join(folder, AngularSpecs.TIMES_FILE), JSON.stringify(times));
     const first = SpecPart.parse("1/2");
     const second = SpecPart.parse("2/2");

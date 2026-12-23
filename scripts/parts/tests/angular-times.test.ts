@@ -18,6 +18,7 @@ import "@noldova/context.core";
 import { AngularTimesCommand } from "../../angular-times.ts";
 import { ProcessResult } from "../../processes/process-result.ts";
 import { ProcessRunner } from "../../processes/process-runner.ts";
+import { AngularReportNames } from "../angular-report-names.ts";
 import { AngularSpecs } from "../angular-specs.ts";
 
 class ReportRunner extends ProcessRunner {
@@ -59,11 +60,17 @@ describe("AngularTimesCommand", () => {
   let command: AngularTimesCommand;
 
   beforeEach(async () => {
+    runner = new ReportRunner();
     root = await mkdtemp(path.join(tmpdir(), "teamrun-angular-times-test-"));
     await mkdir(path.join(root, "src", "window"), { recursive: true });
+    await mkdir(path.dirname(path.join(root, AngularReportNames.WORKFLOW)), { recursive: true });
+    await writeFile(path.join(root, AngularReportNames.WORKFLOW), "include: ${{ fromJSON(github.event_name == 'push' && '[{\"target\":\"Linux arm64\",\"parts\":\"[1]\"},"
+      + "{\"target\":\"Windows x64\",\"parts\":\"[1,2]\"},{\"target\":\"macOS arm64\",\"parts\":\"[1,2]\"}]' || '[{\"target\":\"Windows x64\",\"parts\":\"[1,2]\"}]') }}\n");
+    for (const name of ["Windows x64-1", "Windows x64-2", "macOS arm64-1", "macOS arm64-2"])
+      for (const run of ["11", "12"])
+        runner.reports.set(`${run}/angular-blob-${name}`, {});
     for (const name of ["long", "middle", "short"])
       await writeFile(path.join(root, "src", "window", `${name}.spec.ts`), "");
-    runner = new ReportRunner();
     output = new PassThrough({ encoding: "utf8" });
     command = new AngularTimesCommand(root, output, runner);
   });
@@ -84,10 +91,20 @@ describe("AngularTimesCommand", () => {
     assert.equal(runner.commands.length, 3);
   });
 
-  it("fails and leaves the times as they are when a run's reports are gone or main has no successful run", async () => {
+  it("expects a report of each part main runs of this repository's Angular tests", async () => {
+    const names = await AngularReportNames.readAsync(path.resolve(import.meta.dirname, "..", "..", ".."));
+
+    assert.deepEqual(names, ["Windows x64-1", "Windows x64-2", "Windows arm64-1", "Windows arm64-2", "Windows arm64-3", "macOS x64-1", "macOS x64-2", "macOS x64-3",
+      "macOS arm64-1", "macOS arm64-2", "macOS arm64-3"].map(t => `angular-blob-${t}`));
+  });
+
+  it("fails and leaves the times as they are when a report or all of a run's reports are gone or main has no successful run", async () => {
     const file = path.join(root, "src", AngularSpecs.TIMES_FILE);
     await writeFile(file, "{}\n");
 
+    runner.reports.delete("12/angular-blob-macOS arm64-2");
+    await assert.rejects(command.runAsync(), /The run 12 lacks the reports angular-blob-macOS arm64-2\.$/u);
+    runner.reports.clear();
     await assert.rejects(command.runAsync(), /"gh run download 11 .*" failed: no valid artifacts found to download$/u);
     runner.runs = "\n";
     await assert.rejects(command.runAsync(), /main has no successful run to take the times from\.$/u);
