@@ -72,6 +72,27 @@ test("a docs shot leaves the pointer where the spec put it, away from any elemen
     expect(app.unexpectedFailures).toEqual([]);
   });
 
+test("a docs shot of a whole element fails in the one look that cuts it off, light or dark, and passes when neither does", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const row = page.locator("nol-window-row").first();
+  await expect(row).toBeVisible({ timeout: 60_000 });
+  const outcomes: string[] = [];
+  for (const cut of ["(prefers-color-scheme: light)", "(prefers-color-scheme: dark)", "print"]) {
+    await page.evaluate(media => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(`@media ${media} { nol-window-row { transform: translateY(-12px); } }`);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    }, cut);
+    outcomes.push(await DocsShot.takeAroundAsync(page, "whole-check", row, true).then(() => "taken", (error: unknown) => String(error)));
+    await page.evaluate(() => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1);
+    });
+  }
+
+  expect(outcomes).toEqual([expect.stringContaining("whole-check shown whole in light"), expect.stringContaining("whole-check shown whole in dark"), "taken"]);
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
 test("a shot puts the pointer back over a web view whatever its page does, as the move goes to the window and never into the view", async ({ app }) => {
   const held = await HeldPage.serveAsync();
   try {
