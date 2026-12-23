@@ -200,8 +200,8 @@ export class AppServerClient {
   }
 
   private askLeftGitToStop(child: StartedProcess, launched: number): void {
-    if (!Object.isNull(this.leftGit) && !Object.isUndefined(child.pid))
-      this.leftAsked = this.leftGit.askToStopAsync(new LeftProcess(child.pid, launched, this.timer.now()));
+    if (!Object.isNull(this.leftGit) && !Object.isUndefined(child.pid) && !Object.isNull(child.endedAt))
+      this.leftAsked = this.leftGit.askToStopAsync(new LeftProcess(child.pid, launched, child.endedAt));
   }
 
   private async stopChildAsync(child: StartedProcess): Promise<void> {

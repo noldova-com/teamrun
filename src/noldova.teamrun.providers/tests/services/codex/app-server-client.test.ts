@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { NodeTimer } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, ObservedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClient, AppServerException, AppServerUnavailableException, CodexItemReader, CodexTurn, DeltaStream, type INotificationHandler,
   type LeftProcess, ProcessCommand, type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
@@ -618,6 +619,29 @@ export class AppServerClientTests {
     Assert.areEqual(1, asked.length);
     Assert.isFalse(stoppedEarly);
     Assert.isTrue(left.processId > 0 && before <= left.launched && left.launched <= left.exited && left.exited <= Date.now());
+  }
+
+  @TestMethod
+  public async asksWhatItsProcessLeftByTheTimeTheProcessItselfEnded(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const timer = new ManualTimer();
+    const asked: LeftProcess[] = [];
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, timer,
+      { askToStopAsync: (left: LeftProcess): Promise<void> => {
+        asked.push(left);
+        return Promise.resolve();
+      } });
+    const starting = client.start();
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    started.end(1, null);
+    timer.advance(60_000);
+    await Assert.throwsAsync(() => starting, AppServerUnavailableException);
+    await client.stop();
+
+    Assert.areNotEqual(timer.now(), started.endedAt);
+    Assert.areEqual(JSON.stringify([[7, started.endedAt]]), JSON.stringify(asked.map(t => [t.processId, t.exited])));
   }
 
   @TestMethod
