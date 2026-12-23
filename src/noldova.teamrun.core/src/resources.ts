@@ -975,9 +975,12 @@ export class Resources {
   public static readonly storedLengthField: string = "storedLength";
   public static readonly contentsField: string = "contents";
   public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
-  public static readonly valuesField: string = "values";
   public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
-  public static readonly countMessageContent: string = "SELECT count(*) AS count FROM messageContents WHERE hash = ?";
+  public static readonly selectOneMessageJson: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ?";
+  public static readonly selectMessageContent: string = "SELECT id FROM messageContents WHERE hash = ?";
+  public static readonly selectTableNames: string = "SELECT name FROM sqlite_master WHERE type = 'table'";
+  public static readonly messageContentsTable: string = "messageContents";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -2824,25 +2827,16 @@ export class Resources {
   }
 
   public static formatMissingValuesScript(module: string): string {
-    return "const { DatabaseSync } = require('node:sqlite'); "
-      + `import(${JSON.stringify(module)}).then(({ StoredValues }) => { `
-      + "const database = new DatabaseSync(process.argv[1], { readOnly: true }); "
-      + `const count = database.prepare(${JSON.stringify(Resources.countMessageContent)}); `
-      + "const values = []; "
-      + `for (const { id, json } of database.prepare(${JSON.stringify(Resources.selectMessageJson)}).iterate()) `
-      + "for (const [hash, kind] of StoredValues.kindsOf(json)) "
-      + `if (count.get(hash).count === 0) `
-      + `values.push({ ${Resources.messageIdColumn}: id, ${Resources.hashColumn}: hash, ${ProtocolResources.kindField}: kind }); `
-      + "database.close(); "
-      + `if (values.length > 0) process.stdout.write(JSON.stringify({ ${Resources.valuesField}: values })); });`;
+    return `import(${JSON.stringify(module)}).then(({ MissingValues }) => { `
+      + "for (const value of MissingValues.read(process.argv[1], process.argv[2])) process.stdout.write(value + '\\n'); });";
   }
 
   public static formatStoredValueKind(kind: string, field: string): string {
     return `${kind} ${field}`;
   }
 
-  public static formatLostValueKind(kind: string, isAbsent: boolean): string {
-    return `${kind} ${isAbsent ? "missing" : "damaged"} in the older backup`;
+  public static formatLostValueKind(kind: string): string {
+    return `${kind} damaged in the older backup`;
   }
 
   public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {

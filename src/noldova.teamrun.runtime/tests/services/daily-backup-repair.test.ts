@@ -54,11 +54,10 @@ export class DailyBackupRepairTests {
     const repair = new DailyBackupRepair(context);
     const found = spawnSync(process.execPath, ["-e", repair.script, join(directory.path, CoreResources.databaseFileName), older], { encoding: "utf8" });
 
-    const isWhole = await repair.repairAsync(older, found.stdout, new AbortController().signal);
+    await repair.repairAsync(older, found.stdout, new AbortController().signal);
 
     const [record] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageContents"));
     Assert.areEqual("", found.stderr);
-    Assert.isTrue(isWhole);
     Assert.areEqual(expected, record?.readInteger(CoreResources.countColumn));
   }
 }

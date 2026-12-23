@@ -9,22 +9,20 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { IDailyBackupRepair } from "@noldova/desktop.runtime";
-import { type DatabaseContext, MissingValuesRepair } from "@noldova/teamrun.core";
-
-import { BackupContents } from "./backup-contents.js";
+import { BackupContents, type DatabaseContext, MissingValues } from "@noldova/teamrun.core";
 
 export class DailyBackupRepair implements IDailyBackupRepair {
-  public readonly script: string = MissingValuesRepair.script;
+  public readonly script: string = MissingValues.script;
   private readonly database: DatabaseContext;
 
   public constructor(database: DatabaseContext) {
     this.database = database;
   }
 
-  public async repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean> {
+  public async repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void> {
     const older = new DatabaseSync(backup, { readOnly: true });
     try {
-      return await this.database.bringBackValuesAsync(missing, new BackupContents(older), signal);
+      await this.database.bringBackValuesAsync(missing, new BackupContents(older), signal);
     }
     finally {
       older.close();

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { PreparedContent } from "../models/prepared-content.js";
+
 export interface IStoredContentSource {
-  read(hash: string): string | null;
+  read(messageId: string, hash: string): PreparedContent | null;
 }

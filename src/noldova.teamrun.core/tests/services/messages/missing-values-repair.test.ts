@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, MissingValuesRepair, Resources, StoredValues } from "@noldova/teamrun.core";
+import { DatabaseContext, type IStoredContentSource, MissingValues, type PreparedContent, Resources, StoredValues } from "@noldova/teamrun.core";
 import {
   DetailKind,
   Message,
@@ -44,9 +44,8 @@ export class MissingValuesRepairTests {
     const missing = findMissing(host);
     const changes = await countAsync(host, "__changes");
 
-    const isWhole = await host.context.bringBackValuesAsync(missing, { read: t => kept.get(t) ?? null }, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(missing, sourceOf(kept), MissingValuesRepairTests.signal);
 
-    Assert.isTrue(isWhole);
     Assert.areEqual(JSON.stringify(replies.map(t => t.toJson())), await readAsync(host, replies));
     Assert.areEqual(JSON.stringify([...kept]), JSON.stringify([...await readContentsAsync(host)]));
     Assert.areEqual("", findMissing(host));
@@ -67,9 +66,8 @@ export class MissingValuesRepairTests {
     const missing = findMissing(host);
     await runAsync(host, `DELETE FROM messages WHERE id = '${first.id}'`);
 
-    const isWhole = await host.context.bringBackValuesAsync(missing, { read: t => kept.get(t) ?? null }, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(missing, sourceOf(kept), MissingValuesRepairTests.signal);
 
-    Assert.isTrue(isWhole);
     Assert.areEqual("null", String(await host.messages.findAsync(first.id)));
     Assert.areEqual(JSON.stringify([second.toJson()]), await readAsync(host, [second]));
     Assert.areEqual(2, await countAsync(host, "messageContents"));
@@ -88,17 +86,16 @@ export class MissingValuesRepairTests {
     const insert = "INSERT INTO messageContents (hash, length, data) VALUES (?, -1, unhex(?))";
     using trap = new StatementTrap(host.context.database.connection);
 
-    const isWhole = await host.context.bringBackValuesAsync(missing, {
-      read: t => {
-        const data = kept.get(t) ?? null;
+    await host.context.bringBackValuesAsync(missing, {
+      read: (_, t) => {
+        const data = kept.get(t) ?? "";
         const database = new DatabaseSync(fileOf(host));
         database.prepare(insert).run(t, data);
         database.close();
-        return data;
+        return StoredValues.restored(t, data);
       }
     }, MissingValuesRepairTests.signal);
 
-    Assert.isTrue(isWhole);
     Assert.areEqual(0, trap.count(Resources.insertMessageContent));
     Assert.areEqual("[-1,-1]", JSON.stringify(await readLengthsAsync(host)));
     Assert.areEqual(JSON.stringify(replies.map(t => t.toJson())), await readAsync(host, replies));
@@ -106,11 +103,10 @@ export class MissingValuesRepairTests {
   }
 
   @TestMethod
-  @TestData("28B52FFD00", false)
-  @TestData("other", false)
-  @TestData("damaged", false)
-  @TestData("none", true)
-  public async writesNothingForAValueTheBackupHoldsDamagedOrNotAtAll(state: string, expected: boolean): Promise<void> {
+  @TestData("28B52FFD00")
+  @TestData("other")
+  @TestData("damaged")
+  public async writesNothingForAValueTheBackupHoldsDamaged(state: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [reply] = await addAsync(host, 1);
     Assert.isDefined(reply);
@@ -118,13 +114,12 @@ export class MissingValuesRepairTests {
     const [, other] = [...kept.keys()];
     await runAsync(host, MissingValuesRepairTests.loseAll);
 
-    const isWhole = await host.context.bringBackValuesAsync(findMissing(host), { read: t => readDamaged(kept, t, state) }, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(findMissing(host), { read: (_, t) => readDamaged(kept, t, state) }, MissingValuesRepairTests.signal);
 
-    Assert.areEqual(expected, isWhole);
     Assert.areEqual(other, [...(await readContentsAsync(host)).keys()].join());
     Assert.areEqual(1, (await host.messages.findAsync(reply.id))?.details.filter(t => t.text === Resources.storedStepIncomplete).length);
     Assert.isTrue(host.log.lines.includes("The daily backup found 2 saved values missing: 1 brought back from an older backup, 1 not repairable."
-      + ` Command text ${expected ? "missing" : "damaged"} in the older backup: 1, first in message ${reply.id}.`));
+      + ` Command text damaged in the older backup: 1, first in message ${reply.id}.`));
   }
 
   @TestMethod
@@ -136,7 +131,7 @@ export class MissingValuesRepairTests {
     await host.context.bringBackValuesAsync(findMissing(host), { read: () => null }, MissingValuesRepairTests.signal);
 
     Assert.isTrue(host.log.lines.includes("The daily backup found 3 saved values missing: 0 brought back from an older backup, 3 not repairable."
-      + " Command text missing in the older backup: 2, first in message reply-1. Command payload missing in the older backup: 1, first in message reply-1."));
+      + " Command text damaged in the older backup: 2, first in message reply-1. Command payload damaged in the older backup: 1, first in message reply-1."));
   }
 
   @TestMethod
@@ -145,7 +140,7 @@ export class MissingValuesRepairTests {
     const replies = await addAsync(host, 2);
     const kept = await readContentsAsync(host);
     await runAsync(host, MissingValuesRepairTests.loseAll);
-    const source = { read: (t: string) => kept.get(t) ?? null };
+    const source = sourceOf(kept);
     let writes = 0;
     {
       using _ = new StatementTrap(host.context.database.connection, t => {
@@ -158,11 +153,10 @@ export class MissingValuesRepairTests {
     const cut = [await countAsync(host, "messageContents"), await countAsync(host, "messageContentUses")].join();
     const left = findMissing(host).match(/"hash"/g)?.length;
 
-    const isWhole = await host.context.bringBackValuesAsync(findMissing(host), source, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(findMissing(host), source, MissingValuesRepairTests.signal);
 
     Assert.areEqual("1,3", cut);
     Assert.areEqual(3, left);
-    Assert.isTrue(isWhole);
     Assert.areEqual(JSON.stringify(replies.map(t => t.toJson())), await readAsync(host, replies));
   }
 
@@ -172,9 +166,8 @@ export class MissingValuesRepairTests {
     await addAsync(host, 1);
     await runAsync(host, MissingValuesRepairTests.loseAll);
 
-    const isWhole = await host.context.bringBackValuesAsync(findMissing(host), { read: () => null }, AbortSignal.abort());
+    await host.context.bringBackValuesAsync(findMissing(host), { read: () => null }, AbortSignal.abort());
 
-    Assert.isFalse(isWhole);
     Assert.isFalse(host.log.lines.some(t => t.startsWith("The daily backup found")));
   }
 
@@ -187,9 +180,10 @@ export class MissingValuesRepairTests {
       await host.messages.insertAsync(reply);
     await host.context.messageShortening.whenEndedAsync();
     const kept = await readContentsAsync(host);
+    await keepAsync(host);
     await runAsync(host, MissingValuesRepairTests.loseAll);
 
-    await host.context.bringBackValuesAsync(findMissing(host), { read: t => kept.get(t) ?? null }, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(findMissing(host), sourceOf(kept), MissingValuesRepairTests.signal);
     await runAsync(host, "DELETE FROM messages WHERE id = 'reply-1'");
 
     Assert.areEqual(1, kept.size);
@@ -206,9 +200,8 @@ export class MissingValuesRepairTests {
     const missing = findMissing(host);
     await runAsync(host, `UPDATE messages SET json = json_remove(json, '$.details[0]') WHERE id = '${reply.id}'`);
 
-    const isWhole = await host.context.bringBackValuesAsync(missing, { read: t => kept.get(t) ?? null }, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(missing, sourceOf(kept), MissingValuesRepairTests.signal);
 
-    Assert.isTrue(isWhole);
     Assert.areEqual(0, await countAsync(host, "messageContents"));
   }
 
@@ -236,7 +229,9 @@ export class MissingValuesRepairTests {
     const missing = findMissing(host);
     await using context = await DatabaseContext.openAsync(host.context.dataDirectory);
 
-    Assert.isTrue(await context.bringBackValuesAsync(missing, { read: () => null }, MissingValuesRepairTests.signal));
+    await context.bringBackValuesAsync(missing, { read: () => null }, MissingValuesRepairTests.signal);
+
+    Assert.areEqual(1, await countAsync(host, "messages"));
   }
 }
 
@@ -249,7 +244,20 @@ async function addAsync(host: CoreHost, count: number): Promise<readonly Message
     await host.context.messageShortening.whenEndedAsync();
     Assert.isTrue(StoredValues.isStored(await readJsonAsync(host, reply.id)));
   }
+  await keepAsync(host);
   return replies;
+}
+
+async function keepAsync(host: CoreHost): Promise<void> {
+  await host.context.database.connection.executeAsync(new SqlQuery("VACUUM INTO ?", [olderOf(host)]));
+}
+
+function sourceOf(kept: ReadonlyMap<string, string>): IStoredContentSource {
+  return { read: (_, hash) => StoredValues.restored(hash, kept.get(hash) ?? "") };
+}
+
+function olderOf(host: CoreHost): string {
+  return join(host.context.dataDirectory, "older.sqlite");
 }
 
 function fileOf(host: CoreHost): string {
@@ -257,20 +265,18 @@ function fileOf(host: CoreHost): string {
 }
 
 function findMissing(host: CoreHost): string {
-  const found = spawnSync(process.execPath, ["-e", MissingValuesRepair.script, fileOf(host), fileOf(host)], { encoding: "utf8" });
+  const found = spawnSync(process.execPath, ["-e", MissingValues.script, fileOf(host), olderOf(host)], { encoding: "utf8" });
   Assert.areEqual("0 ", `${String(found.status)} ${found.stderr}`);
   return found.stdout;
 }
 
-function readDamaged(kept: ReadonlyMap<string, string>, hash: string, state: string): string | null {
+function readDamaged(kept: ReadonlyMap<string, string>, hash: string, state: string): PreparedContent | null {
   const [lost, other] = [...kept.keys()];
   if (hash !== lost)
-    return kept.get(hash) ?? null;
+    return StoredValues.restored(hash, kept.get(hash) ?? "");
   if (state === "damaged")
     throw Object.assign(new Error("database disk image is malformed"), { errcode: 267 });
-  if (state === "none")
-    return null;
-  return state === "other" ? kept.get(other ?? "") ?? null : state;
+  return StoredValues.restored(hash, state === "other" ? kept.get(other ?? "") ?? "" : state);
 }
 
 function replyOf(chatId: string, sequence: number, text: string, payload: JsonValue): Message {

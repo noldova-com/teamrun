@@ -57,7 +57,6 @@ export { WireContent } from "../services/wire-content.js";
 export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
-export { BackupContents } from "../services/backup-contents.js";
 export { DailyBackupMethod } from "../services/daily-backup-method.js";
 export { DailyBackupRepair } from "../services/daily-backup-repair.js";
 export { DailyBackupSetting } from "../services/daily-backup-setting.js";

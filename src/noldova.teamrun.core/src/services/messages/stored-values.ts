@@ -72,6 +72,18 @@ export class StoredValues {
     return Object.isUndefined(value) ? null : new PreparedContent(hash, JSON.stringify(value).length, packed);
   }
 
+  public static wholeIn(jsons: readonly string[]): ReadonlyMap<string, JsonValue> {
+    const values = new Map<string, JsonValue>();
+    for (const json of jsons)
+      StoredValues.collectWhole(StoredValues.valueOf(json), values);
+    return values;
+  }
+
+  public static packedOf(value: JsonValue): PreparedContent {
+    const text = JSON.stringify(value);
+    return StoredValues.packed(LongValue.hashOf(text), text);
+  }
+
   public static async bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null,
     transaction: SqlTransaction): Promise<ValueReturn> {
     if (!StoredValues.hashesOf(json).includes(hash))
@@ -281,6 +293,14 @@ export class StoredValues {
   private static packed(hash: string, text: string): PreparedContent {
     const options = { params: { [constants.ZSTD_c_compressionLevel]: Resources.storedCompressionLevel, [constants.ZSTD_c_checksumFlag]: 1 } };
     return new PreparedContent(hash, text.length, zstdCompressSync(Buffer.from(text, Resources.utf8Encoding), options).toString("hex").toUpperCase());
+  }
+
+  private static collectWhole(value: JsonValue | undefined, values: Map<string, JsonValue>): void {
+    if (Object.isString(value) || Array.isArray(value))
+      values.set(LongValue.hashOf(JSON.stringify(value)), value);
+    if (Object.isObject(value))
+      for (const item of Object.values(value))
+        StoredValues.collectWhole(item, values);
   }
 
   private static idsOf(records: readonly DataRecord[]): ReadonlyMap<string, number> {
