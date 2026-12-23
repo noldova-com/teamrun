@@ -9,10 +9,11 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProgramOutput } from "@noldova/teamrun.core";
+import { ProgramOutput, Resources } from "@noldova/teamrun.core";
 
 @TestClass
 export class ProgramOutputTests {
@@ -36,6 +37,69 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
     process.kill(Number(holder));
     program.stdout.destroy();
     Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END", true]), JSON.stringify([body?.length, end, isHeld]));
+  }
+
+  @TestMethod
+  public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftWritesToItsOutputWithoutAPause(): Promise<void> {
+    const flood = "const { writeSync } = require('node:fs'); for (;;) try { writeSync(1, 'y'.repeat(500)); } "
+      + "catch (error) { if (error.code !== 'EAGAIN') process.exit(); }";
+    const script = ProgramOutputTests.SCRIPT.replace("\"setTimeout(() => undefined, 90000)\"", JSON.stringify(flood));
+    const program = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    let output = String.empty;
+    let isDone = false;
+    let after = 0;
+    program.stdout.setEncoding("utf8").on("data", (text: string) => {
+      output += text.replaceAll("y", String.empty);
+      after += isDone ? text.length : 0;
+    });
+    await once(program, "exit");
+
+    await ProgramOutput.readRestAsync(program.stdout);
+
+    const [holder, body, end] = output.split(" ");
+    isDone = true;
+    while (after === 0)
+      await setImmediate();
+    process.kill(Number(holder));
+    program.stdout.destroy();
+    Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END"]), JSON.stringify([body?.length, end]));
+  }
+
+  @TestMethod
+  public async readsTheLastOutputThatWaitedInThePipeWhileItsReaderWasPaused(): Promise<void> {
+    const program = spawn(process.execPath, ["-e", "process.stdout.write('first', () => process.stdout.write('x'.repeat(4000) + 'END'))"],
+      { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    let output = String.empty;
+    program.stdout.setEncoding("utf8").on("data", (text: string) => {
+      output += text;
+      program.stdout.pause();
+    });
+    await once(program, "exit");
+    program.stdout.removeAllListeners("data").on("data", (text: string) => output += text);
+
+    await ProgramOutput.readRestAsync(program.stdout);
+
+    Assert.areEqual(`first${"x".repeat(4000)}END`, output);
+  }
+
+  @TestMethod
+  public async stopsReadingAWriterThatWritesInEveryPassOfTheEventLoop(): Promise<void> {
+    const output = new PassThrough();
+    let isDone = false;
+    let passes = 0;
+    const writing = (async (): Promise<void> => {
+      while (!isDone) {
+        output.write("y");
+        passes++;
+        await setImmediate();
+      }
+    })();
+
+    await ProgramOutput.readRestAsync(output);
+    isDone = true;
+    await writing;
+
+    Assert.isTrue(passes >= Resources.programOutputPasses && passes <= Resources.programOutputPasses + 3, String(passes));
   }
 
   @TestMethod

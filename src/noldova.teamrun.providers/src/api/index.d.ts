@@ -14864,8 +14864,8 @@ export declare class StartedProcess extends EventEmitter {
    * and then {@link StartedProcess.attachInput}, for a starter that has nothing to do between them.
    * @param processId The program's process id.
    * @param input The program's input.
-   * @param output The program's output.
-   * @param errors The program's error output.
+   * @param output The program's output, the pipe itself, as `ProgramOutput.readRestAsync` needs it.
+   * @param errors The program's error output, the pipe itself too.
    * @param stop Stops the program.
    */
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void;
@@ -14874,8 +14874,8 @@ export declare class StartedProcess extends EventEmitter {
    * Connects the program's output, without emitting `spawn`, so that what it writes is kept also when it ends before its input is connected.
    * Call it once, as soon as the program runs and before {@link StartedProcess.attachInput}; its output can then arrive before `spawn`.
    * When the input is never connected, call {@link StartedProcess.end} only once both streams have ended.
-   * @param output The program's output.
-   * @param errors The program's error output.
+   * @param output The program's output, the pipe itself, as `ProgramOutput.readRestAsync` needs it.
+   * @param errors The program's error output, the pipe itself too.
    */
   public listen(output: Readable, errors: Readable): void;
 
@@ -20707,6 +20707,13 @@ export declare class AcpTerminals {
   public handles(method: string): boolean;
 
   /**
+   * Takes over what an earlier turn's ended commands left running, such as a server, for a turn on a kept session, so that it ends with the
+   * session and not with the turn.
+   * @param earlier The earlier turn's commands, which end nothing of it any more.
+   */
+  public adoptLeft(earlier: AcpTerminals): void;
+
+  /**
    * Answers requests for the session from now on, and calls settle when a command ends so the channel can tell it is idle; before, and for another session, requests are refused.
    * A task's start, its output while the start is still being taken, and its end reach the listener one at a time in that order; when the
    * listener fails the output or end a command's own events report, fail receives the error.
@@ -20900,6 +20907,9 @@ export declare class AcpKeptSession {
   /** Revokes the kept token. */
   public readonly revoke: () => void;
 
+  /** The channel of the turn that used the session last; the next turn's channel takes over what that turn's commands left running. */
+  public readonly channel: AcpChannel;
+
   /** The commands the agent listed for the session, which the next turn takes over. */
   public readonly commands: AcpCommands;
 
@@ -20998,6 +21008,12 @@ export declare class AcpChannel implements IAcpClientListener {
    * `subagent-completed-` and its id.
    */
   public follow(sessionId: string, observed: ObservedSettings): void;
+
+  /**
+   * Takes over what the commands of an earlier turn's channel left running, for a turn on a kept session.
+   * @param earlier The channel the session's earlier turn used.
+   */
+  public adoptLeft(earlier: AcpChannel): void;
 
   /**
    * Stops the running tasks it can and cancels the kept sub-agents, as shutdown does before the process stops.

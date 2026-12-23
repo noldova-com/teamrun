@@ -4479,6 +4479,39 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async givesATrialsPlaceToTheNextOnceItsAppServerHasExitedWhileAProgramItLeftHoldsItsOutputAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LEAVES_HOLDER: "1" });
+    const provider = host.createProvider();
+    const threads = [1, 2, 3, 4].map(t => `steps-${t}-wait-hold`);
+    const held = (): readonly string[] => threads.filter(t => existsSync(join(provider.profileDir, `${t}.held`)));
+    const settings = new RequestedSettings("codex", null, null);
+    const compaction = new TurnRequest(provider, host.directory.path, "compact", settings, "crashing", [], null, null, {}, true);
+    const holders = join(provider.profileDir, "holders");
+    try {
+      const running = Promise.all(threads.map(t => adapter.runTurn(host.createRequest("complete", provider, t), new RecordingTurnListener(),
+        new AbortController().signal)));
+      for (const thread of threads)
+        await CodexAdapterTests.triedAsync(provider, thread, 1, running);
+      await adapter.runTurn(compaction, new RecordingTurnListener(), new AbortController().signal);
+      await Wait.untilOrSettled(() => held().length === Resources.codexTrialLimit, running);
+      const atOnce = held().length;
+      threads.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
+      const results = await running;
+      const areHeld = CodexAdapterTests.idsIn(holders).every(t => process.kill(t, 0));
+
+      Assert.areEqual(Resources.codexTrialLimit, atOnce);
+      Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
+      Assert.areEqual(6, CodexAdapterTests.idsIn(holders).length);
+      Assert.isTrue(areHeld);
+    }
+    finally {
+      await adapter.shutdown();
+      CodexAdapterTests.idsIn(holders).forEach(t => process.kill(t));
+    }
+  }
+
+  @TestMethod
   public async keepsATrialsPlaceUntilItsAppServerHasExitedWhenItsStopIsRefusedAsync(): Promise<void> {
     await using host = new CodexTestHost();
     using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, Resources.codexTrialLimit);
@@ -6329,6 +6362,10 @@ export class CodexAdapterTests {
 
   private static triedAsync(provider: Provider, threadId: string, times: number, work: Promise<unknown>): Promise<void> {
     return Wait.untilOrSettled(() => existsSync(join(provider.profileDir, `${threadId}.${times}`)), work);
+  }
+
+  private static idsIn(path: string): readonly number[] {
+    return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").map(Number) : [];
   }
 
   private static resumeNotesOf(listener: RecordingTurnListener): readonly string[] {

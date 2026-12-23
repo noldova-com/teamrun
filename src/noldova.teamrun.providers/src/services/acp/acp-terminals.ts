@@ -70,6 +70,11 @@ export class AcpTerminals {
     return Resources.acpTerminalMethods.includes(method);
   }
 
+  public adoptLeft(earlier: AcpTerminals): void {
+    this.left = [...earlier.left, ...this.left];
+    earlier.left = [];
+  }
+
   public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void,
     authorize: (launch: AcpTerminalLaunch, requestId: string) => Promise<boolean>): void {
     this.sessionId = sessionId;

@@ -2204,6 +2204,7 @@ export class Resources {
   public static readonly gitIgnoredNone: string = "Git listed no ignored path: the folder is in no repository, or Git couldn't run or ran out of time.";
   public static readonly nullSeparator: string = "\0";
   public static readonly dataEvent: string = "data";
+  public static readonly programOutputPasses: number = 16;
   public static readonly errorEvent: string = "error";
   public static readonly messageEvent: string = "message";
   public static readonly exitEvent: string = "exit";

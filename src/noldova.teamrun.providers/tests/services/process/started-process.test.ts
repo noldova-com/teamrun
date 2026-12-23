@@ -12,6 +12,8 @@ import { PassThrough, Writable } from "node:stream";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
+import { Wait } from "../../fixtures/wait.fixture.js";
+
 @TestClass
 export class StartedProcessTests {
   @TestMethod
@@ -75,6 +77,37 @@ export class StartedProcessTests {
     await once(output, "drain");
 
     Assert.areEqual(JSON.stringify([1, 100_000, 5_000_003, true, true]), JSON.stringify([code, readBefore, read, isWhole, isHeld]));
+  }
+
+  @TestMethod
+  @TestData("stdout")
+  @TestData("stderr")
+  public async closesWithItsLastOutputWhileAnotherProgramWritesToItInEveryPassOfTheEventLoop(held: string): Promise<void> {
+    const started = new StartedProcess();
+    const pipes = { stdout: new PassThrough(), stderr: new PassThrough() };
+    const pipe = held === "stdout" ? pipes.stdout : pipes.stderr;
+    started.attach(42, new PassThrough(), pipes.stdout, pipes.stderr, () => Promise.resolve());
+    let read = "";
+    for (const stream of [started.stdout, started.stderr])
+      stream.on("data", (chunk: Buffer) => read += chunk.toString());
+    let isClosed = false;
+    let written = 0;
+    const write = (): void => {
+      pipe.write("y");
+      written++;
+      if (!isClosed)
+        setImmediate(write);
+    };
+
+    const closed = once(started, "close").then(() => { isClosed = true; });
+    pipe.write("END");
+    started.end(0, null);
+    write();
+    await closed;
+    const writtenAtClose = written;
+    await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
+
+    Assert.isTrue(read.startsWith("END") && started.isOutputHeld);
   }
 
   @TestMethod

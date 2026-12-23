@@ -7479,6 +7479,10 @@ export declare class Resources {
    */
   public static readonly dataEvent: string;
   /**
+   * How many passes of the event loop `ProgramOutput` reads for at most: 16 reads of 64 KB are 1 MB, more than a pipe holds on any system.
+   */
+  public static readonly programOutputPasses: number;
+  /**
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
@@ -15447,8 +15451,11 @@ export declare class ProgramOutput {
   /**
    * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
    * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
+   * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since.
    * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
-   * @param stream The program's output or error output, whose `data` listeners receive the rest.
+   * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
+   * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.
    */
   public static readRestAsync(stream: Readable): Promise<void>;
 }

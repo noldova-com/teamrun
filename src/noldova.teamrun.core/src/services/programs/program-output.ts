@@ -20,16 +20,16 @@ export class ProgramOutput {
       isRead = true;
     };
     stream.on(Resources.dataEvent, note);
+    stream.resume();
     try {
       await setImmediate();
-      while (isRead && !stream.readableEnded && !stream.destroyed) {
+      for (let pass = 0; isRead && pass < Resources.programOutputPasses && !stream.readableEnded && !stream.destroyed; pass++) {
         isRead = false;
         await setImmediate();
       }
     }
     finally {
       stream.off(Resources.dataEvent, note);
-      stream.resume();
     }
   }
 }

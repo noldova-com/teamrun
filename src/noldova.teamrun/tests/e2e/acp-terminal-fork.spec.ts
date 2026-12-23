@@ -22,8 +22,8 @@ const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
 
 const hasEnded = (started: StartedProcess | null | undefined): boolean => Object.isNullOrUndefined(started) || !TeamRunApp.isAlive(started);
 
-test("Stop ends a child that an added ACP agent's command, run once from its card, left holding its output"
-  + " after the command's first process exited", async ({ app }, testInfo) => {
+test("a command of an added ACP agent, run once from its card, is finished once its first process exited, and the child it left"
+  + " holding its output runs on until TeamRun quits", async ({ app }, testInfo) => {
   test.skip(process.platform !== "linux", "Linux, where the fixture reads processes from /proc and the leftovers are found by the command's process group");
   const pids = path.join(app.work, "fork.pid");
   const page = await app.startAsync();
@@ -71,7 +71,11 @@ test("Stop ends a child that an added ACP agent's command, run once from its car
 
   await page.getByRole("tab", { name: "Background tasks", exact: true }).click();
   const tasks = page.locator("nol-teamrun-background-tasks-view");
-  await tasks.locator(".nol-tool-call-cancel").click({ timeout: 60_000 });
-  await expect.poll(() => hasEnded(child), TeamRunApp.pollOf(30_000)).toBe(true);
+  await expect(tasks).toBeVisible();
   await expect(tasks.locator(".nol-tool-call-cancel")).toHaveCount(0, { timeout: 30_000 });
+  expect(hasEnded(child), "the forked child runs on after its command is finished").toBe(false);
+
+  expect(app.quit()).toContain("\"outcome\":\"Quit\"");
+  expect(await app.waitForExitAsync()).toBe(0);
+  await expect.poll(() => hasEnded(child), TeamRunApp.pollOf(30_000)).toBe(true);
 });
