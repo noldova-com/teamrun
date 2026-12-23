@@ -41,7 +41,7 @@ test("a message that came while the runtime was gone shows in the window that st
   expect(answer).toMatch(/^0 /);
   await expect(messageOf(`${CodexDouble.REPLY_PREFIX}Sent meanwhile`)).toHaveCount(1, { timeout: 60_000 });
   await page.locator("nol-teamrun-history-message").getByRole("button", { name: "Allow once", exact: true }).click();
-  await expect(messageOf("Sent meanwhile")).toHaveCount(1, { timeout: 60_000 });
+  await expect(messageOf(CodexDouble.STANDARD_ANSWER)).toHaveCount(1, { timeout: 60_000 });
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}After the restart`);
   await expect(messageOf("After the restart")).toHaveCount(1, { timeout: 60_000 });
 });
