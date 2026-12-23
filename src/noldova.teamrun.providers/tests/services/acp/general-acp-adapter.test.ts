@@ -200,7 +200,7 @@ export class GeneralAcpAdapterTests {
   }
 
   @TestMethod
-  public async stopsAForkedChildThatHoldsTheOutputAfterItsFirstProcessExitedAndEndsTheTask(): Promise<void> {
+  public async endsACommandWithItsFirstProcessAndTheForkedChildThatHoldsItsOutputWithTheChat(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     const listener = GeneralAcpAdapterTests.running();
@@ -218,12 +218,12 @@ export class GeneralAcpAdapterTests {
       await adapter.runTurn(host.request("terminal-fork"), listener, new AbortController().signal);
       const [, child, root] = /child (\d+) root (\d+)/u.exec(listener.taskOutputs.map(t => t.text).join("")) ?? [];
       const [childId, rootId] = [Number(child), Number(root)];
+      writeFileSync(join(host.directory.path, "finish.txt"), "0");
       await Wait.until(() => !runs(rootId), "The command's first process never exited.");
-      const running = [listener.taskStarts.length, listener.taskEnds.length, runs(childId)];
-      await listener.taskStarts[0]?.stop();
-      await Wait.until(() => !runs(childId), "The forked child still ran after the stop.");
       await Wait.until(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
-      Assert.areEqual(JSON.stringify([[1, 0, true], BackgroundTaskStatus.Stopped]), JSON.stringify([running, listener.taskEnds[0]?.status]));
+      await adapter.shutdown();
+      await Wait.until(() => !runs(childId), "The forked child still ran after the chat's end.");
+      Assert.areEqual(JSON.stringify([1, BackgroundTaskStatus.Completed]), JSON.stringify([listener.taskStarts.length, listener.taskEnds[0]?.status]));
     }
     finally {
       await adapter.shutdown();

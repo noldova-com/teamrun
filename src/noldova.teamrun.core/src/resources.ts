@@ -2207,7 +2207,6 @@ export class Resources {
   public static readonly errorEvent: string = "error";
   public static readonly messageEvent: string = "message";
   public static readonly exitEvent: string = "exit";
-  public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
   public static readonly wakeCheckpointNote: string = "This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.";

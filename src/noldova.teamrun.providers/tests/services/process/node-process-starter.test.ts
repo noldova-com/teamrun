@@ -16,11 +16,24 @@ import { CommandRunner, InvalidOperationException, LocalAcpCommand, NodeProcessS
 
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
+import { HeldOutput } from "../../fixtures/held-output.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class NodeProcessStarterTests {
+  @TestMethod
+  public async endsWithAllThatTheProgramWroteWhileAProgramItLeftHoldsItsOutput(): Promise<void> {
+    using held = new HeldOutput();
+
+    const runner = new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform)), 2 * HeldOutput.LENGTH);
+
+    const result = await runner.run(held.command, process.env, null);
+
+    Assert.areEqual(JSON.stringify([0, HeldOutput.LENGTH + HeldOutput.END.length, true, true]),
+      JSON.stringify([result.exitCode, result.stdout.length, result.stdout.endsWith(HeldOutput.END), held.isHeld]));
+  }
+
   @TestMethod
   public async runsAWindowsBatchFileWithAQuoteAndAnAmpersandInItsArguments(): Promise<void> {
     if (process.platform !== "win32")

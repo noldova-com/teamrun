@@ -14807,7 +14807,8 @@ export declare class SharedMcpCommand {
  * Its input takes data before the program has started and passes it on once it has. Its output arrives as soon as it is connected, which
  * can be before `spawn`.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
- * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
+ * signal when it ended, and `close` with them once all that the program itself wrote has been read and every stop asked for before has
+ * finished. A program it left behind that keeps the output open doesn't hold `close` back.
  */
 export declare class StartedProcess extends EventEmitter {
   /**
@@ -14846,6 +14847,12 @@ export declare class StartedProcess extends EventEmitter {
    * Whether `kill` was called.
    */
   public get killed(): boolean;
+
+  /**
+   * Whether another program still held the output open once the program itself had ended, such as a server it left running; known when
+   * `close` is emitted.
+   */
+  public get isOutputHeld(): boolean;
 
   /**
    * Whether the program has ended.
@@ -14890,8 +14897,8 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end and every stop asked for before has
-   * finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
+   * Reports that the program ended, emitting `exit`, then `close` once all that the program itself wrote has been read and every stop asked for before
+   * has finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
@@ -20725,12 +20732,13 @@ export declare class AcpTerminals {
   public followRunningAsync(): Promise<void>;
 
   /**
-   * Stops every running command, as shutdown does.
+   * Stops every running command, and what a command that ended left running with its output open, as shutdown does.
    */
   public stopAll(): Promise<void>;
 
   /**
-   * Stops every running command without waiting, as when the agent's process ends.
+   * Stops every running command, and what a command that ended left running with its output open, without waiting, as when the agent's
+   * process ends.
    */
   public endAll(): void;
 }

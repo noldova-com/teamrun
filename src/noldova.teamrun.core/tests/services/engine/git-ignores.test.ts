@@ -208,6 +208,30 @@ export class GitIgnoresTests {
   }
 
   @TestMethod
+  public async answersOnceGitHasEndedWhileAProgramGitLeftHoldsItsOutput(): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    using directory = new TemporaryDataDirectory();
+    const programs = join(directory.path, "programs");
+    const holder = join(directory.path, "holder");
+    mkdirSync(programs);
+    writeFileSync(join(programs, "git"), `#!/bin/sh\nsleep 90 &\nprintf %s $! > "${holder}"\necho 0123456789\n`, { mode: 0o755 });
+
+    let isBefore: boolean;
+    let isHeld: boolean;
+    try {
+      isBefore = await GitIgnoresTests.withVariableAsync("PATH", [programs, process.env["PATH"]].join(delimiter),
+        () => new GitIgnores().hasHistoryBeforeAsync(directory.path, Date.UTC(2100, 0), new AbortController().signal));
+      isHeld = process.kill(Number(readFileSync(holder, "utf8")), 0);
+    }
+    finally {
+      process.kill(Number(readFileSync(holder, "utf8")));
+    }
+
+    Assert.areEqual("true true", `${isBefore} ${isHeld}`);
+  }
+
+  @TestMethod
   public async ignoresNothingWhenGitRunsPastItsTime(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folder = GitIgnoresTests.repository(directory.path);

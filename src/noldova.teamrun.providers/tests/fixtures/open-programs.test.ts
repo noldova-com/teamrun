@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { NodeProcessStarter, ProcessCommand, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
+import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { OpenPrograms } from "./open-programs.fixture.js";
@@ -44,8 +46,7 @@ export class OpenProgramsTests {
     const open = new OpenPrograms(20);
     const script = "const held = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => undefined, 60000)'], "
       + "{ detached: true, stdio: 'inherit' }); held.unref(); process.stdout.write(String(held.pid)); process.stdin.destroy();";
-    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
-    const program = starter.start(new ProcessCommand(process.execPath, ["-e", script]), process.env, null);
+    const program = spawn(process.execPath, ["-e", script], { windowsHide: true });
     open.add(program, "codex", []);
     const closed = once(program, "close");
     program.stderr.resume();
@@ -53,9 +54,9 @@ export class OpenProgramsTests {
     const processId = Number(program.pid);
 
     await CleanUp.runAsync(async () => {
-      await Wait.until(() => !OpenProgramsTests.isRunning(processId), "The program didn't end.");
+      await Wait.until(() => !Object.isNull(program.exitCode), "The program didn't end.");
       const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
-      Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended, its output is still open)`, error.message);
+      Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended with 0, its output is still open)`, error.message);
     }, () => process.kill(Number(String(holder)), "SIGKILL"), () => Wait.within(closed, 5_000, () => "The program's output didn't close."));
   }
 
@@ -112,16 +113,6 @@ export class OpenProgramsTests {
     await open.stoppedAsync(CleanUp.stops([Promise.resolve()]));
 
     Assert.isTrue(program.hasExited);
-  }
-
-  private static isRunning(processId: number): boolean {
-    try {
-      process.kill(processId, 0);
-      return true;
-    }
-    catch {
-      return false;
-    }
   }
 
   private static started(processId: number): StartedProcess {

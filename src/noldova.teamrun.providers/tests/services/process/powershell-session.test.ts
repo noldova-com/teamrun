@@ -11,6 +11,7 @@ import { TimeoutException } from "@noldova/teamrun.core";
 import { PowershellSession, Resources } from "@noldova/teamrun.providers";
 
 import { FakePowershell } from "../../fixtures/fake-powershell.fixture.js";
+import { HeldOutput } from "../../fixtures/held-output.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -80,6 +81,16 @@ export class PowershellSessionTests {
     Assert.areEqual(JSON.stringify([Resources.formatPowershellSessionTimedOut(50), Resources.formatPowershellSessionTimedOut(20)]),
       JSON.stringify(failures.map(t => t.message)));
     Assert.areNotEqual(first, second);
+  }
+
+  @TestMethod
+  public async failsAScriptOnceItsShellHasEndedWhileAProgramTheShellLeftHoldsItsOutput(): Promise<void> {
+    using held = new HeldOutput();
+    const session = new PowershellSession(process.execPath, [held.script], process.env, 1);
+
+    const failure = await Assert.throwsAsync(() => session.run("pid", PowershellSessionTests.LIMIT), Error);
+
+    Assert.areEqual(JSON.stringify([Resources.powershellSessionEnded, true]), JSON.stringify([failure.message, held.isHeld]));
   }
 
   @TestMethod

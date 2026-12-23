@@ -49,23 +49,50 @@ export class StartedProcessTests {
   }
 
   @TestMethod
-  public async closesOnlyOnceTheOutputBeingReadHasEnded(): Promise<void> {
+  public async closesWithAllThatItWroteWhileAnotherProgramHoldsItsOutputAndGoesOnTakingWhatThatOneWrites(): Promise<void> {
     const started = new StartedProcess();
     const output = new PassThrough();
-    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
-    started.stdout.resume();
-    let isClosed = false;
-    started.once("close", () => isClosed = true);
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    let read = 0;
+    let isWhole = false;
+    started.stdout.on("data", (chunk: Buffer) => {
+      read += chunk.length;
+      isWhole = chunk.toString().endsWith("END");
+    });
+    started.stderr.resume();
+    for (let index = 0; index < 50; index++)
+      output.write("x".repeat(100_000));
+    output.write("END");
 
-    started.end(1, null);
-    await new Promise(resolve => setImmediate(resolve));
-    const wasClosedEarly = isClosed;
     const closed = once(started, "close");
-    output.end();
+    started.end(1, null);
+    const [code] = await closed;
+    const isHeld = !output.readableEnded && !errors.readableEnded;
+    output.write("y".repeat(1_000_000));
+    await once(output, "drain");
+
+    Assert.areEqual(JSON.stringify([1, 5_000_003, true, true]), JSON.stringify([code, read, isWhole, isHeld]));
+  }
+
+  @TestMethod
+  public async closesOnceTheReaderHasTakenOutputThatHadEndedBefore(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    let read = "";
+    started.stdout.on("data", (chunk: Buffer) => read += chunk.toString());
+    started.stderr.resume();
+    output.end("last");
+    errors.end();
+    await once(output, "end");
+
+    const closed = once(started, "close");
+    started.end(0, null);
     await closed;
 
-    Assert.isFalse(wasClosedEarly);
-    Assert.isTrue(isClosed);
+    Assert.areEqual("last", read);
   }
 
   @TestMethod
