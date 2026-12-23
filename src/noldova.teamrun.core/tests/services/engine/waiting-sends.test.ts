@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
+import { AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, TurnDetail, type TurnSteer } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -22,6 +22,7 @@ import {
   type Chat,
   ChatResponder,
   ChatResponderParams,
+  DetailKind,
   ErrorCode,
   EventName,
   Harness,
@@ -32,11 +33,14 @@ import {
   MessageSender,
   MessageSendParams,
   MessageStatus,
+  MethodName,
   OrganizationChat,
   OrganizationParent,
+  PersonAnswerParams,
   ProviderEnabledParams,
   QuestionAnswer,
   QuestionOption,
+  Request,
   RequestedSettings,
   Resources as ProtocolResources,
   SenderEnvironment,
@@ -90,6 +94,63 @@ export class WaitingSendsTests {
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.areEqual("Next", host.adapter.requests[1]?.prompt);
     Assert.isTrue(host.adapter.requests[1]?.freshPrompt?.includes("Look at this too") === true, String(host.adapter.requests[1]?.freshPrompt));
+  }
+
+  @TestMethod
+  public async showsTheAnswerToThePersonsMessagesWordForWordOnceForAllAndRefusesOneWithoutAMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.offerSteer(host, () => Promise.resolve(true));
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const token = SenderEnvironment.read(host.adapter.requests[0]?.environment ?? {}) ?? String.empty;
+    const refusals: (string | undefined)[] = [];
+    const answerAsync = async (text: string): Promise<void> => {
+      const response = await host.dispatcher.dispatch(new Request("r1", MethodName.PersonAnswer, new PersonAnswerParams(token, text).toJson()));
+      refusals.push(response.info?.name);
+    };
+    const steerAsync = async (text: string, sent: string): Promise<void> => {
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Steer));
+      await host.until(`the message ${text}`, async () => await WaitingSendsTests.sentAsync(host, chat.id) === sent);
+    };
+
+    await answerAsync("Too early.");
+    await steerAsync("One", "First,One");
+    await steerAsync("Two", "First,One,Two");
+    await answerAsync("**Both**,\n\n- yes");
+    await answerAsync("Progress.");
+    await steerAsync("Three", "First,One,Two,Three");
+    await answerAsync("Third.");
+    release();
+    await host.engine.waitForIdle();
+    await answerAsync("Too late.");
+
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, undefined, ErrorCode.Conflict, undefined, ErrorCode.Unauthorized]),
+      JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([["Text", "**Both**,\n\n- yes"], ["Text", "Third."]]), JSON.stringify(reply?.details
+      .filter(t => JSON.stringify(t.payload) === JSON.stringify({ [ProtocolResources.answersPersonField]: true })).map(t => [t.kind, t.text])));
+  }
+
+  @TestMethod
+  public async keepsTheCallThatAnswersThePersonAndItsResultOutOfTheReplysSteps(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.holdTurn = async () => {
+      for (const detail of [
+        new TurnDetail(DetailKind.Note, "Answer", { tool: "mcp__teamrun__teamrun_answer_person", toolUseId: "u1", servedTool: Resources.answerPersonTool }, "i1"),
+        new TurnDetail(DetailKind.Note, "Shown to the person.", { toolUseId: "u1", isError: false }, null),
+        new TurnDetail(DetailKind.Note, "Answer again", { status: "completed" }, "i1"),
+        new TurnDetail(DetailKind.Note, "Listed", { tool: "mcp__teamrun__teamrun_list_chats", toolUseId: "u2", servedTool: "teamrun_list_chats" }, "i2"),
+        new TurnDetail(DetailKind.Note, "A note", null, null)])
+        await host.adapter.lastListener?.onDetailAsync(detail);
+    };
+
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual("Listed,A note", reply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join());
   }
 
   @TestMethod

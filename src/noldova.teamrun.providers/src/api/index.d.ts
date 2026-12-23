@@ -9688,6 +9688,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * `true`: its turns take TeamRun's tools.
    */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   /**
    * The `claude` provider, its profile's usual folder, which is also its one person folder, decided from TeamRun's own environment
    * until `refreshDescriptorAsync` decides it from the environment Claude Code is given.
@@ -15620,6 +15622,8 @@ export declare class PiAdapter implements IProviderAdapter {
   public readonly planMode: string | null;
   /** `true`: TeamRun's extension adds TeamRun's MCP server to a turn's Pi through `pi.registerMcpServer`, with the turn's tools token. */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   /** `null`: Pi has no sub-agents of its own. */
   public readonly backgroundSubAgentsNote: InstructionKey | null;
 
@@ -16679,6 +16683,11 @@ export interface IAcpAgent {
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: InstructionKey | null;
   /**
+   * Whether the agent's turns get `teamrun_answer_person`, for one that can run a model whose texts between two steps come as thinking only; absent
+   * for one that can't, or that takes no message into a running turn.
+   */
+  readonly answersPersonByTool?: boolean;
+  /**
    * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
    * turns them off when it delegates nothing, or one without them.
    */
@@ -17697,6 +17706,11 @@ export declare class AcpAdapter implements IProviderAdapter {
   /** The native kind of the card that approves a plan, its `plans` reader's, or `null` when the agent has none. */
   public readonly planExitKind: string | null;
   /**
+   * The agent's own `answersPersonByTool`; `false` when it has none.
+   */
+  public get answersPersonByTool(): boolean;
+
+  /**
    * The agent's own `backgroundSubAgentsNote`, the instruction its teammates' instructions add on background sub-agents past the turn, or `null`
    * when they need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
@@ -18513,6 +18527,8 @@ export declare class FxAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: InstructionKey | null;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;

@@ -12,6 +12,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { type ITurnListener, type McpEndpoint, Resources, TeammateCommand, TurnDetail, TurnOutcome, TurnResult, TurnWake, type TurnTools }
   from "@noldova/teamrun.core";
 import {
+  AbilityCell,
+  AbilitySource,
   type Chat,
   ChatMemberModeParams,
   ChatPlanFirstParams,
@@ -33,7 +35,10 @@ import {
   MessageSendParams,
   MessageStatus,
   ObservedSettings,
+  ProviderAbilities,
+  ProviderAbility,
   ProviderEnabledParams,
+  ProviderKind,
   ReplyPlan,
   RequestedSettings,
   SenderEnvironment,
@@ -284,6 +289,37 @@ export class McpToolCallsTests {
     Assert.areEqual(McpToolCallsTests.unavailable, between);
     Assert.areEqual(McpToolCallsTests.denied, after);
     Assert.isFalse(await host.engine.acceptsSessionTokenAsync(kept));
+  }
+
+  @TestMethod
+  @TestData(true, "ask", "teamrun_delete_chat,teamrun_answer_person")
+  @TestData(true, "plan", "teamrun_answer_person")
+  @TestData(false, "ask", "teamrun_delete_chat")
+  @TestData(false, "plan", "")
+  public async offersTheToolThatAnswersThePersonInEveryModeOnlyWhereTheAdapterNeedsIt(needsIt: boolean, mode: string, expected: string): Promise<void> {
+    const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.holdUntilAbort = true;
+    host.adapter.answersPersonByTool = needsIt;
+    const { id, displayName, abilities } = host.adapter.descriptor;
+    Assert.isNotNull(abilities);
+    host.adapter.descriptor = new ProviderKind(id, displayName, true, false, null, null, false, null, false, null, false, null,
+      new ProviderAbilities({ ...abilities.cells, [ProviderAbility.SteerTurn]: AbilityCell.works(AbilitySource.Outside) }));
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
+    await host.adapter.requested(1);
+    Listed.at(tools.opened, -1).listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } },
+      { name: Resources.answerPersonTool, annotations: { readOnlyHint: true } }];
+
+    const listed = await host.engine.listMcpToolsAsync(new McpToolListParams(McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, 0))));
+    const instructions = Listed.at(host.adapter.requests, 0).instructions ?? String.empty;
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(expected, listed.map(t => String(t["name"])).join(","));
+    Assert.areEqual(`${needsIt}:${!needsIt}`, `${instructions.includes(Resources.steeredToolInstructions)}:${instructions.includes(Resources.steeredInstructions)}`);
   }
 
   @TestMethod

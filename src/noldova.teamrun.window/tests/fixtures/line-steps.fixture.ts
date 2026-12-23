@@ -28,6 +28,10 @@ export class LineSteps {
     return LineSteps.at(details, OtherChatsFeed.at(minute));
   }
 
+  public static after(count: number, minute: number): readonly MessageDetail[] {
+    return LineSteps.timed(LineSteps.ran, minute).map(t => new MessageDetail(t.sequence + count, t.kind, t.text, t.payload, t.createdAt));
+  }
+
   public static async playAsync(feed: OtherChatsFeed, sequence: number, minute: number): Promise<void> {
     const origin = `m${sequence - 1}`;
     const steps = LineSteps.timed(LineSteps.all, minute);

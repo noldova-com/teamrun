@@ -75,6 +75,7 @@ export class PiAdapterTests {
     Assert.areEqual(Resources.piSignInUnavailable, signIn.message);
     Assert.areEqual(JSON.stringify([["ask", false, false], ["read-only", false, true], ["allow-all", true, false]]),
       JSON.stringify(adapter.modes.map(t => [t.id, t.unrestricted, t.readOnly])));
+    Assert.isTrue(adapter.answersPersonByTool);
     Assert.areEqual(JSON.stringify(["ask", "read-only", null, null]), JSON.stringify([adapter.defaultMode, adapter.explorerMode, adapter.planMode,
       adapter.backgroundSubAgentsNote]));
     Assert.areEqual(`${adapter.descriptor.displayName} can't switch on its own MCP servers here: ${Resources.piOwnServersSwitchAbility}.`, adapter.descriptor.ownMcpServersUnavailable);
@@ -1793,11 +1794,12 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async sendsPiThePlanToolRuleInEachPromptWithTheTeammatesInstructions(): Promise<void> {
+  public async sendsPiThePlanToolRuleAndTheSteeredMessageRuleInEachPromptWithTheTeammatesInstructions(): Promise<void> {
     await using host = new PiTestHost();
     const provider = host.createProvider();
     const adapter = host.createAdapter();
-    const instructions = CoreResources.formatTeammateInstructions("Review carefully", null);
+    const instructions = CoreResources.formatTeammateInstructions("Review carefully", null, false, null, null, [], CoreResources.noInstructionEdits,
+      adapter.descriptor.takesSteers);
 
     const first = await adapter.runTurn(host.createRequest("Plan it", provider, null, null, null, null, [], false, instructions), new RecordingTurnListener(),
       new AbortController().signal);
@@ -1806,6 +1808,7 @@ export class PiAdapterTests {
 
     Assert.areEqual("Completed:Completed", [first.outcome, second.outcome].join(":"), first.error ?? second.error ?? "");
     Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.planToolInstructions))).join(":"));
+    Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.steeredInstructions))).join(":"));
   }
 
   private static stopAndFailAsync(controller: AbortController): Promise<void> {

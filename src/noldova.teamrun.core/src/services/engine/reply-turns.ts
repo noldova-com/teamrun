@@ -313,7 +313,7 @@ export class ReplyTurns {
     extras: readonly string[], edits: ReadonlyMap<string, string>): string {
     return Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, withTools,
       Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
-      scratch, extras, edits);
+      scratch, extras, edits, adapter.descriptor.takesSteers, withTools && adapter.answersPersonByTool === true);
   }
 
   public async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {

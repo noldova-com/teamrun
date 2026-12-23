@@ -139,6 +139,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.plans?.nativeKind ?? null;
   }
 
+  public get answersPersonByTool(): boolean {
+    return this.agent.answersPersonByTool === true;
+  }
+
   public get backgroundSubAgentsNote(): InstructionKey | null {
     return this.agent.backgroundSubAgentsNote;
   }

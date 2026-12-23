@@ -11,7 +11,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ChatPlanFirstParams, ChatSearchParams, EventName, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
-  RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
+  PersonAnswerParams, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -35,11 +35,14 @@ export class UrgentSendsTests {
     const sent = await chat.sendUrgentAsync("u", [chat.ada], true);
     await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
     const reader = await chat.replyToAsync("a");
+    const answered = await Promise.allSettled(host.adapter.requests.map(t =>
+      host.engine.answerPersonAsync(new PersonAnswerParams(SenderEnvironment.read(t.environment) ?? "none", "Not for the person."))));
     const unread = await chat.replyToAsync("u");
     const message = (await chat.messagesAsync()).find(t => t.id === sent.sent.id);
     release();
     await chat.endsAsync(1);
 
+    Assert.isTrue(answered.every(t => t.status === "rejected"));
     Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
     Assert.areEqual(1, steers.length);
     Assert.isTrue(steers[0]?.text.startsWith("From @") === true || steers[0]?.text.startsWith("From the default teammate") === true, String(steers[0]?.text));

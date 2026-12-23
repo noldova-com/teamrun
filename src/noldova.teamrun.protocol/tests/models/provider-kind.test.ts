@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   AbilityCell, AbilityPlatform, AbilitySource, ApiKeyVendor, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile
 } from "@noldova/teamrun.protocol";
@@ -254,6 +254,22 @@ export class ProviderKindTests {
     Assert.areEqual("false:false:Grok can't switch on its own MCP servers here: it always reads them.", [read.supportsResume, read.supportsFork, read.ownMcpServersUnavailable].join(":"));
     Assert.areEqual("ACP names no fork.|null|null", [kindOf(refused).reasonAgainst(ProviderAbility.Fork), kindOf(offered).reasonAgainst(ProviderAbility.Resume),
       new ProviderKind("pi", "Pi", true).reasonAgainst(ProviderAbility.Fork)].map(t => t ?? "null").join("|"));
+  }
+
+  @TestMethod
+  @TestData("works", true)
+  @TestData("notChecked", true)
+  @TestData("notBuilt", false)
+  @TestData("cannot", false)
+  public takesAMessageIntoARunningTurnUnlessItsAbilitySaysItCant(answer: string, takes: boolean): void {
+    const works = AbilityCell.works(AbilitySource.Acp);
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works])) as Record<ProviderAbility, AbilityCell>;
+    const cell = answer === "works" ? works : answer === "notChecked" ? AbilityCell.notChecked("Never seen.")
+      : answer === "notBuilt" ? AbilityCell.notBuilt("Not yet.") : AbilityCell.cannot("No way in.");
+    const abilities = new ProviderAbilities({ ...cells, [ProviderAbility.SteerTurn]: cell });
+
+    Assert.areEqual(takes, new ProviderKind("grok", "Grok", true, false, null, null, false, null, false, null, false, null, abilities).takesSteers);
+    Assert.isFalse(new ProviderKind("codex", "Codex", true).takesSteers);
   }
 
   @TestMethod

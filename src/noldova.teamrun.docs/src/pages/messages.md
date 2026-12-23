@@ -304,6 +304,7 @@ Its arrow opens **Other ways to send**, which lists each way with its key.
 **Stop** stops the reply without sending what you wrote.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
+The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
 Claude Code takes one while it uses a tool.
 A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
 While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
@@ -553,6 +554,7 @@ While its replies' background work runs, the row keeps **Working for** whole bes
 These stay in view, whatever comes after them:
 
 - the last text of every finished reply, and the answer to your own message;
+- the first text a teammate writes after a message you sent into its running reply, and the answer it gives you, which stay under that message;
 - a question or a permission, an error, a plan, a page, an image, an attachment, and a message to another chat that wasn't sent;
 - a reply that still works, with its live step, which gives way to that reply's answer once it ends.
 

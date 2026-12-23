@@ -1427,6 +1427,11 @@ export declare enum MethodName {
    */
   PersonFlagList = "PersonFlagList",
   /**
+   * Shows the person the running turn's answer to the messages they sent into its reply, word for word, as a text of that reply. Parameters:
+   * `PersonAnswerParams`. Result: `null`; an ended turn is `Unauthorized`, and `Conflict` when no such message waits for its answer.
+   */
+  PersonAnswer = "PersonAnswer",
+  /**
    * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
    * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
    * ended turn is `Unauthorized`, and a sixth open flag of one teammate is `Conflict`.
@@ -2334,6 +2339,10 @@ export declare class Resources {
    * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
    */
   public static readonly steeredIntoField: string;
+  /**
+   * The payload field of a reply's text that `PersonAnswer` added, `true`: the answer to a message the person sent into it: `answersPerson`.
+   */
+  public static readonly answersPersonField: string;
   /**
    * The payload field of the note on a waiting reply that never ran, because a running reply read its message, that names that reply: `readBy`.
    */
@@ -8030,6 +8039,12 @@ export declare class ProviderKind {
   public get supportsFork(): boolean;
 
   /**
+   * `true` when a message can go into a running turn of the kind: from the SteerTurn cell when it has `abilities`, one not checked yet
+   * included; `false` without them.
+   */
+  public get takesSteers(): boolean;
+
+  /**
    * Why the kind's own MCP servers can't be switched on, which the Providers panel shows beside the switch; `null` when they can:
    * when the kind has `abilities`, the OwnServersSwitch cell's `reasonAgainst` in `Resources.formatAbilityRefused`'s sentence;
    * without them, `ownMcpServersUnavailable` in the JSON, or `null`.
@@ -8169,6 +8184,10 @@ export declare class ProviderApiKeySetParams {
 export declare enum InstructionKey {
   /** The plan tool note, every turn. */
   Plan = "Plan",
+  /** How to answer a message the person sends into a running reply, every turn of a provider that takes one. */
+  Steered = "Steered",
+  /** How to answer such a message with `teamrun_answer_person`, in place of `Steered`, every turn of a provider whose texts between steps can stay in the thinking. */
+  SteeredTool = "SteeredTool",
   /** The scratch folder note. */
   Scratch = "Scratch",
   /** The note naming a chat's folders beside its working folder. */
@@ -19139,6 +19158,48 @@ export declare class PersonFlagList {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `PersonAnswer`: a running turn's answer to the messages the person sent into its reply.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PersonAnswerParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * The answer as the person reads it, in Markdown.
+   */
+  public readonly text: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @param text The answer as the person reads it, in Markdown.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(senderToken: string, text: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PersonAnswerParams;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
    */
   public toJson(): JsonObject;
 }

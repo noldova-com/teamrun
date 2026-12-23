@@ -803,6 +803,7 @@ span.sender-place {
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
   --nol-message-text-gap: var(--nol-teamrun-text-gap);
   --nol-message-sender-gap: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-3));
+  --nol-teamrun-name-row-end: calc(var(--nol-space-3) + var(--nol-space-half) + (var(--nol-avatar) - 0.727 * var(--nol-text-message)) / 2 - var(--nol-message-text-gap));
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
@@ -929,9 +930,47 @@ span.sender-place {
   padding-bottom: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 1cap);
 }
 
+:host(.nol-teamrun-column.before-box:not(.from-person):not(.is-followed, .in-work-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty))) {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+:host(.nol-teamrun-column.before-box:not(.from-person):not(.is-followed, .in-work-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty))) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+  height: 0;
+  margin-block: var(--nol-teamrun-name-row-end) 0;
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble .nol-message-footer {
   margin-top: 0;
   margin-bottom: calc((var(--nol-space-2) + var(--nol-space-half)) * -1);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)) + .nol-message-part:has(> .steered-message) {
+  margin-block-start: calc(var(--nol-space-2) + var(--nol-space-half) + 0.727 * var(--nol-text-label) / 2);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part-line:not(:empty) + .nol-message-part:has(> .steered-message) {
+  margin-block-start: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * var(--nol-text-label));
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-content > .nol-message-part-line:not(:empty, .nol-message-part:not(:empty) ~ *) + .nol-message-part:has(> .steered-message) {
+  margin-block-start: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * var(--nol-text-message));
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part:has(> :is(.reply-plan, .reply-files, .link-card, .reply-image)) + .nol-message-part:has(> .steered-message) {
+  margin-block-start: calc(var(--nol-message-text-gap) + 0.727 * var(--nol-text-label) - var(--nol-teamrun-part-gap) + var(--nol-space-2));
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-content > .nol-message-part:has(> .steered-message):not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: var(--nol-teamrun-name-row-end);
+}
+
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part:has(> .steered-message):not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: calc(var(--nol-space-2) + var(--nol-space-half) + 0.727 * var(--nol-text-label) / 2 - var(--nol-message-text-gap));
+}
+
+:host(.nol-teamrun-column.follows-text.after-work) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part:has(> .steered-message):not(.nol-message-part:not(:empty) ~ *) {
+  margin-block-start: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * var(--nol-text-label) - var(--nol-message-text-gap) + (var(--nol-line-label) - 1cap) / 2);
 }
 
 :host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-bubble .nol-message-footer {
@@ -1154,6 +1193,10 @@ span.sender-place {
   :host > nol-message.nol-message-flashing.nol-message-bubble ::ng-deep > .nol-message-main > .nol-message-content::after {
     content: none;
   }
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-run-content > nol-markdown-view + nol-markdown-view {
+  margin-block-start: calc(var(--nol-teamrun-text-gap) - var(--nol-space-2));
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view {

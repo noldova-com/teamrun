@@ -1837,10 +1837,10 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
-  public async sendsGrokThePlanToolRuleWithTheTeammatesInstructions(): Promise<void> {
+  public async sendsGrokThePlanToolRuleAndTheSteeredMessageRuleWithTheTeammatesInstructions(): Promise<void> {
     await using host = new GrokTestHost();
 
-    await PlanToolRule.expectSentAsync(host.createAdapter(), host.request("role-payload"));
+    await PlanToolRule.expectSentAsync(host.createAdapter(), host.request("role-payload"), true);
   }
 
   private static async checkAbilityRowAsync(abilities: readonly ProviderAbility[]): Promise<void> {

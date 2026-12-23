@@ -68,6 +68,7 @@ export class FxAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: InstructionKey | null = null;
+  public readonly answersPersonByTool: boolean = true;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
   public readonly usage: IAcpUsageReader = new FxUsageReader();
