@@ -19,12 +19,14 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { FileMenuComponent } from "../file-menu/file-menu.component";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { OutputStartDirective } from "../output-start.directive";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
+import { SecondClick } from "../../models/second-click";
 import type { WakeChat } from "../../models/wake-chat";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -38,7 +40,7 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
+  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
@@ -172,8 +174,13 @@ export class WakeLineComponent {
     return Resources.formatWakeChatNote(lost.count, lost.end === ProtocolResources.wakeChatDeletedEnd);
   }
 
-  protected open(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+  protected open(chat: Chat, preview: boolean = true): void {
+    ConversationActions.open(this.context, this.store, chat, preview);
+  }
+
+  protected openListed(chat: Chat): void {
+    SecondClick.watch(document, () => this.open(chat, false));
+    this.open(chat);
   }
 
   protected viewsOf(call: ToolCall): ToolCallViews {
