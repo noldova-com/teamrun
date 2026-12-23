@@ -1023,6 +1023,30 @@ describe("BackgroundTasksViewComponent", () => {
     expect(document.activeElement).toBe(rowToggle("old 10"));
   });
 
+  for (const count of [100, 95])
+    it(`shows ten more with one click after a read of the list that failed, with ${count % 10} of its ${count} rows left`, async () => {
+      tasks = finishedJobs(count);
+      const older = finishedJobs(20, "old", -200);
+      const shownRows = count - count % 10;
+      let first: () => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks, true, count + older.length);
+      const answer = first;
+      await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? first() : SampleData.tasks(older, false, count + older.length));
+      await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+      while (titles(finished()).length < shownRows) {
+        moreButton().click();
+        await settle();
+      }
+      first = () => Promise.reject(new Error("The runtime is busy."));
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(texts(".tasks-error")).toEqual(["The runtime is busy."]));
+      first = answer;
+
+      moreButton().click();
+      await Wait.until(() => expect(titles(finished())).toHaveLength(shownRows + 10));
+
+      expect([titles(finished()).at(-1), texts(".tasks-error"), context.count(MethodName.BackgroundTaskList)]).toEqual([`old ${shownRows + 9 - count}`, [], 4]);
+    });
+
   it("gives the focus to the first older task though a newer one ended while its page loaded, and leaves a focus the person moved", async () => {
     tasks = finishedJobs(10);
     const pages = new HeldAnswers();

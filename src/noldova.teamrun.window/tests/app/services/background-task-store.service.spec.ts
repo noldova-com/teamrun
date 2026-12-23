@@ -36,6 +36,13 @@ describe("BackgroundTaskStoreService", () => {
   const later = new BackgroundTask("t4", "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null);
   let context: FakeWindowPartContext;
   let tasks: BackgroundTaskStoreService;
+  const answerFrom = (lists: HeldAnswers): FakeWindowPartContext => context.answer(MethodName.BackgroundTaskList, t =>
+    BackgroundTaskListParams.fromJson(t).chatId === "c1" ? lists.next() : SampleData.tasks([running]));
+  const passEarlierAnswersAsync = async (): Promise<void> => {
+    const chatId = `after-${context.requests.length}`;
+    tasks.watch(chatId);
+    await Wait.until(() => expect(tasks.tasksOf(chatId)).toHaveLength(1));
+  };
 
   beforeEach(() => {
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId)
@@ -426,9 +433,9 @@ describe("BackgroundTaskStoreService", () => {
     const first = SampleData.tasks(missed.slice(0, -1), true, missed.length + 1);
     const second = SampleData.tasks([...missed.slice(-1), ended("h0")], false, missed.length + 1);
     const lists = new HeldAnswers();
-    const asked = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(count));
+    const asked = (count: number): Promise<void> => Wait.until(() => expect(lists.count).toBe(count));
     const ids = (): readonly string[] => tasks.tasksOf("c1").map(t => t.id);
-    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    answerFrom(lists);
     tasks.watch("c1");
     lists.resolve(0, SampleData.tasks([ended("h0")], false, 1));
     await Wait.until(() => expect(ids()).toEqual(["h0"]));
@@ -448,6 +455,7 @@ describe("BackgroundTaskStoreService", () => {
     lists.resolve(5, first);
     await asked(7);
     lists.resolve(4, second);
+    await passEarlierAnswersAsync();
     const superseded = ids();
     lists.resolve(6, second);
     await Wait.until(() => expect(ids()).toHaveLength(missed.length + 1));
@@ -456,12 +464,12 @@ describe("BackgroundTaskStoreService", () => {
       .toEqual([["h0"], [["h0"], false], ["n0", "h0"], [...missed.map(t => t.id), "h0"], 0, null]);
   });
 
-  it("reads a chat again when a clear comes while a list or its next page is read, and takes neither its answer nor its failure", async () => {
+  it("reads a chat again when a clear comes while a list or its next page is read, and takes neither its answer nor its failure, before the new list and after it", async () => {
     const lists = new HeldAnswers();
     const cleared = new BackgroundTasksClearedPayload("c1", at, 3).toJson();
-    const asked = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(count));
+    const asked = (count: number): Promise<void> => Wait.until(() => expect(lists.count).toBe(count));
     const shown = (): readonly [readonly string[], number, string | null] => [tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1"), tasks.loadErrorOf("c1")];
-    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    answerFrom(lists);
     tasks.watch("c1");
     context.emit(EventName.BackgroundTasksCleared, cleared);
     await asked(2);
@@ -475,6 +483,8 @@ describe("BackgroundTaskStoreService", () => {
     context.emit(EventName.BackgroundTasksCleared, cleared);
     await asked(5);
     lists.resolve(3, SampleData.tasks([done], false, 3));
+    await passEarlierAnswersAsync();
+    const answered = shown();
     lists.resolve(4, SampleData.tasks([running, agent], false, 0));
     await Wait.until(() => expect(shown()).toEqual([["t2", "t3"], 0, null]));
 
@@ -485,10 +495,19 @@ describe("BackgroundTaskStoreService", () => {
     context.emit(EventName.BackgroundTasksCleared, cleared);
     await asked(8);
     lists.reject(6, new Error("No page"));
+    await passEarlierAnswersAsync();
+    const refused = shown();
     lists.resolve(7, SampleData.tasks([running], false, 0));
     await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2"]));
 
-    expect(shown()).toEqual([["t2"], 0, null]);
+    context.emit(EventName.StateInvalidated, null);
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(9, SampleData.tasks([agent], false, 0));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t3"]));
+    lists.reject(8, new Error("No list"));
+    await passEarlierAnswersAsync();
+
+    expect([answered, refused, shown()]).toEqual([[["t2"], 0, null], [["t2", "t3"], 0, null], [["t3"], 0, null]]);
   });
 
   it("carries output and an older page that came between a refresh's pages into its list, and drops a failed page once it's there", async () => {

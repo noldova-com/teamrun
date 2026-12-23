@@ -204,7 +204,11 @@ export class BackgroundTasksViewComponent {
     const last = shown.map(t => t.id).at(-1);
     const visit = this.visit;
     const focused = this.host.ownerDocument.activeElement;
-    if (this.tasks.isPageFailed(conversationId) || this.finished().length - shown.length < Resources.finishedTasksShown)
+    const readsAgain = this.tasks.isReadFailed(conversationId);
+    const isShort = (): boolean => this.finished().length - this.finished().findIndex(t => t.id === last) <= Resources.finishedTasksShown;
+    if (this.tasks.isPageFailed(conversationId) || isShort())
+      await this.tasks.loadMore(conversationId);
+    if (readsAgain && visit === this.visit && Object.isNull(this.loadError()) && isShort())
       await this.tasks.loadMore(conversationId);
     const finished = this.finished();
     const at = finished.findIndex(t => t.id === last) + 1;
