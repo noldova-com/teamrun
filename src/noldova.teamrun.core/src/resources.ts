@@ -2207,10 +2207,10 @@ export class Resources {
   public static readonly gitIgnoredNone: string = "Git listed no ignored path: the folder is in no repository, or Git couldn't run or ran out of time.";
   public static readonly nullSeparator: string = "\0";
   public static readonly dataEvent: string = "data";
+  public static readonly programOutputPasses: number = 16;
   public static readonly errorEvent: string = "error";
   public static readonly messageEvent: string = "message";
   public static readonly exitEvent: string = "exit";
-  public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
   public static readonly wakeCheckpointNote: string = "This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.";
@@ -2903,6 +2903,11 @@ export class Resources {
 
   public static formatCheckpointNotTaken(replyId: string, failureKind: string): string {
     return `The checkpoints module took no checkpoint before the reply ending in "${replyId.slice(-Resources.loggedIdLength)}": ${failureKind}.`;
+  }
+
+  public static formatChangesFound(replyId: string, files: number, isWatched: boolean): string {
+    return `The checkpoints module found ${files} changed ${files === 1 ? "file" : "files"} for the reply ending in "${replyId.slice(-Resources.loggedIdLength)}", `
+      + `${isWatched ? "from Git's watch of the folder" : "by reading the whole folder"}.`;
   }
 
   public static formatChangesNotCompared(replyId: string, failureKind: string): string {
@@ -4022,6 +4027,10 @@ export class Resources {
 
   public static formatFolderNotAdded(path: string): string {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
+  }
+
+  public static formatFolderNotDetached(named: string, attached: string): string {
+    return `This chat no longer works in the folder "${named}" but in "${attached}", so no folder was detached.`;
   }
 
   public static formatFolderNotAbsolute(path: string): string {

@@ -188,7 +188,7 @@
     "start": "noldova-desktop-build start"
   },
   "dependencies": {
-    "@noldova/browser": "0.0.15",
+    "@noldova/browser": "0.0.16",
     "@noldova/checkpoints": "0.0.21",
     "@noldova/computer-use": "0.0.7",
     "@noldova/context.collections": "0.0.20",
@@ -200,10 +200,10 @@
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@noldova/desktop.cli": "0.0.67",
-    "@noldova/desktop.electron": "0.0.67",
-    "@noldova/desktop.protocol": "0.0.67",
-    "@noldova/desktop.runtime": "0.0.67",
+    "@noldova/desktop.cli": "0.0.68",
+    "@noldova/desktop.electron": "0.0.68",
+    "@noldova/desktop.protocol": "0.0.68",
+    "@noldova/desktop.runtime": "0.0.68",
     "@noldova/git": "0.0.62",
     "@noldova/git.azure-devops": "0.0.62",
     "@noldova/git.github": "0.0.62",
@@ -212,7 +212,7 @@
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
-    "@noldova/desktop.build": "0.0.67",
+    "@noldova/desktop.build": "0.0.68",
     "electron": "44.13.3"
   },
   "overrides": {

@@ -8,6 +8,7 @@
 
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
+import type { Readable } from "node:stream";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
@@ -2176,18 +2177,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
    * next turn, and its replies keep no checkpoint, as with an attach; a chat with none attached comes back as it is.
    * Like an attach, it waits for a rewind of the chat's folders to end and holds them until the chat is updated, and other chats' turns
-   * there don't refuse it.
-   * @param params The chat id.
+   * there don't refuse it. A folder attached since, which the parameters don't name, stays.
+   * @param params The chat id and the attached folder to detach.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
    * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
    *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
    *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
    *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
-   * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` when another folder is attached than
+   * the named one, while a reply runs in the chat, while a rewind of one of its folders is held only for its late restore, or as
+   * `guardAsync` refuses.
    */
-  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -7496,17 +7498,17 @@ export declare class Resources {
    */
   public static readonly dataEvent: string;
   /**
+   * How many passes of the event loop `ProgramOutput` reads for at most: 16 reads of 64 KB are 1 MB, more than a pipe holds on any system.
+   */
+  public static readonly programOutputPasses: number;
+  /**
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
   /** The event a worker thread and its port emit for each message. */
   public static readonly messageEvent: string;
-  /** The event a worker thread emits once it has ended. */
+  /** The event a worker thread or a process emits once it has ended. */
   public static readonly exitEvent: string;
-  /**
-   * The event a process emits once it has ended and its streams have closed.
-   */
-  public static readonly closeEvent: string;
   /**
    * The most cells, the changed lines of the old text times those of the new, a command write's diff compares line by line; past them,
    * texts of as many lines are compared line against line, and others keep one hunk from the first change to the last.
@@ -9321,6 +9323,11 @@ export declare class Resources {
   public static formatFolderNotAdded(path: string): string;
 
   /**
+   * Composes the refusal of a detach that names another folder than the one the chat has attached by then.
+   */
+  public static formatFolderNotDetached(named: string, attached: string): string;
+
+  /**
    * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
    */
   public static formatFolderNotReleased(folderId: string, reason: string): string;
@@ -9476,6 +9483,12 @@ export declare class Resources {
    * @returns `checkpointTooLargeNote` for a folder too large, else the note with the reason in plain words.
    */
   public static formatCheckpointNotTakenNote(reason: string): string;
+
+  /**
+   * Composes the log message for a reply whose folder the checkpoints module found changed: how many files, before TeamRun leaves out any,
+   * and whether they came from Git's watch of the folder or from reading all of it. It names no file.
+   */
+  public static formatChangesFound(replyId: string, files: number, isWatched: boolean): string;
 
   /**
    * Composes the log message for a reply whose changes the checkpoints module couldn't compare.
@@ -13340,7 +13353,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  public detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -15092,14 +15105,26 @@ export declare class ReplyEvidence {
    * Whether the paths Git ignores were checked, so none of them is among the changes; when not, ignored files may be listed.
    */
   public readonly isIgnoreChecked: boolean;
+  /**
+   * How many changed files were found, before the ones the provider reported, Git ignores or a bound cuts were left out; 0 when the module
+   * couldn't compare.
+   */
+  public readonly foundFiles: number;
+  /**
+   * Whether the module took the changed files from Git's watch of the folder rather than from reading all of it.
+   */
+  public readonly isWatched: boolean;
 
   /**
    * Evidence the module compared.
    * @param changes The changes kept.
    * @param isComplete Whether nothing was left out.
    * @param isIgnoreChecked Whether the paths Git ignores were checked.
+   * @param foundFiles How many changed files were found before any was left out.
+   * @param isWatched Whether they came from Git's watch of the folder.
    */
-  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean): ReplyEvidence;
+  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean, foundFiles: number,
+    isWatched: boolean): ReplyEvidence;
 
   /**
    * Evidence the module couldn't compare.
@@ -15466,6 +15491,22 @@ export declare class ReplyCheckpoints {
    * @throws {Error} When the module refuses the release, or the signal aborts it.
    */
   public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
+}
+
+/**
+ * Reads the end of an ended program's output without waiting for the output to close, which a program it left behind can keep open.
+ */
+export declare class ProgramOutput {
+  /**
+   * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
+   * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
+   * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since.
+   * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
+   * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
+   * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.
+   */
+  public static readRestAsync(stream: Readable): Promise<void>;
 }
 
 /**

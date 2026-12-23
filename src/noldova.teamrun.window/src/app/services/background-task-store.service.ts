@@ -107,6 +107,10 @@ export class BackgroundTaskStoreService {
     return this.pagesFailed.has(conversationId);
   }
 
+  public isReadFailed(conversationId: string): boolean {
+    return this.bases.has(conversationId) && this.loadErrorsSignal().has(conversationId);
+  }
+
   public tasksOf(conversationId: string): readonly BackgroundTask[] {
     return this.tasksSignal().get(conversationId) ?? [];
   }
@@ -222,7 +226,7 @@ export class BackgroundTaskStoreService {
   }
 
   public async loadMore(conversationId: string): Promise<void> {
-    if (this.bases.has(conversationId) && this.loadErrorsSignal().has(conversationId))
+    if (this.isReadFailed(conversationId))
       return this.load(conversationId);
     const after = this.nexts.get(conversationId);
     const ticket = this.loads.get(conversationId);

@@ -539,7 +539,7 @@ describe("ConversationComponent", () => {
     await settle();
     await store().attachFolder("c1", "/home/ada/notes/");
     await settle();
-    await store().detachFolder("c1");
+    await store().detachFolder("c1", "/home/ada/notes/");
     await settle();
     await store().renameConversation("c1", "Renamed");
     await settle();

@@ -719,14 +719,21 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly replaceFolderIcon: IconName = "sync_alt";
+  public static readonly showFolderIcon: IconName = "open_in_new";
+  public static readonly folderContentsIcon: IconName = "format_list_bulleted";
   public static readonly addFolderLabel: string = "Add a folder…";
-  public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly mainFolderNote: string = "Main";
   public static readonly ownFolderLabel: string = "TeamRun's own folder for this chat";
-  public static readonly extraFoldersLabel: string = "Extra folders";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
+  public static readonly menuItemPathSelector: string = ".nol-menu-item-description";
+  public static readonly detachFolderTitle: string = "Detach the folder from this chat?";
+  public static readonly detachFolderConfirmLabel: string = "Detach";
+  public static readonly removeFolderTitle: string = "Remove the folder from this chat?";
+  public static readonly removeFolderConfirmLabel: string = "Remove";
   public static readonly forgetTitle: string = "Forget project";
   public static readonly forgetConfirmLabel: string = "Forget";
   public static readonly rewindLabel: string = "Rewind to here";
@@ -1784,6 +1791,7 @@ export class Resources {
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-quiet-header";
+  public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
@@ -3981,6 +3989,14 @@ export class Resources {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
   }
 
+  public static formatDetachFolderText(attached: string): string {
+    return `From the next turn, this chat's teammates work in the chat's default folder instead of "${attached}". Nothing in "${attached}" is deleted.`;
+  }
+
+  public static formatRemoveFolderText(folder: string): string {
+    return `From the next turn, "${folder}" is no longer one of the folders this chat's teammates work in. Nothing in it is deleted.`;
+  }
+
   public static formatExtraFoldersLabel(count: number, missing: number): string {
     const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
     return missing === 0 ? folders : `${folders}, ${missing} missing`;
@@ -3998,8 +4014,15 @@ export class Resources {
     return missing ? `${folder} (missing)` : folder;
   }
 
+  public static formatHomePath(path: string, home: string | null): string {
+    if (Object.isNull(home) || !path.startsWith(home))
+      return path;
+    const rest = path.slice(home.length);
+    return rest.length === 0 || Resources.folderSeparator.test(rest.charAt(0)) ? `${ProtocolResources.mentionTilde}${rest}` : path;
+  }
+
   public static formatRemoveFolderLabel(folder: string): string {
-    return `Remove ${folder} from chat`;
+    return `Remove ${folder}`;
   }
 
   public static formatExtraFoldersRefused(provider: string, reason: string): string {

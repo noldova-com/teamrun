@@ -10,12 +10,13 @@ import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { DataDirectory, OwnershipLock, ProcessSupervisor, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
+import { ProcessSupervisor } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type IProcessStarter, type ProcessCommand, StartedProcess } from "@noldova/teamrun.providers";
 import { RuntimeCommandStarter, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
+import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -60,11 +61,9 @@ export class RuntimeCommandStarterTests {
   @TestMethod
   public async runsACommandWithItsQuotesAndOperatorsAsWrittenThroughDesktopCore(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
     const context = new RecordingPartContext(directory.path, database, directory.path);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     const output: string[] = [];
@@ -86,11 +85,9 @@ export class RuntimeCommandStarterTests {
   @TestMethod
   public async runsEveryLineOfATwoLineCommandOutsideWindowsAndRefusesItOnWindowsWhereCmdRunsOnlyTheFirst(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
     const context = new RecordingPartContext(directory.path, database, directory.path);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     const output: string[] = [];
@@ -113,11 +110,9 @@ export class RuntimeCommandStarterTests {
   @TestMethod
   public async startsNoCommandThroughDesktopCoreInAFolderThatNoLongerResolvesToItself(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
     const context = new RecordingPartContext(directory.path, database, directory.path);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
     const root = realpathSync.native(directory.path);

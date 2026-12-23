@@ -1327,7 +1327,8 @@ export class FakeAcpAgent {
           + "process.stdout.write(\"x\".repeat(65536) + \"finished\\n\", () => process.exit(code)); } catch {} }, 20);",
         fork: "const child = require(\"node:child_process\").spawn(process.execPath, [\"-e\", \"setInterval(() => undefined, 1000)\"], "
           + "{ stdio: \"inherit\", detached: process.platform === \"win32\", windowsHide: true }); "
-          + "process.stdout.write(\"ready child \" + child.pid + \" root \" + process.pid + \"\\n\", () => process.exit(0));" };
+          + "process.stdout.write(\"ready child \" + child.pid + \" root \" + process.pid + \"\\n\"); "
+          + "setInterval(() => require(\"node:fs\").existsSync(\"finish.txt\") && process.exit(0), 20);" };
       const script = scripts[kind] ?? "console.log(\"ready\"); setInterval(() => undefined, 1000);";
       const params: JsonObject = kind === "missing" ? { sessionId: this.sessionId, command: "teamrun-missing-command" }
         : kind === "nulls" ? { sessionId: this.sessionId, command: process.execPath, args: null, env: null, cwd: null, outputByteLimit: null }
