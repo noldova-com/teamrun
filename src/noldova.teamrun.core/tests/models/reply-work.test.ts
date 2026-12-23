@@ -126,6 +126,7 @@ export class ReplyWorkTests {
       item.run.close();
 
     Assert.areEqual("h|s|o", [again.handOffs, again.standsFor, again.sentBy].map(t => t.map(u => u.id).join()).join("|"));
+    Assert.areEqual("|s,h,m|o", [next.handOffs, next.standsFor, next.sentBy].map(t => t.map(u => u.id).join()).join("|"));
     Assert.areEqual("chain,2,5,7,Pending", [again.chain, again.hop, again.turns, again.place, again.message.status].join());
     Assert.areEqual("false,true", [work, again].map(t => t.keepsPlace).join());
     Assert.areEqual("true,true,true", [again, next, sent].map(t => t.hasUnknownSender).join());
