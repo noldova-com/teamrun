@@ -79,6 +79,7 @@
   position: absolute;
   inset-block-start: 100%;
   inset-inline: 0;
+  height: 0;
   overflow: hidden;
   visibility: hidden;
 }
