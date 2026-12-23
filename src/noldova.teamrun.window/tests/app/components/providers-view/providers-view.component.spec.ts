@@ -1926,6 +1926,25 @@ describe("ProvidersViewComponent", () => {
     expect(context.count(MethodName.ProviderCheck)).toBe(0);
   });
 
+  it("says an added provider isn't signed in once its terminal sign-in is cancelled, and signs in the same way from its Sign in", async () => {
+    await withTerminalKinds();
+    expect(await store.addProvider("claude", "Studio", null, () => undefined, false)).toBe(true);
+    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+    await settle();
+    context.answer(MethodName.ProviderCheck, () => store.providers().filter(t => t.label === "Studio")
+      .map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson()).at(0) ?? null);
+
+    await cancelSignIn(row("Studio"));
+    await Wait.until(() => expect(statusOf("Studio")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]));
+    await settle();
+    await startSignIn(row("Studio"));
+    await Wait.until(() => expect(terminals.launches).toHaveLength(2));
+
+    const [first, second] = terminals.launches.map(t => t.request);
+    expect(context.count(MethodName.ProviderCheck)).toBe(1);
+    expect([second?.folder, second?.title, second?.opensTab]).toEqual([first?.folder, first?.title, first?.opensTab]);
+  });
+
   it("adds Claude Code in a new folder and opens its sign-in terminal there, in a Terminals tab unless the form shows it", async () => {
     await withTerminalKinds();
 
