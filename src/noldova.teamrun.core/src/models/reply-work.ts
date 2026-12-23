@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { Message, Provenance, Provider } from "@noldova/teamrun.protocol";
 import { ActiveRun } from "./active-run.js";
+import type { MovedMessages } from "./moved-messages.js";
 import { ReplyProvenance } from "./reply-provenance.js";
 import type { WakeTurn } from "./wake-turn.js";
 
@@ -26,9 +27,9 @@ export class ReplyWork {
   private chosen: Provider | null;
   private current: Message;
   private order: number;
+  private asked: Message;
 
   public readonly instructions: string | null;
-  public readonly trigger: Message;
   public readonly run: ActiveRun;
   public readonly wake: WakeTurn | null;
   public readonly chain: string;
@@ -39,7 +40,7 @@ export class ReplyWork {
     this.current = message;
     this.chosen = provider;
     this.instructions = instructions;
-    this.trigger = trigger;
+    this.asked = trigger;
     this.depth = hop;
     this.count = turns;
     this.order = message.sequence;
@@ -56,6 +57,10 @@ export class ReplyWork {
 
   public get message(): Message {
     return this.current;
+  }
+
+  public get trigger(): Message {
+    return this.asked;
   }
 
   public get provider(): Provider | null {
@@ -142,6 +147,14 @@ export class ReplyWork {
 
   public moveToPlace(place: number): void {
     this.order = place;
+  }
+
+  public renumber(moved: MovedMessages): void {
+    if (moved.chatId !== this.current.chatId)
+      return;
+    this.current = moved.placed(this.current);
+    this.asked = moved.placed(this.asked);
+    this.order = moved.placeOf(this.order);
   }
 
   public start(): void {

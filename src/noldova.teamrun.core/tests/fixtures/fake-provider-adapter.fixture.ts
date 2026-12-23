@@ -98,6 +98,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public leavesPlanMode: boolean = true;
   public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
+  public observesRequested: boolean = false;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
@@ -267,7 +268,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const sessionId = Object.isNull(resume) ? `session-${this.requests.length}`
       : Object.isNull(request.resumeAt) ? resume : `fork-of-${resume}-at-${request.resumeAt}`;
     const turnId = this.reportsTurnIds ? `turn-${this.requests.length}` : null;
-    const observed = new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
+    const observed = this.observesRequested
+      ? new ObservedSettings(this.descriptor.id, request.requested.model, request.requested.effort, "1.0.0", false, request.requested.speed)
+      : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
     await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);

@@ -9,6 +9,7 @@
 import type {
   ApiKeySource,
   EffortLevel,
+  PermissionMode,
   SDKAPIRetryMessage,
   SDKAssistantMessage,
   SDKAssistantMessageError,
@@ -214,6 +215,10 @@ export class SdkMessages {
 
   public static status(sessionId: string, status: SDKStatusMessage["status"] = "compacting"): SDKStatusMessage {
     return { type: "system", subtype: "status", status, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
+  }
+
+  public static modeStatus(sessionId: string, permissionMode: PermissionMode): SDKStatusMessage {
+    return { ...SdkMessages.status(sessionId, null), permissionMode };
   }
 
   public static compactBoundary(sessionId: string, uuid: Uuid): SDKCompactBoundaryMessage {

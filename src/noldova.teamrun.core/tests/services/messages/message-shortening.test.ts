@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
+
+import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, type IMessagePreparer, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
+import { DiskRoom, type IMessagePreparer, MessageMove, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
 import { ControlledPreparer } from "../../fixtures/controlled-preparer.fixture.js";
+import { DamagedPages } from "../../fixtures/damaged-pages.fixture.js";
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
 import { MessageChangeHost } from "../../fixtures/message-change-host.fixture.js";
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
@@ -78,6 +82,41 @@ export class MessageShorteningTests {
   }
 
   @TestMethod
+  public async keepsTheNumberOfAMessageThatMovesWhileItIsPreparedAndOnceItIsShort(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    const preparer = new ControlledPreparer(async count => {
+      if (count === 1)
+        await MessageShorteningTests.moveAsync(host, 1, 3);
+    });
+
+    await MessageShorteningTests.runAsync(host, preparer);
+    const moved = await MessageShorteningTests.readWholeAsync(host);
+    await MessageShorteningTests.moveAsync(host, 3, 12);
+    const shortened = await MessageShorteningTests.readWholeAsync(host);
+
+    Assert.areEqual(2, preparer.count);
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 3).toJson()), moved);
+    Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 12).toJson()), shortened);
+  }
+
+  @TestMethod
+  public async shortensAMessageWhoseNumberAnEarlierMoveStoredWithAFraction(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET sequence = ?, json = json_set(json, '$.sequence', ?)", [3, 3]));
+    const before = await MessageShorteningTests.readWholeAsync(host);
+
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer());
+
+    Assert.isTrue(before.includes("\"sequence\":3.0,"));
+    Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+    Assert.areEqual(JSON.stringify(LongReply.of("m1", 3).toJson()), await MessageShorteningTests.readWholeAsync(host));
+    Assert.areEqual(0, await MessageShorteningTests.countMarksAsync(host));
+  }
+
+  @TestMethod
   public async keepsAMessageWholeWhoseWorkFailedAndTheNextStartShortensItWithoutReadingTheOthers(): Promise<void> {
     const log = new RecordingLog();
     await using host = await MessageChangeHost.createAsync();
@@ -116,6 +155,29 @@ export class MessageShorteningTests {
     Assert.areEqual("false,true", (await host.readMessagesAsync()).map(t => StoredValues.isStored(t)).join());
     Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
     Assert.areEqual(Resources.formatMessageNotShortened("MessageWorkerException"), log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async takesTheNextMessageWhenAValueItHasAgainIsDamaged(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync();
+    const kept = ["first", "second", "third", "fourth", "fifth"];
+    for (const [index, id] of kept.entries())
+      await MessageShorteningTests.saveAsync(host, id, index + 1, MessageShorteningTests.noiseOf(id));
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer());
+    const [value] = await host.connection.queryAsync(new SqlQuery("SELECT hex(substr(c.data, 1, 64)) AS data "
+      + "FROM messageContents c JOIN messageContentUses u ON u.contentId = c.id WHERE u.messageId = 'first'"));
+    await DamagedPages.breakAsync(host, "messageContents", Buffer.from(value?.readString(Resources.dataColumn) ?? String.empty, "hex"));
+    await MessageShorteningTests.saveAsync(host, "again", 6, MessageShorteningTests.noiseOf("first"));
+    await MessageShorteningTests.saveAsync(host, "later", 7, MessageShorteningTests.noiseOf("later"));
+
+    await MessageShorteningTests.runAsync(host, new ControlledPreparer(), log);
+
+    const messages = await host.readMessagesAsync();
+    Assert.areEqual(Resources.formatMessageNotShortened("ERR_SQLITE_ERROR, database disk image is malformed"), log.lines.join("|"));
+    Assert.areEqual("true,true,true,true,true,false,true", messages.map(t => StoredValues.isStored(t)).join());
+    Assert.areEqual(LongReply.jsonOf("again", MessageShorteningTests.noiseOf("first")), messages[5]);
+    Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
   }
 
   @TestMethod
@@ -232,9 +294,17 @@ export class MessageShorteningTests {
     Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
   }
 
-  private static async saveAsync(host: MessageChangeHost, id: string, sequence: number): Promise<void> {
-    await host.saveAsync(id, sequence, LongReply.jsonOf(id));
+  private static async saveAsync(host: MessageChangeHost, id: string, sequence: number, output?: string): Promise<void> {
+    await host.saveAsync(id, sequence, LongReply.jsonOf(id, output));
     await host.connection.executeAsync(new SqlQuery(Resources.markUnshortened, [id]));
+  }
+
+  private static async moveAsync(host: MessageChangeHost, from: number, to: number): Promise<void> {
+    await host.connection.runInTransactionAsync(t => host.context.messageTable.moveAsync("c1", [new MessageMove("m1", from, to)], t));
+  }
+
+  private static noiseOf(name: string): string {
+    return Array.from({ length: 90 }, (_, index) => createHash("sha256").update(`${name} ${String(index)}`).digest("hex")).join("\n");
   }
 
   private static shorteningOf(host: MessageChangeHost, preparer: IMessagePreparer, log: RecordingLog | null = null,

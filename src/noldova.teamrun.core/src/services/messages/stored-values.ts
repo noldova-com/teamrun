@@ -129,10 +129,11 @@ export class StoredValues {
 
   private static async readAsync(hashes: readonly string[], source: SqlConnection | SqlTransaction,
     recovers: boolean = false): Promise<ReadonlyMap<string, JsonValue>> {
-    if (hashes.length === 0)
-      return new Map();
-    const records = await StoredValues.contentRecordsAsync(hashes, source, recovers);
-    return StoredValues.unpacked(new Map(records.map(t => [t.readString(Resources.hashColumn), t.readString(Resources.dataColumn)])));
+    return hashes.length === 0 ? new Map() : StoredValues.unpacked(StoredValues.dataOf(await StoredValues.contentRecordsAsync(hashes, source, recovers)));
+  }
+
+  private static dataOf(records: readonly DataRecord[]): ReadonlyMap<string, string> {
+    return new Map(records.map(t => [t.readString(Resources.hashColumn), t.readString(Resources.dataColumn)]));
   }
 
   private static unpacked(data: ReadonlyMap<string, string>): ReadonlyMap<string, JsonValue> {
@@ -158,8 +159,7 @@ export class StoredValues {
   }
 
   private static async holdsAsync(contents: readonly PreparedContent[], hashes: string, transaction: SqlTransaction): Promise<boolean> {
-    const records = await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [hashes]));
-    const data = new Map(records.map(t => [t.readString(Resources.hashColumn), t.readString(Resources.dataColumn)]));
+    const data = StoredValues.dataOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [hashes])));
     return contents.every(t => {
       const packed = data.get(t.hash);
       return !Object.isUndefined(packed) && (packed === t.data || !Object.isUndefined(StoredValues.contentOf(packed, t.hash)));
@@ -202,7 +202,8 @@ export class StoredValues {
 
   private static readsBack(compact: string, json: string, contents: readonly PreparedContent[]): boolean {
     const unpacked = StoredValues.unpacked(new Map(contents.map(t => [t.hash, t.data])));
-    return JSON.stringify(StoredValues.expanded(JsonDepth.parseValue(compact), unpacked)) === json;
+    const text = JSON.stringify(StoredValues.expanded(JsonDepth.parseValue(compact), unpacked));
+    return text === json || text === json.replace(Resources.movedSequencePattern, "$1");
   }
 
   private static markedOf(message: JsonObject, json: string): string {
