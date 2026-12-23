@@ -2782,6 +2782,7 @@ export interface IBackgroundTasksService {
    * provider reports again stays forgotten.
    * @param params The conversation and the end of the newest task to forget.
    * @returns The conversation, that end, and how many tasks were forgotten.
+   * @throws ServiceException named `ErrorCode.Internal` with the reason when the database refuses to delete them, which forgets none.
    */
   clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
@@ -8980,6 +8981,11 @@ export declare class Resources {
    * Composes the log line for a background task whose state couldn't be saved.
    */
   public static formatBackgroundTaskNotSaved(taskId: string, reason: string): string;
+
+  /**
+   * Composes the message for finished background tasks the database refused to delete, with its reason.
+   */
+  public static formatFinishedTasksNotDeleted(reason: string): string;
 
   /**
    * Composes the message for a stop the provider refused, with its reason.
