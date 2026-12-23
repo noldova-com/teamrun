@@ -2091,6 +2091,8 @@ export class Resources {
   public static readonly transcriptUserPrefix: string = "User: ";
   public static readonly transcriptAssistantPrefix: string = "Assistant: ";
   public static readonly transcriptSeparator: string = "\n\n";
+  public static readonly steeredLabel: string = "[Came in during this reply] ";
+  public static readonly replyGoesOnLabel: string = "[The same reply, after that message] ";
   public static readonly maximumTranscriptLength: number = 24_000;
   public static readonly nativeTurnIdParameterName: string = "nativeTurnId";
   public static readonly lastTurnIdParameterName: string = "lastTurnId";

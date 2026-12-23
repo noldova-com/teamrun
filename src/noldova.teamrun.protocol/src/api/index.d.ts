@@ -15142,6 +15142,53 @@ export declare class WrittenImageReader {
 }
 
 /**
+ * A part of a reply: its steps up to a message that was sent into it while it ran, or up to its end.
+ */
+export declare class ReplyPart {
+  /**
+   * The part's steps, in the reply's order; empty when the reply recorded none between two messages.
+   */
+  public readonly details: readonly MessageDetail[];
+  /**
+   * The message that came in after these steps, or `null` for the reply's last part.
+   */
+  public readonly steer: Message | null;
+
+  /**
+   * Creates a part of a reply.
+   * @param details The part's steps.
+   * @param steer The message that came in after them, or `null` for the last part.
+   */
+  public constructor(details: readonly MessageDetail[], steer: Message | null);
+}
+
+/**
+ * Divides a reply where messages were sent into it while it ran.
+ */
+export declare class ReplyDivision {
+  /**
+   * Reads which reply a message was sent into.
+   * @param message The recorded message.
+   * @returns The reply's id, or `null` for a message that wasn't sent into a running reply.
+   */
+  public static steeredIntoOf(message: Message): string | null;
+  /**
+   * Reads when a message went into the reply.
+   * @param steer A message that was sent into a running reply.
+   * @returns The time, in ISO 8601; the message's own time when it wasn't sent into a reply.
+   */
+  public static steeredAtOf(steer: Message): string;
+  /**
+   * Divides a reply at the messages that were sent into it. A part ends before the reply's first step of its own, not a sub-agent's, that
+   * began after the message went in, so a text the reply was still writing then stays whole above the message.
+   * @param reply The recorded reply.
+   * @param messages The chat's messages to look for them in; the ones sent into another reply, or into none, are passed over.
+   * @returns One part for each message, in the messages' order, and the part after the last; one part with every step without such a message.
+   */
+  public static partsOf(reply: Message, messages: readonly Message[]): readonly ReplyPart[];
+}
+
+/**
  * Tells which message started a reply, and whether that message came from another chat.
  */
 export declare class ReplyStartReader {

@@ -22,6 +22,7 @@ import {
   ObservedSettings,
   Provenance,
   RequestedSettings,
+  Resources as ProtocolResources,
   type Teammate,
   TeammateCreateParams,
   TeammateIdParams,
@@ -32,6 +33,9 @@ import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ParticipantContextTests {
+  private static readonly dividedText: string = ["@alice: Reading.", "Still reading.", "[Came in during this reply] User: Did you read it?",
+    "[The same reply, after that message] Yes, I did.", "All done.", "[Came in during this reply] User: And the rest?"].join("\n\n");
+
   @TestMethod
   public async pagesTheTranscriptAndKeepsTheCurrentQuestionOutsideTheHistoryCap(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -606,6 +610,83 @@ export class ParticipantContextTests {
     Assert.areEqual(expected, ["Stopped before its turn", "Started meanwhile", "What happened so far", "Go on"].map(t => prompt.split(t).length - 1).join(), prompt);
   }
 
+  @TestMethod
+  public async showsAnotherTeammateEachMessageSentIntoAReplyWhereItCameIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 5, "Go on");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "Long work"),
+      ParticipantContextTests.divided(chat.id, 1, ["Reading.", "Still reading.", "Yes, I did.", "All done."], MessageStatus.Completed),
+      ParticipantContextTests.steerAt(chat.id, 2, "Did you read it?", "r1", 1), ParticipantContextTests.user(chat.id, 3, "In between"),
+      ParticipantContextTests.steerAt(chat.id, 4, "And the rest?", "r1", 9), sent])
+      await host.messages.insertAsync(message);
+
+    const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats)
+      .createAsync(ParticipantContextTests.turn(chat.id, 6, sent.id, MessageStatus.Pending, null, "bob"), sent, null);
+
+    Assert.areEqual(Resources.formatParticipantContext("bob", true, ["User: Long work", ParticipantContextTests.dividedText, "User: In between", "User: Go on"]
+      .join("\n\n")), prompt);
+  }
+
+  @TestMethod
+  public async handsOverEachMessageSentIntoAReplyWhereItCameIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 4, "Go on");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "Long work"),
+      ParticipantContextTests.divided(chat.id, 1, ["Reading.", "Still reading.", "Yes, I did.", "All done."], MessageStatus.Completed),
+      ParticipantContextTests.steerAt(chat.id, 2, "Did you read it?", "r1", 1), ParticipantContextTests.steerAt(chat.id, 3, "And the rest?", "r1", 9), sent])
+      await host.messages.insertAsync(message);
+
+    const handover = await new ParticipantContext(host.messages, host.teammates, host.chats)
+      .createHandoverAsync(ParticipantContextTests.reply(chat.id, 5, sent.id), sent, null, [], null, null);
+
+    Assert.areEqual(Resources.formatParticipantContext("Alice", true, ["User: Long work", ParticipantContextTests.dividedText, "User: Go on"].join("\n\n")),
+      handover?.text);
+  }
+
+  @TestMethod
+  public async handsOverTheMessagesSentIntoTheReplyThatStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 0, "Long work");
+    const stopped = ParticipantContextTests.divided(chat.id, 1, ["Reading.", "Still reading.", "Yes, I did.", "All done."], MessageStatus.Failed);
+    for (const message of [sent, stopped, ParticipantContextTests.steerAt(chat.id, 2, "Did you read it?", "r1", 1),
+      ParticipantContextTests.steerAt(chat.id, 3, "And the rest?", "r1", 9), ParticipantContextTests.steerAt(chat.id, 4, "Into another", "r9", 9)])
+      await host.messages.insertAsync(message);
+
+    const handover = await new ParticipantContext(host.messages, host.teammates, host.chats)
+      .createHandoverAsync(ParticipantContextTests.reply(chat.id, 5, sent.id), sent, stopped, [], null, null);
+
+    const written = Resources.formatSustainContinued(ParticipantContextTests.dividedText.slice("@alice: ".length));
+    Assert.isTrue(handover?.text.endsWith(written) ?? false, handover?.text);
+    Assert.isFalse(handover?.text.includes("Into another") ?? true);
+  }
+
+  @TestMethod
+  public async keepsAMessageSentIntoAReplyThatHandedWorkOnOrThatASummaryCoversOnALineOfItsOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = ParticipantContextTests.user(chat.id, 5, "Go on");
+    const handOff = ParticipantContextTests.divided(chat.id, 1, ["Reading.", "Over to you."], MessageStatus.Completed);
+    const note = { [ProtocolResources.sourceField]: ProtocolResources.sessionCompactedSource, [ProtocolResources.teammateIdField]: "bob",
+      [ProtocolResources.throughSequenceField]: 1, [Resources.compactionField]: true };
+    const compacted = new MessageDetail(0, DetailKind.Note, "Context compacted", note, "t");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "Long work"), handOff,
+      ParticipantContextTests.steerAt(chat.id, 2, "Did you read it?", "r1", 1),
+      new Message("n4", chat.id, 4, MessageAuthor.TeamRun, null, MessageStatus.Completed, [compacted], null, "t", null, "t", []), sent])
+      await host.messages.insertAsync(message);
+    const context = new ParticipantContext(host.messages, host.teammates, host.chats);
+    const reply = ParticipantContextTests.turn(chat.id, 6, sent.id, MessageStatus.Pending, null, "bob");
+
+    const prompts = [await context.createAsync(reply, sent, null, false, [handOff]),
+      (await context.createHandoverAsync(reply, sent, null, [handOff], null, null))?.text,
+      (await context.createHandoverAsync(reply, sent, null, [], null, null, new ChatSummary("The work so far.", "Bob", true)))?.text];
+
+    Assert.areEqual("true,true,true", prompts.map(t => t?.includes("\n\nUser: Did you read it?")).join(), prompts.join("\n---\n"));
+    Assert.areEqual("false,false,false", prompts.map(t => t?.includes(Resources.steeredLabel)).join());
+  }
+
   private static turn(chatId: string, sequence: number, inReplyTo: string | null, status: MessageStatus, session: string | null, teammateId: string = "alice",
     text: string | null = null): Message {
     const ran = !Object.isNull(session);
@@ -623,6 +704,23 @@ export class ParticipantContextTests {
   private static steer(chatId: string, sequence: number, text: string, replyId: string): Message {
     return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, { [Resources.steeredIntoField]: replyId }, "t")], null, "t", null, "t");
+  }
+
+  private static timeAt(minute: number): string {
+    return new Date(Date.UTC(2026, 11, 22, 20, minute)).toISOString();
+  }
+
+  private static steerAt(chatId: string, sequence: number, text: string, replyId: string, minute: number): Message {
+    const time = ParticipantContextTests.timeAt(minute);
+    return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, text, { [Resources.steeredIntoField]: replyId }, time)], null, time, null, time);
+  }
+
+  private static divided(chatId: string, sequence: number, texts: readonly string[], status: MessageStatus): Message {
+    return new Message(`r${sequence}`, chatId, sequence, MessageAuthor.Provider, "u0", status,
+      texts.map((t, index) => new MessageDetail(index, DetailKind.Text, t, null, ParticipantContextTests.timeAt(Math.floor(index / 2) * 5))),
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), "s1", true),
+      ParticipantContextTests.timeAt(0), ParticipantContextTests.timeAt(0), ParticipantContextTests.timeAt(10), [], "alice", "alice");
   }
 
   private static reply(chatId: string, sequence: number, sentId: string): Message {

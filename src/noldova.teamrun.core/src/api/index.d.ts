@@ -7062,6 +7062,8 @@ export declare class Resources {
   public static readonly transcriptUserPrefix: string;
   public static readonly transcriptAssistantPrefix: string;
   public static readonly transcriptSeparator: string;
+  public static readonly steeredLabel: string;
+  public static readonly replyGoesOnLabel: string;
   /**
    * What a turn answering a message whose send asked for a wake, `teamrun_send_message` with `wake_when_done` or any `teamrun_message_report`, reads after
    * the message: the sender gets its reply by itself when its turn ends, so it only replies.
