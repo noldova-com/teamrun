@@ -31,6 +31,10 @@ import type {
   Chat,
   CommandStartParams,
   ChatIdParams,
+  ChatListParams,
+  ChatReplySettings,
+  RunningSettings,
+  RunningSettingsParams,
   ChatResponderParams,
   ChatRewindParams,
   ChatRewindResult,
@@ -59,6 +63,7 @@ import type {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
+import type { IKnownModels } from "./i-known-models.js";
 import type { IOpenedFile } from "./i-opened-file.js";
 
 export interface IChatEngine {
@@ -110,6 +115,7 @@ export interface IChatEngine {
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+  owesWake(chatId: string): boolean;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;
@@ -119,4 +125,6 @@ export interface IChatEngine {
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
   startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
   runningReplyOf(senderToken: string): Message;
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }

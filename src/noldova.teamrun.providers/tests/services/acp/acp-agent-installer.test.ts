@@ -37,6 +37,7 @@ import { FakeNpm } from "../../fixtures/fake-npm.fixture.js";
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
 import { FakeUnzip } from "../../fixtures/fake-unzip.fixture.js";
 import { FolderRefusal } from "../../fixtures/folder-refusal.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ZipArchive } from "../../fixtures/zip-archive.fixture.js";
@@ -228,12 +229,15 @@ export class AcpAgentInstallerTests {
     Assert.isNull(install.installer.program);
     Assert.isNull(install.installer.commandOf());
     Assert.areEqual("null 1.0.0", AcpAgentInstallerTests.versions(await install.installer.readVersions(true)));
-    const folder = await install.installer.install(t => progress.push(t), new AbortController().signal, () => commits.push(existsSync(directory.resolve("installs", "1.0.0"))));
+    const chosen: string[] = [];
+    const folder = await install.installer.install(t => progress.push(t), new AbortController().signal, () => commits.push(existsSync(directory.resolve("installs", "1.0.0"))),
+      t => chosen.push(t));
 
     Assert.areEqual(directory.resolve("installs", "1.0.0"), folder);
     Assert.areEqual("program", readFileSync(join(folder, "bin", "agent"), "utf8"));
     Assert.areEqual(String(archive.length), String(progress.at(-1)));
     Assert.areEqual("false", commits.join(","));
+    Assert.areEqual("1.0.0", chosen.join(","));
     Assert.areEqual("1.0.0", readdirSync(directory.resolve("installs")).join(","));
     Assert.areEqual("agent", install.saved.map(t => t.id).join(","));
     Assert.isTrue(install.installer.isInstalled);
@@ -407,15 +411,16 @@ export class AcpAgentInstallerTests {
   }
 
   @TestMethod
-  public async keepsAnOldVersionItCantRemoveWithoutFailingTheInstall(): Promise<void> {
+  public async installsAndInstallsAgainBesideAnOldVersionItCantRemove(): Promise<void> {
     if (process.getuid?.() === 0)
       return;
     using directory = new TemporaryDirectory();
     using tools = new TemporaryDirectory();
     const archive = FakeTar.archive({ "bin/agent": "new" });
     await using server = (await LocalHttpServer.start()).serve("/agent.tar.gz", archive);
-    const install = new Install(AcpAgentInstallerTests.agent(server.url("/agent.tar.gz"), hashOf(archive), "2.0.0"), directory.resolve("installs"),
-      new AcpInstallTools(FakeTar.create(tools.path), null, null));
+    const installOf = (version: string): Install => new Install(AcpAgentInstallerTests.agent(server.url("/agent.tar.gz"), hashOf(archive), version),
+      directory.resolve("installs"), new AcpInstallTools(FakeTar.create(tools.path), null, null));
+    const leftFolders = (): readonly string[] => readdirSync(directory.resolve("installs")).map(t => directory.resolve("installs", t)).filter(t => existsSync(join(t, "kept")));
     const old = directory.resolve("installs", "1.0.0");
     mkdirSync(old, { recursive: true });
     writeFileSync(join(old, "kept"), "old");
@@ -423,12 +428,14 @@ export class AcpAgentInstallerTests {
     if (Object.isNull(holder))
       chmodSync(old, 0o555);
     let folder: string;
+    let next: string;
     try {
-      folder = await install.run();
+      folder = await installOf("2.0.0").run();
+      next = await installOf("3.0.0").run();
     }
     finally {
       if (Object.isNull(holder))
-        chmodSync(old, 0o755);
+        leftFolders().forEach(t => chmodSync(t, 0o755));
       else {
         holder.kill();
         await once(holder, "exit");
@@ -436,7 +443,26 @@ export class AcpAgentInstallerTests {
     }
 
     Assert.areEqual(directory.resolve("installs", "2.0.0"), folder);
-    Assert.areEqual("old", readFileSync(join(old, "kept"), "utf8"));
+    Assert.areEqual(directory.resolve("installs", "3.0.0"), next);
+    Assert.areEqual("old", leftFolders().map(t => readFileSync(join(t, "kept"), "utf8")).join(","));
+  }
+
+  @TestMethod
+  public async installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return;
+    using directory = new TemporaryDirectory();
+    using tools = new TemporaryDirectory();
+    const archive = FakeTar.archive({ "bin/agent": "new" });
+    await using server = (await LocalHttpServer.start()).serve("/agent.tar.gz", archive);
+    const install = new Install(AcpAgentInstallerTests.agent(server.url("/agent.tar.gz"), hashOf(archive)), directory.resolve("installs"),
+      new AcpInstallTools(FakeTar.create(tools.path), null, null));
+    await using left = await LeftStagingFolders.leaveAsync(directory.resolve("installs"));
+
+    const folder = await install.run();
+
+    Assert.areEqual(directory.resolve("installs", "1.0.0"), folder);
+    Assert.areEqual(LeftStagingFolders.held, left.names);
   }
 
   @TestMethod

@@ -54,6 +54,7 @@ import { StepCategory } from "../../../src/app/enums/step-category";
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { AskedMessage } from "../../../src/app/models/asked-message";
 import { ChatThread } from "../../../src/app/models/chat-thread";
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
 import { WakeEnding } from "../../../src/app/models/wake-ending";
@@ -897,6 +898,19 @@ describe("FormatterService", () => {
     expect([0, 2, 3, 4].map(t => formatter().screenshotOf(message, t))).toEqual([null, null, null, null]);
     expect([0, 1, 2, 3, 4].map(t => formatter().pageOf(message, t))).toEqual([null, "shop.test/cart", "shop.test/cart", null, null]);
     expect(message.details.map(t => formatter().callOf(new ActivityEntry(t, null), false, null).hasOutputControl)).toEqual([false, true, true, false]);
+  });
+
+  it("gives a generated image and a screenshot the size stored beside their copies", () => {
+    const size = { shownWidth: 320, shownHeight: 240 };
+    const message = reply([
+      detail(0, DetailKind.Note, "Generated image (completed)", { itemType: "imageGeneration", savedPath: null, storedPath: "/data/images/m4-0.png", imageData: null,
+        mediaType: "image/png", ...size }),
+      detail(1, DetailKind.Note, "mcp__teamrun__browser_screenshot", { servedTool: "browser_screenshot", servedInput: {}, storedPath: "/data/images/m4-1.png", ...size })
+    ]);
+    const [drawn] = message.details;
+
+    expect(Object.isUndefined(drawn) ? null : formatter().generatedImageOf(message, drawn, null)?.size).toEqual(new ImageDimensions(320, 240));
+    expect(formatter().screenshotOf(message, 1)?.size).toEqual(new ImageDimensions(320, 240));
   });
 
   const browserCall = (index: number, tool: string, fields: JsonObject = {}): readonly [MessageDetail, MessageDetail] => [
@@ -1882,6 +1896,18 @@ describe("FormatterService", () => {
 
     expect([message(MessageAuthor.TeamRun, [note]), message(MessageAuthor.TeamRun, [note, text]), message(MessageAuthor.TeamRun, []), message(MessageAuthor.User, [note])]
       .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
+  });
+
+  it("knows an urgent message, when the running reply read it, and the reply that waited for it", () => {
+    const sent = "2026-07-15T12:00:00.000Z";
+    const read = "2026-07-15T12:00:30.000Z";
+    const message = (author: MessageAuthor, payload: JsonObject | null): Message => new Message("n1", "c1", 0, author, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Stop the run.", payload, read)], author === MessageAuthor.Provider ? SampleData.provenance : null, sent, null, sent);
+
+    expect([null, { urgent: false }, { urgent: true }].map(t => FormatterService.isUrgent(message(MessageAuthor.User, t)))).toEqual([false, false, true]);
+    expect([null, { steeredInto: "r1" }].map(t => FormatterService.steeredAtOf(message(MessageAuthor.User, t)))).toEqual([Date.parse(sent), Date.parse(read)]);
+    expect([message(MessageAuthor.Provider, null), message(MessageAuthor.Provider, { readBy: "r1" }), message(MessageAuthor.User, { readBy: "r1" })]
+      .map(t => t.isReadElsewhere)).toEqual([false, true, false]);
   });
 
   it("names the ended task that woke a reply by its description, else its command, else as a background command, and none without a task", () => {

@@ -52,7 +52,7 @@ describe("PullRequestTimer", () => {
     }
   });
 
-  it("tells when the computer wakes, by the gap in its clock, and when the network is back, and nothing once it is released", () => {
+  it("tells when the computer wakes, by a gap of at least two minutes in its clock, and when the network is back, and nothing once it is released", () => {
     vi.useFakeTimers();
     try {
       const timer = new PullRequestTimer();
@@ -61,7 +61,10 @@ describe("PullRequestTimer", () => {
       vi.advanceTimersByTime(300_000);
       expect(backs).toBe(0);
 
-      vi.setSystemTime(Date.now() + 3_600_000);
+      vi.setSystemTime(Date.now() + 89_999);
+      vi.advanceTimersByTime(30_000);
+      expect(backs).toBe(0);
+      vi.setSystemTime(Date.now() + 90_000);
       vi.advanceTimersByTime(30_000);
       expect(backs).toBe(1);
       vi.advanceTimersByTime(30_000);

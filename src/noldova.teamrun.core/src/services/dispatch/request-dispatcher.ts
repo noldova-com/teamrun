@@ -82,12 +82,17 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
   ChatResponder,
   ChatResponderParams,
   ChatRewindParams,
+  ChatScratchCleanParams,
+  ChatScratchMeasureParams,
   ChatSearchParams,
+  ScratchRules,
+  ScratchRulesRunParams,
   DataFolder,
   DraftDiscardParams,
   DraftReadParams,
@@ -121,6 +126,7 @@ import {
   ProviderCreateParams,
   ProviderIdParams,
   ProviderProfileDiscoverParams,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindListParams,
   ProviderUpdateParams,
@@ -144,6 +150,7 @@ import {
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
+import type { IChatScratchService } from "../../interfaces/i-chat-scratch.service.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
 import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -160,6 +167,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
 import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
+import type { IScratchRulesService } from "../../interfaces/i-scratch-rules.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -212,6 +220,8 @@ export class RequestDispatcher {
   private readonly instructions: IInstructionsService | null;
   private readonly personFlags: IPersonFlagsService | null;
   private readonly branchPushes: IBranchPushesService | null;
+  private readonly scratch: IChatScratchService | null;
+  private readonly scratchRules: IScratchRulesService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -237,12 +247,16 @@ export class RequestDispatcher {
     apiKeys: IApiKeysService | null = null,
     instructions: IInstructionsService | null = null,
     personFlags: IPersonFlagsService | null = null,
-    branchPushes: IBranchPushesService | null = null) {
+    branchPushes: IBranchPushesService | null = null,
+    scratch: IChatScratchService | null = null,
+    scratchRules: IScratchRulesService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
     this.personFlags = personFlags;
     this.branchPushes = branchPushes;
+    this.scratch = scratch;
+    this.scratchRules = scratchRules;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -532,7 +546,7 @@ export class RequestDispatcher {
       case MethodName.ProviderToolList:
         return (await this.kinds.listTools()).map(t => t.toJson());
       case MethodName.ProviderKindInstall:
-        return (await this.kinds.install(ProviderKindParams.fromJson(payload))).toJson();
+        return (await this.kinds.install(ProviderKindInstallParams.fromJson(payload))).toJson();
       case MethodName.ProviderKindInstallCancel:
         this.kinds.cancelInstall(ProviderKindParams.fromJson(payload));
         return null;
@@ -648,6 +662,22 @@ export class RequestDispatcher {
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();
       case MethodName.ChatRewindScope:
         return (await this.engine.rewindScopeAsync(ChatRewindParams.fromJson(payload))).toJson();
+      case MethodName.ChatScratchList:
+        return (await RequestDispatcher.require(this.scratch, method).listAsync(signal)).map(t => t.toJson());
+      case MethodName.ChatScratchRead:
+        return (await RequestDispatcher.require(this.scratch, method).readAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatScratchMeasure:
+        return await RequestDispatcher.require(this.scratch, method).measureAsync(ChatScratchMeasureParams.fromJson(payload), signal);
+      case MethodName.ChatScratchClean:
+        return (await RequestDispatcher.require(this.scratch, method).cleanAsync(ChatScratchCleanParams.fromJson(payload))).toJson();
+      case MethodName.ScratchRulesRead:
+        return (await RequestDispatcher.require(this.scratchRules, method).readAsync()).toJson();
+      case MethodName.ScratchRulesSave:
+        return (await RequestDispatcher.require(this.scratchRules, method).saveAsync(ScratchRules.fromJson(payload))).toJson();
+      case MethodName.ScratchRulesPlan:
+        return (await RequestDispatcher.require(this.scratchRules, method).planAsync(signal)).map(t => t.toJson());
+      case MethodName.ScratchRulesRun:
+        return (await RequestDispatcher.require(this.scratchRules, method).runAsync(ScratchRulesRunParams.fromJson(payload))).toJson();
       case MethodName.ChatSearch:
         return (await this.chats.searchAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:
@@ -743,6 +773,10 @@ export class RequestDispatcher {
         return (await this.messages.listTeammateLastRepliesAsync()).map(t => t.toJson());
       case MethodName.TeammateChatSettingsList:
         return (await this.chats.listTeammateSettingsAsync(TeammateIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ChatReplySettingsList:
+        return (await this.engine.listReplySettingsAsync(ChatListParams.fromJson(payload), this.kinds)).map(t => t.toJson());
+      case MethodName.RunningSettingsRead:
+        return (await this.engine.readRunningSettingsAsync(RunningSettingsParams.fromJson(payload), this.kinds)).toJson();
       case MethodName.TeammateWorkRead:
         return (await this.messages.readTeammateWorkAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.BackgroundTaskList:

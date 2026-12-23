@@ -42,7 +42,7 @@ export class MessageChangeIdsMigrationTests {
         "INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES (?, ?, ?, ?, 't')", change.split(" ")));
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual(change, await MessageChangeIdsMigrationTests.readFeedAsync(current));
     Assert.areEqual(owed, await MessageChangeIdsMigrationTests.readOwedAsync(current));
@@ -58,7 +58,7 @@ export class MessageChangeIdsMigrationTests {
       before = (await legacy.database.connection.queryAsync(flags)).length;
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual(1, before);
     Assert.areEqual(1, (await current.database.connection.queryAsync(flags)).length);

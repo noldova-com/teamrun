@@ -503,6 +503,20 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async failsAtTheSecondUnauthorizedRetryWithASubscriptionSignInAndOffersTheSignIn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 401, "authentication_failed"),
+      SdkMessages.retry("s-1", 2, 401, "authentication_failed"), SdkMessages.failure("s-1", "error_during_execution", [])]);
+
+    await TurnFeed.consume(turn, query);
+
+    const result = turn.toResult();
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn, 1]),
+      JSON.stringify([result.outcome, result.error, result.action, query.interruptCount]));
+  }
+
+  @TestMethod
   public async failsOnARefusalAnAssistantMessageReportsAndOnASucceededResultThatSaysItIsAnError(): Promise<void> {
     const refusedListener = new RecordingTurnListener();
     const refused = new ClaudeTurn(refusedListener, null, new DeltaStream(refusedListener, 1), null, undefined, undefined, undefined, undefined, null, null,
@@ -701,6 +715,28 @@ export class ClaudeTurnTests {
 
     Assert.areEqual("Claude Code couldn't leave its plan mode once the plan was approved: it didn't answer within 0.005 s.",
       listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async asksToApproveExitPlanModesPlanAsAPlanAndAsksAboutOneWithoutAPlanAsAnyTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = "allow";
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const plan = "# Move the cache\n\n1. Move it.";
+    const ask = (input: Record<string, unknown>, subAgent: string | null = null, reason: string | null = null): Promise<unknown> =>
+      turn.decide("ExitPlanMode", input, new AbortController().signal, "tu-1", subAgent, null, reason);
+
+    const answered = await ask({ plan, planFilePath: "/plans/a.md" });
+    await ask({ plan, allowedPrompts: ["run tests"] }, "Explorer", "To go on");
+    await ask({ plan: " " });
+
+    const [own, further, blank] = listener.asks;
+    Assert.areEqual(JSON.stringify({ behavior: "allow", updatedInput: { plan, planFilePath: "/plans/a.md" } }), JSON.stringify(answered));
+    Assert.areEqual("Plan ExitPlanMode Move the cache false", [own?.kind, own?.nativeKind, own?.summary, own?.isSummaryWhole].join(" "));
+    Assert.areEqual(JSON.stringify({ plan }), JSON.stringify(own?.payload));
+    Assert.areEqual("allow=Approve plan:Approved,deny=Keep planning:Denied", own?.options.map(t => `${t.id}=${t.label}:${t.outcome}`).join(","));
+    Assert.areEqual(JSON.stringify({ plan, input: { allowedPrompts: ["run tests"] }, subAgent: "Explorer", askReason: "To go on" }), JSON.stringify(further?.payload));
+    Assert.areEqual(JSON.stringify([ApprovalKind.Tool, { tool: "ExitPlanMode", input: { plan: " " } }]), JSON.stringify([blank?.kind, blank?.payload]));
   }
 
   @TestMethod

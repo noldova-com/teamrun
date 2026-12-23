@@ -33,7 +33,7 @@ import { HandedTeammate } from "../../models/handed-teammate.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -188,13 +188,8 @@ export class ChildRuns {
       const running = AbortSignal.any([turn.run.signal, child.signal]);
       const selectAsync = (launched: Provider | null, signal: AbortSignal = running): Promise<SharedMcpSelection> =>
         this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, signal);
-      const selectPlannedAsync = async (signal: AbortSignal): Promise<SharedMcpSelection> => {
-        const selection = await parent.hasLeftPlanAsync(child.id) ? await selectAsync(chosen, AbortSignal.any([running, signal])) : SharedMcpSelection.none;
-        if (signal.aborted || !await parent.hasLeftPlanAsync(child.id))
-          return SharedMcpSelection.none;
-        await parent.noteServersAsync(selection.notes);
-        return selection;
-      };
+      const selectPlannedAsync = (signal: AbortSignal): Promise<SharedMcpSelection> =>
+        ReadOnlyLaunch.plannedServersAsync(parent, child.id, signal, () => selectAsync(chosen, AbortSignal.any([running, signal])));
       const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, chosen, selectAsync);
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
@@ -231,7 +226,15 @@ export class ChildRuns {
       throw error;
     }
     const ahead = isExplorer ? Promise.resolve() : this.writers.get(root) ?? Promise.resolve();
-    const run = (): Promise<void> => child.executeAsync(this.registry, request);
+    const run = async (): Promise<void> => {
+      const leaveScratch = await this.context.scratchActivity.enterAsync(turn.message.chatId, child.signal);
+      try {
+        await child.executeAsync(this.registry, request);
+      }
+      finally {
+        leaveScratch();
+      }
+    };
     const done = ahead.then(run, run);
     if (!isExplorer)
       this.writers.set(root, done);

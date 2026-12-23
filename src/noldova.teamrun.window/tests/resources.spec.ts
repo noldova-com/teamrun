@@ -259,6 +259,14 @@ describe("Resources", () => {
     expect(Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, null, new WakeEnding("No usage is left"))).toBe("Bob · Didn't start: No usage is left");
   });
 
+  it("names a reminder by the time it was due and says why it started no reply", () => {
+    expect([Resources.formatTaskWakeLabel("reminder", "07:03", null),
+      Resources.formatTaskWakeLabel("reminder", "Dec 22 at 07:03", "its provider is turned off"),
+      Resources.formatTaskWakeLabel("reminder", null, null)])
+      .toEqual(["Reminder for 07:03", "Reminder for Dec 22 at 07:03 · Not started: its provider is turned off", "Reminder for an earlier time"]);
+    expect([1, 2].map(t => Resources.formatWorkReminders(t))).toEqual(["1 reminder", "2 reminders"]);
+  });
+
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
     expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 background tasks ended", "3 background tasks ended · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
@@ -343,6 +351,8 @@ describe("Resources", () => {
       .toBe("Installing Claude Code: setting up");
     expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing)))
       .toBe("Installing Claude Code: starting");
+    const waiting = new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 0, 0, "0.178.0", null, true, null, null, null, true);
+    expect([Resources.formatKindInstalling("Codex", waiting), Resources.formatInstalling(waiting)]).toEqual(["Updating Codex once nothing uses it", "Updating once nothing uses it"]);
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 
@@ -396,9 +406,21 @@ describe("Resources", () => {
     expect(Resources.profileHintFor("")).toBe("Choose a provider first; the hint then says where its profile folder usually is.");
   });
 
-  it("writes an attached file's size in bytes, kilobytes or megabytes, with one decimal under ten", () => {
-    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024].map(t => Resources.formatFileSize(t)))
-      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB"]);
+  it("writes a file's size in bytes, kilobytes or megabytes, with one decimal under ten, or in gigabytes with one decimal", () => {
+    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024, 1024 ** 3, 22.44 * 1024 ** 3].map(t => Resources.formatFileSize(t)))
+      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB", "1 GB", "22.4 GB"]);
+  });
+
+  it("asks about scratch files by name up to three of them, by count above, in the singular for one, and without a size it doesn't know", () => {
+    expect([Resources.formatScratchMoveText(["a.txt"], "1 KB"), Resources.formatScratchMoveText(["a", "b", "c"], null),
+      Resources.formatScratchMoveText(["a", "b", "c", "d"], "2 KB")].map(t => t.split(" to the Trash")[0]))
+      .toEqual(["a.txt, 1 KB, goes", "a, b, and c go", "4 items, 2 KB, go"]);
+    expect(Resources.formatScratchMoveText(["a.txt"], null)).toContain("where you can put it back. Its space");
+    expect(Resources.formatScratchMoveAllText(1, "1 KB")).toContain("The only item, 1 KB, goes to the Trash, where you can put it back. Its space");
+    expect(Resources.formatScratchMoveAllText(7, "22.4 GB")).toBe("All 7 items, 22.4 GB, go to the Trash, where you can put them back. Their space comes free once "
+      + "you empty the Trash. The chat and its messages stay, but pictures its replies show from this folder no longer appear.");
+    expect([Resources.formatScratchTotal("1 KB", 1), Resources.formatScratchSummary(1, "1 KB"), Resources.formatScratchRefused(2, 3)])
+      .toEqual(["1 KB in 1 chat", "1 item, 1 KB", "2 of 3 items couldn't be moved to the Trash and are still here. Nothing was deleted."]);
   });
 
   it("splits a file's name before its last dot into its stem and extension, and names it with its saved path in a tip", () => {

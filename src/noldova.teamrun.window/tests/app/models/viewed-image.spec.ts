@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { MessageAttachment } from "@noldova/teamrun.protocol";
+import { MessageAttachment, ShownSize } from "@noldova/teamrun.protocol";
 
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ImageViewerData } from "../../../src/app/models/image-viewer-data";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
 import { ImageHeaders } from "../../fixtures/image-headers.fixture";
@@ -83,6 +84,16 @@ describe("ViewedImage", () => {
     expect([image.key, image.conversationId, image.name, image.mediaType, image.path, image.data, image.messageId])
       .toEqual(["m4:3", "c1", "sun.png", "image/png", null, "iVBORw==", null]);
     expect(ViewedImage.generated("c1", "m4", 5, null, "image/webp", "UklGRg==").name).toBe("Generated image");
+  });
+
+  it("keeps the size stored beside an attachment and a stored copy, and none where there is none", () => {
+    const size = new ShownSize(320.5, 240);
+    const attached = (shown: ShownSize | null): ViewedImage =>
+      ViewedImage.of("c1", new MessageAttachment("mine.png", "image/png", 12, "/data/attachments/mine.png", 641, 480, shown));
+    const images = [attached(size), attached(null), ViewedImage.stored("c1", "m4", "/data/images/m4-3.png", null, size),
+      ViewedImage.stored("c1", "m4", "/data/images/m4-3.png", null)];
+
+    expect(images.map(t => t.size)).toEqual([new ImageDimensions(320.5, 240), null, new ImageDimensions(320.5, 240), null]);
   });
 
   it("views TeamRun's stored copy of a generated image by its message and path, named by where it was saved", () => {

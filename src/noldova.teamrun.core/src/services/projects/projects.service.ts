@@ -26,6 +26,7 @@ import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import { Guid } from "../../models/guid.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
+import type { PictureRead } from "../../models/picture-read.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { FolderMarks } from "./folder-marks.js";
@@ -98,6 +99,10 @@ export class ProjectsService implements IProjectsService {
     return this.folders.readLinkedFileAsync(path, within);
   }
 
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead> {
+    return this.folders.readPictureAsync(path, within, stopping);
+  }
+
   public async findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectProjectById, [projectId]));
     if (Object.isUndefined(record))
@@ -136,12 +141,13 @@ export class ProjectsService implements IProjectsService {
       ? await this.context.database.connection.runInTransactionAsync(t => this.forgetRecordAsync(params, t))
       : await this.forgetRecordAsync(params, transaction);
     this.missingFolders.forget(params.projectId, ++this.checks);
-    for (const [chat, sent] of deleted) {
-      this.drafts?.removeChatFiles(chat.id);
-      this.drafts?.removeSentFiles(chat.id, sent);
-    }
-    if (Object.isUndefined(transaction))
+    if (Object.isUndefined(transaction)) {
+      for (const [chat, sent] of deleted) {
+        await this.drafts?.removeChatFilesAsync(chat.id);
+        await this.drafts?.removeSentFilesAsync(chat.id, sent);
+      }
       this.context.reclaimSpace();
+    }
     return deleted.map(([t]) => t.id);
   }
 

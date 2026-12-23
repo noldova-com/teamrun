@@ -111,6 +111,14 @@ export enum MethodName {
   AttachedFolderList = "AttachedFolderList",
   ChatRewind = "ChatRewind",
   ChatRewindScope = "ChatRewindScope",
+  ChatScratchList = "ChatScratchList",
+  ChatScratchRead = "ChatScratchRead",
+  ChatScratchMeasure = "ChatScratchMeasure",
+  ChatScratchClean = "ChatScratchClean",
+  ScratchRulesRead = "ScratchRulesRead",
+  ScratchRulesSave = "ScratchRulesSave",
+  ScratchRulesPlan = "ScratchRulesPlan",
+  ScratchRulesRun = "ScratchRulesRun",
   ChatSearch = "ChatSearch",
   ChatFind = "ChatFind",
   ChatWrittenFolders = "ChatWrittenFolders",
@@ -191,5 +199,7 @@ export enum MethodName {
   OutsideConnectionRead = "OutsideConnectionRead",
   OutsideTokenReset = "OutsideTokenReset",
   TeammateWorkRead = "TeammateWorkRead",
-  TeammateChatSettingsList = "TeammateChatSettingsList"
+  TeammateChatSettingsList = "TeammateChatSettingsList",
+  ChatReplySettingsList = "ChatReplySettingsList",
+  RunningSettingsRead = "RunningSettingsRead"
 }

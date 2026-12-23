@@ -25,8 +25,9 @@ class FakeInstaller implements IProviderKindInstallation {
     return Promise.resolve(new ProviderKindVersions(this.isInstalled ? "1.5.28" : null, "1.5.30"));
   }
 
-  public install(progress: (received: number, total: number) => void): Promise<string> {
+  public install(progress: (received: number, total: number) => void, _signal: AbortSignal, _commit: () => void, chosen: (version: string) => void): Promise<string> {
     this.installs++;
+    chosen("1.5.30");
     progress(1, 1);
     return Promise.resolve("installed");
   }
@@ -39,10 +40,13 @@ export class AntigravityInstallationTests {
     const installer = new FakeInstaller();
     const installation = new AntigravityInstallation(installer, new AntigravityServerChoice(() => []), () => Promise.resolve(null));
     const progress: number[][] = [];
+    const chosen: string[] = [];
 
     Assert.areEqual("Not on this system.", installation.unavailable);
     Assert.areEqual("tar", installation.missingTool);
-    Assert.areEqual("installed", await installation.install((received, total) => progress.push([received, total]), new AbortController().signal, () => undefined));
+    Assert.areEqual("installed", await installation.install((received, total) => progress.push([received, total]), new AbortController().signal, () => undefined,
+      t => chosen.push(t)));
+    Assert.areEqual("1.5.30", chosen.join(","));
     Assert.areEqual(1, installer.installs);
     Assert.areEqual("1,1", progress.join(";"));
   }

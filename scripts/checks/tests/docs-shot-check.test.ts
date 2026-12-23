@@ -53,6 +53,15 @@ describe("DocsShotCheck", () => {
     assert.equal(passed, true);
   });
 
+  it("passes a page's screenshot that a spec takes with a margin around an element", async () => {
+    const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
+      [DocsShotRepository.SPEC]: "await DocsShot.takeAroundAsync(page, \"git-chip\", chip);\n",
+      [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
+
+    assert.deepEqual(lines, ["Checked 1 docs shots against 1 screenshots the docs pages show."]);
+    assert.equal(passed, true);
+  });
+
   it("passes a page's screenshot that a spec takes as a message's row with its avatar", async () => {
     const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
       [DocsShotRepository.SPEC]: "await DocsShot.takeRowAsync(page, \"git-chip\", reply);\n",

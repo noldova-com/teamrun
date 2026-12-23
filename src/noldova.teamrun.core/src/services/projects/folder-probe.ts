@@ -17,26 +17,33 @@ import { FolderState } from "../../enums/folder-state.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
 import { LinkedFileTurn } from "../../models/linked-file-turn.js";
+import { PictureRead } from "../../models/picture-read.js";
+import { PictureTurn } from "../../models/picture-turn.js";
 import { Resources } from "../../resources.js";
 import { LinkedFileHead } from "./linked-file-head.js";
+import { PictureFile } from "./picture-file.js";
 
 export class FolderProbe {
   private readonly statAsync: (path: string) => Promise<{ isDirectory(): boolean }>;
   private readonly lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>;
   private readonly readFileAsync: (path: string, within: string) => Promise<LinkedFile | null>;
+  private readonly readPictureFileAsync: (path: string, within: string) => Promise<PictureRead>;
   private readonly timings: FolderCheckTimings;
   private readonly timer: ITimer;
   private readonly stuck: Map<string, Promise<FolderState>> = new Map();
+  private readonly pictures: Map<string, PictureTurn> = new Map();
   private readonly linkedTurns: (() => void)[] = [];
   private linkedRunning: number = 0;
   private linkedStuck: number = 0;
 
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat,
-    readFileAsync: (path: string, within: string) => Promise<LinkedFile | null> = LinkedFileHead.readAsync) {
+    readFileAsync: (path: string, within: string) => Promise<LinkedFile | null> = LinkedFileHead.readAsync,
+    readPictureFileAsync: (path: string, within: string) => Promise<PictureRead> = PictureFile.readAsync) {
     this.statAsync = statAsync;
     this.lstatAsync = lstatAsync;
     this.readFileAsync = readFileAsync;
+    this.readPictureFileAsync = readPictureFileAsync;
     this.timings = timings;
     this.timer = timer;
   }
@@ -83,26 +90,24 @@ export class FolderProbe {
   }
 
   public async readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null> {
-    if (this.linkedStuck >= Resources.maximumLinkedFolderChecks)
-      return null;
-    const turn = new LinkedFileTurn();
-    const check = this.takeLinkedTurn() ? this.startLinkedFileRead(turn, path, within) : this.waitLinkedTurnAsync().then(() => {
-      if (!turn.isLate)
-        return this.startLinkedFileRead(turn, path, within);
-      this.passLinkedTurn();
-      return null;
-    });
-    const file = await this.withinAsync<LinkedFile | null | undefined>(check, this.timings.deadline, undefined);
-    if (!Object.isUndefined(file))
-      return file;
-    turn.isLate = true;
-    if (!Object.isNull(turn.read)) {
-      this.linkedStuck += 1;
-      void turn.read.finally(() => {
-        this.linkedStuck -= 1;
-      });
+    return await this.readInTurnAsync(new LinkedFileTurn(), () => this.readFileAsync(path, within).catch(() => null), null) ?? null;
+  }
+
+  public async readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead> {
+    for (let ahead = this.pictures.get(within); !Object.isUndefined(ahead); ahead = this.pictures.get(within))
+      if (ahead.isLate || !await this.withinAsync(ahead.ended.promise.then(() => true), this.timings.deadline, false, stopping))
+        return PictureRead.unread;
+    const turn = new PictureTurn();
+    this.pictures.set(within, turn);
+    try {
+      return await this.readInTurnAsync(turn, () => this.readPictureFileAsync(path, within), stopping) ?? PictureRead.unread;
     }
-    return null;
+    finally {
+      if (!turn.isLate || Object.isNull(turn.read))
+        this.endPicture(within, turn);
+      else
+        void turn.read.then(() => this.endPicture(within, turn), () => this.endPicture(within, turn));
+    }
   }
 
   public async withinListWaitAsync(checks: Promise<unknown>): Promise<void> {
@@ -124,9 +129,39 @@ export class FolderProbe {
     return current === root ? this.readAsync(root) : FolderState.Present;
   }
 
-  private startLinkedFileRead(turn: LinkedFileTurn, path: string, within: string): Promise<LinkedFile | null> {
-    turn.read = this.readFileAsync(path, within).catch(() => null).finally(() => this.passLinkedTurn());
-    return turn.read;
+  private async readInTurnAsync<T>(turn: LinkedFileTurn, readAsync: () => Promise<T>, stopping: AbortSignal | null): Promise<T | undefined> {
+    if (this.linkedStuck >= Resources.maximumLinkedFolderChecks)
+      return undefined;
+    const check = this.takeLinkedTurn() ? this.startInTurn(turn, readAsync) : this.waitLinkedTurnAsync().then(() => {
+      if (!turn.isLate)
+        return this.startInTurn(turn, readAsync);
+      this.passLinkedTurn();
+      return undefined;
+    });
+    const result = await this.withinAsync<T | undefined>(check, this.timings.deadline, undefined, stopping);
+    if (!Object.isUndefined(result))
+      return result;
+    turn.isLate = true;
+    if (!Object.isNull(turn.read)) {
+      this.linkedStuck += 1;
+      void turn.read.then(() => this.endStuck(), () => this.endStuck());
+    }
+    return undefined;
+  }
+
+  private startInTurn<T>(turn: LinkedFileTurn, readAsync: () => Promise<T>): Promise<T> {
+    const read = readAsync().finally(() => this.passLinkedTurn());
+    turn.read = read;
+    return read;
+  }
+
+  private endStuck(): void {
+    this.linkedStuck -= 1;
+  }
+
+  private endPicture(within: string, turn: PictureTurn): void {
+    this.pictures.delete(within);
+    turn.ended.resolve();
   }
 
   private takeLinkedTurn(): boolean {
@@ -148,11 +183,15 @@ export class FolderProbe {
       next();
   }
 
-  private async withinAsync<T>(work: Promise<T>, milliseconds: number, late: T): Promise<T> {
+  private async withinAsync<T>(work: Promise<T>, milliseconds: number, late: T, stopping: AbortSignal | null = null): Promise<T> {
     const waited = new AbortController();
-    const elapsed = this.timer.delayAsync(milliseconds, waited.signal).then(() => late, () => late);
-    const result = await Promise.race([work, elapsed]);
-    waited.abort();
-    return result;
+    const signal = Object.isNull(stopping) ? waited.signal : AbortSignal.any([waited.signal, stopping]);
+    const elapsed = this.timer.delayAsync(milliseconds, signal).then(() => late, () => late);
+    try {
+      return await Promise.race([work, elapsed]);
+    }
+    finally {
+      waited.abort();
+    }
   }
 }

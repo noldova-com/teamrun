@@ -22,10 +22,10 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
-  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
-  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
-  SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
+  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PictureSize,
+  PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage,
+  RequestedSettings, SenderEnvironment, ShownSize, SteerHold, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
+  SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -1789,6 +1789,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async keepsThePictureSizesSavedAfterALateNoteReadItsReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const held = Promise.withResolvers<boolean>();
+    run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+    const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    await run.endStoppedAsync();
+    const sizes = [new PictureSize("/work/sun.png", new ShownSize(120, 60))];
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = async (id, transaction) => {
+      const found = await find(id, transaction);
+      Assert.isTrue(await host.messages.addPictureSizesAsync(id, sizes));
+      return found;
+    };
+
+    held.resolve(true);
+    const moved = await moving;
+    host.messages.findAsync = find;
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([["tu1"], []]), JSON.stringify([moved.moved, moved.unrecorded]));
+    Assert.areEqual(Resources.formatCommandMoved(null), String(stored?.details.at(-1)?.text));
+    Assert.areEqual(JSON.stringify(sizes), JSON.stringify(stored?.pictureSizes));
+  }
+
+  @TestMethod
   public async reportsACommandThatWentToTheBackgroundWithAnotherAsSkipped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2751,17 +2781,25 @@ export class ReplyRunTests {
       const failed = await run.steer(steer);
       run.onSteerable(() => Promise.resolve(false));
       const refused = await run.steer(steer);
+      run.onSteerable(t => {
+        seen.push(t.text);
+        return Promise.resolve(true);
+      });
+      let isAllowed = true;
+      const asked = run.steer(steer, () => isAllowed);
+      isAllowed = false;
+      const raised = await asked;
       run.onSteerable(null);
       const withdrawn = run.isSteerable;
       run.onSteerable(() => Promise.resolve(true));
-      seen.push([before, taken, offered, failed, refused, withdrawn, run.isSteerable].join("|"));
+      seen.push([before, taken, offered, failed, refused, raised, withdrawn, run.isSteerable].join("|"));
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const ended = run.isSteerable;
     run.onSteerable(() => Promise.resolve(true));
 
-    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
+    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
     Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
     Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
   }
@@ -2803,6 +2841,33 @@ export class ReplyRunTests {
     Assert.areEqual("Tool:true,null:true,null:false,Question:true,null:true", told.join());
     Assert.isNull(run.steerHold);
     Assert.areEqual(SteerOutcome.Refused, await run.steer(steer));
+  }
+
+  @TestMethod
+  public storesTheSizeAPictureShowsAtBesideItsPathInTheStepItIsSavedWith(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d", "hex"), Buffer.from("IHDR", "latin1"), Buffer.from("00000280000001e00806000000", "hex"),
+        Buffer.alloc(4), Buffer.from("00000009", "hex"), Buffer.from("pHYs", "latin1"), Buffer.from("000016250000162501", "hex"), Buffer.alloc(4)]).toString("base64");
+      const shot = { servedTool: "browser_screenshot", servedInput: {} };
+      const drawn = { itemType: "imageGeneration", mediaType: "image/png", savedPath: null };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Generated image", { ...drawn, imageData: png }, null),
+        new TurnDetail(DetailKind.Note, "Generated image", { ...drawn, imageData: ReplyRunTests.png }, null),
+        new TurnDetail(DetailKind.Note, "Screenshot", shot, "s1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_screenshot", {}, { page: ReplyRunTests.cart }, { data: png, mediaType: "image/png" })),
+        new TurnDetail(DetailKind.Note, "Screenshot", shot, "s1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const pathOf = (sequence: number): string => join(host.directory.path, "images", `${reply.id}-${sequence}.png`);
+      const size = { shownWidth: 320, shownHeight: 240 };
+      Assert.areEqual(JSON.stringify([
+        { ...drawn, imageData: null, storedPath: pathOf(0), ...size },
+        { ...drawn, imageData: null, storedPath: pathOf(1) },
+        { ...shot, page: ReplyRunTests.cart, storedPath: pathOf(2), ...size }
+      ]).toLowerCase(), JSON.stringify(ReplyRunTests.notesOf(reply)).toLowerCase());
+    });
   }
 
   @TestMethod

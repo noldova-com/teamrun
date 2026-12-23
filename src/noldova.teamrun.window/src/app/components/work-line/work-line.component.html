@@ -16,7 +16,7 @@ LICENSE file in the root directory of this source tree.
         }
         <span class="work-cut work-count" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span
           class="work-fixed">{{ count() }}@if (run().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
-        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span></span></span>
+        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()" [hasTime]="saysWorking()"></span></span></span>
         @if (namesWork()) {
           <span class="work-joint">{{ resources.workSeparator }}</span>
           <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
@@ -86,7 +86,7 @@ LICENSE file in the root directory of this source tree.
             [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
         }
         @if (opened) {
-          <div class="work-body" role="region" [attr.aria-label]="entry.lead">
+          <div class="work-body" role="region" [attr.aria-label]="entry.lead" [attr.data-lone-step]="entry.steps.length === 1 ? entry.key : null">
             @if (entry.text; as text) {
               <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
                 [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"
