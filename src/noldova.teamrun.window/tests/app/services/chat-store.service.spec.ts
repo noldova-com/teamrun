@@ -2126,6 +2126,43 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).toBeNull();
   });
 
+  it("shows a found message of the last open chat after its tab closed, reading the chat again", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.conversationInView("c1");
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
+
+    await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1));
+
+    expect(store.isHistoryLoaded("c1")).toBe(true);
+    expect(store.focus()).toEqual(new MessageFocus("c1", "m1", 1));
+  });
+
+  it("keeps the messages another place shows when the chat's tab closed while its members were read, once another chat is selected", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.MessagePage, t => pageOf(MessagePageParams.fromJson(t).chatId === "c1" ? numbered : [], t).toJson());
+    await store.initialize();
+    const beside = store.showConversation("c1");
+    const members = new DeferredResponse();
+    context.answer(MethodName.ChatListMembers, () => members.promise);
+    const opening = store.conversationInView("c1");
+    await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+    const shown = store.historyOf("c1");
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    members.resolve([]);
+    await opening;
+    await store.selectConversation("c2");
+
+    expect(shown).not.toBeNull();
+    expect(store.historyOf("c1")).toBe(shown);
+    beside();
+    expect(store.historyOf("c1")).toBeNull();
+  });
+
   it("reads a conversation once for its history and its selection together, and drops a page whose window closed before it answered", async () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();

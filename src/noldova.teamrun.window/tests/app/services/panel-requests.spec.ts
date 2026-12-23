@@ -128,6 +128,19 @@ describe("PanelRequests", () => {
     expect(answers()).toEqual(["r1", "r2", "r3", "r4"].map(t => [t, windowOf(), PanelOutcome.Done]));
   });
 
+  it("lets go of the messages of the chat whose tab it closes, of which its window hears no close", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson()]);
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
+    await store.initialize();
+    await store.conversationInView("c1");
+    expect(store.isHistoryLoaded("c1")).toBe(true);
+
+    request(PanelName.Chat, "c1", false);
+
+    expect(context.closedDocuments.map(t => t.instance)).toEqual(["c1"]);
+    expect(store.historyOf("c1")).toBeNull();
+  });
+
   it("shows each view without instances for an open and hides the dock that holds it for a close, opening and closing no document", () => {
     const views: ReadonlyMap<PanelName, string> = new Map([[PanelName.Projects, Resources.projectsViewName],
       [PanelName.Activity, Resources.activityViewName], [PanelName.Changes, Resources.chatChangesViewName], [PanelName.Work, Resources.chatChangesViewName],

@@ -137,7 +137,7 @@ export class PanelRequests {
     else if (payload.open)
       this.openConversation(payload.chatId!);
     else
-      this.context.closeDocument(Resources.conversationDocumentName, payload.chatId!);
+      this.closeConversation(payload.chatId!);
     return PanelOutcome.Done;
   }
 
@@ -146,6 +146,11 @@ export class PanelRequests {
       return PanelOutcome.Refused;
     await (open ? this.store.showChatPageAsync(conversationId) : this.store.closeChatPageAsync(conversationId));
     return PanelOutcome.Done;
+  }
+
+  private closeConversation(conversationId: string): void {
+    this.context.closeDocument(Resources.conversationDocumentName, conversationId);
+    this.store.conversationClosed(conversationId);
   }
 
   private openConversation(conversationId: string): void {
