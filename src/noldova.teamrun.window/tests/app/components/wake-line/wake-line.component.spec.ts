@@ -15,6 +15,7 @@ import { userEvent } from "vitest/browser";
 
 import { AskedMessage } from "../../../../src/app/models/asked-message";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeChat } from "../../../../src/app/models/wake-chat";
@@ -23,6 +24,7 @@ import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -57,6 +59,15 @@ describe("WakeLineComponent", () => {
       part.texts(".wake-reply-heading"), part.texts(".wake-reply-text"), part.context.openedDocuments.at(-1)?.instance]).toEqual([
       ["Alice", "from First", "false", null, "Message from First"], "true", Resources.wakeRepliesLabel,
       [Resources.formatWakeReplyHeading("Alice", MessageStatus.Completed, "Done with the review.")], ["Done with the review."], "c1"]);
+  });
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
+    const name = PartReads.one(part.root, ".wake-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
   });
 
   it("lays its label, chat and chevron out on one line, in that order", async () => {

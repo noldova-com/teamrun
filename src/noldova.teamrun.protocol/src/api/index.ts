@@ -44,6 +44,7 @@ export { WaitingMessage } from "../models/waiting-message.js";
 export { WaitingNotice } from "../models/waiting-notice.js";
 export { WaitingNoticeKind } from "../enums/waiting-notice-kind.js";
 export { BackgroundTaskIdParams } from "../models/methods/background-task-id-params.js";
+export { BackgroundTaskClearParams } from "../models/methods/background-task-clear-params.js";
 export { BackgroundTaskListParams } from "../models/methods/background-task-list-params.js";
 export { BackgroundTaskPage } from "../models/methods/background-task-page.js";
 export { BackgroundTaskOutputPayload } from "../models/events/background-task-output-payload.js";

@@ -13,6 +13,7 @@ import type { Chat, ChatSearchHit, PersonFlag, Teammate } from "@noldova/teamrun
 import { Resources } from "../../resources";
 import { ComposerSettings } from "../models/composer-settings";
 import { MessageFocus } from "../models/message-focus";
+import { SecondClick } from "../models/second-click";
 import type { ChatStoreService } from "./chat-store.service";
 import type { ComposerChoicesService } from "./composer-choices.service";
 import { ComposerDefaultService } from "./composer-default.service";
@@ -23,6 +24,11 @@ export class ConversationActions {
   public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, preview: boolean = true): void {
     store.conversationOpening(conversation.id);
     ConversationActions.openTab(context, store, conversation, { preview });
+  }
+
+  public static openClicked(context: IWindowPartContext, store: ChatStoreService, conversation: Chat): void {
+    SecondClick.watch(document, () => ConversationActions.open(context, store, conversation, false));
+    ConversationActions.open(context, store, conversation);
   }
 
   public static openTab(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): void {

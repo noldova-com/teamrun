@@ -21,6 +21,7 @@ A teammate's clicks stay within the sites the workspace allows.
 When you move a chat to a project while its page is open, the page stays with the chat.
 Until that page is closed, it keeps the sign-ins and the allowed sites it was opened with.
 A site you allow there with **Allow this site for the workspace** counts for the earlier project, whose other chats may then open it too.
+If the chat had no project, the site counts for all chats without a project, since they share one workspace.
 The chat's next page uses the new project's.
 
 ### Sign in to a site
