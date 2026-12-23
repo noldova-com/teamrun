@@ -6,9 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+nol-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: min(40rem, 80cqh, var(--nol-dialog-bounds-height));
+}
+
 .nol-teamrun-scratch {
   display: flex;
   flex-direction: column;
+  max-height: 100%;
   gap: var(--nol-space-3);
 }
 
@@ -27,7 +34,6 @@
   min-width: 0;
   overflow: hidden;
   color: var(--nol-text-muted);
-  font-family: var(--nol-font-mono);
   font-size: var(--nol-text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -37,8 +43,16 @@
   flex: none;
 }
 
-.nol-teamrun-scratch-list {
-  overflow: hidden;
+.nol-teamrun-scratch > * {
+  flex: none;
+}
+
+.nol-teamrun-scratch > .nol-teamrun-scratch-list {
+  flex: 0 1 auto;
+  min-height: 4.5rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-padding-block-start: 2.5rem;
   border: var(--nol-border-width) solid var(--nol-menu-border);
   border-radius: var(--nol-radius-medium);
 }
@@ -51,8 +65,16 @@
   padding: var(--nol-space-2) var(--nol-space-3);
 }
 
-.nol-teamrun-scratch-row + .nol-teamrun-scratch-row {
+.nol-teamrun-scratch-item + .nol-teamrun-scratch-item {
   border-top: var(--nol-border-width) solid var(--nol-menu-border);
+}
+
+.nol-teamrun-scratch-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  border-bottom: var(--nol-border-width) solid var(--nol-menu-border);
+  background-color: var(--nol-dialog);
 }
 
 .nol-teamrun-scratch-head,

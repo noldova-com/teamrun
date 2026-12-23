@@ -7,10 +7,12 @@
  */
 
 import { TestBed } from "@angular/core/testing";
+import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, DialogService } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ScratchDialogComponent } from "../../../../src/app/components/scratch-dialog/scratch-dialog.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -19,6 +21,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -295,6 +298,85 @@ describe("ScratchDialogComponent", () => {
 
     expect(first).toEqual([200, "Show 3 more"]);
     expect(closes).toBe(1);
+  });
+
+  describe("in windows of different heights", () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const part = (selector: string): HTMLElement => PartReads.one(ScratchDialogPart.element(), selector);
+    const box = (selector: string): DOMRect => part(selector).getBoundingClientRect();
+    const openAsync = async (count: number, height: number): Promise<void> => {
+      await page.viewport(1100, height);
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      await createAsync(() => {
+        chat.items = Array.from({ length: count }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));
+      });
+      await ScratchDialogPart.countedAsync();
+    };
+    const expectInside = (selector: string): void => {
+      const [inner, outer] = [box(selector), box("nol-dialog")];
+      expect(inner.top, selector).toBeGreaterThanOrEqual(outer.top);
+      expect(inner.bottom, selector).toBeLessThanOrEqual(outer.bottom);
+    };
+
+    afterEach(async () => {
+      AppearanceFixture.reset();
+      await page.viewport(viewport.width, viewport.height);
+    });
+
+    for (const [height, limit] of [[1200, 640], [700, 560], [480, 384]] as const)
+      it(`takes at most ${limit}px of a ${height}px window, and only its list scrolls, under the list's own header`, async () => {
+        await openAsync(75, height);
+        const list = part(".nol-teamrun-scratch-list");
+        const body = part(".nol-dialog-body");
+        const head = box(".nol-teamrun-scratch-head").top;
+
+        list.scrollTop = list.scrollHeight;
+        await AccessibilityFixture.framesAsync(2);
+
+        AppearanceFixture.expectPixels(box("nol-dialog").height, limit);
+        expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight);
+        expect(list.scrollTop).toBeGreaterThan(0);
+        AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-head").top, head);
+        AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-item:last-child").bottom, box(".nol-teamrun-scratch-list").bottom - 1);
+        for (const selector of [".nol-dialog-title", ".nol-teamrun-scratch-path", ".nol-teamrun-scratch-head", ".nol-teamrun-scratch-item:last-child", ".nol-teamrun-scratch-move"])
+          expectInside(selector);
+      });
+
+    it("stays as short as three items need, and scrolls nothing", async () => {
+      await openAsync(3, 700);
+      const list = part(".nol-teamrun-scratch-list");
+
+      expect(box("nol-dialog").height).toBeLessThan(350);
+      expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight);
+    });
+
+    it("scrolls as a whole in a window too low for its texts and one row", async () => {
+      await openAsync(75, 260);
+      const body = part(".nol-dialog-body");
+
+      expect(box("nol-dialog").height).toBeLessThanOrEqual(208);
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      expect(box(".nol-teamrun-scratch-list").height).toBeGreaterThan(box(".nol-teamrun-scratch-head").height + box(".nol-teamrun-scratch-item").height);
+      expectInside(".nol-teamrun-scratch-move");
+    });
+
+    it("shows a row the keyboard reaches backwards under the list's header, not behind it", async () => {
+      await openAsync(75, 700);
+      const rows = [...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+      const list = part(".nol-teamrun-scratch-list");
+      list.scrollTop = list.scrollHeight;
+
+      ScratchDialogPart.box("40.txt").focus();
+      await AccessibilityFixture.framesAsync(2);
+
+      expect(rows[40]?.querySelector("input")?.getBoundingClientRect().top).toBeGreaterThanOrEqual(box(".nol-teamrun-scratch-head").bottom);
+    });
+
+    it("writes the folder's path in the dialog's own font", async () => {
+      await openAsync(3, 700);
+
+      expect(getComputedStyle(part(".nol-teamrun-scratch-path")).fontFamily).toBe(getComputedStyle(part("nol-dialog")).fontFamily);
+    });
   });
 
   it("names every control, reaches each by the keyboard, and stays visible under forced colours and whole at 200% zoom", async () => {
