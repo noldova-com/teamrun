@@ -100,7 +100,7 @@ import type {
   PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
-import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
+import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
   Chat,
@@ -616,6 +616,8 @@ export declare class Resources {
   public static formatSharedMcpSignInFailed(reason: string): string;
   /** Why a shared MCP server has no access token when its refresh failed, with why. */
   public static formatSharedMcpRefreshFailed(reason: string): string;
+  /** The log line for background saves that couldn't start, with why. */
+  public static formatBackgroundSavesNotStarted(reason: string): string;
   /** The log line for lasting work that couldn't be read, with why. */
   public static formatLastingWorkUnread(reason: string): string;
   /** The log line for waiting answers that couldn't be read, with why. */
@@ -1659,6 +1661,8 @@ export declare class Resources {
   public static readonly databaseFileExtension: string;
   public static readonly foreignKeysStatement: string;
   public static readonly secureDeleteStatement: string;
+  public static readonly selectChangeCount: string;
+  public static readonly countColumn: string;
   public static readonly requestId: string;
   public static readonly nameSeparator: string;
   public static readonly migrationIdSeparator: string;
@@ -1685,6 +1689,18 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of saves that wait for the disk, without the module's id: `diskWaiting`. */
+  public static readonly diskWaitNotice: string;
+  /** The title of the notice that saves wait for the disk. */
+  public static readonly diskWaitTitle: string;
+  /** What TeamRun waits for while saves can't reach the disk, in one sentence. */
+  public static readonly diskWaitText: string;
+  /** The same, while a queued message the person stopped isn't saved as stopped yet, so a restart may still send it. */
+  public static readonly diskWaitReturnText: string;
+  /** How long a save waits for the disk before the person is told, in milliseconds. */
+  public static readonly diskWaitNoticeDelay: number;
+  /** How long TeamRun waits before it asks the disk again after a failure, in milliseconds. */
+  public static readonly diskRetryPause: number;
   /** The notice kind of a provider's new version, without the module's id. */
   public static readonly providerUpdateAvailableNotice: string;
   /** The notice kind of an update that ended well, without the module's id. */
@@ -4023,22 +4039,142 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
 }
 
 /**
+ * Tells the person that saves wait for the disk.
+ */
+export interface IDiskWaitNotice {
+  /**
+   * Shows the notice, in place of the one shown before.
+   * @param mayStillSend Whether a queued message the person stopped may still be sent after a restart.
+   */
+  show(mayStillSend: boolean): void;
+
+  /**
+   * Takes the notice away.
+   */
+  hide(): void;
+}
+
+/**
+ * Shows the wait for the disk as a `teamrun.diskWaiting` notice.
+ */
+export declare class DiskWaitNotice implements IDiskWaitNotice {
+  /**
+   * Initializes the notice.
+   * @param context Posts the notice and logs one that couldn't be posted.
+   */
+  public constructor(context: INotificationContext);
+
+  /**
+   * Posts the notice, in place of the one posted before.
+   * @param mayStillSend Whether a queued message the person stopped may still be sent after a restart, which the notice then says.
+   */
+  public show(mayStillSend: boolean): void;
+
+  /**
+   * Dismisses the notice, if it was posted.
+   */
+  public hide(): void;
+}
+
+/**
+ * The changes that are in the module's database and wait for the disk. A change the disk refused is asked for again until it is on the disk or
+ * TeamRun closes, so an action never fails with its change left in the database.
+ */
+export declare class DiskWaits {
+  /**
+   * Initializes the waits.
+   * @param timer Times the pauses.
+   * @param notice Shown once a wait has lasted `Resources.diskWaitNoticeDelay`, and hidden once none is that late any more.
+   */
+  public constructor(timer: ITimer, notice?: IDiskWaitNotice | null);
+
+  /**
+   * Follows a wait for the disk, for the notice.
+   * @param work The wait.
+   * @returns The wait's own result.
+   */
+  public followAsync<T>(work: Promise<T>): Promise<T>;
+
+  /**
+   * Follows the return of a queued message the person stopped; the notice says meanwhile that a restart may still send it.
+   * @param returned Settles once the return is saved, or TeamRun closes.
+   * @returns The return's own result.
+   */
+  public followReturnAsync(returned: Promise<void>): Promise<void>;
+
+  /**
+   * Flushes the changes the disk refused, until it takes them. Calls made meanwhile share the work.
+   * @param flushAsync Flushes everything that is in the database.
+   * @returns A promise that settles once the changes made before this call are on the disk.
+   * @throws {SaveUnfinishedException} When the disk still fails after `close`.
+   */
+  public flushAgainAsync(flushAsync: () => Promise<void>): Promise<void>;
+
+  /**
+   * Asks the disk only once more for what still waits, since TeamRun closes.
+   */
+  public close(): void;
+}
+
+/**
  * The chat engine's SQL connection over the module's database.
  * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
+ * Once the database saves in the background, a disk that stalls doesn't hold the runtime. A statement or a transaction that changed something
+ * settles only once the change is on the disk, outside the connection's turn, so other work goes on meanwhile; only an `UnflushedTransaction`
+ * doesn't wait. A flush that fails is asked for once more, in a turn of its own, since the database then flushes all it owes. When that fails too, the
+ * promise is rejected although the change is in the database.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**
    * Initializes the connection and turns on foreign keys.
    * @param dataSource The data source it names.
    * @param database The module's database.
+   * @param waits Follows the changes that wait for the disk, and asks it again when it fails; by default without a notice.
    */
-  public constructor(dataSource: DataSource, database: IModuleDatabase);
+  public constructor(dataSource: DataSource, database: IModuleDatabase, waits?: DiskWaits);
 
   /**
    * The SQLite dialect.
    */
   public override get dialect(): SqlDialect;
+
+  /**
+   * Runs a statement, once the log takes new saves.
+   * @param query The statement.
+   * @returns A promise of how many rows it changed, once a change is on the disk.
+   */
+  public override executeAsync(query: SqlQuery): Promise<number>;
+
+  /**
+   * Runs an insert, once the log takes new saves.
+   * @param query The statement.
+   * @returns A promise of the inserted row's id, once it is on the disk.
+   */
+  public override insertAsync(query: SqlQuery): Promise<number>;
+
+  /**
+   * Runs an action in a transaction, once the log takes new saves. A transaction that changed nothing doesn't wait for the disk.
+   * @param action Runs the statements.
+   * @returns A promise of the action's result, once its changes are on the disk, or committed for an `UnflushedTransaction`.
+   */
+  public override runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+
+  protected override beginTransactionCoreAsync(): Promise<SqlTransaction>;
+}
+
+/**
+ * A transaction of `ModuleDatabaseConnection` that says when it has committed a change, for the flush of that change to begin.
+ */
+export declare class ModuleDatabaseTransaction extends SqlTransaction {
+  /**
+   * Begins to count its changes.
+   * @param statements The session it runs on, its transaction already begun.
+   * @param onChangeCommitted Runs right after a commit that changed something, still in the connection's turn, so no other transaction is open yet.
+   */
+  public constructor(statements: ModuleDatabaseSession, onChangeCommitted: (transaction: SqlTransaction) => void);
+
+  protected override commitCoreAsync(): Promise<void>;
 }
 
 /**
@@ -4050,6 +4186,11 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * @param database The module's database.
    */
   public constructor(database: IModuleDatabase);
+
+  /**
+   * How many rows the database's connection has changed since it opened, to tell whether a piece of work changed any.
+   */
+  public get changeCount(): number;
 
   /**
    * Whether the session is open; closing leaves the database to its host.
@@ -4091,8 +4232,9 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
   /**
    * Initializes the provider.
    * @param database The module's database.
+   * @param waits What its connections follow their waits for the disk with; by default without a notice.
    */
-  public constructor(database: IModuleDatabase);
+  public constructor(database: IModuleDatabase, waits?: DiskWaits);
 
   /**
    * Opens a connection over the module's database.

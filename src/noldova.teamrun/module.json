@@ -49,7 +49,7 @@
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
       "teamrun.chooseDefaultTeammate", "teamrun.showDataFolder", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
     ],
-    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
+    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.diskWaiting", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
     "views": ["teamrun.projects", "teamrun.changes", "teamrun.chatChanges", "teamrun.backgroundTasks", "teamrun.activity", "teamrun.plan", "teamrun.subAgents", "teamrun.pages"],
     "statusBarItems": ["teamrun.planUsage"],
     "topBarActions": ["teamrun.chatPage"],

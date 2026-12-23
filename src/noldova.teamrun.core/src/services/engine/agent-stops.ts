@@ -11,10 +11,11 @@ import "@noldova/context.core";
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
 import { RefusedProgram } from "../../models/refused-program.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { OpenAsk } from "./open-ask.js";
 
 export class AgentStops implements IPreparedUpdates {
-  private readonly asked: Set<string> = new Set();
-  private readonly withdrawn: Set<string> = new Set();
+  private readonly asked: Map<string, OpenAsk> = new Map();
+  private readonly open: Set<OpenAsk> = new Set();
   private readonly started: Set<string> = new Set();
   private resumed: PromiseWithResolvers<void> | null = null;
   private stopped: boolean = false;
@@ -39,6 +40,8 @@ export class AgentStops implements IPreparedUpdates {
   }
 
   public stop(): void {
+    for (const ask of [...this.open, ...[...this.asked.values()].filter(t => t.edits > 0)])
+      ask.isOver = true;
     this.stopped = true;
     this.hold();
   }
@@ -75,19 +78,36 @@ export class AgentStops implements IPreparedUpdates {
   }
 
   public ask(id: string): void {
-    if (this.isStopped)
-      this.asked.add(id);
+    this.grant(new OpenAsk(id, false));
   }
 
-  public withdraw(id: string): void {
-    this.withdrawn.delete(id);
-    if (this.asked.delete(id))
-      this.withdrawn.add(id);
+  public openAsk(id: string, fromOutside: boolean): OpenAsk {
+    const ask = new OpenAsk(id, fromOutside || !this.isStopped);
+    this.open.add(ask);
+    return ask;
   }
 
-  public restore(id: string): void {
-    if (this.withdrawn.delete(id))
-      this.asked.add(id);
+  public grant(ask: OpenAsk): void {
+    if (this.isStopped && !ask.isOver)
+      this.asked.set(ask.id, ask);
+  }
+
+  public closeAsk(ask: OpenAsk): void {
+    this.open.delete(ask);
+  }
+
+  public beginEdit(id: string): readonly OpenAsk[] {
+    const asks = [...new Set([...this.open, ...this.asked.values()])].filter(t => t.id === id);
+    for (const ask of asks)
+      ask.edits++;
+    return asks;
+  }
+
+  public endEdit(asks: readonly OpenAsk[], isSaved: boolean): void {
+    for (const ask of asks) {
+      ask.edits--;
+      ask.isOver ||= isSaved;
+    }
   }
 
   public interrupts(id: string, fromOutside: boolean): boolean {
@@ -95,7 +115,7 @@ export class AgentStops implements IPreparedUpdates {
   }
 
   public lets(id: string): boolean {
-    return !this.isStopped || !this.updating && this.asked.has(id);
+    return !this.isStopped || !this.updating && this.isAsked(id);
   }
 
   public hasStarted(replyId: string): boolean {
@@ -121,6 +141,11 @@ export class AgentStops implements IPreparedUpdates {
     return false;
   }
 
+  private isAsked(id: string): boolean {
+    const ask = this.asked.get(id);
+    return !Object.isUndefined(ask) && !ask.isOver && ask.edits === 0;
+  }
+
   private hold(): void {
     if (Object.isNull(this.resumed))
       this.resumed = Promise.withResolvers<void>();
@@ -134,7 +159,6 @@ export class AgentStops implements IPreparedUpdates {
     if (this.stopped)
       return;
     this.asked.clear();
-    this.withdrawn.clear();
     this.started.clear();
   }
 }

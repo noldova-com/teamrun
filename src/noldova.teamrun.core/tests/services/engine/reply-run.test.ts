@@ -32,7 +32,9 @@ import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingApprovals } from "../../fixtures/failing-approvals.fixture.js";
 import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
+import { HeldFlush } from "../../fixtures/held-flush.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
+import { HeldRun } from "../../fixtures/held-run.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
@@ -41,6 +43,14 @@ import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
 type ProviderShape = "claude" | "codex" | "acp" | "pi";
 type NoteToolShape = "acp-move" | "acp-delete" | "codex-mcp" | "claude-mcp" | "pi-mcp";
+
+class StartedAsk {
+  public readonly asked: Promise<string>;
+
+  public constructor(asked: Promise<string>) {
+    this.asked = asked;
+  }
+}
 
 @TestClass
 export class ReplyRunTests {
@@ -200,6 +210,193 @@ export class ReplyRunTests {
     Assert.isTrue(active.isCancelled);
     Assert.isTrue(texts.some(t => t.includes(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
     await Assert.throwsAsync(() => run.requireSendAsync("other"), ServiceException);
+  }
+
+  @TestMethod
+  public async waitsForTheDiskWithEverySaveButWhatItsProviderStreams(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const holding = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => {
+      holding.resolve();
+      return Promise.resolve();
+    };
+    const streamed = mock.method(host.messages, "updateStreamedAsync");
+    const waited = mock.method(host.messages, "updateAsync");
+    const { active, listener, executed } = await ReplyRunTests.hold(host);
+    await holding.promise;
+    const before = waited.mock.callCount();
+    const started = streamed.mock.callCount();
+
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Hello", null, "t1"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Hello there", null, "t1"));
+    await listener.onUsageAsync(new ReplyUsage(5, 10, null, null));
+    await listener.onObservedAsync(new ObservedSettings("fake-model", null, null, null));
+    const meanwhile = waited.mock.callCount() - before;
+    await ReplyRunTests.askAsync(host, listener);
+    active.cancel();
+    await executed;
+    streamed.mock.restore();
+    waited.mock.restore();
+
+    Assert.areEqual(0, meanwhile);
+    Assert.areEqual(Array(4).fill(MessageStatus.Running).join(), streamed.mock.calls.slice(started).map(t => t.arguments[0].status).join());
+    Assert.isTrue(waited.mock.calls.some(t => t.arguments[0].status === MessageStatus.AwaitingApproval));
+    Assert.areEqual(MessageStatus.Cancelled, waited.mock.calls.at(-1)?.arguments[0].status);
+  }
+
+  @TestMethod
+  public async showsTheStepsStreamedWhileAStatusWaitsForTheDiskAndNeverThatStatusBefore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.detailTexts = [];
+    const { active, listener, executed } = await ReplyRunTests.hold(host);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Hello", null, "t1"));
+    using flush = new HeldFlush(host.messages, t => t.status === MessageStatus.AwaitingApproval);
+
+    const { asked } = ReplyRunTests.startAsk(listener);
+    await flush.reached.promise;
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Hello there", null, "t1"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "More", null, "t2"));
+    await listener.onUsageAsync(new ReplyUsage(5, 10, null, null));
+    const meanwhile = ReplyRunTests.lastShown(host);
+    const created = host.listener.next(EventName.ApprovalCreated);
+    flush.release();
+    await created;
+    const after = ReplyRunTests.lastShown(host);
+    active.cancel();
+    await executed;
+    await Assert.throwsAsync(() => asked, ServiceException);
+
+    Assert.areEqual(MessageStatus.Running, meanwhile.status);
+    Assert.areEqual(MessageStatus.AwaitingApproval, after.status);
+    Assert.areEqual("Hello there|More", after.details.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async showsAStepOfTeamRunsOwnOnlyOnceItIsOnTheDiskAndThenAsItsNewestAndInItsPlace(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.detailTexts = [];
+    const { reply, active, run, executed } = await ReplyRunTests.hold(host);
+    using flush = new HeldFlush(host.messages, t => t.details.some(u => u.text === "TeamRun's"));
+
+    const recorded = run.recordDetailAsync(new TurnDetail(DetailKind.Note, "TeamRun's", null, "own"));
+    await flush.reached.promise;
+    await run.onDetailAsync(new TurnDetail(DetailKind.Text, "Streamed", null, "t1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "TeamRun's, changed", null, "own"));
+    const meanwhile = ReplyRunTests.shownSteps(host, reply.id);
+    flush.release();
+    await recorded;
+    const after = ReplyRunTests.shownSteps(host, reply.id);
+    await run.onUsageAsync(new ReplyUsage(5, 10, null, null));
+    const whole = ReplyRunTests.lastShown(host);
+    active.cancel();
+    await executed;
+
+    Assert.areEqual("Streamed", meanwhile);
+    Assert.areEqual("Streamed|TeamRun's, changed", after);
+    Assert.areEqual("TeamRun's, changed|Streamed", whole.details.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async showsAStepsStreamedResultAfterTheRecordOfItsToolCallThatWaitedForTheDisk(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.detailTexts = [];
+    const { active, run, executed } = await ReplyRunTests.hold(host);
+    const call = { servedTool: "browser_console", servedInput: {} };
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Console", call, "k1"));
+    using flush = new HeldFlush(host.messages, t => JSON.stringify(t.details).includes(ReplyRunTests.cart.url));
+
+    run.noteToolCall(new ToolCallRecord("browser_console", {}, { page: ReplyRunTests.cart }));
+    await flush.reached.promise;
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Console, read", call, "k1"));
+    const meanwhile = host.listener.count(EventName.DetailUpdated);
+    flush.release();
+    await host.until("the record's step", () => host.listener.count(EventName.DetailUpdated) > meanwhile);
+    const shown = host.listener.events.findLast(t => t.name === EventName.DetailUpdated);
+    active.cancel();
+    await executed;
+
+    Assert.areEqual(1, meanwhile);
+    Assert.isDefined(shown);
+    Assert.areEqual("Console, read", DetailEventPayload.fromJson(shown.payload).detail.text);
+  }
+
+  @TestMethod
+  public async showsAHelpersStepThatCameWhileTheReplysEndWaitedForTheDisk(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
+      new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
+    using flush = new HeldFlush(host.messages, t => t.status === MessageStatus.Completed);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await flush.reached.promise;
+
+    await ReplyRunTests.listenerOf(host).onDetailAsync(new TurnDetail(DetailKind.Reasoning, "From the helper", null, "h1", "a1"));
+    flush.release();
+    await host.engine.waitForIdle();
+    const ended = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload))
+      .find(t => t.status === MessageStatus.Completed);
+
+    Assert.isTrue(ended?.details.some(t => t.text === "From the helper") === true, ended?.details.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async savesAFailedReplysErrorAndItsStatusTogether(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "The provider stopped.";
+    const saves = mock.method(host.messages, "updateAsync");
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    saves.mock.restore();
+    const withError = saves.mock.calls.map(t => t.arguments[0]).filter(t => t.details.some(u => u.kind === DetailKind.Error));
+
+    Assert.isTrue(withError.length > 0);
+    Assert.isTrue(withError.every(t => t.status === MessageStatus.Failed), withError.map(t => t.status).join());
+  }
+
+  private static startAsk(listener: ITurnListener): StartedAsk {
+    const asked = listener.onApprovalRequested(ReplyRunTests.ask("late"));
+    void asked.catch(() => undefined);
+    return new StartedAsk(asked);
+  }
+
+  private static lastShown(host: CoreHost): Message {
+    const event = host.listener.events.findLast(t => t.name === EventName.MessageUpdated);
+    Assert.isDefined(event);
+    return Message.fromJson(event.payload);
+  }
+
+  private static shownSteps(host: CoreHost, messageId: string): string {
+    return host.listener.events.filter(t => t.name === EventName.DetailAppended || t.name === EventName.DetailUpdated)
+      .map(t => DetailEventPayload.fromJson(t.payload)).filter(t => t.messageId === messageId).map(t => t.detail.text).join("|");
+  }
+
+  @TestMethod
+  public async waitsForTheDiskWithAStepOfTeamRunsOwnThatAProviderWouldStream(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("own-steps", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const saves: string[] = [];
+    const update = host.messages.updateAsync.bind(host.messages);
+    const updateStreamed = host.messages.updateStreamedAsync.bind(host.messages);
+    host.messages.updateAsync = async (message, transaction) => {
+      saves.push(`waits ${message.details.at(-1)?.text ?? ""}`);
+      await update(message, transaction);
+    };
+    host.messages.updateStreamedAsync = async message => {
+      saves.push(`streams ${message.details.at(-1)?.text ?? ""}`);
+      await updateStreamed(message);
+    };
+
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "provider", null, "n1"));
+    await run.recordDetailAsync(new TurnDetail(DetailKind.Note, "started", null, "n2"));
+    await run.recordDetailAsync(new TurnDetail(DetailKind.Note, "stopped", null, "n2"));
+
+    Assert.areEqual("streams provider,waits started,waits stopped", saves.join());
   }
 
   @TestMethod
@@ -1450,7 +1647,7 @@ export class ReplyRunTests {
     return { asked };
   }
 
-  private static async hold(host: CoreHost): Promise<{ reply: Message; active: ActiveRun; listener: ITurnListener; executed: Promise<void> }> {
+  private static async hold(host: CoreHost): Promise<HeldRun> {
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     const reply = new Message("held-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
@@ -1462,7 +1659,7 @@ export class ReplyRunTests {
     const executed = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     await host.adapter.requested(1);
 
-    return { reply, active, listener: ReplyRunTests.listenerOf(host), executed };
+    return new HeldRun(reply, active, run, ReplyRunTests.listenerOf(host), executed);
   }
 
   @TestMethod
@@ -1965,6 +2162,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async keepsATasksEndNoteThatIsStillBeingSavedWhenItsReplyEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("noting-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onTaskStartedAsync(new TaskStart("server", "npm run dev", () => Promise.resolve()));
+    const update = host.messages.updateFoundAsync.bind(host.messages);
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    host.messages.updateFoundAsync = async (message, transaction) => {
+      reached.resolve();
+      await held.promise;
+      return await update(message, transaction);
+    };
+
+    const noting = run.onTaskEndedAsync(new TaskEnd("server", BackgroundTaskStatus.Ended, null, "The model changed."));
+    await reached.promise;
+    const ending = run.endStoppedAsync();
+    held.resolve();
+    await noting;
+    await ending;
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(MessageStatus.Cancelled, stored?.status);
+    Assert.areEqual(DetailKind.Note, stored?.details.map(t => t.kind).join());
+  }
+
+  @TestMethod
   public async leavesNoMoveNoteOrEventWhenTheRunningReplyIsRemovedBeforeTheNoteSaves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const update = host.messages.updateFoundAsync.bind(host.messages);
@@ -2112,6 +2339,7 @@ export class ReplyRunTests {
       await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
       await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e", { toolUseId: "tu2" }, "item-2"));
       const update = host.messages.updateAsync.bind(host.messages);
+      const updateStreamed = host.messages.updateStreamedAsync.bind(host.messages);
       const reached = Promise.withResolvers<void>();
       const go = Promise.withResolvers<void>();
       const writes: string[] = [];
@@ -2121,6 +2349,10 @@ export class ReplyRunTests {
         if (Object.isUndefined(transaction))
           writes.push(ReplyRunTests.stepsOf(message));
         await update(message, transaction);
+      };
+      host.messages.updateStreamedAsync = async message => {
+        writes.push(ReplyRunTests.stepsOf(message));
+        await updateStreamed(message);
       };
       host.messages.updateFoundAsync = async (message, transaction) => {
         if (!Object.isUndefined(transaction))
@@ -2147,6 +2379,7 @@ export class ReplyRunTests {
       const result = await moving;
       await Promise.all([building, using, replacing]);
       host.messages.updateAsync = update;
+      host.messages.updateStreamedAsync = updateStreamed;
       host.messages.updateFoundAsync = updateFound;
       const stored = await host.messages.findAsync(reply.id);
       const published = host.listener.events.slice(seen).map(t => t.name === EventName.MessageUpdated

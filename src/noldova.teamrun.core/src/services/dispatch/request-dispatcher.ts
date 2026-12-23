@@ -81,6 +81,7 @@ import {
   SubAgentStopParams,
   SubAgentWaitParams,
   ChatCreateParams,
+  ChatCancelParams,
   ChatIdParams,
   ChatListParams,
   RunningSettingsParams,
@@ -738,12 +739,18 @@ export class RequestDispatcher {
         return (await this.engine.cancelAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
-      case MethodName.ChatCancel:
-        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload), RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
+      case MethodName.ChatCancel: {
+        const params = ChatCancelParams.fromJson(payload);
+        const chat = new ChatIdParams(params.chatId);
+        if (!params.unsentOnly)
+          return (await this.engine.cancelChatAsync(chat, RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
+        this.engine.takeUnsentBack(chat);
+        return [];
+      }
       case MethodName.RunningRepliesStop:
         return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
-        return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
+        return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload), false, signal)).toJson();
       case MethodName.WaitingMessageList: {
         const params = WaitingListParams.fromJson(payload);
         return (await this.engine.listWaitingAsync(new ChatIdParams(params.chatId))).after(params.afterId).toJson();

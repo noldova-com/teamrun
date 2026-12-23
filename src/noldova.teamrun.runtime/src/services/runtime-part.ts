@@ -106,6 +106,8 @@ import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
 import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
+import { DiskWaitNotice } from "./disk-wait-notice.js";
+import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
@@ -181,6 +183,7 @@ export class RuntimePart implements IRuntimePart {
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private readonly databaseTimer: ITimer;
+  private diskWaits: DiskWaits | null = null;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -229,6 +232,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.diskWaits?.close();
+    this.diskWaits = null;
     this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
@@ -311,14 +316,18 @@ export class RuntimePart implements IRuntimePart {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform,
       origin => this.engine?.noteProgramRefused(origin?.kind ?? null, origin?.providerId ?? null));
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
-    const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
+    RuntimePart.startSaves(context);
+    const events = new EventHub(context.log);
+    const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context));
+    this.diskWaits = diskWaits;
+    const provider = new ModuleDatabaseProvider(context.database, diskWaits);
+    const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
       ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
-    const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
     const chats = new ChatsService(database, drafts, context.log);
@@ -359,7 +368,7 @@ export class RuntimePart implements IRuntimePart {
       new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls, new CreatedPullRequests(chats, events, context.log)),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
-      ClaudeMemorySetting.readerOf(context.settings));
+      ClaudeMemorySetting.readerOf(context.settings), returned => diskWaits.followReturnAsync(returned));
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
@@ -504,6 +513,15 @@ export class RuntimePart implements IRuntimePart {
     return handler;
   }
 
+  private static startSaves(context: IRuntimePartContext): void {
+    try {
+      context.database.backgroundSaves?.start();
+    }
+    catch (error) {
+      context.log.write(Resources.formatBackgroundSavesNotStarted(CoreResources.formatFailureKind(error)));
+    }
+  }
+
   private static registerAnswerer(context: IRuntimePartContext, engine: ChatEngine, calls: ServedCalls): Registration | null {
     try {
       return context.permissions.registerAnswerer(new PermissionAnswerer(engine, calls));
@@ -547,7 +565,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static async addWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
-    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true);
+    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true, request.signal);
     return DispatchedMethod.replyOf(MethodName.WaitingMessageAdd, request.payload, added.toJson());
   }
 

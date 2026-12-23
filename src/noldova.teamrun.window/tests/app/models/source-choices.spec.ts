@@ -25,6 +25,16 @@ describe("SourceChoices", () => {
     expect(seen).toEqual([[null, null, null], ["q1", "q1", "q2"], [null, null, "q2"], [null, null, null]]);
   });
 
+  it("opens a message while one of its entries is open, and neither another message nor one whose entry closed with a step open in it", () => {
+    const choices = new SourceChoices();
+    choices.expansionFor("m1:steps").activity.set(new Set([0]));
+    choices.entries.set(new Set(["m1:steps", "m22:steps"]));
+    const opened = ["m1", "m2", "m22"].map(t => choices.opens(t));
+    choices.entries.set(new Set(["m22:steps"]));
+
+    expect([opened, choices.opens("m1")]).toEqual([[true, false, true], false]);
+  });
+
   it("keeps one expansion for each entry", () => {
     const choices = new SourceChoices();
     const first = choices.expansionFor("m1:files");
