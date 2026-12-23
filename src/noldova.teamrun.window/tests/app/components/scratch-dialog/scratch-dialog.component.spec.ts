@@ -208,6 +208,43 @@ describe("ScratchDialogComponent", () => {
     expect(ScratchDialogPart.button("scratch-move-all").disabled).toBe(false);
   });
 
+  it("chooses and leaves an item by a click anywhere in its row, once for a click on its box, with the focus on the box, and nothing by a click in the header", async () => {
+    await createAsync();
+    await ScratchDialogPart.countedAsync();
+    const box = ScratchDialogPart.box("photos");
+    const row = box.closest<HTMLElement>(".nol-teamrun-scratch-item")!;
+    const inRow = (selector: string): HTMLElement => PartReads.one(row, selector);
+    const checked = (): string[] => [...ScratchDialogPart.element().querySelectorAll<HTMLInputElement>("input:checked")].map(t => t.getAttribute("aria-label") ?? "");
+
+    for (const [index, part] of [".nol-teamrun-scratch-label", ".nol-teamrun-scratch-size", ".nol-teamrun-scratch-changed", ".nol-teamrun-scratch-name"].entries()) {
+      await userEvent.click(inRow(part));
+      await Wait.until(() => expect(checked(), part).toEqual(index % 2 === 0 ? ["photos"] : []));
+      expect(document.activeElement, part).toBe(box);
+    }
+    box.click();
+    await Wait.until(() => expect(checked()).toEqual(["photos"]));
+    await userEvent.keyboard(" ");
+    await Wait.until(() => expect(checked()).toEqual([]));
+
+    await userEvent.click(PartReads.one(ScratchDialogPart.element(), ".nol-teamrun-scratch-summary"));
+    expect(checked()).toEqual([]);
+    expect([row, PartReads.one(ScratchDialogPart.element(), ".nol-teamrun-scratch-head")].map(t => getComputedStyle(t).cursor === "pointer")).toEqual([true, false]);
+    expect([...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item, .nol-teamrun-scratch-item *")].filter(t => t.tabIndex === 0))
+      .toEqual([...ScratchDialogPart.element().querySelectorAll(".nol-teamrun-scratch-item input")]);
+  });
+
+  it("takes no click in a row while a reply runs", async () => {
+    await createAsync(fill, true);
+    await ScratchDialogPart.countedAsync();
+    const row = ScratchDialogPart.box("photos").closest<HTMLElement>(".nol-teamrun-scratch-item")!;
+
+    await userEvent.click(PartReads.one(row, ".nol-teamrun-scratch-label"));
+
+    expect(ScratchDialogPart.box("photos").checked).toBe(false);
+    expect(document.activeElement).not.toBe(ScratchDialogPart.box("photos"));
+    expect(getComputedStyle(row).cursor).not.toBe("pointer");
+  });
+
   it("doesn't read the folder again when a reply starts, only once it ends", async () => {
     await createAsync();
     await ScratchDialogPart.countedAsync();

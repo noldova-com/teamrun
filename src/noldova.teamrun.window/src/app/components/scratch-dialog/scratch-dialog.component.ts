@@ -109,6 +109,14 @@ export class ScratchDialogComponent {
     });
   }
 
+  protected press(item: HTMLElement, event: Event): void {
+    const box = item.querySelector<HTMLInputElement>(Resources.scratchBoxSelector)!;
+    if (this.isBusy() || box.closest(Resources.checkboxSelector)!.contains(event.target as Node))
+      return;
+    box.focus({ preventScroll: true });
+    box.click();
+  }
+
   protected pickAll(isPicked: boolean): void {
     this.picked.set(new Set(isPicked ? this.rows().map(t => t.name) : []));
   }

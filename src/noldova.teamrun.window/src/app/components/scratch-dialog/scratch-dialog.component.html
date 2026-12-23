@@ -34,7 +34,7 @@ LICENSE file in the root directory of this source tree.
             <span class="nol-teamrun-scratch-changed">{{ resources.scratchChangedColumn }}</span>
           </div>
           @for (row of shown(); track row.name) {
-            <div class="nol-teamrun-scratch-row nol-teamrun-scratch-item">
+            <div #item class="nol-teamrun-scratch-row nol-teamrun-scratch-item" (click)="press(item, $event)">
               <nol-checkbox [checked]="isPicked(row)" [disabled]="isBusy()" [label]="row.label" (checkedChange)="pick(row, $event)" />
               <span class="nol-teamrun-scratch-name">
                 <nol-file-badge [fileName]="row.name" [isFolder]="row.isFolder" />

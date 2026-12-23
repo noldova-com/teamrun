@@ -1594,6 +1594,8 @@ export class Resources {
   public static readonly scratchTodayLabel: string = "Today";
   public static readonly scratchShowContentsLabel: string = "Show contents…";
   public static readonly scratchChatLimit: number = 10;
+  public static readonly checkboxSelector: string = "nol-checkbox";
+  public static readonly scratchBoxSelector: string = "input[type=checkbox]";
   public static readonly scratchRowLimit: number = 200;
   public static readonly scratchFolderTitle: string = "Scratch folder";
   public static readonly scratchExplanation: string = "Teammates keep the scripts, notes and other files they make for themselves in this chat here. "
