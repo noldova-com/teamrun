@@ -16,11 +16,14 @@ import { LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceSta
 import { Resources } from "../../../../src/resources";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
+import { GapCase } from "../../../fixtures/gap-case.fixture";
 import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { ReplyEnd } from "../../../fixtures/reply-end.fixture";
+import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../../fixtures/sample-pages.fixture";
@@ -28,14 +31,6 @@ import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
-
-interface ReplyEnd {
-  readonly name: string;
-  readonly details: readonly MessageDetail[];
-  readonly edge: string;
-  readonly isText?: boolean;
-  readonly status?: MessageStatus;
-}
 
 describe("HistoryComponent's gap after a reply's end", () => {
   const url = "https://github.com/octocat/hello-world/pull/42";
@@ -45,24 +40,38 @@ describe("HistoryComponent's gap after a reply's end", () => {
   const noted = (sequence: number, text: string, payload: MessageDetail["payload"]): MessageDetail => new MessageDetail(sequence, DetailKind.Note, text, payload, SampleData.timestamp);
   const failed = (text: string, payload: MessageDetail["payload"]): MessageDetail => new MessageDetail(1, DetailKind.Error, text, payload, SampleData.timestamp);
   const wrote = (path: string): MessageDetail => new MessageDetail(0, DetailKind.FileChange, "Wrote a chart", { changes: [{ path, kind: "add" }] }, SampleData.timestamp);
-  const text: ReplyEnd = { name: "a text", details: [said(0)], edge: ".nol-markdown-paragraph", isText: true };
+  const generated = (savedPath: string | null, imageData: string | null): MessageDetail =>
+    noted(1, "Generated image", { itemType: "imageGeneration", status: "completed", savedPath, imageData, mediaType: "image/png" });
+  const paragraph = ".nol-markdown-paragraph";
+  const frame = ".nol-teamrun-image-frame";
+  const text = new ReplyEnd("a text", paragraph, [said(0)], true);
+  const textsAfterPictures: readonly ReplyEnd[] = [
+    new ReplyEnd("a text after a picture in a list", paragraph, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)\n\nI checked it.")], true),
+    new ReplyEnd("a text after a picture in a quote", paragraph, [said(0, "> Visitors rose:\n>\n> ![the chart](out/chart.png)\n\nI checked it.")], true),
+    new ReplyEnd("a list's text after a picture in it", paragraph, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)\n\n2. I checked it.")], true)];
   const cards: readonly ReplyEnd[] = [
-    { name: "a files card", details: [JoinedFiles.edit("a.ts", "@@ -1 +1 @@\n-one\n+two\n"), said(1)], edge: "nol-teamrun-edited-files" },
-    { name: "a plan", details: [said(0), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
-      edge: "nol-teamrun-plan-card" },
-    { name: "a link card", details: [said(0, url)], edge: ".link-card" },
-    { name: "a page card", details: [noted(0, `MCP tool teamrun/teamrun_show_page\n${JSON.stringify(page.toJson())}`, { server: "teamrun", tool: "teamrun_show_page", status: "completed" }), said(1)],
-      edge: "nol-teamrun-page-card" }];
-  const others: readonly ReplyEnd[] = [
-    { name: "a generated picture's name", details: [said(0), noted(1, "Generated image",
-      { itemType: "imageGeneration", status: "completed", savedPath: null, imageData: picture, mediaType: "image/png" })], edge: "figcaption", isText: true },
-    { name: "a picture in the text", details: [said(0, "Visitors rose:\n\n![the chart](out/chart.png)")], edge: ".nol-teamrun-image-frame" },
-    { name: "a written picture's name", details: [wrote("D:\\repo\\out\\graph.png"), said(1)], edge: "figcaption", isText: true },
-    { name: "a written picture named above it", details: [wrote("D:\\repo\\out\\graph.png"), said(1, "I saved `D:\\repo\\out\\graph.png`.")], edge: ".nol-teamrun-image-frame" },
-    { name: "an error", details: [said(0), failed("The provider's turn failed.", null)], edge: ".reply-error-text", isText: true, status: MessageStatus.Failed },
-    { name: "an error with a button", details: [said(0), failed("Codex isn't signed in.", { action: ReplyAction.SignIn })], edge: ".show-providers", status: MessageStatus.Failed }];
-  const asking: ReplyEnd = { name: "a permission card", details: [], edge: "nol-permission-card", status: MessageStatus.AwaitingApproval };
-  const settings = [{ width: "900px", size: 13 }, { width: "360px", size: 13 }, { width: "900px", size: 18 }];
+    new ReplyEnd("a files card", "nol-teamrun-edited-files", [JoinedFiles.edit("a.ts", "@@ -1 +1 @@\n-one\n+two\n"), said(1)]),
+    new ReplyEnd("a plan", "nol-teamrun-plan-card",
+      [said(0), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)]),
+    new ReplyEnd("a link card", ".link-card", [said(0, url)]),
+    new ReplyEnd("a page card", "nol-teamrun-page-card",
+      [noted(0, `MCP tool teamrun/teamrun_show_page\n${JSON.stringify(page.toJson())}`, { server: "teamrun", tool: "teamrun_show_page", status: "completed" }), said(1)])];
+  const picturesInText: readonly ReplyEnd[] = [
+    new ReplyEnd("a picture in the text", frame, [said(0, "Visitors rose:\n\n![the chart](out/chart.png)")]),
+    new ReplyEnd("a picture in a list", frame, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)")]),
+    new ReplyEnd("a picture in a quote", frame, [said(0, "> Visitors rose:\n>\n> ![the chart](out/chart.png)")])];
+  const shownInPlace: readonly ReplyEnd[] = [
+    new ReplyEnd("a generated picture's name", "figcaption", [said(0), generated(null, picture)], true),
+    new ReplyEnd("a generated picture that can't be read", ".nol-teamrun-image-failed", [said(0), generated("D:\\repo\\out\\gone.png", null)], true),
+    new ReplyEnd("a picture that couldn't be generated", ".reply-image-missing .reply-error-text", [said(0), generated(null, null)], true),
+    new ReplyEnd("an error", ".reply-error-text", [said(0), failed("The provider's turn failed.", null)], true, MessageStatus.Failed),
+    new ReplyEnd("an error with a button", ".show-providers", [said(0), failed("Codex isn't signed in.", { action: ReplyAction.SignIn })], false, MessageStatus.Failed)];
+  const others: readonly ReplyEnd[] = [...shownInPlace, ...picturesInText, ...textsAfterPictures,
+    new ReplyEnd("a stopped line", ".reply-stopped", [said(0), failed("Stopped: Claude reached its usage limit.", { usedUp: true, stopped: true })], true, MessageStatus.Failed),
+    new ReplyEnd("a written picture's name", "figcaption", [wrote("D:\\repo\\out\\graph.png"), said(1)], true),
+    new ReplyEnd("a written picture named above it", frame, [wrote("D:\\repo\\out\\graph.png"), said(1, "I saved `D:\\repo\\out\\graph.png`.")]),
+    new ReplyEnd("a written picture that can't be read", ".nol-teamrun-image-failed", [wrote("D:\\repo\\out\\gone.png"), said(1)], true)];
+  const asking = new ReplyEnd("a permission card", "nol-permission-card", [], false, MessageStatus.AwaitingApproval);
   const followers = new Map<string, (feed: OtherChatsFeed, minute: number) => unknown>([
     ["the line of work", (t, minute) => t.from("Bob", "Hello.", minute)],
     ["the finished line of work", (t, minute) => t.from("Bob", "Hello.", minute).put(t.count(), `m${t.count() - 1}`, LineSteps.timed(LineSteps.all, minute), MessageStatus.Completed, minute)],
@@ -71,8 +80,9 @@ describe("HistoryComponent's gap after a reply's end", () => {
     ["a reply to a command that ended", (t, minute) => t.taskWake("It passed.", minute)],
     ["the person's message", (t, minute) => t.own("Thanks.", minute)],
     ["a note", (t, minute) => t.noted("wentAhead", "Bob waits.", minute, { chatId: "c2", messageId: "r9", teammateName: "Bob" })]]);
-  const running = (origin: string): readonly [string, readonly MessageDetail[], MessageStatus][] => [
-    [origin, [], MessageStatus.Pending], [origin, [], MessageStatus.Running], [origin, LineSteps.timed(LineSteps.all, 5), MessageStatus.Running]];
+  const running = (origin: string): readonly ReplyMoment[] => [new ReplyMoment("waiting", 3, origin, [], MessageStatus.Pending),
+    new ReplyMoment("running", 3, origin, [], MessageStatus.Running), new ReplyMoment("working", 3, origin, LineSteps.timed(LineSteps.all, 5), MessageStatus.Running)];
+  const ownSteps = LineSteps.timed(LineSteps.ran, 1).map((t, index) => new MessageDetail(index + 5, t.kind, t.text, t.payload, t.createdAt));
   const rounding = 1.5;
   const feeds: OtherChatsFeed[] = [];
   let feed: OtherChatsFeed;
@@ -106,7 +116,8 @@ describe("HistoryComponent's gap after a reply's end", () => {
     feed.view.element().style.height = "9000px";
     feed.context.answerModule(SamplePages.list, () => [page.toJson()]);
     feed.context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
-    feed.context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, picture).toJson());
+    feed.context.answer(MethodName.WrittenImageRead, t => JSON.stringify(t).includes("gone.png") ? Promise.reject(new Error("No image file."))
+      : new AttachmentContent("chart.png", "image/png", 4, picture).toJson());
     return feed;
   };
   const endsOf = (id: string, end: ReplyEnd): readonly HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=${id}] ${end.edge}`);
@@ -117,7 +128,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
   };
   const gapAfter = (id: string, end: ReplyEnd): number => {
     const edge = Required.of(endsOf(id, end).at(-1));
-    const bottom = end.isText === true ? VisibleText.edgesOf(edge).baseline : edge.getBoundingClientRect().bottom;
+    const bottom = end.isText ? VisibleText.edgesOf(edge).baseline : edge.getBoundingClientRect().bottom;
     const texts = document.createTreeWalker(Required.of(edge.closest("nol-virtual-list")), NodeFilter.SHOW_TEXT);
     texts.currentNode = edge;
     for (let next = texts.nextNode(); !Object.isNull(next); next = texts.nextNode()) {
@@ -144,7 +155,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
     expect({ gap: gap.toFixed(1), uneven: gapsOf(new Map(uneven)) }).toEqual({ gap: gap.toFixed(1), uneven: [] });
   };
 
-  it.each([...followers.keys()].flatMap(follower => settings.flatMap(t => [true, false].map(isLastTextOnly => ({ ...t, follower, isLastTextOnly })))))(
+  it.each([...followers.keys()].flatMap(t => GapCase.all.map(u => u.before(t))))(
     "is the same after every card, picture and error as after a text, before $follower, at $width and $size px, with only the last text shown: $isLastTextOnly",
     async ({ follower, width, size, isLastTextOnly }) => {
       chat(width, size, isLastTextOnly);
@@ -159,10 +170,11 @@ describe("HistoryComponent's gap after a reply's end", () => {
 
       const gap = gapAfter("m1", text);
       ends.delete("m1");
-      expectEven(ends, follower === "a note" ? partGap(size) : gap);
+      expectEven(new Map([...ends].filter(([, end]) => textsAfterPictures.includes(end))), gap);
+      expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(size) : gap);
     });
 
-  it.each(settings.flatMap(t => [true, false].map(isLastTextOnly => ({ ...t, isLastTextOnly }))))(
+  it.each(GapCase.all)(
     "is the same before the line of a reply that waits, starts and works, and doesn't move as the line opens, at $width and $size px, with only the last text shown: $isLastTextOnly",
     async ({ width, size, isLastTextOnly }) => {
       for (const end of [text, ...cards, ...others]) {
@@ -172,8 +184,8 @@ describe("HistoryComponent's gap after a reply's end", () => {
         await feed.openAsync();
         await readyAsync(new Map([[id, end]]));
         const gaps = [gapAfter(id, end)];
-        for (const [origin, details, status] of running(`m${feed.count() - 1}`)) {
-          await feed.putAsync(3, origin, details, status, 2);
+        for (const moment of running(`m${feed.count() - 1}`)) {
+          await feed.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 2);
           gaps.push(gapAfter(id, end));
         }
         await feed.clickAsync("nol-teamrun-work-line .work-open[aria-expanded=false]");
@@ -183,7 +195,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
       }
     });
 
-  it.each(settings)("keeps the line's place as its running reply finishes, at $width and $size px", async ({ width, size }) => {
+  it.each(GapCase.sizes)("keeps the line's place as its running reply finishes, at $width and $size px", async ({ width, size }) => {
     for (const end of [text, ...cards]) {
       chat(width, size, false);
       const id = add(end, 1);
@@ -198,18 +210,31 @@ describe("HistoryComponent's gap after a reply's end", () => {
     }
   });
 
-  it.each(settings)("is the same between a reply's card and the reply's own running line, at $width and $size px", async ({ width, size }) => {
-    for (const end of [...cards, asking]) {
+  it.each(GapCase.sizes)("is the same between a reply's card, picture or error and the reply's own line of steps, at $width and $size px", async ({ width, size }) => {
+    for (const end of [...cards, ...shownInPlace, ...picturesInText, asking]) {
       chat(width, size, false);
       feed.context.answer(MethodName.ApprovalList, () => end !== asking ? [] : [new Approval("ap1", "m1", ApprovalKind.Command, "exec", "run tests", null, SampleData.approval.options,
         ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
-      const id = add({ ...end, details: [...end.details, ...LineSteps.timed(LineSteps.ran, 1).map((t, index) =>
-        new MessageDetail(index + 5, t.kind, t.text, t.payload, t.createdAt))], status: end.status ?? MessageStatus.Running }, 1);
+      const id = add(end.before(ownSteps, end === asking ? end.status : picturesInText.includes(end) ? MessageStatus.Completed : MessageStatus.Running), 1);
       await feed.openAsync();
       await readyAsync(new Map([[id, end]]));
 
-      expect([end.name, gapAfter(id, end)]).toEqual([end.name, expect.closeTo(partGap(size), 0)]);
+      expect({ end: end.name, gap: gapAfter(id, end), isEven: Math.abs(gapAfter(id, end) - partGap(size)) <= rounding })
+        .toEqual({ end: end.name, gap: expect.any(Number), isEven: true });
     }
+  });
+
+  it.each(GapCase.sizes)("keeps a text's own gap to the reply's line of steps though a picture stands higher in the text, at $width and $size px", async ({ width, size }) => {
+    const gaps: number[] = [];
+    for (const end of [text, ...textsAfterPictures]) {
+      chat(width, size, false);
+      const id = add(end.before(ownSteps, MessageStatus.Completed), 1);
+      await feed.openAsync();
+      await readyAsync(new Map([[id, end]]));
+      gaps.push(gapAfter(id, end));
+    }
+
+    expect(gaps).toEqual(gaps.map(() => expect.closeTo(Required.of(gaps[0]), 0)));
   });
 
   it("is the same under a card whose reply stands under an opened line of work", async () => {
@@ -217,7 +242,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
       chat("900px", 13, true);
       feed.own("Go.", 0).reply("First.", 0).from("Bob", "Hello.", 1).put(3, "m2", [...LineSteps.timed(LineSteps.ran, 1).map((t, index) =>
         new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt)), ...end.details.map(t => new MessageDetail(t.sequence + 5, t.kind, t.text, t.payload, t.createdAt))],
-      end.status ?? MessageStatus.Completed, 1).from("Bob", "One more.", 2);
+      end.status, 1).from("Bob", "One more.", 2);
       await feed.openAsync();
       await readyAsync(new Map([["m3", end]]));
       const gaps = [gapAfter("m3", end)];

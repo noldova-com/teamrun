@@ -481,18 +481,17 @@
   margin-block-start: calc((1cap - 1lh) / 2);
 }
 
-:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, :has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages))) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks > .nol-markdown-paragraph:last-child:has(.markdown-image),
-:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, :has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages))) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks > .nol-markdown-block-run:last-child > .nol-markdown-paragraph:last-child:has(.markdown-image),
-:host ::ng-deep .nol-message-part:has(+ .nol-message-part-line) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:last-child:has(.markdown-image-alone) {
+:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, :has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages))) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-paragraph:has(.markdown-image), :is(.nol-markdown-list, .nol-markdown-quote):has(.markdown-image) .nol-markdown-paragraph):last-child:not(.nol-markdown-blocks :not(:last-child) *),
+:host ::ng-deep .nol-message-part:has(+ .nol-message-part-line) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-paragraph:has(.markdown-image), :is(.nol-markdown-list, .nol-markdown-quote):has(.markdown-image) .nol-markdown-paragraph):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
   text-box-trim: trim-end;
   text-box-edge: cap alphabetic;
 }
 
-:host ::ng-deep .nol-message-part:has(> :is(.reply-plan, .reply-files, .link-card, .pages, .reply-image, .reply-error)) + .nol-message-part-line {
+:host ::ng-deep .nol-message-part:has(> :is(.reply-plan, .reply-files, .link-card, .pages, .reply-image, .reply-error, .reply-stopped)) + .nol-message-part-line {
   margin-block-start: calc(var(--nol-space-2) + (1cap - var(--nol-line-label)) / 2);
 }
 
-:host ::ng-deep .nol-message-part:is(:has(> :is(nol-teamrun-reply-approvals, .written-images)), :has(.nol-markdown-paragraph:last-child .markdown-image-alone)) + .nol-message-part-line {
+:host ::ng-deep .nol-message-part:is(:has(> :is(nol-teamrun-reply-approvals, .written-images)), :has(.nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) .markdown-image-alone)) + .nol-message-part-line {
   margin-block-start: calc(var(--nol-teamrun-part-gap) + (1cap - var(--nol-line-label)) / 2);
 }
 
@@ -507,11 +506,19 @@
   text-box-edge: cap alphabetic;
 }
 
-:host ::ng-deep .nol-message-part-last-shown > .reply-image {
+:host ::ng-deep :is(.nol-message-part-last-shown > .reply-image, .written-images > nol-teamrun-image-preview):has(figcaption) {
   margin-block-end: calc((1cap - 1lh) / 2);
 }
 
+:host ::ng-deep .nol-message-part-last-shown > .reply-image:not(:has(figcaption)) {
+  margin-block-end: 0;
+}
+
 :host ::ng-deep .nol-message-part:has(+ .nol-message-part.nol-message-part-line) > .reply-image {
+  margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2));
+}
+
+:host ::ng-deep .nol-message-part:has(+ .nol-message-part.nol-message-part-line) > .reply-image:has(figcaption) {
   margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) + (1cap - 1lh) / 2);
 }
 
@@ -591,8 +598,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--nol-space-3);
-  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0 calc((1cap - 1lh) / 2);
+  gap: calc(var(--nol-space-3) + (1lh - 1cap) / 2) var(--nol-space-3);
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0 0;
+}
+
+:host ::ng-deep .written-images:has(figcaption) {
+  row-gap: calc(var(--nol-space-3) + 1lh - 1cap);
 }
 
 .attached-images {
@@ -612,6 +623,10 @@
 
 :host ::ng-deep .reply-error:has(> .reply-error-body > .nol-button:last-child) {
   margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2));
+}
+
+:host ::ng-deep .nol-message-part:has(+ .nol-message-part-line) > :is(.reply-stopped, .reply-image-missing) {
+  margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) + (1cap - 1lh) / 2);
 }
 
 :host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) {
@@ -673,8 +688,7 @@
   margin-block-end: calc((1cap - 1lh) / 2);
 }
 
-:host(.nol-teamrun-column) ::ng-deep .nol-message-part-last-shown > .reply-error:has(> .reply-error-body > .nol-button:last-child),
-:host ::ng-deep .written-images:not(:has(figcaption, .nol-teamrun-image-failed)) {
+:host(.nol-teamrun-column) ::ng-deep .nol-message-part-last-shown > .reply-error:has(> .reply-error-body > .nol-button:last-child) {
   margin-block-end: 0;
 }
 
