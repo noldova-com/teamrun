@@ -15,13 +15,14 @@ import { NodeTimer } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, ObservedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClient, AppServerException, AppServerUnavailableException, CodexItemReader, CodexTurn, DeltaStream, type INotificationHandler,
-  type LeftProcess, ProcessCommand, type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
+  ProcessCommand, type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { FailingDetailTurnListener } from "../../fixtures/failing-detail-turn-listener.fixture.js";
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
+import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -595,16 +596,13 @@ export class AppServerClientTests {
   @TestMethod
   public async asksWhatItsProcessLeftToStopOnceItExitedAndAStopWaitsForThat(): Promise<void> {
     await using host = new CodexTestHost();
-    const asked: LeftProcess[] = [];
     const answer = Promise.withResolvers<void>();
+    const leftGit = new RecordingLeftGit(answer.promise);
     const before = Date.now();
     const client = host.keepClient(new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo,
-      host.programs.wrap(host.starter), host.timings, null, new NodeTimer(), { askToStopAsync: (left: LeftProcess): Promise<void> => {
-        asked.push(left);
-        return answer.promise;
-      } }));
+      host.programs.wrap(host.starter), host.timings, null, new NodeTimer(), leftGit));
     await client.start();
-    const askedWhileRunning = asked.length;
+    const askedWhileRunning = leftGit.asked.length;
     let stopped = false;
 
     const stopping = client.stop().then(() => { stopped = true; });
@@ -614,9 +612,9 @@ export class AppServerClientTests {
     answer.resolve();
     await stopping;
 
-    const left = asked[0]!;
+    const left = leftGit.asked[0]!;
     Assert.areEqual(0, askedWhileRunning);
-    Assert.areEqual(1, asked.length);
+    Assert.areEqual(1, leftGit.asked.length);
     Assert.isFalse(stoppedEarly);
     Assert.isTrue(left.processId > 0 && before <= left.launched && left.launched <= left.exited && left.exited <= Date.now());
   }
@@ -626,12 +624,8 @@ export class AppServerClientTests {
     await using host = new CodexTestHost();
     const started = new StartedProcess();
     const timer = new ManualTimer();
-    const asked: LeftProcess[] = [];
-    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, timer,
-      { askToStopAsync: (left: LeftProcess): Promise<void> => {
-        asked.push(left);
-        return Promise.resolve();
-      } });
+    const leftGit = new RecordingLeftGit();
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, timer, leftGit);
     const starting = client.start();
     started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
 
@@ -641,26 +635,68 @@ export class AppServerClientTests {
     await client.stop();
 
     Assert.areNotEqual(timer.now(), started.endedAt);
-    Assert.areEqual(JSON.stringify([[7, started.endedAt]]), JSON.stringify(asked.map(t => [t.processId, t.exited])));
+    Assert.areEqual(JSON.stringify([[7, started.endedAt]]), JSON.stringify(leftGit.asked.map(t => [t.processId, t.exited])));
   }
 
   @TestMethod
   public async asksNothingOfAProcessThatNeverStarted(): Promise<void> {
     await using host = new CodexTestHost();
     const started = new StartedProcess();
-    let asked = 0;
+    const leftGit = new RecordingLeftGit();
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
-      { askToStopAsync: (): Promise<void> => {
-        asked++;
-        return Promise.resolve();
-      } });
+      leftGit);
     const starting = client.start();
     started.end(1, null);
 
     await Assert.throwsAsync(() => starting, AppServerUnavailableException);
     await client.stop();
 
-    Assert.areEqual(0, asked);
+    Assert.areEqual(0, leftGit.asked.length);
+  }
+
+  @TestMethod
+  public async waitsForTheAskingWhenItsProcessHadToBeStoppedByForce(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const answer = Promise.withResolvers<void>();
+    const leftGit = new RecordingLeftGit(answer.promise);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
+      leftGit);
+    const failed = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
+      started.end(null, "SIGKILL");
+      return Promise.resolve();
+    });
+    let stopped = false;
+
+    const stopping = client.stop().then(() => { stopped = true; });
+    await Promise.race([stopping, client.waitForExit()]);
+    await Wait.delay(50);
+    const stoppedEarly = stopped;
+    answer.resolve();
+    await stopping;
+    await failed;
+
+    Assert.isFalse(stoppedEarly);
+    Assert.areEqual("7", leftGit.asked.map(t => t.processId).join(","));
+  }
+
+  @TestMethod
+  public async endsAStopByForceWhoseExitIsntSeenWithinTheGrace(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const leftGit = new RecordingLeftGit();
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
+      leftGit);
+    const failed = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    await client.stop();
+    const askedAtTheStop = leftGit.asked.length;
+    started.end(null, "SIGKILL");
+    await failed;
+
+    Assert.areEqual("0 1", `${askedAtTheStop} ${leftGit.asked.length}`);
   }
 
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {

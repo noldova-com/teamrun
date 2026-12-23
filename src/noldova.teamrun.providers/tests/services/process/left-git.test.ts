@@ -180,6 +180,7 @@ export class LeftGitTests {
     const starter = new NodeProcessStarter(new ProcessTerminator(process.platform)).start(new ProcessCommand("/bin/sh", ["-c",
       'mkfifo "$0" && { git hash-object --stdin <>"$0" >/dev/null 2>&1 & echo $!; read -r end; }', directory.resolve("held")]).inOwnGroup(), process.env, null);
     let written = "";
+    let hasEnded = false;
     starter.stdout.on("data", (chunk: Buffer) => { written += chunk.toString(); });
     try {
       await Wait.until(() => written.endsWith("\n"), "The git did not start.");
@@ -194,11 +195,12 @@ export class LeftGitTests {
       await new LeftGit(process.platform, runner, process.env, Resources.processListTimeout)
         .askToStopAsync(new LeftProcess(Number(starter.pid), launched, Date.now()));
       await Wait.until(() => !LeftGitTests.runs(git), "The git still ran.");
+      hasEnded = true;
 
       Assert.isTrue(ranOn);
     }
     finally {
-      if (LeftGitTests.runs(-Number(starter.pid)))
+      if (!hasEnded && LeftGitTests.runs(-Number(starter.pid)))
         process.kill(-Number(starter.pid), "SIGKILL");
     }
   }

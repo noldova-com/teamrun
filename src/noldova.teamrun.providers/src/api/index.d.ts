@@ -11789,7 +11789,8 @@ export declare class AppServerClient {
    * @param timings The timeouts and grace periods.
    * @param log Where a notification handler's failure is written when it has no reply to note it in, or noting it there fails too.
    * @param timer Times out each request.
-   * @param leftGit Asks the `git` programs the process left behind to stop once it has exited; none by default. A stop waits for the asking.
+   * @param leftGit Asks the `git` programs the process left behind to stop once it has exited; none by default. A stop waits for the asking, also one
+   * by force, unless the forced process's exit isn't seen within the timings' `stopGrace`: the asking comes with that exit then.
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
     log?: ILog | null, timer?: ITimer, leftGit?: ILeftGit | null);

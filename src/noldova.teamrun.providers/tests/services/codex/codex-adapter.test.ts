@@ -38,6 +38,7 @@ import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
+import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RealCodex } from "../../fixtures/real-codex.fixture.js";
@@ -533,17 +534,13 @@ export class CodexAdapterTests {
   @TestMethod
   public async asksWhatAnAppServerLeftToStopWhenItShutsDown(): Promise<void> {
     await using host = new CodexTestHost();
-    let asked = 0;
-    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, null, undefined, undefined, null,
-      { askToStopAsync: (): Promise<void> => {
-        asked++;
-        return Promise.resolve();
-      } });
+    const leftGit = new RecordingLeftGit();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, null, undefined, undefined, null, leftGit);
     await adapter.listModels(null);
 
     await adapter.shutdown();
 
-    Assert.areEqual(1, asked);
+    Assert.areEqual(1, leftGit.asked.length);
   }
 
   @TestMethod

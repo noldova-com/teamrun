@@ -49,6 +49,7 @@ export class AppServerClient {
   private readonly serverRequests: Map<string, AbortController> = new Map();
   private readonly stderrTail: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
   private readonly exit: PromiseWithResolvers<ProcessExit> = Promise.withResolvers<ProcessExit>();
+  private readonly exitSeen: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private child: StartedProcess | null = null;
   private serverRequestHandler: IServerRequestHandler | null = null;
   private buffer: string = String.empty;
@@ -137,7 +138,10 @@ export class AppServerClient {
     const launched = this.timer.now();
     const child = this.starter.start(this.command, this.environment, null);
     this.child = child;
-    child.once(Resources.exitEvent, () => this.askLeftGitToStop(child, launched));
+    child.once(Resources.exitEvent, () => {
+      this.askLeftGitToStop(child, launched);
+      this.exitSeen.resolve();
+    });
     child.on(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
       this.handleExit(new ProcessExit(code, signal));
     });
@@ -206,12 +210,18 @@ export class AppServerClient {
 
   private async stopChildAsync(child: StartedProcess): Promise<void> {
     child.stdin.end();
+    if (await this.endsInGraceAsync(this.exit.promise))
+      return;
+    await child.stopAsync();
+    await this.endsInGraceAsync(this.exitSeen.promise);
+  }
+
+  private async endsInGraceAsync(work: Promise<unknown>): Promise<boolean> {
     const grace = Promise.withResolvers<boolean>();
     const timer = setTimeout(() => grace.resolve(false), this.timings.stopGrace);
-    const exited = await Promise.race([this.exit.promise.then(() => true), grace.promise]);
+    const ended = await Promise.race([work.then(() => true), grace.promise]);
     clearTimeout(timer);
-    if (!exited)
-      await child.stopAsync();
+    return ended;
   }
 
   private write(message: JsonValue): void {
@@ -380,6 +390,7 @@ export class AppServerClient {
 
   private handleSpawnError(error: Error): void {
     this.exited = true;
+    this.exitSeen.resolve();
     this.failPending(new AppServerUnavailableException(error.message));
   }
 

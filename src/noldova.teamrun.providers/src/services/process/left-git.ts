@@ -13,6 +13,7 @@ import type { ILog } from "@noldova/teamrun.core";
 
 import type { ILeftGit } from "../../interfaces/i-left-git.js";
 import type { CommandResult } from "../../models/command-result.js";
+import { GroupMember } from "../../models/group-member.js";
 import type { LeftProcess } from "../../models/left-process.js";
 import { ProcessCommand } from "../../models/process-command.js";
 import { Resources } from "../../resources.js";
@@ -44,40 +45,37 @@ export class LeftGit implements ILeftGit {
       this.log?.write(Resources.leftGitNotListed);
       return;
     }
-    if (rows.some(t => Number(t[1]) === left.processId))
+    if (rows.some(t => t.processId === left.processId))
       return;
-    const members = rows.filter(t => Number(t[2]) === left.processId && LeftGit.startOf(t) + Resources.psStartTolerance > left.launched);
-    if (!members.some(t => LeftGit.startOf(t) <= left.exited))
+    const members = rows.filter(t => t.group === left.processId && t.start + Resources.psStartTolerance > left.launched);
+    if (!members.some(t => t.start <= left.exited))
       return;
     for (const member of members.filter(t => LeftGit.isGit(t)))
       if (await this.isStillAsync(member))
-        this.askToStop(Number(member[1]));
+        this.askToStop(member.processId);
   }
 
-  private static startOf(row: RegExpExecArray): number {
-    return Date.parse(String(row[3]));
+  private static isGit(member: GroupMember): boolean {
+    return Resources.gitProgramPattern.test(path.posix.basename(member.program));
   }
 
-  private static isGit(row: RegExpExecArray): boolean {
-    return Resources.gitProgramPattern.test(path.posix.basename(String(row[4])));
-  }
-
-  private static rowsOf(result: CommandResult | null): readonly RegExpExecArray[] | null {
+  private static rowsOf(result: CommandResult | null): readonly GroupMember[] | null {
     return !Object.isNull(result) && result.succeeded && !result.isCut && result.stdout.endsWith(Resources.lineSeparator)
-      ? [...result.stdout.matchAll(Resources.processNamePattern)] : null;
+      ? [...result.stdout.matchAll(Resources.processNamePattern)].map(([, id, group, start, program]) =>
+        new GroupMember(Number(id), Number(group), Date.parse(String(start)), String(program))) : null;
   }
 
-  private async listAllAsync(): Promise<readonly RegExpExecArray[] | null> {
+  private async listAllAsync(): Promise<readonly GroupMember[] | null> {
     return LeftGit.rowsOf(await this.listAsync(Resources.psProcessNameArguments));
   }
 
-  private async isStillAsync(member: RegExpExecArray): Promise<boolean> {
-    const result = await this.listAsync([...Resources.psOneProcessNameArguments, String(member[1])]);
+  private async isStillAsync(member: GroupMember): Promise<boolean> {
+    const result = await this.listAsync([...Resources.psOneProcessNameArguments, String(member.processId)]);
     const rows = LeftGit.rowsOf(result);
     if (Object.isNull(rows) && !LeftGit.hasGone(result))
-      this.log?.write(Resources.formatLeftGitNotChecked(String(member[1])));
-    return rows?.some(t => t[1] === member[1] && t[2] === member[2] && Math.abs(LeftGit.startOf(t) - LeftGit.startOf(member)) < Resources.psStartTolerance
-      && LeftGit.isGit(t)) === true;
+      this.log?.write(Resources.formatLeftGitNotChecked(String(member.processId)));
+    return rows?.some(t => t.processId === member.processId && t.group === member.group
+      && Math.abs(t.start - member.start) < Resources.psStartTolerance && LeftGit.isGit(t)) === true;
   }
 
   private static hasGone(result: CommandResult | null): boolean {
