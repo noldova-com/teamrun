@@ -50,7 +50,7 @@ export class MissingValuesRepairTests {
     Assert.areEqual(JSON.stringify(replies.map(t => t.toJson())), await readAsync(host, replies));
     Assert.areEqual(JSON.stringify([...kept]), JSON.stringify([...await readContentsAsync(host)]));
     Assert.areEqual("", findMissing(host));
-    Assert.areEqual(changes + 3, await countAsync(host, "__changes"));
+    Assert.areEqual(changes + 2, await countAsync(host, "__changes"));
     Assert.isTrue(host.log.lines.includes("The daily backup found 3 saved values missing: 3 brought back from an older backup, 0 not repairable."));
     const lengths = [...replies.map(t => t.details[0]?.text ?? ""), MissingValuesRepairTests.SHARED].map(t => JSON.stringify(t).length);
     Assert.areEqual(JSON.stringify(lengths), JSON.stringify(await readLengthsAsync(host)));

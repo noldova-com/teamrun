@@ -11,8 +11,9 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, Resources as CoreResources } from "@noldova/teamrun.core";
+import { AttachmentStore, ChatsService, DatabaseContext, DraftsService, Resources as CoreResources } from "@noldova/teamrun.core";
 import {
+  ChatCreateParams,
   DetailKind,
   Message,
   MessageAuthor,
@@ -24,6 +25,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { DailyBackupRepair } from "@noldova/teamrun.runtime";
 
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -35,7 +37,10 @@ export class DailyBackupRepairTests {
     using directory = new TemporaryDirectory();
     const older = join(directory.path, "older.sqlite");
     await using context = await DatabaseContext.openAsync(directory.path);
-    const reply = new Message("reply-1", "chat-1", 1, MessageAuthor.Provider, null, MessageStatus.Completed,
+    const log = new RecordingLog();
+    const chats = new ChatsService(context, new DraftsService(context, new AttachmentStore(directory.path), log), log);
+    const chat = await chats.createAsync(new ChatCreateParams(null, null));
+    const reply = new Message("reply-1", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Command, "ran", { output: "line ".repeat(800) }, "t")],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t");
     await context.messageTable.runInTransactionAsync(t => context.messageTable.insertAsync(reply, JSON.stringify(reply.toJson()), t));

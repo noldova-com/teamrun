@@ -5299,8 +5299,8 @@ export declare class Resources {
   public static readonly workerEndedUnanswered: string;
   /** The field with the missing values in what `MissingValuesRepair.script` writes. */
   public static readonly valuesField: string;
-  /** Lists the messages whose JSON may name stored values: `id`, `json`. */
-  public static readonly selectMessagesWithValues: string;
+  /** Lists every message as it is stored: `id`, `json`. */
+  public static readonly selectMessageJson: string;
   /** Counts the rows that hold the value of a hash, one or none: `count`. */
   public static readonly countMessageContent: string;
   /** Removes a message's uses of stored values. */

@@ -944,7 +944,7 @@ export class Resources {
   public static readonly contentsField: string = "contents";
   public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
   public static readonly valuesField: string = "values";
-  public static readonly selectMessagesWithValues: string = `SELECT id, json FROM messages WHERE instr(json, '"${Resources.storedValuesField}":') > 0`;
+  public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
   public static readonly countMessageContent: string = "SELECT count(*) AS count FROM messageContents WHERE hash = ?";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
@@ -2788,7 +2788,7 @@ export class Resources {
       + "const database = new DatabaseSync(process.argv[1], { readOnly: true }); "
       + `const count = database.prepare(${JSON.stringify(Resources.countMessageContent)}); `
       + "const values = []; "
-      + `for (const { id, json } of database.prepare(${JSON.stringify(Resources.selectMessagesWithValues)}).iterate()) `
+      + `for (const { id, json } of database.prepare(${JSON.stringify(Resources.selectMessageJson)}).iterate()) `
       + "for (const hash of StoredValues.hashesOf(json)) "
       + `if (count.get(hash).count === 0) values.push({ ${Resources.messageIdColumn}: id, ${Resources.hashColumn}: hash }); `
       + "database.close(); "
