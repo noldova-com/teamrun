@@ -23,7 +23,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
-import type { ParticipantContext } from "./participant-context.js";
+import { ParticipantContext } from "./participant-context.js";
 import { PendingCompaction } from "./pending-compaction.js";
 import type { ReplyPlaces } from "./reply-places.js";
 
@@ -157,7 +157,7 @@ export class OwnCompactions {
     if (Object.isNull(window) || !this.compactsItself(requested.kind, window))
       return;
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
-    if (used < SessionCompaction.limitOf(window))
+    if (used < SessionCompaction.limitOf(window) || await ParticipantContext.isResetSinceAsync(this.messages, done))
       return;
     await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal,
       (text, payload, keepAsync) => this.postAsync(done, text, payload, keepAsync, signal));
@@ -179,8 +179,8 @@ export class OwnCompactions {
       const adapter = this.registry.get(requested.kind);
       if (!Object.isUndefined(adapter.compactSessionAsync)) {
         const edits = await this.context.instructionEdits.readTextsAsync();
-        await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits),
-          SessionCompaction.keptOf(window), edits), limited);
+        const compaction = new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits), SessionCompaction.keptOf(window), edits);
+        await this.registry.usingAsync(adapter, async () => adapter.compactSessionAsync?.(compaction, limited), limited);
       }
       return new SummaryPrompt(prompt.through, summary);
     }

@@ -1207,15 +1207,18 @@ export class Resources {
   public static readonly npmRegistryAddress: string = "https://registry.npmjs.org/";
   public static readonly npmLatestSuffix: string = "/latest";
   public static readonly npmVersionField: string = "version";
-  public static readonly npmDistTagsPrefix: string = "-/package/";
-  public static readonly npmDistTagsSuffix: string = "/dist-tags";
-  public static readonly npmLatestTag: string = "latest";
+  public static readonly npmDeprecatedField: string = "deprecated";
   public static readonly npmVersionsField: string = "versions";
   public static readonly npmAbbreviatedContentType: string = "application/vnd.npm.install-v1+json";
   public static readonly opencodeNpmMajor: string = "1";
   public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
   public static readonly npmGlobalInstallArguments: readonly string[] = ["install", "--global", "--no-audit", "--no-fund", "--loglevel=error"];
   public static readonly npmUpdateTimeout: number = 600_000;
+  public static readonly npmNoticePattern: RegExp = /^npm (?:warn|notice)\b/iu;
+  public static readonly npmErrorPattern: RegExp = /^npm (?:error|ERR!)/u;
+  public static readonly npmFieldPattern: RegExp = /^(?:(?:code|syscall|path|dest|errno|signal|command(?! failed))\s|A complete log of this run)/u;
+  public static readonly npmTagPattern: RegExp = /^(?:[a-z]+|\d{3})\s+(?=['"A-Z])/u;
+  public static readonly npmSentencePattern: RegExp = /^['"A-Z].*\s.*\.$/u;
   public static readonly codexNpmPackage: string = "@openai/codex";
   public static readonly claudeNpmPackage: string = "@anthropic-ai/claude-code";
   public static readonly copilotNpmPackage: string = "@github/copilot";
@@ -2732,6 +2735,21 @@ export class Resources {
   public static readonly claudeToolTimeout: number = 420_000;
   public static readonly claudeToolGateLimit: number = 45_000;
   public static readonly claudeToolGateHookSeconds: number = 60;
+  public static readonly claudeCronCreateTool: string = "CronCreate";
+  public static readonly claudeCronDeleteTool: string = "CronDelete";
+  public static readonly claudeWakeupTool: string = "ScheduleWakeup";
+  public static readonly claudeReminderTools: string = "CronCreate|CronDelete|ScheduleWakeup";
+  public static readonly claudeCronIdKey: string = "id";
+  public static readonly claudeCronPromptKey: string = "prompt";
+  public static readonly claudeCronRecurringKey: string = "recurring";
+  public static readonly claudeCronScheduleKey: string = "cron";
+  public static readonly claudeCutPrompt: RegExp = /^(.*)… \[\+\d+ chars\]$/su;
+  public static readonly claudeLongRemindersVersion: string = "2.1.330";
+  public static readonly reminderLifetime: number = 30 * 86_400_000;
+  public static readonly earlierReminderLifetime: number = 7 * 86_400_000;
+  public static readonly reminderOpenWindow: number = 70 * 60_000;
+  public static readonly reminderOnceGrace: number = 5 * 60_000;
+  public static readonly reminderRepeatGrace: number = 35 * 60_000;
   public static readonly claudeInputCommandKey: string = "command";
   public static readonly claudeInputDescriptionKey: string = "description";
   public static readonly claudeInputPathKeys: readonly string[] = ["file_path", "path", "notebook_path"];
@@ -3002,6 +3020,8 @@ export class Resources {
   public static readonly allowBehavior: "allow" = "allow";
   public static readonly denyBehavior: "deny" = "deny";
   public static readonly preToolUseHookEvent: "PreToolUse" = "PreToolUse";
+  public static readonly postToolUseHookEvent: "PostToolUse" = "PostToolUse";
+  public static readonly stopHookEvent: "Stop" = "Stop";
   public static readonly presetSystemPromptType: "preset" = "preset";
   public static readonly claudeCodePreset: "claude_code" = "claude_code";
   public static readonly claudeChatSettingSources: readonly ("user" | "project" | "local")[] = ["user", "project", "local"];
@@ -3675,6 +3695,10 @@ export class Resources {
 
   public static formatClaudeChatCloseFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
+  }
+
+  public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string {
+    return `The waiting reminders of Claude session ${sessionId} weren't kept: ${reason}`;
   }
 
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
@@ -4759,9 +4783,12 @@ export class Resources {
     return `This ${name} was installed with npm, and npm isn't on this computer's PATH. Install Node.js, then try again.`;
   }
 
-  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string {
-    const failure = Object.isNull(exitCode) ? `npm took too long to update ${name} to ${version}.` : `npm couldn't update ${name} to ${version}: exit code ${exitCode}.`;
-    return `${failure}${output.length === 0 ? String.empty : ` ${output}`}`;
+  public static formatNpmUpdateFailed(exitCode: number | null, reason: string | null): string {
+    return Object.isNull(exitCode) ? "npm took too long." : reason ?? `npm ended with exit code ${exitCode}.`;
+  }
+
+  public static formatNpmUpdateOutput(name: string, version: string, exitCode: number | null, output: string): string {
+    return `npm's update of ${name} to ${version} ${Object.isNull(exitCode) ? "took too long" : `ended with exit code ${exitCode}`}:\n${output}`;
   }
 
   public static formatNpmUpdateNotTaken(name: string, version: string, prefix: string, now: string | null): string {

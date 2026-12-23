@@ -69,7 +69,7 @@ import {
   PlanUsageService,
   ProfileSearch,
   ProviderKindRegistry,
-  ProviderKindVersions,
+  ProviderKindVersions, ProviderUpdateRecord,
   Resources,
   type SharedMcpRefusal,
   SignInCheck,
@@ -690,6 +690,38 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async savesNoErrorOfASignInsCheckThatEndsBecauseTeamRunCloses(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const adapter = new ClosingAdapter();
+    const registry = new ProviderKindRegistry();
+    registry.register(adapter);
+    const first = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await first.activateAsync(context);
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      new ProviderCreateParams(ClosingAdapter.id, "Work", join(directory.path, "work")).toJson(), ShellClients.mainProcess));
+    const request = new AbortController();
+
+    const signing = RuntimePartTests.methodOf(context, "teamrun.providerSignIn")
+      .handleAsync(new RequestContext(ShellClients.mainProcess, { providerId: provider.id }, request.signal, 2, 7));
+    await Promise.race([adapter.signing.promise, signing]);
+    request.abort();
+    await signing;
+    await adapter.checking.promise;
+    await first.deactivateAsync();
+    const second = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const reopened = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await second.activateAsync(reopened);
+    const listed = JSON.stringify(await RuntimePartTests.callAsync(reopened, "teamrun.providerList", null));
+    await second.deactivateAsync();
+
+    Assert.isTrue(listed.includes(`"authStatus":"${AuthStatus.Unknown}"`), listed);
+    Assert.isFalse(listed.includes(ClosingAdapter.stopped), listed);
+  }
+
+  @TestMethod
   public async forwardsNothingTheServicesOfAFailedActivationPublish(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -1029,6 +1061,28 @@ export class RuntimePartTests {
     Assert.areEqual("A provider is installing.,A sign-in is running.", during.join(","));
     Assert.areEqual("installed,failed", ended.join(","));
     Assert.areEqual(0, context.openWork.size);
+  }
+
+  @TestMethod
+  public async holdsWorkWhileAnUpdateThatStartedByItselfInstalls(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    database.run("INSERT INTO providerUpdates (kind, json) VALUES ('stub', ?)", JSON.stringify(new ProviderUpdateRecord("stub", "2.0.0").toJson()));
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const installing = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+    const registry = new ProviderKindRegistry();
+    registry.register(new HoldingAdapter(new HeldInstallation(installing, stopped, new ProviderKindVersions("1.0.0", "2.0.0")), Promise.withResolvers<void>(), stopped));
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+
+    await RuntimePartTests.callAsync(context, "teamrun.providerKindInstallationList", null);
+    await installing.promise;
+    const during = [...context.openWork];
+    await part.deactivateAsync();
+
+    Assert.areEqual("A provider is installing.", during.join(","));
   }
 
   @TestMethod
@@ -4149,20 +4203,52 @@ class StubbornAdapter extends FailingAdapter {
   }
 }
 
+class ClosingAdapter extends FailingAdapter {
+  public static override readonly id: string = "closing";
+  public static readonly stopped: string = "The tool was stopped because TeamRun is closing.";
+
+  public override readonly descriptor: ProviderKind = new ProviderKind(ClosingAdapter.id, "Closing provider", true, true);
+  public readonly signing: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public readonly checking: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private readonly closed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+
+  public override async checkSignIn(_provider: Provider): Promise<SignInCheck> {
+    this.checking.resolve();
+    await this.closed.promise;
+    return new SignInCheck(AuthStatus.Error, null, null, ClosingAdapter.stopped);
+  }
+
+  public override signIn(_provider: Provider, signal: AbortSignal, _listener: ISignInListener): Promise<void> {
+    const stopped = Promise.withResolvers<void>();
+    const stop = (): void => stopped.reject(new Error("The fixture's sign-in was stopped."));
+    this.signing.resolve();
+    signal.addEventListener("abort", stop, { once: true });
+    return stopped.promise;
+  }
+
+  public override shutdown(): Promise<void> {
+    this.closed.resolve();
+    return Promise.resolve();
+  }
+}
+
 class HeldInstallation implements IProviderKindInstallation {
-  public readonly isInstalled: boolean = false;
+  public readonly isInstalled: boolean;
   public readonly unavailable: string | null = null;
   public readonly missingTool: string | null = null;
   private readonly installing: PromiseWithResolvers<void>;
   private readonly stopped: PromiseWithResolvers<void>;
+  private readonly versions: ProviderKindVersions;
 
-  public constructor(installing: PromiseWithResolvers<void>, stopped: PromiseWithResolvers<void>) {
+  public constructor(installing: PromiseWithResolvers<void>, stopped: PromiseWithResolvers<void>, versions: ProviderKindVersions = ProviderKindVersions.unknown) {
     this.installing = installing;
     this.stopped = stopped;
+    this.versions = versions;
+    this.isInstalled = !Object.isNull(versions.installed);
   }
 
   public readVersions(_checksLatest: boolean): Promise<ProviderKindVersions> {
-    return Promise.resolve(ProviderKindVersions.unknown);
+    return Promise.resolve(this.versions);
   }
 
   public install(_progress: (received: number, total: number) => void, _signal: AbortSignal, _commit: () => void): Promise<string> {

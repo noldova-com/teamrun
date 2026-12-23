@@ -121,6 +121,7 @@ import {
   ProviderApiKeySetParams,
   ProviderUpdateParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderKindListParams,
@@ -261,6 +262,8 @@ export class ChatStoreService {
   private readonly leavingProviders: Set<string> = new Set();
   private readonly runningSignInsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
+  private readonly foundKindsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private foundKindSearches: number = 0;
   private readonly toolsSignal: WritableSignal<ReadonlyMap<string, ProviderTool>> = signal(new Map());
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installChecksSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -393,6 +396,12 @@ export class ChatStoreService {
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providers().filter(t => t.enabled));
+  public readonly startingKind: Signal<string | null> = computed(() => {
+    const offered = this.enabledProviders().length > 0 ? this.enabledProviders() : this.providers();
+    return this.kinds().find(t => offered.some(u => u.kind === t.id))?.id ?? null;
+  });
+  public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
+    .filter(t => this.foundKindsSignal().has(t.id) || this.installations().get(t.id)?.state === ProviderKindInstallState.Installed).map(t => t.displayName));
   public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
     const keys = this.apiKeysSignal();
     return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
@@ -2189,10 +2198,26 @@ export class ChatStoreService {
     }, report);
   }
 
+  public async recheckSignIn(providerId: string): Promise<void> {
+    if (this.signingIn().has(providerId) || this.terminalSignIns().has(providerId))
+      return;
+    await this.attempt(async () => {
+      const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    }, () => undefined);
+  }
+
   public startingProviderOf(kind: string): string | null {
     const enabled = this.enabledProviders().filter(t => t.kind === kind);
     const usual = this.usualProviderOf(kind);
     return (enabled.find(t => t.id === usual) ?? enabled[0])?.id ?? null;
+  }
+
+  public inheritedChoiceOf(choice: ComposerSettings | null): ComposerSettings | null {
+    const providers = this.providers().filter(t => t.kind === choice?.kind);
+    if (Object.isNull(choice) || providers.length === 0)
+      return null;
+    return Object.isNull(choice.providerId) || providers.some(t => t.id === choice.providerId) ? choice : choice.withProvider(this.startingProviderOf(choice.kind));
   }
 
   public startingChoiceOf(teammateIds: readonly string[], found: ComposerSettings | null): ComposerSettings | null {
@@ -2317,12 +2342,12 @@ export class ChatStoreService {
     return Object.isUndefined(installation) || installation.state === ProviderKindInstallState.Installed;
   }
 
-  public async installKind(kind: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
-    if (this.installationsSignal().get(kind)?.state === ProviderKindInstallState.Installing)
-      return;
-    await this.attempt(async () => {
-      this.applyInstallation(ProviderKindInstallation.fromJson(await this.request(MethodName.ProviderKindInstall, new ProviderKindParams(kind).toJson())));
-    }, report);
+  public installKind(kind: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind), report);
+  }
+
+  public updateKind(kind: string, version: string): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind, version), this.kindFailed(ChatAction.InstallKind, kind));
   }
 
   public async readFirstLaunch(retry: () => Promise<unknown> = () => this.readFirstLaunch()): Promise<FirstLaunch | null> {
@@ -2396,6 +2421,14 @@ export class ChatStoreService {
     if (isRead)
       this.markLoaded(Resources.toolsLoad);
     return isRead;
+  }
+
+  public async searchFoundKinds(): Promise<void> {
+    this.foundKindSearches += 1;
+    const search = this.foundKindSearches;
+    const profiles = await this.discoverProfiles(() => undefined, this.kinds().map(t => t.id), false);
+    if (search === this.foundKindSearches)
+      this.foundKindsSignal.set(new Set(profiles?.map(t => t.kind)));
   }
 
   public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],
@@ -2811,6 +2844,14 @@ export class ChatStoreService {
       const same = t.find(u => u.kind === usage.kind && u.providerId === usage.providerId && u.pool === usage.pool);
       return !Object.isUndefined(same) && same.readAt > usage.readAt ? t : [...t.filter(u => u !== same), usage];
     });
+  }
+
+  private async requestInstall(params: ProviderKindInstallParams, report: (message: string) => void): Promise<void> {
+    if (this.installationsSignal().get(params.kind)?.state === ProviderKindInstallState.Installing)
+      return;
+    await this.attempt(async () => {
+      this.applyInstallation(ProviderKindInstallation.fromJson(await this.request(MethodName.ProviderKindInstall, params.toJson())));
+    }, report);
   }
 
   private applyInstallation(installation: ProviderKindInstallation): void {
@@ -3946,6 +3987,9 @@ export class ChatStoreService {
       const command = (await launch).command;
       this.unfinishedSignInsSignal.update(t => new Map(t).set(providerId, command));
     }
+    if (ended === false && !this.disposed && !this.leavingProviders.has(providerId)
+      && this.providersSignal().some(t => t.id === providerId && t.enabled && t.authStatus === AuthStatus.Unknown))
+      await this.recheckSignIn(providerId);
   }
 
   private forgetSignInCommand(providerId: string): void {

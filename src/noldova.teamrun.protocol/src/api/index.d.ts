@@ -2393,6 +2393,8 @@ export declare class Resources {
   /**
    * Name of the field carrying, for a sub-agent's or background command's wake, what the person sees of it: its `kind`, `subAgent` or
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
+   * A reminder's wake has the `kind` `reminder`, the time it was due as its `name`, why it started no reply, or null, as its `ending`,
+   * and the reminder itself as its `text`.
    */
   public static readonly wakeTaskField: string;
   public static readonly wakeTasksField: string;
@@ -2409,6 +2411,10 @@ export declare class Resources {
    * The `kind` of a background command's wake in `wakeTask`: `command`.
    */
   public static readonly wakeCommandTask: string;
+  /**
+   * The `kind` of the wake of a reminder a teammate set for itself in `wakeTask`: `reminder`.
+   */
+  public static readonly wakeReminderTask: string;
   /**
    * Name of the field carrying how a sub-agent or background command ended, in words: `ending`.
    */
@@ -2437,6 +2443,10 @@ export declare class Resources {
    * The `wakeEnd` of a wake whose chat was deleted before the work sent there ended: `chatDeleted`.
    */
   public static readonly wakeChatDeletedEnd: string;
+  /**
+   * The `wakeEnd` of a reminder that is shown in its chat without starting a reply: `notStarted`.
+   */
+  public static readonly wakeNotStartedEnd: string;
   /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */
@@ -3291,6 +3301,8 @@ export declare class Resources {
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
   public static readonly noticeField: string;
+  public static readonly waitsField: string;
+  public static readonly updatedVersionField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
    */
@@ -13914,7 +13926,42 @@ export declare class ProviderUpdateParams {
 }
 
 /**
- * Parameters of `ProviderKindInstall` and `ProviderKindInstallCancel`: the provider to install.
+ * Parameters of `ProviderKindInstall`: the provider to install, and the one version to install, if only that one will do.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ProviderKindInstallParams {
+  /**
+   * The id of the registered kind.
+   */
+  public readonly kind: string;
+
+  /**
+   * The version TeamRun offered, which is installed or nothing is, or `null` for the newest.
+   */
+  public readonly version: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @throws ArgumentException when `kind` is blank.
+   */
+  public constructor(kind: string, version?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON carrying `kind` and, for one version alone, `version`.
+   * @throws JsonException when a field is invalid or `kind` is missing; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ProviderKindInstallParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts, without `version` when it is `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ProviderKindInstallCancel`: the provider whose install to stop.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -14030,17 +14077,31 @@ export declare class ProviderKindInstallation {
    * What the person should know about how TeamRun runs the kind while `Installed`, such as a failed check for updates; `null` otherwise.
    */
   public readonly notice: string | null;
+  /**
+   * Whether an update waits, while `Installing`, until nothing uses the program.
+   */
+  public readonly waits: boolean;
+  /**
+   * The version TeamRun last updated the kind to on this computer, while `Installed`; `null` otherwise, or when it never did.
+   */
+  public readonly updatedVersion: string | null;
+  /**
+   * When TeamRun last updated it, as an ISO 8601 time; `null` when `updatedVersion` is.
+   */
+  public readonly updatedAt: string | null;
 
   /**
    * Initializes the installation.
    * @throws ArgumentException when `kind` is blank.
    */
   public constructor(kind: string, state: ProviderKindInstallState, reason?: string | null, received?: number, total?: number, version?: string | null,
-    update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null);
+    update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null, waits?: boolean,
+    updatedVersion?: string | null, updatedAt?: string | null);
 
   /**
    * Reads the installation from untrusted JSON carrying `kind`, `state`, the nullable `reason`, `received`, `total`, the nullable `version` and
-   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath` and `notice`; a missing one, as from a sender before it, reads as `null`.
+   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion` and `updatedAt`; a missing one, as from
+   * a sender before it, reads as `null`, and a missing `waits` as `false`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderKindInstallation;

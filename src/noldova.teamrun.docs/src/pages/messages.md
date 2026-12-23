@@ -353,6 +353,21 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 
 Waiting messages stay through a restart.
 
+### Reminders
+
+A Claude teammate can set itself a reminder, such as to look at a build again in an hour.
+When it's due, the teammate starts a new reply, also after a long pause.
+A reminder that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and tells the teammate the time it was due.
+
+When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
+A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.
+
+![A reply that says 1 reminder on the line under the teammate's name, and a row that says Reminder for 12:08 PM and that its provider is turned off](/screenshots/messages-reminders-closed.png)
+
+Open a row to read the reminder's words.
+
+![A reminder's row that says Reminder for 12:05 PM above the reply it started, and a second row for 12:08 PM that says its provider is turned off, each opened on its own words](/screenshots/messages-reminders-opened.png)
+
 ### A message with a red note
 
 A red note in place of **Waiting** means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then; the note says which.
@@ -418,6 +433,7 @@ A teammate has at most five open flags, and can take one back once it no longer 
 Replies that wait for their turn keep their place, and the next one starts.
 When a reply ends just as you choose Stop, the one that starts after it runs on.
 A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
+A Claude teammate's [reminders](#reminders) start no reply after you stopped its reply, until its next one.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 A reply of a teammate you asked that waits for its turn says **Waiting** after its name.

@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import type {
-  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn
+  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer,
+  TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
@@ -38,6 +39,8 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
   public readonly wakes: TurnWake[] = [];
+  public readonly reminders: ReminderReport[] = [];
+  public reminderFailure: Error | null = null;
   public readonly owedWakes: number[] = [];
   public droppedWakes: number = 0;
   public readonly owedTasks: (string | null)[] = [];
@@ -110,6 +113,11 @@ export class RecordingTurnListener implements ITurnListener {
       await held;
     }
     this.finishedDetails.push(detail);
+  }
+
+  public onRemindersAsync(report: ReminderReport): Promise<void> {
+    this.reminders.push(report);
+    return Object.isNull(this.reminderFailure) ? Promise.resolve() : Promise.reject(this.reminderFailure);
   }
 
   public onThinking(): void {

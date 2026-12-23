@@ -127,7 +127,7 @@ describe("ConversationPlaceholderComponent", () => {
     expect(text().textContent?.trim()).toBe(Resources.noConversationText);
     expect([getComputedStyle(text()).color, getComputedStyle(text()).fontSize, getComputedStyle(text()).lineHeight])
       .toEqual([getComputedStyle(probe).color, getComputedStyle(probe).fontSize, getComputedStyle(probe).lineHeight]);
-    expect([drawn.backgroundColor, drawn.maskImage.startsWith("url(\"data:image/png;base64,"), mark().getAttribute("aria-hidden")])
+    expect([drawn.backgroundColor, drawn.maskImage.endsWith("/teamrun-glyph-on-light.svg\")"), mark().getAttribute("aria-hidden")])
       .toEqual([getComputedStyle(probe).backgroundColor, true, "true"]);
   });
 
@@ -143,7 +143,7 @@ describe("ConversationPlaceholderComponent", () => {
     const hintBoxes = hints().map(t => t.getBoundingClientRect());
     const near = (value: number, expected: number): boolean => Math.abs(value - expected) < 0.05;
 
-    expect([drawn.width / rem(), drawn.height / rem()].map(t => near(t, 11))).toEqual([true, true]);
+    expect([near(drawn.width / rem(), 11), near(drawn.height / rem(), 11 * 210 / 302)]).toEqual([true, true]);
     expect([(line.top - drawn.bottom) / rem(), (row.top - line.bottom) / rem(), (keys.top - row.bottom) / rem()].map((t, index) => near(t, at([2, 1.5, 1.5], index))))
       .toEqual([true, true, true]);
     expect([centre(drawn), centre(line), rowCentre(boxes), rowCentre(hintBoxes)].map(t => Math.abs(t - centre(bounds)) <= 0.5))

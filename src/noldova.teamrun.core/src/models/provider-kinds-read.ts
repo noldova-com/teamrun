@@ -8,9 +8,11 @@
 
 export class ProviderKindsRead {
   public readonly checksLatest: boolean;
+  public isUnasked: boolean;
   public done: Promise<void> = Promise.resolve();
 
-  public constructor(checksLatest: boolean) {
+  public constructor(checksLatest: boolean, isUnasked: boolean) {
     this.checksLatest = checksLatest;
+    this.isUnasked = isUnasked;
   }
 }

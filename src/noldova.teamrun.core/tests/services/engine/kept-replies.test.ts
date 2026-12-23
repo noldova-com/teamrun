@@ -379,6 +379,26 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
+  public async keepsAReplyThatWaitsForItsProvidersUpdateAndAnswersItOnceAfterTheRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const update = host.registry.uses.hold("fake");
+    const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "Start me")).replies, 0);
+    await host.until("the wait's note", async () => Listed.at(await KeptRepliesTests.chatAsync(host, chat), 1).details.length === 1);
+    host.engine.prepareUpdate();
+    await host.engine.shutdown();
+    const waiting = Listed.at(await KeptRepliesTests.chatAsync(host, chat), 1);
+    update[Symbol.dispose]();
+
+    await KeptRepliesTests.restartAsync(host);
+    const answered = Listed.at(await KeptRepliesTests.chatAsync(host, chat), 1);
+
+    Assert.areEqual(`${sent.id},Pending,0`, [waiting.id, waiting.status, waiting.details.length].join());
+    Assert.areEqual(`${sent.id},Completed,Working`, [answered.id, answered.status, KeptRepliesTests.textsOf(answered)].join());
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async endsAReplyThePersonStopsWhileItGoesBackToWaiting(all: boolean): Promise<void> {
