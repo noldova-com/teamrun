@@ -252,6 +252,7 @@ export { ReplyStartReader } from "../services/reply-start.reader.js";
 export { PlainReplyReader } from "../services/plain-reply.reader.js";
 export { ImageHeader } from "../models/image-header.js";
 export { PictureSize } from "../models/picture-size.js";
+export { WrittenTime } from "../models/written-time.js";
 export { ShownSize } from "../models/shown-size.js";
 export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";

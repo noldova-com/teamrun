@@ -110,6 +110,7 @@ import type {
   McpToolCallParams,
   McpToolListParams,
   MessageAttachment,
+  MessageDetail,
   MessageSendParams,
   MethodName,
   OutsideConnection,
@@ -4254,6 +4255,25 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
 }
 
 /**
+ * Writes the times that stand in a detail's text in the person's own formats, `desktop.timeFormat` and `desktop.dateTimeFormat`, for a text the
+ * runtime itself shows.
+ */
+export declare class WrittenTimes {
+  /**
+   * Initializes the writer.
+   * @param settings The module's settings, read each time, so a change applies to the next text.
+   */
+  public constructor(settings: IModuleSettings);
+  /**
+   * Writes a detail's text.
+   * @param detail The detail.
+   * @returns Its text, with each time its payload holds in the person's format, and with the date when it is on another day than the detail; a
+   * detail without times keeps its words.
+   */
+  public textOf(detail: MessageDetail): string;
+}
+
+/**
  * Posts `teamrun.replyFailed` for a reply that failed while no window showed its chat, keyed by the chat, titled by the
  * teammate, with the reply's last error as its text and Open chat; it goes once any window shows the chat or the chat is
  * deleted. The runtime part owns it, so every window sees one notice, and Core's windows say which chats are on screen.
@@ -4263,8 +4283,9 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
    * Initializes the notices and starts following the shown chats.
    * @param context The part's context, which posts the notices and logs one it refuses.
    * @param windows Core's windows, which tell whether a window shows a chat and when one does.
+   * @param times Writes the times of the failure's text in the person's format.
    */
-  public constructor(context: INotificationContext, windows: IShownChats);
+  public constructor(context: INotificationContext, windows: IShownChats, times: WrittenTimes);
 
   /**
    * Posts a provider's reply that `MessageUpdated` reports failed, unless a window shows its chat, and dismisses a deleted

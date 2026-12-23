@@ -167,6 +167,7 @@ export { FoldedReply } from "../models/folded-reply.js";
 export { SteppedReply } from "../models/stepped-reply.js";
 export { MessageReach } from "../models/message-reach.js";
 export { MessageQuery } from "../models/message-query.js";
+export { TimedText } from "../models/timed-text.js";
 export { MessageMove } from "../models/message-move.js";
 export { MessageRow } from "../models/message-row.js";
 export { MovedMessages } from "../models/moved-messages.js";

@@ -2876,6 +2876,12 @@ export declare class Resources {
   public static readonly payloadMaximumDepth: number;
   /** Holds, in the payload of a note that stands for an unreadable step or message, its saved JSON as text. */
   public static readonly storedJsonField: string;
+  /**
+   * Composes a written time's words in the person's own format, such as `at 3:00 PM` or `on Nov 12, 3:00 PM`.
+   * @param time The time, with its date when it is on another day.
+   * @param isSameDay Whether it is on the day the text was written.
+   */
+  public static formatWrittenTime(time: string, isSameDay: boolean): string;
   /** What stands where a value nests deeper than the levels kept. */
   public static formatNestedTooDeep(levels: number): string;
   /**
@@ -3924,6 +3930,14 @@ export declare class Resources {
    * Name of the time a plan usage stops being used up: `usedUpUntil`.
    */
   public static readonly usedUpUntilField: string;
+  /**
+   * Name of the times a detail's text holds, in its payload or beside a reply's ending, as `WrittenTime.toJson` writes them: `times`.
+   */
+  public static readonly timesField: string;
+  /**
+   * Name of a written time's own time, in ISO form: `at`.
+   */
+  public static readonly atField: string;
   /**
    * A whole window's percentage, 100, the least a used-up window rounds to.
    */
@@ -15439,6 +15453,72 @@ export declare class PictureSize {
   /**
    * Encodes the entry.
    * @returns The path, shownWidth and shownHeight wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A time that stands in a text TeamRun wrote, so whoever shows the text to a person can write it in the person's own format.
+ * @remarks
+ * The text keeps its own words for the time, in 24 hours, which the command line, a model and an earlier window read as they are.
+ */
+export declare class WrittenTime {
+  /**
+   * Where the time's words start in the text, in UTF-16 code units.
+   */
+  public readonly start: number;
+  /**
+   * The time's words in the text, with their preposition, such as `at 15:00` or `on Nov 12 at 15:00`.
+   */
+  public readonly text: string;
+  /**
+   * The time itself, in ISO form.
+   */
+  public readonly at: string;
+  /**
+   * Initializes the time.
+   * @param start Where its words start.
+   * @param text Its nonblank words.
+   * @param at The time, in ISO form.
+   * @throws ArgumentOutOfRangeException when the start isn't a non-negative integer; ArgumentException when the words are blank or the time
+   * can't be read.
+   */
+  public constructor(start: number, text: string, at: string);
+  /**
+   * Reads the times of a detail's stored payload, or of a reply's stored ending.
+   * @param payload The stored value, of any shape.
+   * @returns The `times` that can be used, in order, and none when it holds no list of them; never throws.
+   */
+  public static ofPayload(payload: JsonValue): readonly WrittenTime[];
+  /**
+   * Writes a text's times in other words.
+   * @param text The text.
+   * @param times The times it holds.
+   * @param write Gives a time's new words, with their preposition.
+   * @returns The text, where a time whose words don't stand at its place, as in a text cut short, keeps what is there.
+   */
+  public static rewrite(text: string, times: readonly WrittenTime[], write: (time: WrittenTime) => string): string;
+  /**
+   * Tells whether the time's words stand at their place in a text.
+   * @param text The text.
+   * @returns True when they do.
+   */
+  public isIn(text: string): boolean;
+  /**
+   * Tells whether the time is on the same local day as another time.
+   * @param day The other time, in ISO form.
+   * @returns True on the same day.
+   */
+  public isOn(day: string): boolean;
+  /**
+   * Places the time in a longer text.
+   * @param characters How many UTF-16 code units come before the text it stood in.
+   * @returns The time at its new place.
+   */
+  public movedBy(characters: number): WrittenTime;
+  /**
+   * Encodes the time.
+   * @returns The start, text and at wire fields.
    */
   public toJson(): JsonObject;
 }

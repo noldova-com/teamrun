@@ -21,8 +21,9 @@ import {
   Provenance,
   RequestedSettings
 } from "@noldova/teamrun.protocol";
-import { type IShownChats, ReplyFailureNotices, Resources } from "@noldova/teamrun.runtime";
+import { type IShownChats, ReplyFailureNotices, Resources, WrittenTimes } from "@noldova/teamrun.runtime";
 
+import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 
@@ -56,7 +57,7 @@ export class ReplyFailureNoticesTests {
     const context = new RecordingPartContext("/module", database);
     const windows = new ShownWindows();
     windows.shown.add("c2");
-    using notices = new ReplyFailureNotices(context, windows);
+    using notices = new ReplyFailureNotices(context, windows, new WrittenTimes(new DeclaredSettings()));
 
     notices.onEvent(ReplyFailureNoticesTests.updated("m1", "c1", MessageAuthor.Provider, MessageStatus.Failed, "Alice", "The provider stopped."));
     notices.onEvent(ReplyFailureNoticesTests.updated("m2", "c2", MessageAuthor.Provider, MessageStatus.Failed, "Bob", "Offline"));
@@ -79,7 +80,7 @@ export class ReplyFailureNoticesTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
     const windows = new ShownWindows();
-    const notices = new ReplyFailureNotices(context, windows);
+    const notices = new ReplyFailureNotices(context, windows, new WrittenTimes(new DeclaredSettings()));
 
     notices.onEvent(ReplyFailureNoticesTests.updated("m1", "c1", MessageAuthor.Provider, MessageStatus.Failed, null, " "));
     notices.onEvent(ReplyFailureNoticesTests.updated("m2", "c1", MessageAuthor.Provider, MessageStatus.Failed, "Alice", "Offline"));
@@ -99,10 +100,24 @@ export class ReplyFailureNoticesTests {
   }
 
   @TestMethod
+  public writesALimitsResetInThePersonsFormat(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    using notices = new ReplyFailureNotices(context, new ShownWindows(), new WrittenTimes(new DeclaredSettings()));
+    const reset = new Date(new Date(ReplyFailureNoticesTests.time).setHours(18, 0, 0, 0)).toISOString();
+    const failed = ReplyFailureNoticesTests.message("m1", "c1", MessageAuthor.Provider, MessageStatus.Failed, "Alice", null)
+      .withDetail(new MessageDetail(0, DetailKind.Error, "It resets at 18:00.", { times: [{ start: 10, text: "at 18:00", at: reset }] }, ReplyFailureNoticesTests.time));
+
+    notices.onEvent(new Event(EventName.MessageUpdated, failed.toJson()));
+
+    Assert.areEqual("It resets at 6:00 PM.", context.shownNotices().map(t => t.text).join());
+  }
+
+  @TestMethod
   public logsANoticeDesktopCoreRefusesByItsKindAndGoesOn(): void {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
-    using notices = new ReplyFailureNotices(context, new ShownWindows());
+    using notices = new ReplyFailureNotices(context, new ShownWindows(), new WrittenTimes(new DeclaredSettings()));
     context.notificationFailure = new TypeError("refused");
 
     notices.onEvent(ReplyFailureNoticesTests.updated("m1", "c1", MessageAuthor.Provider, MessageStatus.Failed, null, null));

@@ -80,6 +80,21 @@ describe("TimeFormatService", () => {
       .toEqual(["1:05 PM", "Oct 22, 1:05 PM", null, "npm test"]);
   });
 
+  it("writes the times a text's payload holds in the person's format, with the date on another day, and keeps the words of a text stored without them", () => {
+    const times = TestBed.inject(TimeFormatService);
+    const text = "A resets at 13:05, B on Oct 24 at 09:00.";
+    const payload = { times: [{ start: 9, text: "at 13:05", at: new Date(at).toISOString() },
+      { start: 21, text: "on Oct 24 at 09:00", at: new Date(2026, 9, 24, 9, 0).toISOString() }] };
+    const writtenAt = new Date(2026, 9, 22, 8, 0).toISOString();
+    const twelveHour = times.writtenText(text, payload, writtenAt);
+    context.changeSetting("desktop.timeFormat", "HH:mm");
+    context.changeSetting("desktop.dateTimeFormat", "d MMM yyyy, HH:mm");
+    TimeFormatService.register(context);
+
+    expect([twelveHour, times.writtenText(text, payload, writtenAt), times.writtenText(text, null, writtenAt)])
+      .toEqual(["A resets at 1:05 PM, B on Oct 24, 9:00 AM.", "A resets at 13:05, B on 24 Oct, 09:00.", text]);
+  });
+
   it("keeps the defaults for a blank or missing format, and goes back to them and stops listening once released", () => {
     const times = TestBed.inject(TimeFormatService);
     context.changeSetting("desktop.timeFormat", " ");

@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { DatePattern } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { Resources as ProtocolResources, WrittenTime } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { WakeTask } from "../models/wake-task";
@@ -78,6 +78,10 @@ export class TimeFormatService {
 
   public wakeTaskName(task: WakeTask, sentAt: string): string | null {
     return task.kind === ProtocolResources.wakeReminderTask && !Object.isNull(task.name) ? this.timeOn(task.name, sentAt) : task.name;
+  }
+
+  public writtenText(text: string, payload: JsonValue, writtenAt: string): string {
+    return WrittenTime.rewrite(text, WrittenTime.ofPayload(payload), t => ProtocolResources.formatWrittenTime(this.timeOn(t.at, writtenAt), t.isOn(writtenAt)));
   }
 
   public weekdayTime(at: string | number): string {

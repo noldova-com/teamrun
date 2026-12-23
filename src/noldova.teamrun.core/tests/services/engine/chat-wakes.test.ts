@@ -20,6 +20,7 @@ import {
   TurnResult,
   TurnStart,
   TurnWake,
+  UsageLimit,
   type WakeTurn
 } from "@noldova/teamrun.core";
 import {
@@ -61,7 +62,8 @@ import {
   TeammateCreateParams,
   TeammateIdParams,
   TeammatePlaceParams,
-  WaitingMessageAddParams
+  WaitingMessageAddParams,
+  WrittenTime
 } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -2448,6 +2450,27 @@ export class ChatWakesTests {
     Assert.areEqual(wakes ? 2 : 1, texts.length);
     Assert.areEqual(wakes ? 5 : 4, host.adapter.requests.length);
     Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async keepsTheResetsTimeBesideTheReasonItTellsTheSenderOfAReplyStoppedAtAUsageLimit(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reset = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const sent = await ChatWakesTests.sendToBobAsync(host, ["@Bob one"], false, request => {
+      host.adapter.limits.set(request.provider?.id ?? String.empty, new UsageLimit(reset));
+      return Promise.resolve();
+    });
+
+    await host.until("the notice", async () => (await ChatWakesTests.wakeTextsAsync(host, sent.first.id)).length === 1);
+    await host.engine.waitForIdle();
+
+    const notice = (await ChatWakesTests.chatAsync(host, sent.first.id)).find(t => ChatWakesTests.isWake(t));
+    const replies = JsonReader.fromValue(notice?.details[0]?.payload ?? null).readValue("wakeReplies");
+    const reply = Array.isArray(replies) ? replies[0] ?? null : null;
+    const reason = JsonReader.fromValue(reply).readString("reason");
+    const time = Resources.formatSustainResetTime(reset, new Date());
+    Assert.isTrue(reason.includes(time), reason);
+    Assert.areEqual(reason.replace(time, `<${reset}>`), WrittenTime.rewrite(reason, WrittenTime.ofPayload(reply), t => `<${t.at}>`));
   }
 
   @TestMethod
