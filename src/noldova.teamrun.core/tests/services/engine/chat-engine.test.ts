@@ -1453,6 +1453,43 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async showsAReplyAnEarlierRuntimeNeverStartedAsNotSentAndStartsNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("sent", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    await host.messages.insertAsync(new Message("unsent", chat.id, 1, MessageAuthor.Provider, "sent", MessageStatus.Pending, [], provenance, "t", null, null));
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+    const reply = await ChatEngineTests.messageAsync(host, "unsent");
+
+    Assert.areEqual(MessageStatus.Interrupted, reply.status);
+    Assert.areEqual("TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.", reply.details.at(-1)?.text);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async saysThatItIsNotKnownWhoGotAMessageWhoseOtherReplyHadStarted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const reply = (id: string, sequence: number, trigger: string | null, isStarted: boolean): Message => new Message(id, chat.id, sequence, MessageAuthor.Provider,
+      trigger, isStarted ? MessageStatus.Running : MessageStatus.Pending, [], provenance, "t", isStarted ? "t" : null, null);
+    await host.messages.insertAsync(new Message("sent", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    for (const message of [reply("first", 1, "sent", true), reply("second", 2, "sent", false), reply("handed", 3, "first", false), reply("loose", 4, null, false)])
+      await host.messages.insertAsync(message);
+
+    await host.engine.reconcileAsync();
+    const notes: (string | null | undefined)[] = [];
+    for (const id of ["first", "second", "handed", "loose"])
+      notes.push((await ChatEngineTests.messageAsync(host, id)).details.at(-1)?.text);
+
+    Assert.areEqual(JSON.stringify([Resources.replyInterruptedByStop, Resources.replyMaybeNotSent, Resources.replyMaybeNotSent, Resources.replyMaybeNotSent]),
+      JSON.stringify(notes));
+  }
+
+  @TestMethod
   public async stopsEverySubAgentAnEarlierRuntimeLeftRunningInAnyReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

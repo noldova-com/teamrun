@@ -8,18 +8,14 @@
 
 import { RuntimePart } from "@noldova/computer-use.runtime";
 import {
-  DataDirectory,
   type IModuleLog,
   type IPermissionRequest,
-  OwnershipLock,
   PermissionCenter,
   PermissionDecision,
   PermissionDetailKind,
   PermissionOption,
   PermissionQuestion,
   RememberedPermissionStore,
-  ShellDatabase,
-  ShellMigrations,
   ToolDescriptor,
   ToolRegistry,
   ToolRisk,
@@ -33,8 +29,7 @@ import { PermissionAnswerer, Resources, RuntimeToolSession, ServedCalls } from "
 
 import { AnsweringAsker } from "../fixtures/answering-asker.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
-import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
-import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
 
 @TestClass
 export class PermissionAnswererTests {
@@ -329,13 +324,11 @@ export class PermissionAnswererTests {
 
   @TestMethod
   public async letsTheBaseRememberTheScreenAllowedInOneChatForThatChatOnly(): Promise<void> {
-    using folder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     const log: IModuleLog = { write: () => undefined };
     const asker = new RecordingAsker(PermissionAnswer.AllowedAlways);
     const center = new PermissionCenter("teamrun");
-    center.open(new RememberedPermissionStore(database));
+    center.open(new RememberedPermissionStore(shell.database));
     center.registerAnswerer("teamrun", new PermissionAnswerer(asker), log);
     const descriptor = new ToolDescriptor({
       name: "computer_list_apps", description: "Lists the apps.", inputSchema: { type: "object" },
@@ -359,13 +352,11 @@ export class PermissionAnswererTests {
 
   @TestMethod
   public async letsTheBaseRememberAnAppAllowedInOneChatForThatChatOnly(): Promise<void> {
-    using folder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(folder.path));
-    using database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     const log: IModuleLog = { write: () => undefined };
     const asker = new RecordingAsker(PermissionAnswer.AllowedAlways);
     const center = new PermissionCenter("teamrun");
-    center.open(new RememberedPermissionStore(database));
+    center.open(new RememberedPermissionStore(shell.database));
     center.registerAnswerer("teamrun", new PermissionAnswerer(asker), log);
     const descriptor = new ToolDescriptor({
       name: "computer_click", description: "Clicks in an app.", inputSchema: { type: "object" },

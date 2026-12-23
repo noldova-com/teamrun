@@ -6,7 +6,7 @@
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.21", "terminal": "0.0.28" },
   "optionalDependencies": { "browser": "0.0.16", "computer-use": "0.0.7", "git": "0.0.63", "git-github": "0.0.63" },
-  "noldovaDesktop": ">=0.0.68 <0.1.0",
+  "noldovaDesktop": ">=0.0.69 <0.1.0",
   "contributes": {
     "methods": [
       "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.reportCommandMove", "teamrun.departmentCreate", "teamrun.departmentUpdate",
@@ -49,7 +49,7 @@
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
       "teamrun.chooseDefaultTeammate", "teamrun.showDataFolder", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
     ],
-    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
+    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.diskWaiting", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
     "views": ["teamrun.projects", "teamrun.changes", "teamrun.chatChanges", "teamrun.backgroundTasks", "teamrun.activity", "teamrun.plan", "teamrun.subAgents", "teamrun.pages"],
     "statusBarItems": ["teamrun.planUsage"],
     "topBarActions": ["teamrun.chatPage"],

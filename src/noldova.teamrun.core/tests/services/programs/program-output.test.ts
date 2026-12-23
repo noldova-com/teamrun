@@ -15,6 +15,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProgramOutput, Resources } from "@noldova/teamrun.core";
 
+import { FloodedOutput } from "../../fixtures/flooded-output.fixture.js";
 import { TestProgram } from "../../fixtures/test-program.fixture.js";
 
 @TestClass
@@ -26,6 +27,7 @@ holder.unref();
 holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${String(ProgramOutputTests.LENGTH)}) + " END"));`;
   private static readonly WRITES: number = 200;
   private static readonly NEXT_OUTPUT_LIMIT: number = 5000;
+  private static readonly PIECE_COST: number = 1;
 
   @TestMethod
   public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftHoldsItsOutput(): Promise<void> {
@@ -50,7 +52,12 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
     const script = ProgramOutputTests.SCRIPT.replace("\"setTimeout(() => undefined, 90000)\"", JSON.stringify(flood));
     const program = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let output = String.empty;
-    program.stdout.setEncoding("utf8").on("data", (text: string) => output += text.replaceAll("y", String.empty));
+    program.stdout.setEncoding("utf8").on("data", (text: string) => {
+      output += text.replaceAll("y", String.empty);
+      const start = performance.now();
+      while (performance.now() - start < ProgramOutputTests.PIECE_COST);
+    });
+    ProgramOutput.pace(program.stdout);
     try {
       await once(program, "exit");
 
@@ -64,6 +71,72 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
       program.stdout.destroy();
       program.kill();
     }
+  }
+
+  @TestMethod
+  public async givesTheEventLoopItsTurnAfterEachPieceOfAFloodAndKeepsTheirOrder(): Promise<void> {
+    const flood = new FloodedOutput();
+    const turns: number[] = [];
+    let output = String.empty;
+    flood.setEncoding("utf8").on("data", (text: string) => {
+      output += text;
+      void setImmediate().then(() => {
+        turns.push(flood.pieces);
+        if (turns.length === ProgramOutputTests.WRITES)
+          flood.end();
+      });
+    });
+    ProgramOutput.pace(flood);
+
+    await once(flood, "end");
+
+    Assert.isTrue(turns.length >= ProgramOutputTests.WRITES && turns.every((t, index) => t <= (index + 1) * 3),
+      `${turns.length} turns came in ${flood.pieces} pieces, the first after ${String(turns[0])}.`);
+    Assert.areEqual(Array.from({ length: flood.pieces }, (_, index) => `${index} `).join(String.empty), output);
+  }
+
+  @TestMethod
+  public async runsATimerWhileAFloodGoesOn(): Promise<void> {
+    const flood = new FloodedOutput();
+    flood.resume();
+    ProgramOutput.pace(flood);
+    setTimeout(() => flood.end(), 1);
+
+    await once(flood, "end");
+
+    Assert.isTrue(flood.pieces < FloodedOutput.MOST, "The timer ran only once the flood was over.");
+  }
+
+  @TestMethod
+  public async waitsWithTheNextPieceUntilItsReaderIsReady(): Promise<void> {
+    const flood = new FloodedOutput();
+    const ready = Promise.withResolvers<void>();
+    ProgramOutput.pace(flood, () => ready.promise);
+    for (let turn = 0; turn < ProgramOutputTests.WRITES; turn++)
+      await setImmediate();
+    const before = flood.pieces;
+    ready.resolve();
+    await setImmediate();
+    await setImmediate();
+    const after = flood.pieces;
+    flood.destroy();
+
+    Assert.isTrue(before <= 2 && after > before, `${before} ${after}`);
+  }
+
+  @TestMethod
+  public async readsEachOfManySmallPiecesThatWaitedInTheStreamOfAPacedOutput(): Promise<void> {
+    const output = new PassThrough();
+    let read = String.empty;
+    output.setEncoding("utf8").on("data", (text: string) => read += text);
+    ProgramOutput.pace(output);
+    const pieces = Array.from({ length: Resources.programOutputPasses * 20 }, (_, index) => `${index} `);
+    for (const piece of pieces)
+      output.write(piece);
+
+    await ProgramOutput.readRestAsync(output);
+
+    Assert.areEqual(pieces.join(String.empty), read);
   }
 
   @TestMethod

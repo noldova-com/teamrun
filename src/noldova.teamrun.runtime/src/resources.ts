@@ -121,6 +121,8 @@ export class Resources {
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
   public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
+  public static readonly selectChangeCount: string = "SELECT total_changes() AS count";
+  public static readonly countColumn: string = "count";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -151,14 +153,6 @@ export class Resources {
   public static readonly wirePathField: string = "path";
   public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
     ProtocolResources.contentShortPreviewLength, 0];
-  public static readonly wireStepWholeLength: number = ProtocolResources.contentShortPreviewLength;
-  public static readonly wireWholeStepFields: readonly string[] = [ProtocolResources.titleField, ProtocolResources.commandField,
-    ProtocolResources.shellCommandField,
-    ProtocolResources.dataField, ProtocolResources.pathField, ProtocolResources.kindField, ProtocolResources.filePathField, ProtocolResources.notebookPathField,
-    ProtocolResources.scratchRootField, ProtocolResources.toolUseIdField];
-  public static readonly wireOwnToolPrefix: string = "teamrun_";
-  public static readonly firstHighSurrogate: number = 0xd800;
-  public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
@@ -169,6 +163,12 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly diskWaitNotice: string = "diskWaiting";
+  public static readonly diskWaitTitle: string = "Waiting for the disk";
+  public static readonly diskWaitText: string = "TeamRun can't save right now. It goes on by itself once the disk works again.";
+  public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
+  public static readonly diskWaitNoticeDelay: number = 5_000;
+  public static readonly diskRetryPause: number = 1_000;
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -1197,6 +1197,10 @@ export class Resources {
 
   public static formatSharedMcpRefreshFailed(reason: string): string {
     return `TeamRun couldn't renew its sign-in. ${reason}`;
+  }
+
+  public static formatBackgroundSavesNotStarted(reason: string): string {
+    return `TeamRun can't save in the background, so each save holds it until the disk has the change: ${reason}`;
   }
 
   public static formatLastingWorkUnread(reason: string): string {

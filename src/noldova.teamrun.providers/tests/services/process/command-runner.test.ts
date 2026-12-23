@@ -7,10 +7,14 @@
  */
 
 import { realpathSync } from "node:fs";
-import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator } from "@noldova/teamrun.providers";
+import { PassThrough } from "node:stream";
 
+import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { CommandRunner, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
+
+import { FloodedOutput } from "../../fixtures/flooded-output.fixture.js";
+import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -120,6 +124,30 @@ export class CommandRunnerTests {
     const results = await Promise.all([running, CommandRunnerTests.runner.run(command, process.env, 60_000, cancelled.signal)]);
 
     Assert.isTrue(results.every(t => !t.succeeded && !t.timedOut));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsACommandThatFloodsItsOutputWhenCancelledAndAtItsTimeout(isCancelled: boolean): Promise<void> {
+    const started = new StartedProcess();
+    const output = new FloodedOutput();
+    const errors = new PassThrough();
+    const controller = new AbortController();
+    const running = new CommandRunner(new GivenProcessStarter(started)).run(new ProcessCommand("flood", []), {}, isCancelled ? 60_000 : 1, controller.signal);
+    output.once("end", () => started.end(null, "SIGTERM"));
+
+    started.attach(42, new PassThrough(), output, errors, () => {
+      output.end();
+      errors.end();
+      return Promise.resolve();
+    });
+    if (isCancelled)
+      setImmediate(() => controller.abort());
+    const result = await running;
+
+    Assert.isTrue(output.pieces < FloodedOutput.MOST, "The command was stopped only once its flood was over.");
+    Assert.areEqual(JSON.stringify([!isCancelled, "SIGTERM"]), JSON.stringify([result.timedOut, result.signal]));
   }
 
   @TestMethod

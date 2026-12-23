@@ -93,7 +93,8 @@ export class PowershellSession implements IPowershellSession {
   private open(): ChildProcessWithoutNullStreams {
     const shell = spawn(this.executable, this.commandArguments, { env: this.environment, windowsHide: true });
     shell.stdout.setEncoding(Resources.utf8Encoding);
-    shell.stderr.resume();
+    ProgramOutput.pace(shell.stdout);
+    ProgramOutput.pace(shell.stderr);
     const forget = (): void => { this.forget(shell); };
     shell.stdin.on(Resources.errorEvent, forget);
     shell.on(Resources.errorEvent, forget);
