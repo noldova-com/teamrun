@@ -198,6 +198,55 @@ export class AgentStopsTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAMessageAClientOutsideTheWindowEditsWaitingUntilResumeWhileItsSendNowIsSaved(isBeforeTheSave: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    host.adapter.holdUntilAbort = true;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    const other = await AgentStopsTests.waitAsync(host, chat, "Other");
+    const chosen = new WaitingMessageIdParams(await AgentStopsTests.waitAsync(host, chat, "Chosen"));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+    const replaced = new WaitingMessageEditParams(chosen.id,
+      new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+
+    if (isBeforeTheSave) {
+      const { connection } = host.context.database;
+      const { runInTransactionAsync } = connection;
+      connection.runInTransactionAsync = async work => {
+        connection.runInTransactionAsync = runInTransactionAsync;
+        await host.engine.editWaitingAsync(replaced, true);
+        return connection.runInTransactionAsync(work);
+      };
+      await BoundedWait.endAsync(host.engine.sendWaitingNowAsync(chosen));
+    }
+    else {
+      using held = new HeldSave(host.context.database.connection, "UPDATE waitingMessages");
+      const sending = host.engine.sendWaitingNowAsync(chosen);
+      await BoundedWait.endAsync(held.reached.promise);
+      await BoundedWait.endAsync(host.engine.editWaitingAsync(replaced, true));
+      held.release();
+      await BoundedWait.endAsync(sending);
+    }
+    await host.engine.removeWaitingAsync(new WaitingMessageIdParams(other));
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Replaced", stopped);
+    Assert.areEqual("2,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Replaced"));
+  }
+
+  @TestMethod
   @TestData(false, false, false)
   @TestData(true, false, false)
   @TestData(false, true, false)

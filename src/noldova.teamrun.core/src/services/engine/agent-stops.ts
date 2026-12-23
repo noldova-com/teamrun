@@ -11,16 +11,17 @@ import "@noldova/context.core";
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
 import { RefusedProgram } from "../../models/refused-program.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { OpenAsk } from "./open-ask.js";
 
 export class AgentStops implements IPreparedUpdates {
   private readonly asked: Set<string> = new Set();
   private readonly withdrawn: Set<string> = new Set();
+  private readonly open: Set<OpenAsk> = new Set();
   private readonly started: Set<string> = new Set();
   private resumed: PromiseWithResolvers<void> | null = null;
   private stopped: boolean = false;
   private updating: boolean = false;
   private updates: number = 0;
-  private stops: number = 0;
   private refused: RefusedProgram[] = [];
 
   public get isStopped(): boolean {
@@ -39,12 +40,9 @@ export class AgentStops implements IPreparedUpdates {
     return this.updating ? this.updates - 1 : this.updates;
   }
 
-  public get lastStop(): number | null {
-    return this.isStopped ? this.stops : null;
-  }
-
   public stop(): void {
-    this.stops++;
+    for (const ask of this.open)
+      ask.isOver = true;
     this.stopped = true;
     this.hold();
   }
@@ -85,12 +83,24 @@ export class AgentStops implements IPreparedUpdates {
       this.asked.add(id);
   }
 
-  public askSince(id: string, stop: number | null): void {
-    if (stop === this.stops)
-      this.ask(id);
+  public openAsk(id: string, fromOutside: boolean): OpenAsk {
+    const ask = new OpenAsk(id, fromOutside || !this.isStopped);
+    this.open.add(ask);
+    return ask;
+  }
+
+  public grant(ask: OpenAsk): void {
+    if (!ask.isOver)
+      this.ask(ask.id);
+  }
+
+  public closeAsk(ask: OpenAsk): void {
+    this.open.delete(ask);
   }
 
   public withdraw(id: string): void {
+    for (const ask of [...this.open].filter(t => t.id === id))
+      ask.isOver = true;
     this.withdrawn.delete(id);
     if (this.asked.delete(id))
       this.withdrawn.add(id);

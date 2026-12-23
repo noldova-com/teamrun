@@ -3125,7 +3125,7 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   While agents are stopped, `WaitingMessagesPayload.notices` names each Ready wake of the chat, and the window lists them above the waiting messages with "Waits for Resume".
   A message the person sends while agents are stopped starts its reply, with the replies that reply hands on to, and Noldova Desktop refuses their tool calls until Resume; a turn its provider starts on its own afterwards is declined like any other.
   Send now sends a waiting message while agents are stopped only when the window asks, whoever queued it, and only then stops the chat's running replies; from another client the message waits for Resume.
-  It lets the message go only once the change is saved and no other stop came meanwhile, so a Send now that failed leaves it waiting.
+  It lets the message go only once the change is saved and neither another stop nor another client's edit of the message came meanwhile (`OpenAsk`), so a Send now that failed leaves it waiting.
   Resume starts no stopped reply again; it sends each chat's waiting answers, messages and wakes in their usual order.
   The stop isn't stored, so after a restart what waited goes as at any start.
   **An update being prepared** holds replies too, for no program can start until it is over: Noldova Desktop tells the runtime part through `context.updates`, and the part calls `ChatEngine.prepareUpdate`, or `giveUpUpdateAsync` once the update is given up.

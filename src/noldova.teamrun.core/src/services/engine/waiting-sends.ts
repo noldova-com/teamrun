@@ -47,6 +47,7 @@ import { AttachmentStore } from "./attachment-store.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
+import type { OpenAsk } from "./open-ask.js";
 import { QueuedSend } from "./queued-send.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
@@ -202,7 +203,16 @@ export class WaitingSends {
   }
 
   public async sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside: boolean): Promise<WaitingMessage> {
-    const stop = fromOutside ? null : this.state.agentStops.lastStop;
+    const ask = this.state.agentStops.openAsk(params.id, fromOutside);
+    try {
+      return await this.sendAskedAsync(params, fromOutside, ask);
+    }
+    finally {
+      this.state.agentStops.closeAsk(ask);
+    }
+  }
+
+  private async sendAskedAsync(params: WaitingMessageIdParams, fromOutside: boolean, ask: OpenAsk): Promise<WaitingMessage> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
     const isStopped = await this.savingSends.returnQueuedAsync(params.id);
     const now = await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -214,7 +224,7 @@ export class WaitingSends {
       return changed;
     });
     if (!isStopped)
-      this.state.agentStops.askSince(now.id, stop);
+      this.state.agentStops.grant(ask);
     this.untaken.delete(now.chatId);
     await this.showWaitingAsync(now.chatId);
     if (!isStopped)
