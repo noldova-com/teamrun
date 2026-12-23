@@ -86,6 +86,6 @@ export class ReplyPlaces {
   }
 
   private startedIds(): readonly string[] {
-    return [...this.state.groups.values()].flat().filter(t => t.isStarted).map(t => t.message.id);
+    return [...this.state.groups.values()].flat().filter(t => t.isStarted || t.keepsPlace).map(t => t.message.id);
   }
 }

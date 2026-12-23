@@ -7,6 +7,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { delimiter, dirname, join, relative, sep } from "node:path";
@@ -42,6 +43,7 @@ import {
   ToolFailureCode,
   ToolResult,
   ToolRisk,
+  UpdatePreparingException,
   type WorkItem
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -165,7 +167,7 @@ import {
   WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessTerminator } from "@noldova/teamrun.providers";
+import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessCommand, ProcessOrigin, ProcessTerminator } from "@noldova/teamrun.providers";
 import {
   HostedMigrations,
   type IProviderKindRegistryFactory,
@@ -2381,7 +2383,7 @@ export class RuntimePartTests {
     const params = new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
     const list = new MessageListParams(chat.id, null).toJson();
 
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
     const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
     const sessions = context.tools.sessions.length;
     const ended = context.whenRepliesEnd();
@@ -2426,6 +2428,148 @@ export class RuntimePartTests {
 
     Assert.areEqual(`${added.id} ${MessageDelivery.StopAndSend}`, outside.map(t => `${t.id} ${t.delivery}`).join());
     Assert.isFalse(replies.includes("Later"), replies);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async holdsAMessageWhileAnUpdateIsPreparedAndAnswersItOnceAfterTheRestartOnTheSameData(preparedAtStart: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const next = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const restarted = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", preparedAtStart);
+    await part.activateAsync(context);
+    if (!preparedAtStart) {
+      context.updates.answer("isPreparing", true);
+      context.updates.raiseChanged();
+    }
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    await part.deactivateAsync();
+    const before = adapter.turns;
+    const ended = next.whenRepliesEnd();
+    await restarted.activateAsync(next);
+    await ended;
+    const answered = JSON.stringify(await RuntimePartTests.callAsync(next, "teamrun.messageList", list));
+    await restarted.deactivateAsync();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, adapter.turns);
+    Assert.isFalse(answered.includes(`"status":"${MessageStatus.Pending}"`), answered);
+    Assert.isFalse(answered.includes(`"status":"${MessageStatus.Interrupted}"`), answered);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async answersAMessageOnceAfterTheRestartWhoseProgramDesktopRefusedForTheUpdate(isNamed: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const next = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.startProcess = () => Promise.reject(new UpdatePreparingException("noldova.teamrun", "tool"));
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const registries = new RecordingRegistries(registry);
+    const part = new RuntimePart(registries, "1.2.3");
+    const restarted = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const { starter } = registries;
+    Assert.isDefined(starter);
+    adapter.startProgram = async () => {
+      context.updates.answer("isPreparing", true);
+      context.updates.raiseChanged();
+      await once(starter.start(new ProcessCommand("tool", [], isNamed ? new ProcessOrigin(ChangingAdapter.id, providerId) : null), {}, null), "error");
+      throw new Error("The tool didn't start.");
+    };
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    await context.whenLogged("A reply of changing ended because an update was being prepared: Error.");
+    await part.deactivateAsync();
+    const before = adapter.turns;
+    adapter.startProgram = null;
+    const ended = next.whenRepliesEnd();
+    await restarted.activateAsync(next);
+    await ended;
+    const answered = JSON.stringify(await RuntimePartTests.callAsync(next, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
+    await restarted.deactivateAsync();
+
+    Assert.areEqual("1,2", `${before},${adapter.turns}`);
+    Assert.isFalse([MessageStatus.Pending, MessageStatus.Interrupted, MessageStatus.Failed].some(t => answered.includes(`"status":"${t}"`)), answered);
+  }
+
+  @TestMethod
+  public async answersAMessageThatWaitedAsSoonAsTheUpdateIsGivenUp(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const before = adapter.turns;
+    const ended = context.whenRepliesEnd();
+    context.updates.answer("isPreparing", false);
+    context.updates.raiseChanged();
+    await ended;
+    const listening = context.updates.activeCallsOf("onChanged").length;
+    await part.deactivateAsync();
+
+    Assert.isTrue(held.includes(`"status":"${MessageStatus.Pending}"`), held);
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, adapter.turns);
+    Assert.areEqual(1, listening);
+    Assert.areEqual(0, context.updates.activeCallsOf("onChanged").length);
+  }
+
+  @TestMethod
+  public async logsAnUpdateGivenUpThatItCannotFollowRatherThanLeavingItUnhandled(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    database.run("ALTER TABLE chatWakes RENAME TO chatWakesAway");
+    const resumed = RuntimeResources.formatResumeFailed("Error ERR_SQLITE_ERROR");
+
+    context.updates.answer("isPreparing", false);
+    context.updates.raiseChanged();
+    await context.whenLogged(resumed);
+    database.run("ALTER TABLE chatWakesAway RENAME TO chatWakes");
+    await part.deactivateAsync();
+
+    Assert.areEqual(1, context.lines.filter(t => t === resumed).length, context.lines.join("\n"));
   }
 
   @TestMethod
@@ -3582,13 +3726,15 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   public log: ILog | null | undefined = undefined;
   public apiKeys: IProviderApiKeys | null | undefined = undefined;
   public readStepLimit: (() => number | null) | undefined = undefined;
+  public starter: IProcessStarter | undefined = undefined;
 
   public constructor(registry: ProviderKindRegistry) {
     this.registry = registry;
   }
 
-  public create(productVersion: string, dataDirectory: string, _starter: IProcessStarter, log?: ILog | null,
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
     apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry {
+    this.starter = starter;
     this.readStepLimit = readStepLimit;
     this.productVersion = productVersion;
     this.dataDirectory = dataDirectory;
@@ -3768,6 +3914,8 @@ class ChangingAdapter implements IProviderAdapter {
   public calls: readonly [string, JsonObject][] = [];
   public steps: readonly ChangingStep[] = [];
   public holds: boolean = false;
+  public turns: number = 0;
+  public startProgram: (() => Promise<void>) | null = null;
   private readonly context: RecordingPartContext;
 
   public constructor(context: RecordingPartContext) {
@@ -3789,6 +3937,9 @@ class ChangingAdapter implements IProviderAdapter {
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const observed = new ObservedSettings(ChangingAdapter.id, "model", "high", "1.0.0");
+    this.turns++;
+    if (!Object.isNull(this.startProgram))
+      await this.startProgram();
     await listener.onStartedAsync(new TurnStart("session-1", false));
     await listener.onObservedAsync(observed);
     if (this.holds) {

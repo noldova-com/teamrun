@@ -431,7 +431,7 @@ export class WaitingSends {
   }
 
   private async listNoticesAsync(chatId: string): Promise<readonly WaitingNotice[]> {
-    if (!this.state.agentStops.isStopped)
+    if (!this.state.agentStops.isStoppedByPerson)
       return [];
     const ready = (await this.wakes.listAsync(ChatWakeState.Ready)).filter(t => t.chatId === chatId && t.kind !== ChatWakeKind.Reminder);
     return Promise.all(ready.map(async t => {

@@ -405,8 +405,8 @@ export class MessagesService implements IMessagesService {
     return this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplies, [], MessageReach.all), transaction));
   }
 
-  public async endUnreadAsync(transaction: SqlTransaction): Promise<void> {
-    await this.table.executeAsync(new MessageQuery(Resources.endUnreadReplies, [], MessageReach.none), transaction);
+  public async endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void> {
+    await this.table.executeAsync(new MessageQuery(Resources.endUnreadReplies, [JSON.stringify(keptIds)], MessageReach.none), transaction);
   }
 
   public async listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]> {
