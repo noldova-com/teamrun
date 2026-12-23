@@ -11,6 +11,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { KeepsTabDirective } from "../../../src/app/components/keeps-tab.directive";
 import { Resources } from "../../../src/resources";
+import { KeepKeyCase } from "../../fixtures/keep-key-case.fixture";
 import { PartReads } from "../../fixtures/part-reads.fixture";
 
 @Component({
@@ -22,10 +23,10 @@ class KeptRowComponent {
 }
 
 describe("KeepsTabDirective", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it.each([
-    { platform: "MacIntel", shortcut: "Meta+Enter" },
-    { platform: "Win32", shortcut: "Control+Enter" },
-    { platform: "Linux x86_64", shortcut: "Control+Enter" }
+    new KeepKeyCase("MacIntel", "Meta+Enter"), new KeepKeyCase("Win32", "Control+Enter"), new KeepKeyCase("Linux x86_64", "Control+Enter")
   ])("tells the key that keeps the tab on $platform as $shortcut", async ({ platform, shortcut }) => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
     const fixture = TestBed.createComponent(KeptRowComponent);
