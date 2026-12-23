@@ -47,7 +47,7 @@ export class ReplyStops {
     const item = group.find(t => t.message.id === params.messageId);
     const completion = this.completions.get(key);
     if (Object.isUndefined(item) || Object.isUndefined(completion) || item.isEnded)
-      return this.cancelAfterTurnAsync(await this.requireMessageAsync(params.messageId));
+      return this.cancelAfterTurnAsync(params.messageId);
 
     item.run.noteStopper(new ReplyStop());
     await this.stopAsync(item);
@@ -144,11 +144,13 @@ export class ReplyStops {
     await (Object.isUndefined(followed) ? item.ended : Promise.race([item.ended, Promise.allSettled([followed])]));
   }
 
-  private async cancelAfterTurnAsync(message: Message): Promise<Message> {
-    const run = this.state.runs.get(message.id);
-    if (Object.isUndefined(run) || !run.isOpen)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatMessageNotOpen(message.id), [message.id]);
+  private async cancelAfterTurnAsync(messageId: string): Promise<Message> {
+    const run = this.state.runs.get(messageId);
+    if (Object.isUndefined(run) || !run.isOpen) {
+      await this.requireMessageAsync(messageId);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMessageNotOpen(messageId), [messageId]);
+    }
     await run.cancelAfterTurn();
-    return this.requireMessageAsync(message.id);
+    return this.requireMessageAsync(messageId);
   }
 }

@@ -7,21 +7,26 @@
  */
 
 import { TestBed } from "@angular/core/testing";
+import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, DialogService } from "@noldova/ui.components.angular";
+import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { AnnouncementPoliteness, Announcer, DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ScratchDialogComponent } from "../../../../src/app/components/scratch-dialog/scratch-dialog.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ScratchDialogComponent", () => {
@@ -216,6 +221,74 @@ describe("ScratchDialogComponent", () => {
     expect(during).toEqual([1, 5]);
   });
 
+  it("goes on with its count while replies of another chat start, change and end", async () => {
+    const first = new HeldCall();
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = t => t === "map-builds" ? first.promise : Promise.resolve();
+    });
+    await Wait.until(() => expect(chat.counted).toEqual(["map-builds"]));
+    const other = new Message("m9", "c2", 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
+
+    context.emit(EventName.MessageCreated, other.toJson());
+    await Wait.until(() => expect(store.isWorking("c2")).toBe(true));
+    TestBed.tick();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(other, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(store.isWorking("c2")).toBe(false));
+    TestBed.tick();
+    first.release();
+    await ScratchDialogPart.countedAsync();
+
+    expect(chat.counted).toEqual(["map-builds", "photos"]);
+    expect([context.count(MethodName.ChatScratchRead), context.cancelled]).toEqual([1, []]);
+  });
+
+  it("keeps the sizes it has when a reply ends, counts the rest first, and then brings the others up to date", async () => {
+    const second = new HeldCall();
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = t => t === "photos" && chat.counted.length === 2 ? second.promise : Promise.resolve();
+    }, true);
+    await Wait.until(() => expect(chat.counted).toEqual(["map-builds", "photos"]));
+    await Wait.until(() => expect(ScratchDialogPart.rows()[1]).toBe("map-builds | 14.8 GB | Mar 1, 4:40 PM"));
+    chat.items = [...chat.items, ScratchChat.folder("a-new-one")];
+    chat.folderSizes = new Map([["map-builds", 7 * ScratchChat.megabyte], ["photos", 6 * ScratchChat.megabyte], ["a-new-one", 5 * ScratchChat.megabyte]]);
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(6));
+    const kept = ScratchDialogPart.rows().filter(t => t.startsWith("map-builds"));
+    second.release();
+    await Wait.until(() => expect(chat.counted.length).toBe(5));
+    await Wait.until(() => expect(ScratchDialogPart.rows().slice(1, 4).map(t => t.split(" | ").slice(0, 2).join(" "))).toEqual(["map-builds 7 MB", "photos 6 MB", "a-new-one 5 MB"]));
+
+    expect(kept).toEqual(["map-builds | 14.8 GB | Mar 1, 4:40 PM"]);
+    expect(chat.counted.slice(0, 3)).toEqual(["map-builds", "photos", "a-new-one"]);
+    expect([...chat.counted.slice(3)].sort()).toEqual(["map-builds", "photos"]);
+    expect(context.cancelled).toEqual([]);
+  });
+
+  it("leaves the sizes it has while a new reply runs, and brings them up to date once that one ends", async () => {
+    await createAsync(fill, true);
+    await ScratchDialogPart.countedAsync();
+    const held = new HeldCall();
+    chat.holdAsync = () => held.promise;
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(chat.counted.length).toBe(3));
+    const next = new Message("m9", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
+
+    context.emit(EventName.MessageCreated, next.toJson());
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBeDefined());
+    chat.folderSizes = new Map([["map-builds", 7 * ScratchChat.megabyte], ["photos", 6 * ScratchChat.megabyte]]);
+    held.release();
+    await Wait.until(() => expect(ScratchDialogPart.rows().filter(t => t.startsWith("map-builds | 7 MB")).length).toBe(1));
+    const during = chat.counted.length;
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(next, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(chat.counted.length).toBe(5));
+
+    expect(during).toBe(3);
+    expect(new Set(chat.counted.slice(3))).toEqual(new Set(["map-builds", "photos"]));
+  });
+
   it("reads nothing more once it closes, whether it was reading or moving", async () => {
     await createAsync();
     await ScratchDialogPart.countedAsync();
@@ -295,6 +368,154 @@ describe("ScratchDialogComponent", () => {
 
     expect(first).toEqual([200, "Show 3 more"]);
     expect(closes).toBe(1);
+  });
+
+  describe("in windows of different heights", () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const part = (selector: string): HTMLElement => PartReads.one(ScratchDialogPart.element(), selector);
+    const box = (selector: string): DOMRect => part(selector).getBoundingClientRect();
+    const ink = (selector: string): DOMRect => {
+      const range = document.createRange();
+      range.selectNodeContents(part(selector));
+      return range.getBoundingClientRect();
+    };
+    const openAsync = async (count: number, height: number, size: number = 13): Promise<void> => {
+      await page.viewport(1100, height);
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
+      await createAsync(() => {
+        chat.items = Array.from({ length: count }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));
+      });
+      await ScratchDialogPart.countedAsync();
+    };
+    const expectInside = (selector: string): void => {
+      const [inner, outer] = [box(selector), box("nol-dialog")];
+      expect(inner.top, selector).toBeGreaterThanOrEqual(outer.top);
+      expect(inner.bottom, selector).toBeLessThanOrEqual(outer.bottom);
+    };
+
+    afterEach(async () => {
+      AppearanceFixture.reset();
+      await page.viewport(viewport.width, viewport.height);
+    });
+
+    for (const [height, limit] of [[1200, 640], [700, 560], [480, 384]] as const)
+      it(`takes at most ${limit}px of a ${height}px window, and only its list scrolls, under the list's own header`, async () => {
+        await openAsync(75, height);
+        const list = part(".nol-teamrun-scratch-list");
+        const body = part(".nol-dialog-body");
+        const head = box(".nol-teamrun-scratch-head").top;
+
+        list.scrollTop = list.scrollHeight;
+        await AccessibilityFixture.framesAsync(2);
+
+        AppearanceFixture.expectPixels(box("nol-dialog").height, limit);
+        expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight);
+        expect(list.scrollTop).toBeGreaterThan(0);
+        AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-head").top, head);
+        AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-item:last-child").bottom, box(".nol-teamrun-scratch-list").bottom);
+        for (const selector of [".nol-dialog-title", ".nol-teamrun-scratch-path", ".nol-teamrun-scratch-head", ".nol-teamrun-scratch-item:last-child", ".nol-teamrun-scratch-move"])
+          expectInside(selector);
+      });
+
+    it("stays as short as three items need, and scrolls nothing", async () => {
+      await openAsync(3, 700);
+      const list = part(".nol-teamrun-scratch-list");
+
+      expect(box("nol-dialog").height).toBeLessThan(350);
+      expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight);
+    });
+
+    it("scrolls as a whole in a window too low for its texts and one row", async () => {
+      await openAsync(75, 260);
+      const body = part(".nol-dialog-body");
+
+      expect(box("nol-dialog").height).toBeLessThanOrEqual(208);
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      expect(box(".nol-teamrun-scratch-list").height).toBeGreaterThan(box(".nol-teamrun-scratch-head").height + box(".nol-teamrun-scratch-item").height);
+      expectInside(".nol-teamrun-scratch-move");
+    });
+
+    it("shows a row the keyboard reaches backwards under the list's header, not behind it", async () => {
+      await openAsync(75, 700);
+      const rows = [...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+      const list = part(".nol-teamrun-scratch-list");
+      list.scrollTop = list.scrollHeight;
+
+      ScratchDialogPart.box("40.txt").focus();
+      await AccessibilityFixture.framesAsync(2);
+
+      expect(rows[40]?.querySelector("input")?.getBoundingClientRect().top).toBeGreaterThanOrEqual(box(".nol-teamrun-scratch-head").bottom);
+    });
+
+    for (const size of [13, 18])
+      for (const count of [3, 75])
+        it(`lines ${count} rows up with the texts and the buttons around them at a text size of ${size}`, async () => {
+          await openAsync(count, 700, size);
+          const [left, right] = [box(".nol-teamrun-scratch-path").left, box(".nol-teamrun-scratch-move").right];
+          const list = part(".nol-teamrun-scratch-list");
+
+          expect(list.scrollHeight > list.clientHeight).toBe(count === 75);
+          AppearanceFixture.expectPixels(ink(".nol-dialog-title").left, left);
+          for (const row of [".nol-teamrun-scratch-head", ".nol-teamrun-scratch-item"]) {
+            AppearanceFixture.expectPixels(box(`${row} input`).left, left);
+            AppearanceFixture.expectPixels(ink(`${row} .nol-teamrun-scratch-changed`).right, right);
+            expect(ink(`${row} .nol-teamrun-scratch-changed`).left).toBeGreaterThanOrEqual(box(`${row} .nol-teamrun-scratch-changed`).left);
+          }
+          AppearanceFixture.expectPixels(ink(".nol-teamrun-scratch-show .nol-button-face").right, right);
+          AppearanceFixture.expectPixels(box(".nol-teamrun-scratch-item").height, 32 * size / 13);
+        });
+
+    it("keeps its columns in place whether its list scrolls or not", async () => {
+      const columns = (): number[] => [".nol-teamrun-scratch-item input", ".nol-teamrun-scratch-label", ".nol-teamrun-scratch-item .nol-teamrun-scratch-size",
+        ".nol-teamrun-scratch-item .nol-teamrun-scratch-changed"].flatMap(t => [box(t).left, part(t).parentElement?.getBoundingClientRect().right ?? 0])
+        .map(t => t - box("nol-dialog").left);
+      await openAsync(75, 700);
+      const list = part(".nol-teamrun-scratch-list");
+      const scrolled = [list.scrollHeight > list.clientHeight, columns()];
+      close();
+      ChatStoreService.release(context);
+
+      await openAsync(3, 700);
+
+      expect(scrolled).toEqual([true, columns()]);
+    });
+
+    it("draws no lines, and tells the row under the pointer and a chosen row apart by their backgrounds", async () => {
+      await openAsync(3, 700);
+      const dialog = ScratchDialogPart.element();
+      const [first, second, third] = [...dialog.querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+      const fillOf = (row: HTMLElement | undefined): string => getComputedStyle(row!, "::before").backgroundColor;
+
+      await ScratchDialogPart.pickAsync("1.txt");
+      await userEvent.hover(first!);
+
+      for (const element of [part(".nol-teamrun-scratch-list"), part(".nol-teamrun-scratch-head"), first!, second!, part(".nol-teamrun-scratch-show")])
+        expect(getComputedStyle(element).borderWidth, element.className).toBe("0px");
+      expect([first, second, third].map(fillOf)).toEqual([TokenColor.read("--nol-hover", dialog), TokenColor.read("--nol-selected", dialog), "rgba(0, 0, 0, 0)"]);
+      const [top, bottom] = [getComputedStyle(first!, "::before").top, getComputedStyle(second!, "::before").bottom];
+      expect([top, bottom]).toEqual(["1px", "1px"]);
+    });
+
+    it("tells the row under the pointer and a chosen row apart under forced colours", async () => {
+      await openAsync(3, 700);
+      const rows = [...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+      await ScratchDialogPart.pickAsync("1.txt");
+      await userEvent.hover(rows[0]!);
+
+      await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
+      try {
+        expect(rows.map(t => getComputedStyle(t, "::before")).map(t => `${t.outlineStyle} ${t.outlineWidth}`)).toEqual(["dashed 1px", "solid 2px", expect.stringMatching(/^none/u)]);
+      }
+      finally {
+        await EmulatedMediaFixture.resetAsync();
+      }
+    });
+
+    it("writes the folder's path in the dialog's own font", async () => {
+      await openAsync(3, 700);
+
+      expect(getComputedStyle(part(".nol-teamrun-scratch-path")).fontFamily).toBe(getComputedStyle(part("nol-dialog")).fontFamily);
+    });
   });
 
   it("names every control, reaches each by the keyboard, and stays visible under forced colours and whole at 200% zoom", async () => {

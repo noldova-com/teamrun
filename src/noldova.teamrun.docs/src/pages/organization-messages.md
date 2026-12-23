@@ -87,8 +87,16 @@ Under the line, each request of that reply has a row of its own, oldest first, a
 Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
 A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
 After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
-Once you've answered, the row becomes one quiet line with the request and your answer, such as **Allowed once by you** or **Denied by you**, or **Withdrawn** when the reply ended first.
+Once a request ends, the row becomes one quiet line.
 It names the folder when that isn't the chat's own.
+**Allowed once by you** or **Denied by you** shows your answer.
+**Denied by TeamRun** means the permission mode prevented the action.
+Open the card to see whether the mode changed while the request waited or already ruled it out.
+**Expired** means nobody answered in time.
+**Withdrawn** means the request ended before anyone answered.
+The card says if the reply stopped or the teammate took the request back.
+For a module request, the card says “This request was withdrawn before it was answered.”
+Stopping agents or switching off a module can also withdraw its requests.
 Several answered permissions in a row fold into one line, such as **3 commands allowed once**, which opens to list them.
 Choose an answered request to open its card, with the whole request and when you answered.
 A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.
@@ -99,12 +107,18 @@ Once every request is answered, or withdrawn, the line's hand turns into an info
 
 ![A line in the manager's chat with Bob, the time and the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
 
+![Bob’s npm test request marked Denied by TeamRun, with the card explaining that the permission mode does not allow the command](/screenshots/organization-denied.png)
+
 ![Two answered requests to send keys under a line that counts them, which say Keys hidden: an allowed one names the terminal Build, and a denied one says a terminal](/screenshots/organization-keys-hidden.png)
 
 ## Organization chats
 
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
 Renaming the teammate renames the chat to match, unless you gave the chat a title of your own.
+Its tab has the Organization view's icon and only the teammate's name, such as `Builder`, or the title you gave the chat.
+Rest the pointer on the tab to see where the teammate sits: the organization, each unit from the top down, then the teammate, such as `Organization · Sample Studio · Development · Builder`.
+When two open tabs would have the same name because teammates of two organizations share it, each also shows its organization's name.
+Search and the lists of chats show the chat's whole title.
 Everything you send it from the Organization view goes there, as your own message.
 
 - **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.

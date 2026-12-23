@@ -78,7 +78,7 @@ export class AnswerLineRow {
   }
 
   public get isDenied(): boolean {
-    return this.approval.status === ApprovalStatus.Denied;
+    return Object.isNull(this.approval.refusal) ? this.approval.status === ApprovalStatus.Denied : ApprovalPermission.deniedByTeamRun(this.approval);
   }
 
   public static of(approvals: readonly Approval[], chatFolder: string | null,

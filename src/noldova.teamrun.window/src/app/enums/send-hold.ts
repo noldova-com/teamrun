@@ -16,5 +16,6 @@ export enum SendHold {
   ImagesUnsupported = "ImagesUnsupported",
   NeedsProvider = "NeedsProvider",
   SignedOut = "SignedOut",
+  TeammateStopped = "TeammateStopped",
   Empty = "Empty"
 }

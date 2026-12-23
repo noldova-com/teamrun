@@ -198,7 +198,6 @@
   grid-row: 2;
   max-width: var(--nol-teamrun-folder-text);
   color: var(--nol-text-muted);
-  font-family: var(--nol-font-mono);
   font-size: var(--nol-text-small);
 }
 

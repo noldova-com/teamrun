@@ -741,9 +741,8 @@ export class CodexAdapter implements IProviderAdapter {
     await client.runInOrderAsync(() => statuses.followAsync(started.threadId));
 
     const serverAddress = request.provider?.serverAddress ?? null;
-    const unreached = Object.isNull(serverAddress) ? await this.readUnreachedProvider(client, started.modelProvider) : null;
     const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel,
-      serverAddress, unreached);
+      serverAddress, started.modelProvider);
     resumes = started.threadId === request.resumeNativeSessionId;
     this.stopsAfterTrial.delete(turn.threadId);
     const sender = resumes ? resumed?.sender ?? null : null;
@@ -1081,6 +1080,8 @@ export class CodexAdapter implements IProviderAdapter {
       usageNotifications[Symbol.dispose]();
       this.router.unregister(turn);
     }
+    if (turn.isModelProviderRefused)
+      await CodexAdapter.waitUnlessAborted(this.nameRefusalAsync(client, turn), signal);
     for (const decide of this.turnEnds.get(turn) ?? [])
       failures.push(...await CodexAdapter.failuresOfAsync(() => decide(signal.aborted)));
     this.turnEnds.delete(turn);
@@ -2183,15 +2184,13 @@ export class CodexAdapter implements IProviderAdapter {
     }
   }
 
-  private async readUnreachedProvider(client: AppServerClient, modelProvider: string | null): Promise<string | null> {
-    if (modelProvider === Resources.codexOpenAiProviderId)
-      return null;
+  private async nameRefusalAsync(client: AppServerClient, turn: CodexTurn): Promise<void> {
     try {
-      const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
-      return CodexAdapter.needsSignIn(response) ? null : modelProvider;
+      if (CodexAdapter.needsSignIn(await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.accountTimeout)))
+        turn.offerSignIn();
     }
-    catch {
-      return modelProvider;
+    catch (error) {
+      this.log?.write(FailureDescriber.describe(error));
     }
   }
 
