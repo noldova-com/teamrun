@@ -11,4 +11,5 @@ import type { RememberedAppGrant } from "../models/remembered-app-grant.js";
 export interface IRememberedAppGrants {
   list(): readonly RememberedAppGrant[];
   revoke(id: string): boolean;
+  settledAsync(): Promise<void>;
 }

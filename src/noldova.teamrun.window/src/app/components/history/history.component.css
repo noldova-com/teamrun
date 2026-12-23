@@ -31,7 +31,7 @@ nol-virtual-list {
 }
 
 .empty {
-  margin: 0 var(--nol-teamrun-column-side);
+  margin: 0 var(--nol-teamrun-column-end) 0 var(--nol-teamrun-column-side);
   padding-block: calc(var(--nol-space-2) + var(--nol-space-6)) var(--nol-space-6);
   font-size: var(--nol-text-panel);
   line-height: var(--nol-line-panel);

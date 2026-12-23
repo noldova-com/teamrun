@@ -7,7 +7,7 @@
  */
 
 import { RuntimePart } from "@noldova/computer-use.runtime";
-import { PermissionDecision, RememberedPermission } from "@noldova/desktop.runtime";
+import { ChangesNotSavedException, PermissionDecision, RememberedPermission } from "@noldova/desktop.runtime";
 import type { RememberedAppGrant } from "@noldova/teamrun.core";
 import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -41,6 +41,28 @@ export class RuntimeRememberedAppGrantsTests {
   }
 
   @TestMethod
+  public async waitsForTheCentersSaveAndEndsWhenItFailsSinceDesktopTellsThePersonButPassesAnyOtherFailureOn(): Promise<void> {
+    const permissions = new ListedPermissionsContext([]);
+    const save = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    permissions.savedAsync = () => save.promise;
+    const grants = new RuntimeRememberedAppGrants(permissions);
+
+    const waiting = grants.settledAsync().then(() => steps.push("ended"));
+    await new Promise(resolve => setImmediate(resolve));
+    steps.push("saved");
+    save.resolve();
+    await waiting;
+    permissions.savedAsync = () => Promise.reject(new ChangesNotSavedException("database or disk is full"));
+    await grants.settledAsync();
+    permissions.savedAsync = () => Promise.reject(new RangeError("The center is closed."));
+    const failure = await Assert.throwsAsync(() => grants.settledAsync(), RangeError);
+
+    Assert.areEqual("saved,ended", steps.join(","));
+    Assert.areEqual("The center is closed.", failure.message);
+  }
+
+  @TestMethod
   public async listsTheAppAllowedInThisChatBesideTheScreenAndRefusesTheChatsNextInputToItWithoutAskingOnceItIsRevoked(): Promise<void> {
     const part = new RuntimePart(() => ComputerUseHarness.backend(ComputerUseHarness.notesWindow()));
     const asker = new AnsweringAsker([]);
@@ -54,6 +76,7 @@ export class RuntimeRememberedAppGrantsTests {
       const remembered = grants.list();
       const notes = remembered.find(t => t.app === ComputerUseHarness.NOTES.identity.id);
       const revoked = !Object.isUndefined(notes) && grants.revoke(notes.id);
+      await grants.settledAsync();
       const before = asker.asks.length;
       return {
         listed: remembered, isRevoked: revoked, asked: before,

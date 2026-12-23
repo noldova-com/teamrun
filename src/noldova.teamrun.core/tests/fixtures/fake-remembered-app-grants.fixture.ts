@@ -13,6 +13,8 @@ import { ChangeSignal } from "./change-signal.fixture.js";
 export class FakeRememberedAppGrants implements IRememberedAppGrants {
   public readonly revoked: string[] = [];
   public grants: RememberedAppGrant[] = [];
+  public saves: number = 0;
+  public saveAsync: () => Promise<void> = () => Promise.resolve();
 
   public list(): readonly RememberedAppGrant[] {
     return this.grants;
@@ -25,5 +27,10 @@ export class FakeRememberedAppGrants implements IRememberedAppGrants {
     this.grants = this.grants.filter(t => t.id !== id);
 
     return this.grants.length < before;
+  }
+
+  public settledAsync(): Promise<void> {
+    this.saves++;
+    return this.saveAsync();
   }
 }

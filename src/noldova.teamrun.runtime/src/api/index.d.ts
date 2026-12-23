@@ -4413,6 +4413,12 @@ export declare class RuntimeRememberedAppGrants implements IRememberedAppGrants 
    * @returns `false` when the center holds no grant with the id.
    */
   public revoke(id: string): boolean;
+
+  /**
+   * Resolves once the center has saved every revoked grant or failed to save one, which Noldova Desktop shows the person in a
+   * notification and keeps trying.
+   */
+  public settledAsync(): Promise<void>;
 }
 
 /**

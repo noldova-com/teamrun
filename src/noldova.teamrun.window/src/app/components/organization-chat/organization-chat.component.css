@@ -7,6 +7,8 @@
  */
 
 :host {
+  --nol-teamrun-wide-from: 1000rem;
+
   display: flex;
   flex-direction: column;
   height: 100%;

@@ -45,6 +45,7 @@ A reply that start finds and that never started says that its message wasn't sen
 Files are deleted only after the change that no longer names them is on the disk.
 A reply's own changes show in the order they were made: `ShownReply` keeps each change until it is on the disk or shown as streamed, so an older save that waits never takes a newer step off the screen.
 While the log starts over, new changes wait for it in the connection's turn, and so do the reads after them.
+A read in a transaction, such as a page of a chat's messages, waits for it too, since it may first write a running reply whole; a single read, such as the list of chats, doesn't wait.
 A write to the log that itself blocks still holds the runtime.
 
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
@@ -582,12 +583,16 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When the save chain's fresh read finds any other provider, including the move's target reached by another writer's save, the pick names the shown one and Core refuses it.
   A chosen teammate that can't answer stays chosen, and no other teammate answers for it: while its provider is deleted, turned off or of a kind TeamRun doesn't know, the composer keeps the message with Send off (`SendHold.TeammateStopped`), says why beside its Providers button, and reads neither models nor plan usage for it; a signed-out provider is held as `SendHold.SignedOut` says.
   The person signs in, picks another provider for the teammate, or chooses who answers, and the same message goes.
-- The composer's bar folds as its chat narrows, down to a document group's 13.75rem minimum: first the provider line beside the picker hides, then the composer's side insets shrink to a half step, except in a panel, where `inPanel` keeps its card a space-3 in from the sides and bottom at every width, then the picker shows who answers alone, with the same accessible name and menu, as the permission button shrinks to its minimum, then the context gauge shows its figure alone, "Context 86%", then the permission button shows its glyph alone, with the same accessible name and menu, then the context gauge hides and the picker's short label may shorten to about five characters with an ellipsis, keeping its full name in its tooltip and accessible name, and last, where even that doesn't fit, the permission button hides and a Permissions in this chat row heads the picker's menu, opening the same modes.
+- The composer's bar folds as its chat narrows, down to a document group's 13.75rem minimum: first the provider line beside the picker hides, then the picker shows who answers alone, with the same accessible name and menu, as the permission button shrinks to its minimum, then the context gauge shows its figure alone, "Context 86%", then the permission button shows its glyph alone, with the same accessible name and menu, then the context gauge hides and the picker's short label may shorten to about five characters with an ellipsis, keeping its full name in its tooltip and accessible name, and last, where even that doesn't fit, the permission button hides and a Permissions in this chat row heads the picker's menu, opening the same modes.
   While the permissions are in the picker's menu, the picker's tooltip, accessible name and menu name them too, and the focus moves with them: from the permission button to the picker as it hides, and from the row to the reopened menu as the button comes back.
   It folds by measurement, not by fixed widths, so it holds in every theme and text size: a ResizeObserver compares the composer's width with what the bar needs unfolded, Add files and Send, the provider line, the permission button's whole, minimum and glyph-alone widths, kept from before they fold, the picker's whole, short and shortest widths, and the gauge's whole and figure-alone widths, which the gauge measures from its label and track, its track kept laid out but hidden while it shows its figure alone.
-  Since none of those widths depends on the fold, the fold changes once each time the width crosses a step, either way.
+  Since none of those widths depends on the fold, the fold changes once each time the width crosses a step, either way; the composer's sides widen at 34rem, so the bar may fold further just above it than just below.
+- The person's messages, the replies, the waiting messages and the composer's card end at one right edge at every width, `--nol-teamrun-column-end` in `column.css`, which the chat's width alone decides, so nothing rewraps when a reply starts or the bar folds.
+  Its narrowest side, `--nol-teamrun-box-side`, is also the composer's inset at both sides: a space-3 below 34rem, where the card starts at the avatars, and the text's own start from 34rem up, so the card's left side always stands on one of the history's own edges.
+  The Organization view's chat panel sets `--nol-teamrun-wide-from` past any width it can have, so there it's a space-3 at every width, which grows with the messages like the chat's own.
 - A chat grows as one with **Message text size**: the history, its hidden warm-up and the composer are each a type scope of the kit, the class `nol-type-scope` with `--nol-type-scale` at `--nol-message-scale`, the message size over the interface size that the kit paints on the root.
   Every kit size inside a scope, its text, line heights, spaces, corners, icons and controls, is multiplied by that scale, and a size these components set themselves in `rem` multiplies by `var(--nol-type-scale)` too, so a new one must as well.
+  The 34rem from which the composer's sides widen is the one exception: it's a width of the chat, not a size of anything in it, so it stays the same at every text size.
   Code blocks, diffs and a command's output keep Code text size, while inline code is the code size times the message size divided by 13, whatever the interface size.
   The text column keeps its greatest width, and the chat's members row, its menus, tooltips and popovers, which open outside the scopes, stay at the interface size.
   `history-text-size.spec.ts` reads every size of a chat with pictures, opened steps, an opened diff and output, flags, and plan, page, files and approval cards, and of the message box, at 12, 13 and 18 px.
@@ -2052,6 +2057,17 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Showing them on hover or focus leaves the rest of the line in place.
   A step or status label takes at most half of the chat's width, as the accepted look has them, while the text the reply writes fills the rest of the row up to Stop; while a reply works in a chat narrower than 38rem, or 46.75em at a larger Message text size, the group's time is left out and its label is cut with an ellipsis, so the label beside it never runs under it.
   A reply in the line whose steps or lines the person opened keeps the group open.
+  In a narrow joined line the token count shortens before the status.
+  A clipped status shows its full text on hover.
+  A message the person steers into a reply ends one part and starts another at the time it went in (`ReplySection`).
+  An urgent message from another teammate stays inside its part.
+  Each part has its own time, steps and Copy.
+  The first part keeps the reply's id for its arrow, and each later part uses the id of the message above it (`NameFolds`).
+  Later replies join the last part.
+  The last part shows the reply's progress, its only Stop button, usage and one files card for all its changes.
+  A command or sub-agent stays with the part where it started, along with its results, nested steps and running chip.
+  A question or permission appears once, where it was asked.
+  With Show only a reply's last text on, each finished part keeps its own last nonempty text in view.
   With Show only a reply's last text on, an ended reply's result is its last text that isn't listed, also before its last step, and never folds into the steps.
   Beside it, the first text that isn't listed and started after a message the person steered into the reply stays shown under that message, while the reply runs and after it ends (`FormatterService.foldOf`); another teammate's urgent message keeps none.
   A text the teammate gave through `teamrun_answer_person` stays shown too, so a short line first and the answer after some work are both there.
@@ -3538,8 +3554,10 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
 - Computer use, a document opened from TeamRun's Settings page and the View menu, lists each computer-use grant Noldova Desktop remembers allowed always, of one app, `computer-use.controlApp`, or of the screen, `computer-use.controlScreen`, shown as "The screen": the app, its chat and teammate, and when it was allowed, oldest first and newest at the bottom, as the window sorts the runtime part's newest-first list; the page still opens at its top, as every settings page does.
   `ComputerUseGrantList` reads them through `context.permissions.listRemembered()` and `ComputerUseGrantRevoke` revokes one through `context.permissions.revoke`, so the base keeps the only copy; TeamRun stores none and logs none.
   A revoke takes only an id the list holds, so it never removes another module's answer.
+  It counts at once and answers once `context.permissions.savedAsync` ends; when it can't be saved, Noldova Desktop's own notification says that it may be allowed again after a restart and that saving is tried again, so TeamRun shows no second message.
   The page reads the list as it opens and again after each revoke, so a grant allowed or dropped elsewhere meanwhile shows when the page opens again; its Revoke buttons wait while a revoke runs, and a revoked row goes at once, so a second click never revokes the same grant twice.
   Deleting a chat, or forgetting its project, revokes the chat's grants with it, for every teammate, as it stops the chat's tasks, since the chat's id is never used again; a grant whose chat Core no longer has otherwise, such as one whose chat was deleted by an earlier version, is listed as "Deleted chat" until it is revoked.
+  The deletion tells the windows and releases the chat's folder without waiting for those revokes' save, and answers once it has ended, in the same way.
   Each app shows the name computer use gives it and its icon, at the kit's icon size beside the name, through computer use's apps service, `computer-use.apps`, from computer use 0.0.12, the version `module.json` names.
   Computer use caches no description and describes one app at a time, bounding each at 5 seconds, so TeamRun's grants service keeps each identity's description it finds for `Resources.appDescriptionLifetime`, 10 minutes, while the runtime part is active.
   It keeps no answer that an app has none, which the runtime part also gives while computer use is off, so an app is named at the first listing after computer use starts.
