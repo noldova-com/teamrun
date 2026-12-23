@@ -127,7 +127,7 @@ export class TeamRunApiTests {
   public declaresTheChatMenuOnTheMenuBarAndTheGroupsOfItsCommands(): void {
     const menus = TeamRunApiTests.read("menus.json") as {
       readonly places: readonly unknown[];
-      readonly groups: readonly { readonly name: string; readonly place: string; readonly items: readonly { readonly command: string }[] }[];
+      readonly groups: readonly { readonly name: string; readonly place: string; readonly before?: string; readonly items: readonly { readonly command: string }[] }[];
     };
     const declared = (TeamRunApiTests.read("module.json")["contributes"] as Readonly<Record<string, unknown>>)["menus"];
 
@@ -141,6 +141,7 @@ export class TeamRunApiTests {
       ["teamrun.terminals", "terminal.shellMenu", ["teamrun.newChatTerminal"]],
       ["teamrun.help", "desktop.help", ["teamrun.openDocumentation"]]
     ]), JSON.stringify(menus.groups.map(t => [t.name, t.place, t.items.map(u => u.command)])));
+    Assert.areEqual("desktop.support", menus.groups.find(t => t.name === "teamrun.help")?.before);
   }
 
   @TestMethod
