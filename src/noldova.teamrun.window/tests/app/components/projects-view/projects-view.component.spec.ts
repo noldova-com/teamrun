@@ -260,12 +260,14 @@ describe("ProjectsViewComponent", () => {
       await settle();
     };
   };
-  const holdDragAsync = async (handle: Element, target: Element, share: number = 0.25): Promise<() => Promise<void>> => {
+  const press = (handle: Element): PointerPoint => {
     const start = pointAt(handle, 0.5);
     handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, clientX: start.clientX, clientY: start.clientY }));
     handle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, buttons: 1, detail: 1, clientX: start.clientX, clientY: start.clientY }));
-    return moveHeldAsync(start, pointAt(target, share));
+    return start;
   };
+  const holdDragAsync = (handle: Element, target: Element, share: number = 0.25): Promise<() => Promise<void>> =>
+    moveHeldAsync(press(handle), pointAt(target, share));
   const dragAsync = async (handle: Element, target: Element, share: number = 0.25): Promise<void> => {
     const release = await holdDragAsync(handle, target, share);
     await release();
@@ -1773,6 +1775,26 @@ describe("ProjectsViewComponent", () => {
     expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-drag-item")].map(t => t.style.transform)).toEqual(["", "", "", ""]);
   });
 
+  it("goes on showing what changes after a drag of a chat that was deleted elsewhere just before the drag started", async () => {
+    conversations = Array.from({ length: 3 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    await create();
+    const start = press(dragItemOf(conversationRow("Note 0")));
+    const end = pointAt(dragItemOf(conversationRow("Note 2")), 0.25);
+
+    conversations = conversations.filter(t => t.id !== "s0");
+    context.emit(EventName.ChatDeleted, new ChatIdParams("s0").toJson());
+    const release = await moveHeldAsync(start, end);
+    const isHeld = !Object.isNull(document.querySelector(".cdk-drag-preview"));
+    await release();
+    await dropFinished();
+    await Wait.until(() => expect(chats()).toEqual(["Note 2", "Note 1"]));
+    conversations = [...conversations, scratchOf("s9", "Started later", "2026-10-01T08:00:00.000Z")];
+    context.emit(EventName.StateInvalidated, null);
+
+    await Wait.until(() => expect([...chats()].sort()).toEqual(["Note 1", "Note 2", "Started later"]));
+    expect(isHeld).toBe(true);
+  });
+
   describe("a row above the held one leaving the list during a drag", () => {
     const noteIdOf = (title: string): string => Required.of(conversations.find(t => t.title === title)).id;
     const deleteNoteAsync = async (title: string): Promise<void> => {
@@ -3099,7 +3121,7 @@ describe("ProjectsViewComponent", () => {
       const view = part(element(), ".nol-teamrun-projects");
       const release = await holdDragAsync(projectRow(SampleData.otherProject.name), projectRow(SampleData.project.name));
       const moving = dragItemOf(projectRow(SampleData.project.name));
-      const dragging = [view.classList.contains("nol-teamrun-arranging"), moving.classList.contains("cdk-drag-placeholder"), getComputedStyle(moving).transitionDuration];
+      const dragging = [view.contains(document.querySelector(".cdk-drag-placeholder")), moving.classList.contains("cdk-drag-placeholder"), getComputedStyle(moving).transitionDuration];
       await release();
 
       expect(getComputedStyle(actions).transitionDuration).toBe("0s");

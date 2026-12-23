@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nav #menu cdkScrollable class="nol-teamrun-projects" [class.nol-teamrun-arranging]="isArranging()" [attr.aria-label]="resources.projectsViewTitle"
+<nav #menu cdkScrollable class="nol-teamrun-projects" [attr.aria-label]="resources.projectsViewTitle"
   (pointerdown)="keepScroll(menu)">
   <button type="button" class="nol-teamrun-row nol-teamrun-action" (click)="startConversation(store.selectedProjectId())">
     <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.newConversationIcon }}</span>

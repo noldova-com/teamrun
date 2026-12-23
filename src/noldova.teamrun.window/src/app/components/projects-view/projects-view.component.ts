@@ -104,8 +104,6 @@ export class ProjectsViewComponent {
 
   protected readonly listIds: Signal<string[]> = computed(() => this.orderedProjects().map(t => this.listIdOf(t.id)));
 
-  protected readonly isArranging: WritableSignal<boolean> = signal(false);
-
   protected readonly areChatsUnfolded: WritableSignal<boolean> = signal(false);
 
   protected readonly canOpenBrowser: Signal<boolean> = computed(() => BrowserAvailability.isActive(this.context));
@@ -421,13 +419,10 @@ export class ProjectsViewComponent {
 
   protected holdRows(menu: HTMLElement): void {
     menu.scrollTop = this.pressedTop;
-    this.isArranging.set(true);
     this.changes.detach();
-    this.changes.detectChanges();
   }
 
   protected releaseRows(): void {
-    this.isArranging.set(false);
     this.changes.reattach();
   }
 
