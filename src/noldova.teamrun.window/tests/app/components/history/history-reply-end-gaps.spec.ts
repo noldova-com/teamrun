@@ -92,7 +92,6 @@ describe("HistoryComponent's gap after a reply's end", () => {
     new ReplyMoment("running", 3, origin, [], MessageStatus.Running), new ReplyMoment("working", 3, origin, LineSteps.timed(LineSteps.all, 5), MessageStatus.Running)];
   const ownSteps = LineSteps.timed(LineSteps.ran, 1).map((t, index) => new MessageDetail(index + 5, t.kind, t.text, t.payload, t.createdAt));
   const rounding = 1.5;
-  const feeds: OtherChatsFeed[] = [];
   let feed: OtherChatsFeed;
   let withdraw: () => void;
 
@@ -107,19 +106,14 @@ describe("HistoryComponent's gap after a reply's end", () => {
   afterEach(() => {
     SizedChat.paint(TextSizeCase.default);
     withdraw();
-    close();
+    feed.release();
+    TestBed.resetTestingModule();
   });
 
-  const close = (): void => {
-    feeds.splice(0).forEach(t => t.release());
-    TestBed.resetTestingModule();
-  };
   const partGap = (size: number): number => 20 * size / 13;
 
   const chat = (width: string, size: number, isLastTextOnly: boolean): OtherChatsFeed => {
-    close();
     feed = new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, isLastTextOnly);
-    feeds.push(feed);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
     feed.view.element().style.height = "12000px";
     feed.context.answerModule(SamplePages.list, () => [page.toJson()]);
@@ -182,10 +176,10 @@ describe("HistoryComponent's gap after a reply's end", () => {
       expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(size) : gap);
     });
 
-  it.each(GapCase.all)(
-    "is the same before the line of a reply that waits, starts and works, and doesn't move as the line opens, at $width and $size px, with only the last text shown: $isLastTextOnly",
-    async ({ width, size, isLastTextOnly }) => {
-      for (const end of [text, ...cards, ...others]) {
+  for (const end of [text, ...cards, ...others])
+    it.each(GapCase.all)(
+      `is the same after ${end.name} before the line of a reply that waits, starts and works, and doesn't move as the line opens, at $width and $size px, with only the last text shown: $isLastTextOnly`,
+      async ({ width, size, isLastTextOnly }) => {
         chat(width, size, isLastTextOnly);
         const id = add(end, 1);
         feed.from("Bob", "Hello.", 2);
@@ -199,12 +193,11 @@ describe("HistoryComponent's gap after a reply's end", () => {
         await feed.clickAsync("nol-teamrun-work-line .work-open[aria-expanded=false]");
         gaps.push(gapAfter(id, end));
 
-        expect({ end: end.name, gaps: gaps.filter(t => !(Math.abs(t - partGap(size)) <= rounding)) }).toEqual({ end: end.name, gaps: [] });
-      }
-    });
+        expect(gaps.filter(t => !(Math.abs(t - partGap(size)) <= rounding))).toEqual([]);
+      });
 
-  it.each(GapCase.sizes)("keeps the line's place as its running reply finishes, at $width and $size px", async ({ width, size }) => {
-    for (const end of [text, ...cards]) {
+  for (const end of [text, ...cards])
+    it.each(GapCase.sizes)(`keeps the line's place after ${end.name} as its running reply finishes, at $width and $size px`, async ({ width, size }) => {
       chat(width, size, false);
       const id = add(end, 1);
       feed.from("Bob", "Hello.", 2);
@@ -214,12 +207,11 @@ describe("HistoryComponent's gap after a reply's end", () => {
       const before = gapAfter(id, end);
       await feed.putAsync(3, "m2", steps, MessageStatus.Completed, 2);
 
-      expect([end.name, gapAfter(id, end)]).toEqual([end.name, expect.closeTo(before, 1)]);
-    }
-  });
+      expect(gapAfter(id, end)).toBeCloseTo(before, 1);
+    });
 
-  it.each(GapCase.sizes)("is the same between a reply's card, picture or error and the reply's own line of steps, at $width and $size px", async ({ width, size }) => {
-    for (const end of [...cards, ...shownInPlace, ...picturesInText, asking]) {
+  for (const end of [...cards, ...shownInPlace, ...picturesInText, asking])
+    it.each(GapCase.sizes)(`is the same between ${end.name} and its reply's own line of steps, at $width and $size px`, async ({ width, size }) => {
       chat(width, size, false);
       feed.context.answer(MethodName.ApprovalList, () => end !== asking ? [] : [new Approval("ap1", "m1", ApprovalKind.Command, "exec", "run tests", null, SampleData.approval.options,
         ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
@@ -227,20 +219,15 @@ describe("HistoryComponent's gap after a reply's end", () => {
       await feed.openAsync();
       await readyAsync(new Map([[id, end]]));
 
-      expect({ end: end.name, gap: gapAfter(id, end), isEven: Math.abs(gapAfter(id, end) - partGap(size)) <= rounding })
-        .toEqual({ end: end.name, gap: expect.any(Number), isEven: true });
-    }
-  });
+      expect(Math.abs(gapAfter(id, end) - partGap(size))).toBeLessThanOrEqual(rounding);
+    });
 
   it.each(GapCase.sizes)("keeps a text's own gap to the reply's line of steps though a picture stands higher in the text, at $width and $size px", async ({ width, size }) => {
-    const gaps: number[] = [];
-    for (const end of [text, ...textsAfterPictures]) {
-      chat(width, size, false);
-      const id = add(end.before(ownSteps, MessageStatus.Completed), 1);
-      await feed.openAsync();
-      await readyAsync(new Map([[id, end]]));
-      gaps.push(gapAfter(id, end));
-    }
+    chat(width, size, false);
+    const ends = new Map([text, ...textsAfterPictures].map((t, index) => [add(t.before(ownSteps, MessageStatus.Completed), index + 1), t]));
+    await feed.openAsync();
+    await readyAsync(ends);
+    const gaps = [...ends].map(([id, end]) => gapAfter(id, end));
 
     expect(gaps).toEqual(gaps.map(() => expect.closeTo(Required.of(gaps[0]), 0)));
   });
@@ -249,12 +236,14 @@ describe("HistoryComponent's gap after a reply's end", () => {
     const named = ["D:\\repo\\out\\wide-1.png", "D:\\repo\\out\\wide-2.png"];
     const gone = ["D:\\repo\\out\\gone-visitors-per-month-and-country-1.png", "D:\\repo\\out\\gone-visitors-per-month-and-country-2.png"];
     const edges = "figcaption, .nol-teamrun-image-failed";
+    const rows = [named, [Required.of(gone[0]), Required.of(named[1])], [Required.of(named[0]), Required.of(gone[1])], gone];
+    chat(width, size, false);
+    const ids = rows.map((paths, index) => add(new ReplyEnd("two written pictures", edges, [new MessageDetail(0, DetailKind.FileChange, "Wrote two charts",
+      { changes: paths.map(path => ({ path, kind: "add" })) }, SampleData.timestamp), said(1, "Done.")]), index + 1));
+    await feed.openAsync();
     const gaps: number[] = [];
-    for (const paths of [named, [Required.of(gone[0]), Required.of(named[1])], [Required.of(named[0]), Required.of(gone[1])], gone]) {
-      const written = new MessageDetail(0, DetailKind.FileChange, "Wrote two charts", { changes: paths.map(path => ({ path, kind: "add" })) }, SampleData.timestamp);
-      chat(width, size, false).own("Go.", 1).replyWith([written, said(1, "Done.")], 1);
-      await feed.openAsync();
-      const previews = (): readonly HTMLElement[] => feed.all(".written-images > nol-teamrun-image-preview");
+    for (const [index, paths] of rows.entries()) {
+      const previews = (): readonly HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=${ids[index]}] .written-images > nol-teamrun-image-preview`);
       await Wait.until(() => expect(previews().map(t => t.querySelector(edges)?.className)).toEqual(paths.map(t => named.includes(t) ? "nol-teamrun-image-caption" : "nol-teamrun-image-failed")),
         MarkdownWait.coldImport);
       await feed.view.settleAsync();
@@ -266,21 +255,19 @@ describe("HistoryComponent's gap after a reply's end", () => {
     expect(gaps.filter(t => Math.abs(t - Required.of(gaps[0])) > rounding)).toEqual([]);
   });
 
-  it("is the same under a card whose reply stands under an opened line of work", async () => {
-    for (const end of [text, ...cards, ...others]) {
-      chat("900px", 13, true);
-      feed.own("Go.", 0).reply("First.", 0).from("Bob", "Hello.", 1).put(3, "m2", [...LineSteps.timed(LineSteps.ran, 1).map((t, index) =>
-        new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt)), ...end.details.map(t => new MessageDetail(t.sequence + 5, t.kind, t.text, t.payload, t.createdAt))],
-      end.status, 1).from("Bob", "One more.", 2);
-      await feed.openAsync();
-      await readyAsync(new Map([["m3", end]]));
-      const gaps = [gapAfter("m3", end)];
-      for (const button of [".name-work .activity-toggle", "nol-teamrun-work-line .work-open"]) {
-        await feed.clickAsync(`${button}[aria-expanded=false]`);
-        gaps.push(gapAfter("m3", end));
-      }
-
-      expect({ end: end.name, gaps: gaps.filter(t => !(Math.abs(t - partGap(13)) <= rounding)) }).toEqual({ end: end.name, gaps: [] });
+  it.each([text, ...cards, ...others])("is the same under $name whose reply stands under an opened line of work", async end => {
+    chat("900px", 13, true);
+    feed.own("Go.", 0).reply("First.", 0).from("Bob", "Hello.", 1).put(3, "m2", [...LineSteps.timed(LineSteps.ran, 1).map((t, index) =>
+      new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt)), ...end.details.map(t => new MessageDetail(t.sequence + 5, t.kind, t.text, t.payload, t.createdAt))],
+    end.status, 1).from("Bob", "One more.", 2);
+    await feed.openAsync();
+    await readyAsync(new Map([["m3", end]]));
+    const gaps = [gapAfter("m3", end)];
+    for (const button of [".name-work .activity-toggle", "nol-teamrun-work-line .work-open"]) {
+      await feed.clickAsync(`${button}[aria-expanded=false]`);
+      gaps.push(gapAfter("m3", end));
     }
+
+    expect(gaps.filter(t => !(Math.abs(t - partGap(13)) <= rounding))).toEqual([]);
   });
 });
