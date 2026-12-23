@@ -23,4 +23,13 @@ export class SignInCheckTests {
     Assert.isNull(check.error);
     Assert.areEqual("not found", failed.error);
   }
+
+  @TestMethod
+  public tellsAProviderThatRunsWithoutASignInFromOneThatIsSignedIn(): void {
+    const signedIn = new SignInCheck(AuthStatus.LoggedIn, null, null, null);
+    const without = new SignInCheck(AuthStatus.LoggedIn, null, null, null, true);
+
+    Assert.areEqual("false LoggedIn LoggedIn", `${signedIn.runsWithoutSignIn} ${signedIn.authStatus} ${signedIn.ownStatus}`);
+    Assert.areEqual("true LoggedIn LoggedOut", `${without.runsWithoutSignIn} ${without.authStatus} ${without.ownStatus}`);
+  }
 }

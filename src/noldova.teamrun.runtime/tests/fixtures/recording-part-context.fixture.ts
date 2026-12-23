@@ -129,6 +129,10 @@ export class RecordingPartContext implements IRuntimePartContext {
     return { list: () => [], onChanged: () => () => undefined };
   }
 
+  public get updates(): IRuntimePartContext["updates"] {
+    return { isPreparing: false, onChanged: () => () => undefined };
+  }
+
   public get shortcuts(): IRuntimePartContext["shortcuts"] {
     return { list: () => [], has: () => false, onChanged: () => () => undefined };
   }

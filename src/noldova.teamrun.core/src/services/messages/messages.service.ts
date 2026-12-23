@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
+  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -497,6 +497,18 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     return this.table.updateAsync(message, json, transaction);
+  }
+
+  public async updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
+    if (Object.isUndefined(transaction))
+      return this.table.runInTransactionAsync(t => this.updateEndedAsync(message, t));
+    const stored = await this.findOneAsync(new MessageQuery(Resources.selectMessageById, [message.id], MessageReach.ofMessage(message.id)), transaction);
+    return !Object.isNull(stored) && this.updateFoundAsync(message.withPictureSizes(stored.pictureSizes), transaction);
+  }
+
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean> {
+    return Object.isUndefined(transaction) ? this.table.runInTransactionAsync(t => this.table.addPictureSizesAsync(messageId, sizes, t))
+      : this.table.addPictureSizesAsync(messageId, sizes, transaction);
   }
 
   public async setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void> {

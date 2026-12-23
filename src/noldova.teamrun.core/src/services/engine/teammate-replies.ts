@@ -44,9 +44,9 @@ export class TeammateReplies {
   }
 
   public async prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
-    continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null> {
+    continued: Message | null, transaction?: SqlTransaction, mayAnswer: boolean = false): Promise<ReplyWork | null> {
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
-    if (Object.isNull(provider) || !this.canReply(provider))
+    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind))))
       return null;
     const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answersOutsideAsync(trigger, transaction), transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);

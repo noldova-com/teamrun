@@ -27,6 +27,10 @@ export class FakeProvidersService implements IProvidersService {
     return Promise.reject(new Error(FakeProvidersService.UNUSED));
   }
 
+  public noteSignInRefusedAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeProvidersService.UNUSED));
+  }
+
   public findUsualAsync(): Promise<never> {
     return Promise.reject(new Error(FakeProvidersService.UNUSED));
   }

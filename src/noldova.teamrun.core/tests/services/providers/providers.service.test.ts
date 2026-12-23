@@ -475,12 +475,18 @@ export class ProvidersServiceTests {
     const provider = await host.createProviderAsync();
     const quiet = await host.providers.createAsync(new ProviderCreateParams("sealed", "Sealed", join(host.directory.path, "profiles", "sealed")));
 
-    const listed = await host.providers.listOwnMcpServersAsync(new ProviderIdParams(provider.id));
+    const hold = host.registry.uses.hold("fake");
+    const listing = host.providers.listOwnMcpServersAsync(new ProviderIdParams(provider.id));
+    await host.providers.findAsync(provider.id);
+    const early = asked.length;
+    hold[Symbol.dispose]();
+    const listed = await listing;
     const none = await host.providers.listOwnMcpServersAsync(new ProviderIdParams(quiet.id));
     const missing = await Assert.throwsAsync(() => host.providers.listOwnMcpServersAsync(new ProviderIdParams("missing")), ServiceException);
 
     Assert.areEqual(JSON.stringify({ providerId: provider.id, servers: [{ name: "docs", state: "Enabled" }, { name: "github", state: "Disabled" }] }),
       JSON.stringify(listed.toJson()));
+    Assert.areEqual(0, early);
     Assert.areEqual(JSON.stringify([provider.id]), JSON.stringify(asked));
     Assert.isNull(none.servers);
     Assert.areEqual(ErrorCode.NotFound, missing.info.name);
@@ -857,6 +863,34 @@ export class ProvidersServiceTests {
     Assert.areEqual(AuthStatus.LoggedIn, checked.authStatus);
     Assert.areEqual(JSON.stringify(checked.toJson()), JSON.stringify((await host.providers.findAsync(provider.id))?.toJson()));
     Assert.areEqual(2, host.listener.count(EventName.ProviderUpdated));
+  }
+
+  @TestMethod
+  @TestData(AuthStatus.LoggedOut, null)
+  @TestData(AuthStatus.LoggedIn, "2999-01-01T00:00:00.000Z")
+  public async keepsWhatWasSavedAfterTheCheckOfARefusedSignIn(saved: AuthStatus, checkedAt: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, null, "1.0.0", null);
+    const saves: Promise<void>[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name !== EventName.ProviderUpdated || saves.length > 0)
+          return;
+        const checked = Provider.fromJson(event.payload);
+        const later = checked.withCheck(saved, null, "1.0.0", checkedAt ?? checked.lastCheckedAt, null);
+        saves.push(host.context.database.connection.runInTransactionAsync(async transaction => {
+          await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [JSON.stringify(later.toJson()), later.createdAt, later.id]));
+        }));
+      }
+    });
+
+    const noted = await host.providers.noteSignInRefusedAsync(new ProviderIdParams(provider.id));
+    await Promise.all(saves);
+
+    Assert.areEqual(1, saves.length);
+    Assert.areEqual(saved, noted.authStatus);
+    Assert.areEqual(JSON.stringify(noted.toJson()), JSON.stringify((await host.providers.findAsync(provider.id))?.toJson()));
   }
 
   @TestMethod
@@ -1593,6 +1627,25 @@ export class ProvidersServiceTests {
     const current = await host.providers.findAsync(provider.id);
 
     Assert.areEqual("k2 LoggedIn new@example.com null", `${current?.apiKeyId} ${current?.authStatus} ${current?.identity?.email} ${current?.lastError}`);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async signsOutAProviderThatGoesOnWithoutASignInAndStillRefusesOneThatKeepsItsSignIn(isKeyed: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    if (isKeyed)
+      await host.providers.setApiKeyAsync(provider.id, "k1");
+    adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null, true));
+
+    const signedOut = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const refused = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+
+    Assert.areEqual(AuthStatus.LoggedIn, signedOut.authStatus);
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatStillSignedIn(provider.label)}`, `${refused.info.name} ${refused.message}`);
   }
 
   @TestMethod

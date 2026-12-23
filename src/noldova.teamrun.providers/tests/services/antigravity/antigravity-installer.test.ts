@@ -56,8 +56,11 @@ export class AntigravityInstallerTests {
     Assert.areEqual("null 1.5.28", AntigravityInstallerTests.versions(await installer.readVersions(true)));
     mkdirSync(join(directory.path, ".teamrun-staging-left-by-a-stopped-install", "1.5.28"), { recursive: true });
 
-    const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal);
+    const chosen: string[] = [];
 
+    const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal, () => undefined, t => chosen.push(t));
+
+    Assert.areEqual("1.5.28", chosen.join(","));
     Assert.isTrue(installer.isInstalled);
     Assert.areEqual("1.5.28 1.5.28", AntigravityInstallerTests.versions(await installer.readVersions(true)));
     Assert.areEqual(join(directory.path, "1.5.28", "agy"), path);

@@ -123,7 +123,38 @@ A teammate can carry on with another account when one runs out: see [When usage 
 TeamRun installs set versions of Grok and Cursor, so a newer one comes with a TeamRun update.
 TeamRun also looks by itself, as Noldova Desktop's **Check for updates** setting allows: always, only at start, or only when you ask.
 
-When a newer version is out, the provider's heading says which, with **Update to** that version.
+### Automatic updates
+
+TeamRun installs a provider's new version by itself once it has been the newest one for a day, and a notification says which provider it updated and to which version.
+The day starts when TeamRun first sees the version.
+When a newer one comes out within that day, the day starts again, and a version that is pulled back is left out.
+
+Settings' [**Update providers**](settings.md#teammates-and-providers) chooses what happens after that day:
+
+- **Automatically**, the default: TeamRun installs the version.
+- **Ask**: a notification offers it with **Update**, and TeamRun installs nothing on its own.
+  **Update** installs the version the notification names; when that is no longer the version to update to, TeamRun says so and installs nothing.
+
+When you choose **Ask**, or set Noldova Desktop's **Check for updates** to **Only when I ask**, while an update waits or downloads, TeamRun drops it.
+**Check for updates** in the Providers tab only looks: it never starts an update by itself.
+
+What runs isn't stopped for an update:
+
+- **Codex** waits until no reply and no background command uses it.
+  A message you send to a Codex teammate while it installs starts its reply right after.
+- **A provider npm installs** has its files replaced where they are, so its new replies wait until npm is done, and say so.
+- **The others** update beside the version in use.
+  A reply keeps the version it started with, and the next one takes the new version.
+
+When an update fails, the version you had stays in use.
+A notification says why, once for each version, the Providers tab keeps the reason, and TeamRun tries again the next time it looks.
+When npm fails, the notification has the one line that says why, and TeamRun's log keeps all it printed.
+An update you cancel isn't tried again until the next version.
+
+### Updating yourself
+
+When a newer version is out, the provider's heading says which, with **Update to** that version, which doesn't wait for the day.
+After TeamRun has updated a provider, its heading says to which version and when.
 Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
 OpenCode stays within version 1, as its install command `opencode-ai@1` does.
 Otherwise the heading says how the tool you have is updated, such as with `brew upgrade`, `winget upgrade`, npm, or the tool's own update command, or that it updates on its own, as Muse Code does.
@@ -139,18 +170,20 @@ TeamRun looks for newer versions when Noldova Desktop's **Check for updates** se
 - **At start:** with **Only at start**, once after TeamRun starts; with **Automatically**, then and each time TeamRun lists your providers again.
 - **Check for updates** or **Check every provider again**, in the Providers tab, whenever you choose them.
 - **Install or update:** right after you install or update a provider here, TeamRun looks for that provider's newer version, with **Automatically**, or with **Only at start** if it hasn't looked yet.
+  An install that fails or that you cancel doesn't look again.
   Installing or updating Codex here also fetches the Codex app server for the new version, whatever the setting.
+- **Every 6 hours:** with **Automatically**, while TeamRun runs, and when a version's day ends.
 - **Setting change:** when you change the setting so that it allows a look, such as from **Only when I ask** to **Automatically**, or to **Only at start** before its one look, TeamRun looks for every provider it has listed at once.
 
 | Provider | What TeamRun checks | Host | When |
 |---|---|---|---|
-| Claude Code | its newest version | `downloads.claude.ai` | At start, Check for updates, Check every provider again, install or update, setting change |
-| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, Check for updates, Check every provider again, install or update, setting change |
-| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, Check for updates, Check every provider again, install or update Codex, setting change |
-| GitHub Copilot | its newest version | `api.github.com` | At start, Check for updates, Check every provider again, install or update, setting change |
-| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, Check for updates, Check every provider again, install or update, setting change |
-| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, Check for updates, Check every provider again, install or update, setting change |
-| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Claude Code | its newest version | `downloads.claude.ai` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update Codex, setting change |
+| GitHub Copilot | its newest version | `api.github.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 
 Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
 
@@ -390,6 +423,8 @@ With no file in the folder, a turn says no local model was found, and asks for a
 - **Modes:** **Ask**, the default, asks before it changes a file, runs a command or calls a shared MCP server; **Read only** reads files only and gets no shared MCP server; **Plan** reads files and plans, and gets no shared MCP server until you approve the plan; **Allow all** does everything without asking.
 - **Plans:** with [Plan first](permissions.md#plan-first), the model hands its plan in for your approval before it changes anything, and then carries it out in the same reply.
   For work of several steps, the reply shows the model's checklist.
+- **Questions:** in every mode, the model can ask you questions in a card, with options to choose from and room for your own answer; see [Questions](approving.md#questions).
+  Skip them, and it decides by itself.
 - **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools and your [shared MCP servers](mcp-servers.md).
 - **Long replies:** a reply goes on, however many tool steps it takes, until the model answers or you stop it.
   When the same tool calls give the same results five times in a row, the reply stops and says which call it was.

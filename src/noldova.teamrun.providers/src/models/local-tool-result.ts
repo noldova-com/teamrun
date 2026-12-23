@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { LocalResources } from "../services/local/local-resources.js";
 import type { LocalContentPart } from "./local-content-part.js";
 
 export class LocalToolResult {
@@ -21,6 +22,11 @@ export class LocalToolResult {
     this.isError = isError;
     this.images = [...images];
     this.isDenied = isDenied;
+  }
+
+  public textWithin(length: number, notes: readonly string[]): string {
+    const left = notes.reduce((total, note) => total - note.length - 2, length);
+    return [LocalResources.shorten(this.output, Math.max(0, left)), ...notes].join("\n\n");
   }
 
   public static ok(output: string): LocalToolResult {

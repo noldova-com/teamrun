@@ -1207,15 +1207,18 @@ export class Resources {
   public static readonly npmRegistryAddress: string = "https://registry.npmjs.org/";
   public static readonly npmLatestSuffix: string = "/latest";
   public static readonly npmVersionField: string = "version";
-  public static readonly npmDistTagsPrefix: string = "-/package/";
-  public static readonly npmDistTagsSuffix: string = "/dist-tags";
-  public static readonly npmLatestTag: string = "latest";
+  public static readonly npmDeprecatedField: string = "deprecated";
   public static readonly npmVersionsField: string = "versions";
   public static readonly npmAbbreviatedContentType: string = "application/vnd.npm.install-v1+json";
   public static readonly opencodeNpmMajor: string = "1";
   public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
   public static readonly npmGlobalInstallArguments: readonly string[] = ["install", "--global", "--no-audit", "--no-fund", "--loglevel=error"];
   public static readonly npmUpdateTimeout: number = 600_000;
+  public static readonly npmNoticePattern: RegExp = /^npm (?:warn|notice)\b/iu;
+  public static readonly npmErrorPattern: RegExp = /^npm (?:error|ERR!)/u;
+  public static readonly npmFieldPattern: RegExp = /^(?:(?:code|syscall|path|dest|errno|signal|command(?! failed))\s|A complete log of this run)/u;
+  public static readonly npmTagPattern: RegExp = /^(?:[a-z]+|\d{3})\s+(?=['"A-Z])/u;
+  public static readonly npmSentencePattern: RegExp = /^['"A-Z].*\s.*\.$/u;
   public static readonly codexNpmPackage: string = "@openai/codex";
   public static readonly claudeNpmPackage: string = "@anthropic-ai/claude-code";
   public static readonly copilotNpmPackage: string = "@github/copilot";
@@ -1449,6 +1452,8 @@ export class Resources {
   public static readonly claudeMemoryCopyInfix: string = ".copy-";
   public static readonly claudeMemoryCopyHashLength: number = 8;
   public static readonly claudeSettingsFile: string = "settings.json";
+  public static readonly claudeFolderSettingsFiles: readonly string[] = [Resources.claudeSettingsFile, "settings.local.json"];
+  public static readonly claudeApiKeyHelperSetting: string = "apiKeyHelper";
   public static readonly claudeAutoMemoryDirectoryField: string = "autoMemoryDirectory";
   public static readonly claudeProjectNameCharacters: RegExp = /[^a-zA-Z0-9]/g;
   public static readonly claudeProjectNameReplacement: string = "-";
@@ -2951,6 +2956,7 @@ export class Resources {
   public static readonly unknownAssistantError: string = "unknown";
   public static readonly unauthorizedStatus: number = 401;
   public static readonly apiRetrySubtype: "api_retry" = "api_retry";
+  public static readonly codexSignInRefused: string = "Codex isn't signed in. Choose Providers to connect one.";
   public static readonly claudeSignInRefused: string = "Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.";
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
@@ -3474,7 +3480,6 @@ export class Resources {
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
   public static readonly localModesAbility: string = "TeamRun's own file and command tools";
-  public static readonly localQuestionsAbility: string = "it asks in its reply's text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
@@ -4158,6 +4163,14 @@ export class Resources {
     return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
   }
 
+  public static formatCodexServerRefused(address: string): string {
+    return `The model server at ${address} refused Codex's request. TeamRun sends a model server no key, so choose a server that needs none.`;
+  }
+
+  public static formatCodexModelProviderRefused(name: string, message: string): string {
+    return `The model provider ${name} in Codex's config.toml refused the request: ${message}`;
+  }
+
   public static formatClaudeServerRefused(address: string): string {
     return `The model server at ${address} refused Claude Code's request. TeamRun sends a model server no key, so choose a server that needs none.`;
   }
@@ -4780,9 +4793,12 @@ export class Resources {
     return `This ${name} was installed with npm, and npm isn't on this computer's PATH. Install Node.js, then try again.`;
   }
 
-  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string {
-    const failure = Object.isNull(exitCode) ? `npm took too long to update ${name} to ${version}.` : `npm couldn't update ${name} to ${version}: exit code ${exitCode}.`;
-    return `${failure}${output.length === 0 ? String.empty : ` ${output}`}`;
+  public static formatNpmUpdateFailed(exitCode: number | null, reason: string | null): string {
+    return Object.isNull(exitCode) ? "npm took too long." : reason ?? `npm ended with exit code ${exitCode}.`;
+  }
+
+  public static formatNpmUpdateOutput(name: string, version: string, exitCode: number | null, output: string): string {
+    return `npm's update of ${name} to ${version} ${Object.isNull(exitCode) ? "took too long" : `ended with exit code ${exitCode}`}:\n${output}`;
   }
 
   public static formatNpmUpdateNotTaken(name: string, version: string, prefix: string, now: string | null): string {

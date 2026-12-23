@@ -235,4 +235,12 @@ describe("ModelCatalog", () => {
     expect([listed.resolveEffort("unknown", "ultra"), listed.resolveEffort("missing", "ultra")]).toEqual([null, null]);
     expect([new ModelCatalog([], 1, false).resolveEffort(null, "max"), new ModelCatalog([], 1, false).resolveEffort(null, null)]).toEqual([null, null]);
   });
+
+  it("says signed out only when the answer leaves no model that could reply", () => {
+    const models = [new ProviderModel("small", "Small", "", null, false, null, true)];
+    const catalogs = [new ModelCatalog(models, 1, false, false), new ModelCatalog([], 1, false, null, true), new ModelCatalog(models, 1, false, null),
+      new ModelCatalog([], 1, true), new ModelCatalog(models, 1, false, true), new ModelCatalog([], 1, false, true, true)];
+
+    expect(catalogs.map(t => t.saysSignedOut)).toEqual([true, true, false, false, false, false]);
+  });
 });

@@ -1045,16 +1045,76 @@ export class SendPlannerTests {
     await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "@missing", null, null, [], ["missing"])), ServiceException);
     await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "stale name", null, null, [], [alice.id])), ServiceException);
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+    host.adapter.signedIn = false;
     await host.providers.checkAsync(new ProviderIdParams(provider.id));
-    const signedOut = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
-    Assert.areEqual(0, signedOut.replies.length);
-    Assert.areEqual(alice.id, (await host.messages.findAsync(signedOut.sent.id))?.mentions[0]?.teammateId);
+    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id])), ServiceException);
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
     await host.providers.deleteAsync(new ProviderIdParams(provider.id));
     const missing = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice retry", null, null, [], [alice.id]));
     Assert.areEqual(0, missing.replies.length);
+    Assert.areEqual(alice.id, (await host.messages.findAsync(missing.sent.id))?.mentions[0]?.teammateId);
     await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(missing.sent.id)), ServiceException);
     Assert.areEqual(0, host.adapter.requests.length);
     Assert.areEqual(0, host.engine.activeRunCount);
+  }
+
+  @TestMethod
+  public async refusesASendOnlySignedOutProvidersWouldAnswerAndStoresNothingUntilTheSignIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const other = await host.createProviderAsync("fake", "Other");
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, other.id, Harness.Provider, null, null));
+    const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", null, provider.id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const signedIn = host.adapter.signInCheck;
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+    host.adapter.signedIn = false;
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    const direct = new RequestedSettings("fake", null, null);
+    const refusal = (params: MessageSendParams): Promise<ServiceException> => Assert.throwsAsync(() => host.engine.sendAsync(params), ServiceException);
+
+    const mentioned = await refusal(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    const responder = await refusal(new MessageSendParams(chat.id, "go", null, null, [], [], alice.id));
+    const chosen = await refusal(new MessageSendParams(chat.id, "go", direct, provider.id));
+    const stored = (await host.messages.listAsync(new MessageListParams(chat.id, null))).length;
+    const mixed = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice @Carol go", null, null, [], [bob.id, alice.id, carol.id]));
+    await host.engine.waitForIdle();
+    host.adapter.signInCheck = signedIn;
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "go", direct, provider.id));
+    await host.engine.waitForIdle();
+
+    const expected = JSON.stringify([ErrorCode.Unavailable, Resources.formatProviderNotSignedIn(host.adapter.descriptor.displayName), [provider.id]]);
+    for (const refused of [mentioned, responder, chosen])
+      Assert.areEqual(expected, JSON.stringify([refused.info.name, refused.info.message, refused.info.arguments]));
+    Assert.areEqual(0, stored);
+    Assert.areEqual(bob.id, mixed.replies.map(t => t.teammateId).join());
+    Assert.areEqual(1, sent.replies.length);
+  }
+
+  @TestMethod
+  @TestData("signed in")
+  @TestData("unknown")
+  @TestData("failed")
+  public async sendsToAProviderMarkedSignedOutWhenItsModelListDoesntSayTheSame(answer: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    host.adapter.signedIn = answer === "unknown" ? null : true;
+    if (answer === "failed")
+      host.adapter.listModelsFailure = new Error("The fixture lists nothing.");
+
+    const mentioned = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const chosen = await host.engine.sendAsync(new MessageSendParams(chat.id, "go", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([[alice.id], [null]]), JSON.stringify([mentioned, chosen].map(t => t.replies.map(u => u.teammateId))));
   }
 
   @TestMethod
