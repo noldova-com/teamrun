@@ -19,7 +19,8 @@ test("a window with busy chats holds each finished step's text once, and gives a
   const closed = await chats.readTextsAsync();
 
   expect(open.names, "the finished steps whose text the window holds").toEqual(chats.steps);
-  expect(chats.steps.filter(t => open.copiesOf(t).length > 1), "the steps held more than once").toEqual([]);
-  expect(closed.names, "the steps still held once their chats are closed").toEqual([]);
+  const twice = chats.steps.filter(t => open.copiesOf(t).length > 1);
+  expect(twice, open.withHolders("the steps held more than once", twice)).toEqual([]);
+  expect(closed.names, closed.withHolders("the steps still held once their chats are closed", closed.names)).toEqual([]);
   expect(app.unexpectedFailures).toEqual([]);
 });
