@@ -226,6 +226,19 @@ export class LocalQuestionsTests {
   }
 
   @TestMethod
+  public shortensLongAnswersToTheirSmallestPartWhenOnlyThatFits(): void {
+    const ids = Array.from({ length: 14 }, (_, index) => String(index + 1).padStart(2, "0"));
+    const questions = ids.map(t => new ApprovalQuestion(t, String.empty, `Step ${t}?`, [], false, true, false));
+
+    const text = new LocalAnswersResult(questions, ids.map(t => new QuestionAnswer(t, [], "a".repeat(1000)))).textWithin(2000, []);
+
+    Assert.isTrue(text.length <= 2000, String(text.length));
+    const half = "a".repeat(16);
+    Assert.areEqual(JSON.stringify(ids.map(t => [`Step ${t}?`, `${half}\n[968 characters are left out here.]\n${half}`])),
+      JSON.stringify(JsonReader.parse(text).readObjectArray("answers").map(t => [t.readString("question"), t.readString("written")])));
+  }
+
+  @TestMethod
   public async keepsTheMessageAfterAnUnfinishedCallThroughACompactionAsync(): Promise<void> {
     await using chat = await SharedChat.startAsync({ text: "Noted." });
     mkdirSync(chat.models.resolve("local-sessions"), { recursive: true });

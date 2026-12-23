@@ -24,9 +24,12 @@ export class LocalAnswersResult extends LocalToolResult {
   }
 
   public override textWithin(length: number, notes: readonly string[]): string {
-    let text = LocalAnswersResult.write(this.questions, this.answers, Number.POSITIVE_INFINITY, notes);
-    for (let part = Math.max(length, LocalResources.answerPartLength); text.length > length && part >= LocalResources.answerPartLength; part = Math.floor(part / 2))
+    let part = Number.POSITIVE_INFINITY;
+    let text = LocalAnswersResult.write(this.questions, this.answers, part, notes);
+    while (text.length > length && part > LocalResources.answerPartLength) {
+      part = Math.max(LocalResources.answerPartLength, Math.min(length, Math.floor(part / 2)));
       text = LocalAnswersResult.write(this.questions, this.answers, part, notes);
+    }
     return text;
   }
 
