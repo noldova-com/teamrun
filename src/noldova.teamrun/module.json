@@ -1,11 +1,11 @@
 {
   "id": "teamrun",
-  "version": "0.0.35",
+  "version": "0.0.36",
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.21", "terminal": "0.0.26" },
-  "optionalDependencies": { "browser": "0.0.14", "computer-use": "0.0.7", "git": "0.0.62", "git-github": "0.0.62" },
+  "dependencies": { "checkpoints": "0.0.21", "terminal": "0.0.27" },
+  "optionalDependencies": { "browser": "0.0.15", "computer-use": "0.0.7", "git": "0.0.62", "git-github": "0.0.62" },
   "noldovaDesktop": ">=0.0.67 <0.1.0",
   "contributes": {
     "methods": [

@@ -8,6 +8,7 @@
 
 export { ApprovalKind } from "../enums/approval-kind.js";
 export { ApprovalOutcome } from "../enums/approval-outcome.js";
+export { ApprovalRefusal } from "../enums/approval-refusal.js";
 export { ApprovalScope } from "../enums/approval-scope.js";
 export { PermissionDetailKind } from "../enums/permission-detail-kind.js";
 export { PermissionRisk } from "../enums/permission-risk.js";

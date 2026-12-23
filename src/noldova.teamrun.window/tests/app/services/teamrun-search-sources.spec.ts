@@ -10,21 +10,28 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { RuntimeRequestException, type SearchSourceContribution, TextRange } from "@noldova/desktop.window";
 import {
+  Chat,
   ChatFindHit,
   ChatFindResult,
-  Chat,
   ChatIdParams,
   ChatListParams,
   ErrorCode,
   EventName,
+  Harness,
   MessageAuthor,
   MessageSearchHit,
   MessageSearchResult,
-  MethodName
+  MethodName,
+  Organization,
+  OrganizationChat,
+  OrganizationParent,
+  Teammate,
+  TeammatePlacement
 } from "@noldova/teamrun.protocol";
 
 import { MessageFocus } from "../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { OrganizationCatalog } from "../../../src/app/services/organization-catalog";
 import { TeamRunSearchSources } from "../../../src/app/services/teamrun-search-sources";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
@@ -65,6 +72,15 @@ describe("TeamRunSearchSources", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     vi.useRealTimers();
+  });
+
+  it("marks just the word at the beginning of a title and the end of a snippet", async () => {
+    await load();
+    const { chats, messages: source } = sources();
+    const [titles, texts] = await Promise.all([chats.searchAsync(" terminal ", signal), source.searchAsync(" terminal ", signal)]);
+
+    expect([titles.results[0]?.titleMatch, texts.results[0]?.titleMatch, texts.results.find(t => t.id === "m5")?.titleMatch])
+      .toEqual([new TextRange(0, 8), new TextRange(5, 8), new TextRange(14, 8)]);
   });
 
   it("lists the latest chats before typing, each with its project and teammates, and an untitled one as Untitled", async () => {
@@ -142,6 +158,38 @@ describe("TeamRunSearchSources", () => {
     expect(context.openedDocuments.length).toBe(1);
   });
 
+  it("shows an Organization chat's whole title among the latest and the found chats, and opens it with the tab of its teammate", async () => {
+    await load();
+    const builder = new Teammate("builder", "Builder", null, "a1", Harness.Provider, "gpt-5", "high", SampleData.timestamp, SampleData.timestamp);
+    const organization = new Organization("studio", "Sample Studio", null, 0, SampleData.timestamp, SampleData.timestamp, [], [],
+      [new TeammatePlacement("builder", OrganizationParent.person, 0)]);
+    const chat = new Chat("s1", null, "Organization · Builder", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+      false, null, new OrganizationChat("studio", "builder"));
+    context.answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [chat.toJson()] : [])
+      .answer(MethodName.TeammateList, () => [builder.toJson()])
+      .answer(MethodName.OrganizationList, () => [organization.toJson()])
+      .answer(MethodName.ChatFind, () => new ChatFindResult([new ChatFindHit("s1", null, chat.title, ["Builder"], SampleData.timestamp)], 1).toJson());
+    await store.initialize();
+    await Wait.until(() => expect(OrganizationCatalog.of(context).listed()).toBe(true));
+
+    const [recent, found] = [await sources().chats.recentAsync(signal), await sources().chats.searchAsync("builder", signal)];
+    await found.results[0]?.openAsync();
+
+    expect([...recent, ...found.results].map(t => [t.id, t.title])).toEqual([["s1", "Organization · Builder"], ["s1", "Organization · Builder"]]);
+    expect(context.openedDocuments.map(t => [t.instance, t.title, t.options?.tooltip])).toEqual([["s1", "Builder", "Organization · Sample Studio · Builder"]]);
+    OrganizationCatalog.release(context);
+  });
+
+  it("opens a found chat the lists don't hold under the name the search gave", async () => {
+    await load();
+    const [, unlisted] = (await sources().messages.searchAsync("terminal", signal)).results;
+
+    await unlisted?.openAsync();
+
+    expect(store.conversation("c3")).toBeNull();
+    expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c3", title: "Notes", options: { breadcrumb: ["Chats"] } }]);
+  });
+
   it("asks Core once typing stops for the search delay, and never for a query typed over before then or already given up", async () => {
     await load();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -163,6 +211,46 @@ describe("TeamRunSearchSources", () => {
 
     expect([beforeTheDelay, searched(), answers.map(t => t.total)]).toEqual([[],
       [{ query: "term", limit: Resources.searchLimit }, { query: "term", limit: Resources.searchLimit }], [0, 0, 0, 7, 14]]);
+  });
+
+  it("cancels a pending title search and still reports other failures", async () => {
+    await load();
+    const first = new DeferredResponse();
+    context.answer(MethodName.ChatFind, () => first.promise);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const source = sources().chats;
+    const old = new AbortController();
+    const slow = source.searchAsync("A", old.signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    old.abort();
+    first.resolve(new ChatFindResult(chats, 7).toJson());
+
+    expect((await slow).total).toBe(0);
+    expect(context.cancelled.map(t => t.parameters)).toEqual([{ query: "A", limit: Resources.searchLimit }]);
+    context.answer(MethodName.ChatFind, () => Promise.reject(new Error("offline")));
+    const failure = expect(source.searchAsync("AI", signal)).rejects.toThrow("offline");
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    await failure;
+  });
+
+  it("cancels a running search when another letter is typed and starts the next without waiting for the old result", async () => {
+    await load();
+    const first = new DeferredResponse();
+    let calls = 0;
+    context.answer(MethodName.MessageSearch, () => calls++ === 0 ? first.promise : new MessageSearchResult(messages, 14, false).toJson());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const source = sources().messages;
+    const old = new AbortController();
+    const slow = source.searchAsync(" AI", old.signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    old.abort();
+    const next = source.searchAsync(" AIR", signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    const sent = calls;
+    first.resolve(new MessageSearchResult(messages, 14, false).toJson());
+
+    expect(context.cancelled.map(t => t.parameters)).toEqual([{ query: " AI", limit: Resources.searchLimit }]);
+    expect([sent, (await slow).total, (await next).total]).toEqual([2, 0, 14]);
   });
 
   it("sends a message search only once the one before it has answered, and drops one typed over while it waited", async () => {

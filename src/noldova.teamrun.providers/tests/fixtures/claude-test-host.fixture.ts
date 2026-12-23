@@ -11,11 +11,12 @@ import { fileURLToPath } from "node:url";
 import { type ILog, TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { ClaudeAdapter, CommandRunner, ExecutableVersionReader, ProcessCommand, ProcessTerminator, ProviderTimings } from "@noldova/teamrun.providers";
+import { ClaudeAdapter, CommandRunner, type ExecutableVersionReader, ProcessCommand, ProcessTerminator, ProviderTimings } from "@noldova/teamrun.providers";
 
 import { FakeClaudeQueryFactory } from "./fake-claude-query-factory.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
+import { UntimedVersionReader } from "./untimed-version-reader.fixture.js";
 import { WatchingProcessStarter } from "./watching-process-starter.fixture.js";
 
 export class ClaudeTestHost implements Disposable {
@@ -28,7 +29,7 @@ export class ClaudeTestHost implements Disposable {
   public readonly starter: WatchingProcessStarter = new WatchingProcessStarter(() => undefined);
   public readonly runner: CommandRunner = new CommandRunner(this.starter);
   public readonly timings: ProviderTimings = new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20, 50, 40);
-  public readonly versionReader: ExecutableVersionReader = new ExecutableVersionReader(this.runner, this.timings.versionTimeout);
+  public readonly versionReader: ExecutableVersionReader = new UntimedVersionReader(this.starter);
   public readonly factory: FakeClaudeQueryFactory = new FakeClaudeQueryFactory();
   public readonly timer: ManualTimer = new ManualTimer();
   public readonly idleTimer: ManualTimer = new ManualTimer();

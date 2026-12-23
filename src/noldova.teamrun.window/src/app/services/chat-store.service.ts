@@ -9,7 +9,7 @@
 import { type FactoryProvider, InjectionToken, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
@@ -795,6 +795,10 @@ export class ChatStoreService {
       .flatMap(t => t.filter((u): u is Chat & { readonly place: ChatPlace } => u.place?.organizationId === organizationId)));
   }
 
+  public everyOrganizationChat(): readonly Chat[] {
+    return [...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => !Object.isNull(u.organizationChat)));
+  }
+
   public organizationChats(organizationId: string): readonly Chat[] {
     return [...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => u.organizationChat?.organizationId === organizationId));
   }
@@ -1322,9 +1326,9 @@ export class ChatStoreService {
       return TeammateStopReason.ProviderDeleted;
     if (!provider.enabled)
       return TeammateStopReason.ProviderTurnedOff;
-    if (provider.authStatus === AuthStatus.LoggedOut)
-      return TeammateStopReason.SignedOut;
-    return this.hasKind(provider.kind) ? null : TeammateStopReason.KindMissing;
+    if (this.isRetiredKind(provider.kind))
+      return TeammateStopReason.KindMissing;
+    return provider.authStatus === AuthStatus.LoggedOut ? TeammateStopReason.SignedOut : null;
   }
 
   public providerOf(teammate: Teammate): Provider {
@@ -1775,16 +1779,16 @@ export class ChatStoreService {
     return isMoved;
   }
 
-  public async findChats(query: string): Promise<ChatFindResult> {
+  public async findChats(query: string, signal?: AbortSignal): Promise<ChatFindResult> {
     const params = new ChatFindParams(query, Resources.searchLimit);
-    const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson()));
+    const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new ChatFindResult(hits, found.total - (found.hits.length - hits.length));
   }
 
-  public async searchMessages(query: string): Promise<MessageSearchResult> {
+  public async searchMessages(query: string, signal?: AbortSignal): Promise<MessageSearchResult> {
     const params = new ChatSearchParams(query, Resources.searchLimit);
-    const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson()));
+    const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new MessageSearchResult(hits, found.total - (found.hits.length - hits.length), found.capped);
   }
@@ -2386,8 +2390,11 @@ export class ChatStoreService {
   }
 
   public async showChatPageAsync(conversationId: string): Promise<void> {
-    const profileKey = this.conversation(conversationId)?.projectId ?? ProtocolResources.projectlessPageProfile;
-    await this.context.runCommandAsync(Resources.browserOpenPageCommand, { [Resources.browserProfileKeyField]: profileKey, [Resources.browserInstanceField]: conversationId });
+    await this.context.runCommandAsync(Resources.browserOpenPageCommand, this.chatPageOf(conversationId));
+  }
+
+  public async closeChatPageAsync(conversationId: string): Promise<void> {
+    await this.context.runCommandAsync(Resources.browserClosePageCommand, this.chatPageOf(conversationId));
   }
 
   public showChatPage(conversationId: string): void {
@@ -2507,6 +2514,13 @@ export class ChatStoreService {
     if (!Object.isObject(payload))
       throw new ModelCatalogUnavailableException(kind, providerId);
     return ProviderModelList.fromJson(payload);
+  }
+
+  private chatPageOf(conversationId: string): JsonObject {
+    return {
+      [Resources.browserProfileKeyField]: this.conversation(conversationId)?.projectId ?? ProtocolResources.projectlessPageProfile,
+      [Resources.browserInstanceField]: conversationId
+    };
   }
 
   private fileShareOf(answer: JsonValue): FileShare {
