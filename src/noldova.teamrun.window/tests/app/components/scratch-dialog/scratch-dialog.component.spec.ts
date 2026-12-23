@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -219,6 +219,74 @@ describe("ScratchDialogComponent", () => {
     await Wait.until(() => expect(context.count(MethodName.ChatScratchRead)).toBe(2));
 
     expect(during).toEqual([1, 5]);
+  });
+
+  it("goes on with its count while replies of another chat start, change and end", async () => {
+    const first = new HeldCall();
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = t => t === "map-builds" ? first.promise : Promise.resolve();
+    });
+    await Wait.until(() => expect(chat.counted).toEqual(["map-builds"]));
+    const other = new Message("m9", "c2", 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
+
+    context.emit(EventName.MessageCreated, other.toJson());
+    await Wait.until(() => expect(store.isWorking("c2")).toBe(true));
+    TestBed.tick();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(other, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(store.isWorking("c2")).toBe(false));
+    TestBed.tick();
+    first.release();
+    await ScratchDialogPart.countedAsync();
+
+    expect(chat.counted).toEqual(["map-builds", "photos"]);
+    expect([context.count(MethodName.ChatScratchRead), context.cancelled]).toEqual([1, []]);
+  });
+
+  it("keeps the sizes it has when a reply ends, counts the rest first, and then brings the others up to date", async () => {
+    const second = new HeldCall();
+    await createAsync(() => {
+      fill();
+      chat.holdAsync = t => t === "photos" && chat.counted.length === 2 ? second.promise : Promise.resolve();
+    }, true);
+    await Wait.until(() => expect(chat.counted).toEqual(["map-builds", "photos"]));
+    await Wait.until(() => expect(ScratchDialogPart.rows()[1]).toBe("map-builds | 14.8 GB | Mar 1, 4:40 PM"));
+    chat.items = [...chat.items, ScratchChat.folder("a-new-one")];
+    chat.folderSizes = new Map([["map-builds", 7 * ScratchChat.megabyte], ["photos", 6 * ScratchChat.megabyte], ["a-new-one", 5 * ScratchChat.megabyte]]);
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(6));
+    const kept = ScratchDialogPart.rows().filter(t => t.startsWith("map-builds"));
+    second.release();
+    await Wait.until(() => expect(chat.counted.length).toBe(5));
+    await Wait.until(() => expect(ScratchDialogPart.rows().slice(1, 4).map(t => t.split(" | ").slice(0, 2).join(" "))).toEqual(["map-builds 7 MB", "photos 6 MB", "a-new-one 5 MB"]));
+
+    expect(kept).toEqual(["map-builds | 14.8 GB | Mar 1, 4:40 PM"]);
+    expect(chat.counted.slice(0, 3)).toEqual(["map-builds", "photos", "a-new-one"]);
+    expect([...chat.counted.slice(3)].sort()).toEqual(["map-builds", "photos"]);
+    expect(context.cancelled).toEqual([]);
+  });
+
+  it("leaves the sizes it has while a new reply runs, and brings them up to date once that one ends", async () => {
+    await createAsync(fill, true);
+    await ScratchDialogPart.countedAsync();
+    const held = new HeldCall();
+    chat.holdAsync = () => held.promise;
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(chat.counted.length).toBe(3));
+    const next = new Message("m9", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
+
+    context.emit(EventName.MessageCreated, next.toJson());
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBeDefined());
+    chat.folderSizes = new Map([["map-builds", 7 * ScratchChat.megabyte], ["photos", 6 * ScratchChat.megabyte]]);
+    held.release();
+    await Wait.until(() => expect(ScratchDialogPart.rows().filter(t => t.startsWith("map-builds | 7 MB")).length).toBe(1));
+    const during = chat.counted.length;
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(next, MessageStatus.Completed).toJson());
+    await Wait.until(() => expect(chat.counted.length).toBe(5));
+
+    expect(during).toBe(3);
+    expect(new Set(chat.counted.slice(3))).toEqual(new Set(["map-builds", "photos"]));
   });
 
   it("reads nothing more once it closes, whether it was reading or moving", async () => {

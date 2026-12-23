@@ -71,6 +71,7 @@ A link moves alone, and what it points to stays where it is.
 ![A chat's scratch folder: seven items with their size and last change, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)
 
 While a reply, a helper or a background command may still use the folder, nothing can be moved, and a message you send during a move is answered once the move ends.
+The sizes keep counting while teammates work, and a folder TeamRun can't count shows "Unknown".
 The chat and its messages stay, but a picture a reply shows from a moved file no longer appears.
 To see the scratch folders of all chats, open [Settings › Scratch folders](settings.md#scratch-folders).
 
