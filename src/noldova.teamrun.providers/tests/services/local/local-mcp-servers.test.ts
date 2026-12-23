@@ -557,21 +557,25 @@ export class LocalMcpServersTests {
     await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
     const servers = [web.definitionOf("web")];
     const asked = (): readonly string[] => web.callers.filter((_, i) => web.requests[i] === "initialize");
-    const leftOpen = (): number => asked().length - web.dropped.filter(t => t === "initialize").length;
+    const openTries = (): string => web.requests.flatMap((t, i) => t === "initialize" ? [i] : [])
+      .flatMap((t, i) => web.droppedRequests.includes(t) ? [] : [i + 1]).join(" ");
     web.heldMethod = "initialize";
 
     const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => asked().length === 1);
     await Wait.until(() => asked().length === 2, "The second try didn't start.");
     LocalMcpServersTests.passLimit(chat);
-    await Wait.until(() => leftOpen() === 0, "The second try didn't end.");
+    await Wait.until(() => openTries() === String.empty, "The second try didn't end.");
     const end = Date.now() + 5000;
     while (asked().length < 3 && Date.now() < end)
       await chat.runAsync(servers, { resume: first.nativeSessionId });
-    const beforeChange = [asked().length, chat.listener.sharedFailures.length];
-    await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => asked().length === 4, { resume: first.nativeSessionId, token: "another-token" });
-    await Wait.until(() => asked().length === 5 && leftOpen() === 1, "The third try didn't end, or the changed server wasn't tried again.");
+    const beforeChange = [asked().length, openTries(), chat.listener.sharedFailures.length];
+    const changed = chat.runAsync(servers, { resume: first.nativeSessionId, token: "another-token" });
+    await Wait.until(() => openTries() === "4", "The change didn't end the third try, or the changed server wasn't asked.");
+    LocalMcpServersTests.passLimit(chat);
+    await changed;
+    await Wait.until(() => openTries() === "5", "The changed server wasn't tried again.");
 
-    Assert.areEqual(JSON.stringify([3, 1]), JSON.stringify(beforeChange));
+    Assert.areEqual(JSON.stringify([3, "3", 1]), JSON.stringify(beforeChange));
     Assert.areEqual(2, chat.listener.sharedFailures.length);
     Assert.areEqual(JSON.stringify(["saved", "saved", "saved", "another", "another"].map(t => `Bearer ${t}-token blue`)), JSON.stringify(asked()));
   }
