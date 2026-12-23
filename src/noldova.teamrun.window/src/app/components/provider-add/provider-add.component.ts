@@ -145,6 +145,7 @@ export class ProviderAddComponent {
   private readonly showError: (message: string) => void = message => this.error.set(message);
   private readonly hiddenSessions: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly injector: Injector = inject(Injector);
+  private readonly cardGroup: Signal<ElementRef<HTMLElement>> = viewChild.required("cardGroup", { read: ElementRef });
   private readonly foot: Signal<ElementRef<HTMLElement>> = viewChild.required("foot", { read: ElementRef });
   private readonly labelField: Signal<ElementRef<HTMLInputElement>> = viewChild.required("labelField", { read: ElementRef });
   private dropped: boolean = false;
@@ -183,7 +184,8 @@ export class ProviderAddComponent {
   protected choose(card: ProviderKindCard): void {
     this.error.set(null);
     if (card.id !== Resources.acpRowKind) {
-      this.show(card.id);
+      this.kind.set(card.id);
+      this.showForm();
       return;
     }
     const store = this.store();
@@ -192,8 +194,13 @@ export class ProviderAddComponent {
     const list = browser.componentInstance;
     browser.closed.subscribe(() => void list?.settled().then(() => {
       const added = store.kinds().findLast(t => !earlier.has(t.id));
-      if (!Object.isUndefined(added) && !this.dropped)
-        this.show(added.id);
+      if (Object.isUndefined(added) || this.dropped)
+        return;
+      this.kind.set(added.id);
+      const cards = this.cardGroup().nativeElement;
+      const focused = cards.ownerDocument.activeElement;
+      if (cards.contains(focused) || focused === cards.ownerDocument.body)
+        this.showForm();
     }));
   }
 
@@ -259,8 +266,7 @@ export class ProviderAddComponent {
     this.closed.emit();
   }
 
-  private show(kind: string): void {
-    this.kind.set(kind);
+  private showForm(): void {
     afterNextRender(() => {
       const name = this.labelField().nativeElement;
       name.focus({ preventScroll: true });

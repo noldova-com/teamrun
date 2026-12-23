@@ -23,6 +23,7 @@ import {
 import { By } from "@angular/platform-browser";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
@@ -488,6 +489,39 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect(part.pressed).toEqual(["Droid"]));
     expect(document.querySelector("nol-teamrun-acp-agents-dialog")).toBeNull();
   });
+
+  for (const [place, movesFocus] of [["a field outside the panel", false], ["the page's body", true]] as const)
+    it(`chooses an agent whose add ends after its dialog closed, and ${movesFocus ? "moves" : "leaves"} the focus from ${place}`, async () => {
+      const kinds: ProviderKind[] = [SampleData.codex, SampleData.claude];
+      const added = new DeferredResponse();
+      part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()))
+        .answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry(droid.id, droid.displayName, "1.1.0", "Works through your tasks", null, null, false,
+          false)], [], null, SampleData.timestamp).toJson())
+        .answer(MethodName.AcpAgentIcon, () => null)
+        .answer(MethodName.AcpAgentAdd, () => added.promise)
+        .answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 0, 100).toJson()));
+      const outside = document.createElement("input");
+      document.body.append(outside);
+      onTestFinished(() => outside.remove());
+      part.card(Resources.acpCardName).click();
+      await Wait.until(() => expect(document.querySelector(`.nol-teamrun-acp-agent[data-agent="${droid.id}"] .nol-teamrun-acp-add`)).not.toBeNull());
+      PartReads.buttonOf(document.querySelector(`.nol-teamrun-acp-agent[data-agent="${droid.id}"] .nol-teamrun-acp-add`)).click();
+      await Wait.until(() => expect(part.context.count(MethodName.AcpAgentAdd)).toBe(1));
+      await userEvent.keyboard("{Escape}");
+      await Wait.until(() => expect(document.querySelector("nol-teamrun-acp-agents-dialog")).toBeNull());
+      if (movesFocus)
+        PartReads.elementOf(document.activeElement).blur();
+      else
+        outside.focus();
+      expect(document.activeElement).toBe(movesFocus ? document.body : outside);
+
+      kinds.push(droid);
+      added.resolve(null);
+      await Wait.until(() => expect(part.pressed).toEqual(["Droid"]));
+      await part.fixture.whenStable();
+
+      expect(document.activeElement).toBe(movesFocus ? part.nameField : outside);
+    });
 
   it("keeps the chosen type when the ACP registry's dialog closes with no agent added", async () => {
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.AcpAgentList, () => new AcpAgentListing([], [], null, SampleData.timestamp).toJson()));

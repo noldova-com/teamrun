@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <section class="nol-teamrun-add-panel" [attr.aria-label]="resources.addProviderLabel" (keydown.escape)="close()">
   <h4 class="nol-teamrun-add-title">{{ resources.addProviderLabel }}</h4>
-  <div class="nol-teamrun-kind-cards" role="group" [attr.aria-label]="resources.kindLabel">
+  <div class="nol-teamrun-kind-cards" #cardGroup role="group" [attr.aria-label]="resources.kindLabel">
     @for (card of cards(); track card.id) {
       <button type="button" class="nol-teamrun-kind-card" [class.nol-teamrun-chosen]="card.id === kind()" [attr.aria-pressed]="card.id === kind()"
         [attr.data-kind]="card.id" [class.nol-teamrun-kind-taken]="card.takenReason !== null" [disabled]="busy() || card.takenReason !== null" (click)="choose(card)">

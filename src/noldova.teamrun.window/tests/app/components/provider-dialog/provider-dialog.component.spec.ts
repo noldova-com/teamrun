@@ -832,7 +832,7 @@ describe("ProviderDialogComponent", () => {
     const codex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
       false, true, true, false, [ApiKeyVendor.OpenAI], true);
     const provider = new Provider("c1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
-    const shown = (): unknown[] => [element().querySelector(".nol-teamrun-provider-api-key") !== null,
+    const shown = (): unknown[] => [!Object.isNull(element().querySelector(".nol-teamrun-provider-api-key")),
       field(".nol-teamrun-server-address-hint").textContent.trim()];
     await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.ApiKeyList, () => []));
     expect(shown()).toEqual([false, `${start}Leave it empty to use your Codex sign-in.`]);
