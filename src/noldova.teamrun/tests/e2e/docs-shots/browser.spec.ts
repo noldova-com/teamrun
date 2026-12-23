@@ -82,6 +82,8 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
       await expect(ads, "the whole group, which the shot shows").toBeInViewport({ ratio: 1 });
     await DocsShot.takeAroundAsync(page, "browser-ads-settings", ads);
     await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT);
+    await ChatDocks.expandDockAsync(page, "Left");
+    await ChatDocks.expandDockAsync(page, "Right");
     const tab = page.getByRole("tab", { name: "Settings", exact: true });
     await tab.hover();
     await tab.getByRole("button", { name: "Close Settings", exact: true }).click();
@@ -91,6 +93,8 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     const news = page.getByRole("tab", { name: News.TITLE, exact: true });
     await expect(news).toBeVisible({ timeout: 60_000 });
     await news.click();
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
     const shield = page.locator("button.nol-browser-toolbar-blocking");
     await expect(shield).toHaveAccessibleName(News.BLOCKED, { timeout: 60_000 });
     await shield.click();
