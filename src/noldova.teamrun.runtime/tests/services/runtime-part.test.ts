@@ -2359,7 +2359,7 @@ export class RuntimePartTests {
     const params = new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
     const list = new MessageListParams(chat.id, null).toJson();
 
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
     const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
     const sessions = context.tools.sessions.length;
     const ended = context.whenRepliesEnd();
@@ -2432,7 +2432,7 @@ export class RuntimePartTests {
     const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
     const list = new MessageListParams(chat.id, null).toJson();
 
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
     await part.deactivateAsync();
     const before = adapter.turns;
     const ended = next.whenRepliesEnd();

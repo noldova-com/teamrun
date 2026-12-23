@@ -550,7 +550,7 @@ export class KeptRepliesTests {
   @TestMethod
   @TestData(true)
   @TestData(false)
-  public async keepsTheNumberOfARefusedReplyAboveARunningOneAndAfterTheRestartStartsItBelowTheEndedOne(updated: boolean): Promise<void> {
+  public async keepsTheNumberOfARefusedReplyAboveARunningOneAlsoOnceThatEndedAndTheUpdateIsOver(updated: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const team = await KeptRepliesTests.modedTeamAsync(host, "Zoe", "Alice", "Bob", "Carl");
     const [zoe, alice, bob, carl] = [Listed.at(team, 0), Listed.at(team, 1), Listed.at(team, 2), Listed.at(team, 3)];
@@ -606,7 +606,7 @@ export class KeptRepliesTests {
     await engine.waitForIdle();
 
     Assert.areEqual("Alice,Bob", during);
-    Assert.areEqual(updated ? "Bob,Alice,Carl" : "Alice,Bob,Carl", await KeptRepliesTests.orderAsync(host, second, team));
+    Assert.areEqual("Alice,Bob,Carl", await KeptRepliesTests.orderAsync(host, second, team));
   }
 
   @TestMethod
@@ -634,6 +634,28 @@ export class KeptRepliesTests {
     Assert.areEqual(worked ? MessageStatus.Interrupted : MessageStatus.Pending, stopped.status);
     Assert.areEqual(worked ? `Half of it|${Resources.replyInterruptedByUpdate}` : "Whole", ended.details.map(t => t.text).join("|"));
     Assert.areEqual(`${sent.id},${worked ? 1 : 2}`, [ended.id, host.adapter.requests.length].join());
+  }
+
+  @TestMethod
+  public async answersAMessageOnceThatWaitedOverTwoUpdatesInARow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.engine.prepareUpdate();
+    const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "While it updates")).replies, 0);
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.engine.shutdown();
+
+    const second = await KeptRepliesTests.startAgainAsync(host, true);
+    const open = (await host.messages.listOpenAsync()).map(t => t.id).join();
+    await second.shutdown();
+    const before = host.adapter.requests.length;
+    await KeptRepliesTests.restartAsync(host);
+
+    Assert.areEqual(sent.id, open);
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, sent));
+    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
   }
 
   @TestMethod
@@ -952,9 +974,11 @@ export class KeptRepliesTests {
     return engine;
   }
 
-  private static async startAgainAsync(host: CoreHost): Promise<ChatEngine> {
+  private static async startAgainAsync(host: CoreHost, isUpdating: boolean = false): Promise<ChatEngine> {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events, null, undefined, host.log);
+    if (isUpdating)
+      engine.prepareUpdate();
     await engine.reconcileAsync();
     return engine;
   }

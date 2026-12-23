@@ -181,6 +181,10 @@ export class ReplyWork {
     this.order = moved.placeOf(this.order);
   }
 
+  public keepPlace(): void {
+    this.placed = true;
+  }
+
   public start(): void {
     this.started = true;
   }
@@ -197,7 +201,7 @@ export class ReplyWork {
     const work = new ReplyWork(pending, this.provider, this.instructions, this.trigger, this.hop, null, this.chain, null, this.turns);
     work.takeSenders(this.joined, this.stood, this.sending, this.unknown);
     work.order = this.order;
-    work.placed = true;
+    work.keepPlace();
     return work;
   }
 

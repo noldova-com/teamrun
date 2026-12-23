@@ -806,7 +806,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           await this.approvals.updateAsync(approval, transaction);
         stopped.push(new StoppedReply(open, withoutSubAgents, message, cancelled));
       }
-      await this.messages.endUnreadAsync(transaction);
+      await this.messages.endUnreadAsync([...kept], transaction);
       return stopped;
     });
     for (const { open, withoutSubAgents, message, cancelled } of ended) {
@@ -1880,6 +1880,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (const handOff of senders.handOffs)
         handOffs.push(await this.messages.findAsync(handOff.id) ?? handOff);
       item.takeSenders(handOffs, senders.standsFor, senders.sentBy, senders.hasUnknown);
+      item.keepPlace();
       work.push(item);
     }
     const folder = await this.workFolders.requireWorkFolderAsync(await this.requireChatAsync(chatId), true);
