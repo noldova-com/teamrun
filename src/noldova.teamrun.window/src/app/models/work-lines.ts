@@ -135,8 +135,13 @@ export class WorkLines {
   });
   private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() =>
     new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => WorkLines.lastOf(t) + 1)));
-  private readonly previousSequences: Signal<ReadonlySet<number>> = computed(() =>
-    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t) && !this.startsOnReplyAbove(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
+  private readonly runsBelow: Signal<ReadonlyMap<number, WorkRun>> = computed(() => {
+    const below = new Map<number, WorkRun>();
+    for (const run of new Set(this.runs().values()))
+      if (!this.isAway(run) && !this.startsOnReplyAbove(run))
+        below.set(this.sequenceAbove(run), run);
+    return below;
+  });
   private readonly waitingRuns: Signal<readonly WorkRun[]> = computed(() => [...new Set(this.runs().values())].filter(t => t.waiting.length > 0));
   private readonly waitingAfter: Signal<readonly WaitingEntry[]> = computed(() => this.waitingRuns().filter(t => this.isAfterDirect(t)).flatMap(t => t.waiting));
   private readonly openWaiting: WritableSignal<ReadonlySet<string>> = linkedSignal<readonly (readonly WaitingEntry[])[], ReadonlySet<string>>({
@@ -221,13 +226,8 @@ export class WorkLines {
     return this.reasons.editsOf(message);
   }
 
-  public isBeforeRun(message: Message): boolean {
-    return this.previousSequences().has(message.sequence);
-  }
-
   public runAfter(message: Message): WorkRun | null {
-    const next = this.isBeforeRun(message) ? this.source.heldAt(message.sequence + 1) : null;
-    return Object.isNull(next) ? null : this.runOf(next);
+    return this.runsBelow().get(message.sequence) ?? null;
   }
 
   public waitingOn(workers: readonly Message[]): readonly WaitingEntry[] {
@@ -357,6 +357,13 @@ export class WorkLines {
     return run.entries.length + run.waiting.length === 0 && active.length > 0 && !Object.isNull(above) && Object.isNull(this.runOf(above))
       && active.every(t => t.inReplyTo === above.id)
       && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
+  }
+
+  private sequenceAbove(run: WorkRun): number {
+    let above = Math.min(...run.messages.map(t => t.sequence)) - 1;
+    for (let row = this.source.heldAt(above); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.heldAt(above))
+      above--;
+    return above;
   }
 
   private rowAbove(sequence: number): Message | null {

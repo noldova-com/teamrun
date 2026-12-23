@@ -60,6 +60,6 @@ export class WaitingGapCase {
 
   private static reading(name: string, opened: boolean, before: readonly MessageDetail[]): WaitingGapCase {
     return new WaitingGapCase(name, 0, false, opened, [...before, ...OrderedSteps.ran(4, "Check the map", 4), ...OrderedSteps.runs(6, "Check the build", 4)],
-      ".activity-step-title");
+      opened ? ".call-title" : ".activity-step-title");
   }
 }

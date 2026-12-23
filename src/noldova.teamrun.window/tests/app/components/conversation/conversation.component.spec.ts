@@ -534,7 +534,7 @@ describe("ConversationComponent", () => {
           expect(Math.abs(gap - (next.getBoundingClientRect().top - MessageGlyphs.capsBottomOf(reply)))).toBeLessThan(1.5);
         });
 
-      it.each(WaitingGapCase.afterRead)("moves nothing in a reply that read a message after $name while others wait below it", async waiting => {
+      it.each(WaitingGapCase.afterRead)("moves nothing in a reply that read a message after $name while others wait as close below it as its steps stand apart", async waiting => {
         const readAt = OtherChatsFeed.at(3);
         await show(waiting, [new Message("read", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed,
           [new MessageDetail(0, DetailKind.Text, "Keep it short.", { steeredInto: "m2" }, readAt)], null, readAt, null, readAt)]);
@@ -552,12 +552,18 @@ describe("ConversationComponent", () => {
         await pressIfShown(".line-waiting[aria-expanded=false]");
         await Wait.until(() => expect(waitingNames()).toHaveLength(1));
         const withTeammate = await placesAsync();
+        const above = MessageGlyphs.capsMiddleOf(Required.of(waitingNames().at(0))) - MessageGlyphs.capsMiddleOf(lastOf(waiting.last));
         await showPersonWaiting();
         const withPerson = await placesAsync();
+        for (const toggle of element().querySelectorAll<HTMLElement>(":is(.activity-toggle, .step-live-toggle, .run-toggle)[aria-expanded=false]")) {
+          toggle.click();
+          await settle();
+        }
 
         expect(before.findIndex(t => t.startsWith("Keep it short."))).toBeGreaterThan(0);
         expect(before.at(-1)).not.toMatch(/^Keep it short\./u);
         expect([withTeammate, withPerson]).toEqual([before, before]);
+        expect(Math.abs(above - stepDistance())).toBeLessThan(0.5);
       });
     });
 
