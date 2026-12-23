@@ -6,11 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeSync } from "node:fs";
+
 import "@noldova/context.core";
 
 export class Wait {
   private static readonly POLL_INTERVAL: number = 10;
   private static readonly TIMEOUT: number = 5000;
+  private static readonly STANDARD_ERROR: number = 2;
+  private static readonly open: Set<() => string> = new Set();
+
+  static {
+    process.once("exit", code => {
+      if (code !== 0)
+        for (const describe of Wait.open)
+          writeSync(Wait.STANDARD_ERROR, `A test still waited: ${describe()}\n`);
+    });
+  }
 
   public static async until(condition: () => boolean, failure: string | (() => string), timeout: number = Wait.TIMEOUT): Promise<void> {
     const deadline = Date.now() + timeout;
@@ -47,6 +59,18 @@ export class Wait {
     void work.then(() => { settled = true; }, () => { settled = true; });
     while (!condition() && !settled)
       await Wait.delay(Wait.POLL_INTERVAL);
+  }
+
+  public static async reachAsync(condition: () => boolean | Promise<boolean>, missing: string | (() => string)): Promise<void> {
+    const describe = (): string => Object.isString(missing) ? missing : missing();
+    Wait.open.add(describe);
+    try {
+      while (!await condition())
+        await Wait.delay(Wait.POLL_INTERVAL);
+    }
+    finally {
+      Wait.open.delete(describe);
+    }
   }
 
   public static async forAsync(condition: () => boolean): Promise<void> {
