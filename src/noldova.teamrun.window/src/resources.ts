@@ -2917,6 +2917,10 @@ export class Resources {
     }
   }
 
+  public static formatTeammateCannotAnswer(name: string, reason: string): string {
+    return `${name} can't answer here. ${reason}.`;
+  }
+
   public static formatOrganizationHeadcount(teammates: number, departments: number): string {
     return `${teammates === 1 ? "1 teammate" : `${teammates} teammates`} · ${departments === 1 ? "1 unit" : `${departments} units`}`;
   }

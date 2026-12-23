@@ -58,6 +58,10 @@ If the teammate has its own model, choose that model again to follow the teammat
 **Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
 Without a teammate, the picker also lets you switch to another provider.
 
+Your message only ever goes to the teammate you chose.
+When that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message, says why and offers **Providers**.
+Fix the provider there, or choose **Answer without a teammate**, and send it again.
+
 TeamRun keeps no model list of its own: what each menu offers is what your provider offers you.
 Next to the picker, a gauge such as `Context 64%` shows how full the teammate's session is, and its tooltip says when it compacts.
 

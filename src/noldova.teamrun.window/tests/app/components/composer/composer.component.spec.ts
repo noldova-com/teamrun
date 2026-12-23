@@ -4597,7 +4597,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "SignedOut", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "SignedOut", "TeammateStopped", "Empty"]);
     });
   });
 
@@ -4714,26 +4714,59 @@ describe("ComposerComponent", () => {
     expect(providerRowLabel()).toBe(Resources.formatDisabledProviderOption("Off · Codex"));
   });
 
-  it("answers with the default responder while the chosen teammate is unavailable, and keeps the choice", async () => {
+  it.each([
+    { title: "deleted", providers: [SampleData.provider], why: "Its provider was deleted" },
+    { title: "turned off", providers: [SampleData.provider, providerOf("claude").withEnabled(false)], why: "Work is turned off" },
+    { title: "of a kind TeamRun doesn't know", providers: [SampleData.provider, providerOf("gone")], why: "TeamRun doesn't know Work's kind of provider" }
+  ])("keeps a message in the box while the provider of the chosen teammate is $title, and sends it once another teammate is chosen", async ({ providers, why }) => {
     const data = new TeammateFixture(context);
-    data.members.push(new ChatMember("c1", "offline", "t", null, false));
-    context.answer(MethodName.MessageSend, answered);
+    const zoe = new Teammate("zoe", "Zoe", null, providers.at(1)?.id ?? "missing", Harness.Provider, null, null, "t", "t");
+    data.teammates.push(zoe);
+    data.members.push(new ChatMember("c1", "zoe", "t", null, false));
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => providers.map(t => t.toJson()));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", null, "offline"));
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
     await render();
-    expect([summary()?.includes("Offline"), buttonLabel()?.startsWith("Codex")]).toEqual([false, true]);
-    await choose();
-    expect(labels()).not.toContain(Resources.answerWithoutTeammateLabel);
-    await close();
-
     await type("Any news?");
-    await send();
+    await Wait.until(() => expect(holds()).toBe(SendHold.TeammateStopped));
+    await key("Enter");
+    const held = [reason(), summary()?.includes("Zoe"), sendButton()?.disabled,
+      box().value, sent().length, choice()?.responderTeammateId];
 
+    await choose();
+    await click(item(Resources.answerWithoutTeammateLabel));
+    await Wait.until(() => expect(holds()).toBe(""));
+    await key("Enter");
     await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.responderTeammateId).toBeNull();
-    expect(sent()[0]?.mentionedTeammateIds).toEqual([]);
-    expect(sent()[0]?.requested?.kind).toBe("codex");
-    expect(choice()?.responderTeammateId).toBe("offline");
+
+    expect(held).toEqual([Resources.formatTeammateCannotAnswer("Zoe", why), true, true, "Any news?", 0, "zoe"]);
+    expect([sent()[0]?.text, sent()[0]?.responderTeammateId, sent()[0]?.requested?.kind]).toEqual(["Any news?", null, "codex"]);
+  });
+
+  it("sends a kept message to the chosen teammate once its provider is signed in again, never to the default teammate", async () => {
+    const data = new TeammateFixture(context);
+    const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
+    data.teammates.push(new Teammate("zoe", "Zoe", null, loggedOut.id, Harness.Provider, null, null, "t", "t"));
+    data.members.push(new ChatMember("c1", "zoe", "t", null, false));
+    const list = (signedIn: boolean): JsonValue => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, true)], signedIn);
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), loggedOut.toJson()])
+      .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
+      .answer(MethodName.ProviderModelCatalog, t => list(ProviderListModelsParams.fromJson(t).providerId !== loggedOut.id));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await render();
+    await type("Any news?");
+    await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
+    await key("Enter");
+    const held = [box().value, sent().length, summary()?.includes("Zoe")];
+
+    context.answer(MethodName.ProviderModelCatalog, () => list(true));
+    context.emit(EventName.ProviderUpdated, providerOf("claude").toJson());
+    await Wait.until(() => expect(holds()).toBe(""));
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([held, sent()[0]?.text, sent()[0]?.responderTeammateId]).toEqual([["Any news?", 0, true], "Any news?", "zoe"]);
   });
 
   it("keeps its chat's choice in the runtime, a teammate or the default teammate's settings and provider, as the person picks it, mentions and sends, saying which picks are the person's", async () => {
