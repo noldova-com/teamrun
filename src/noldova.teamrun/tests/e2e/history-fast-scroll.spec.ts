@@ -29,6 +29,7 @@ const SEAM = 1;
 const REST_FRAMES = 3;
 const MOST_FRAMES = 1_800;
 const KEPT_WRITES = 20;
+const NAMED_RISES = 3;
 
 class Load {
   public readonly name: string;
@@ -108,7 +109,7 @@ for (const load of LOADS)
     await expect(list.getByText(`Answer ${String(MESSAGES - 1)}.`)).toBeVisible({ timeout: 120_000 });
 
     const scroll = await list.evaluate(async (view, limits): Promise<IScrollPasses> => {
-      const [mostSteps, fastStep, slowRows, overlap, parts, seam, restFrames, mostFrames, keptWrites] = limits;
+      const [mostSteps, fastStep, slowRows, overlap, parts, seam, restFrames, mostFrames, keptWrites, namedRises] = limits;
       const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve));
       const painted = (): Promise<void> => new Promise(resolve => {
         const channel = new MessageChannel();
@@ -163,21 +164,24 @@ for (const load of LOADS)
         note(`${writer} from ${from.toFixed(0)} to`);
       } });
       view.addEventListener("scroll", () => note("told"), { capture: true });
+      const write = (top: number): void => {
+        writer = "test";
+        view.scrollTop = top;
+        writer = "list";
+      };
       const step = async (size: number): Promise<void> => {
         await painted();
         await frame();
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
-        writer = "test";
-        view.scrollTop -= size;
-        writer = "list";
+        write(view.scrollTop - size);
       };
       const end = async (): Promise<IListView> => {
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
-        view.scrollTop = view.scrollHeight;
+        write(view.scrollHeight);
         await frame();
         let seen = await rest();
         for (let count = 0; count < mostSteps && seen.last !== rowCount - 1 && seen.empty <= seam; count++) {
-          view.scrollTop = view.scrollHeight;
+          write(view.scrollHeight);
           await frame();
           seen = await rest();
         }
@@ -198,7 +202,8 @@ for (const load of LOADS)
         fast.steps++;
         if (from > fastStep && view.scrollTop > from) {
           fast.rises++;
-          fast.writes.push(...writes.slice(-keptWrites), `rose from ${from.toFixed(0)}`);
+          if (fast.rises <= namedRises)
+            fast.writes.push(...writes.slice(-keptWrites), `rose from ${from.toFixed(0)}`);
         }
         if (Number.isNaN(first))
           continue;
@@ -237,7 +242,7 @@ for (const load of LOADS)
       slow.end = seen.first;
       slow.missed = Array.from({ length: slowRows }, (_, index) => lowest + index).filter(t => !drawn.has(t));
       return { rowCount, fast, slow };
-    }, [MOST_STEPS, FAST_STEP, SLOW_ROWS, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES, KEPT_WRITES] as const);
+    }, [MOST_STEPS, FAST_STEP, SLOW_ROWS, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES, KEPT_WRITES, NAMED_RISES] as const);
 
     const said = JSON.stringify({ ...scroll, slow: { ...scroll.slow, jumps: scroll.slow.jumps.slice(0, 5), missed: scroll.slow.missed.slice(0, 5) } });
     expect(scroll.rowCount, said).toBe(MESSAGES);
