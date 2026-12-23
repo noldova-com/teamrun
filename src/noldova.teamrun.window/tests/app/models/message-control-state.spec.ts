@@ -51,7 +51,7 @@ describe("MessageControlState", () => {
     const left = state.opensSteps(true);
     state.chooseStep(0, false);
 
-    expect([opened, left, state.opensSteps(true), state.isOpened]).toEqual([true, false, false, true]);
+    expect([opened, left, state.opensSteps(true), state.hasChanges]).toEqual([true, false, false, true]);
   });
 
   it("opens steps while the step a reply worked on, a sent line or a handover is open", () => {
