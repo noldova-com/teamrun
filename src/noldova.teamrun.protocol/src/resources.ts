@@ -232,6 +232,7 @@ export class Resources {
   public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
+  public static readonly wakeReminderTask: string = "reminder";
   public static readonly endingField: string = "ending";
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";
@@ -239,6 +240,7 @@ export class Resources {
   public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
+  public static readonly wakeNotStartedEnd: string = "notStarted";
   public static readonly wakeLostOpening: string = "TeamRun restarted before the work you sent to chat ";
   public static readonly wakeChatDeletedOpening: string = "The chat ";
   public static readonly wakeCommandLostOpening: string = "TeamRun restarted before your background command ";

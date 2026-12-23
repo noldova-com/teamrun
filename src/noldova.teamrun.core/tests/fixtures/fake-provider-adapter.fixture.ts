@@ -25,6 +25,7 @@ import {
   type SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
+  type TurnReminder,
   type TurnRequest,
   TurnResult,
   TurnRetry,
@@ -146,6 +147,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public listOwnMcpServers?: (provider: Provider | null) => Promise<readonly OwnMcpServer[] | null>;
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
+  public openSessionAsync?: (request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal) => Promise<void>;
+  public sessionOpenedAt?: (nativeSessionId: string) => number | null;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
   public refusedPlans: readonly string[] = [];
   public planFailure: Error | null = null;

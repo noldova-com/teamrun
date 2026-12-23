@@ -24,6 +24,7 @@ nol-teamrun-history-message {
 
 nol-virtual-list {
   --nol-virtual-list-slot-gap: 0px;
+  --nol-virtual-list-jump-gap: calc(var(--nol-message-block-gap) - var(--nol-space-4) - var(--nol-teamrun-above-message-box));
 
   height: round(down, 100%, 1px);
   isolation: isolate;

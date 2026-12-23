@@ -16,7 +16,9 @@ export class ProvidersApiTests {
     const expected = [
       "WorkSlots",
       "AbortTimer", "AgentSdkQueryFactory", "AppServerClient", "AppServerClientInfo", "AppServerException", "AppServerInitialization", "SummaryText",
-      "AppServerUnavailableException", "BoundedOutput", "TailOutput", "ClaudeAdapter", "ClaudeChat", "ClaudeCompactionReader", "ClaudeSessionFile", "ClaudeMemoryFolder", "ClaudeMemoryMerge", "ClaudeEnvironment", "ApiKeyGrant", "ApiKeyPrinter", "ApiKeyCommand", "ApiKeyServer", "ClaudeInput", "ClaudeLaunch", "ClaudePlan", "ClaudePrompt", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
+      "AppServerUnavailableException", "BoundedOutput", "TailOutput", "ClaudeAdapter", "ClaudeChat", "ClaudeCompactionReader", "ClaudeSessionFile",
+      "ClaudeMemoryFolder", "ClaudeMemoryMerge", "ClaudeEnvironment", "ApiKeyGrant", "ApiKeyPrinter", "ApiKeyCommand", "ApiKeyServer", "ClaudeInput",
+      "ClaudeLaunch", "ClaudePlan", "ClaudePrompt", "ClaudeReminders", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
       "ClaudeDiagnostics", "ClaudeOutputScope", "ClaudeHiddenListener", "ClaudeHiddenWake", "ClaudeShownQuestions", "ClaudeKeyHandoff", "ClaudeKeyHandoffs",
       "ClaudeManagedPolicy", "ClaudePolicyReader", "CodexFileChange",
       "ClaudeTasks", "ClaudeTurn", "ClaudeUsageReader", "CodexAccount", "CodexChildAnswer", "CodexAdapter", "CodexAppServerDownload", "CodexAppServerProgram", "CodexServerChoice", "CodexServerReading", "CodexKeyTicket", "CodexKeyStart", "CodexKeyDelivery", "CodexCompactionReader", "CodexSessionFile", "JsonlTail", "SessionFileCarry", "CodexEnvironment", "CodexItemReader", "CodexLogin", "CodexMoves", "CodexSteers", "CodexRateLimits", "CodexRequestRouter", "CodexSubAgents", "CodexTasks", "CodexTurn",

@@ -58,6 +58,7 @@ export class HostedMigrationsTests {
       "20261221210000-messagefacts",
       "20261221220000-messagecontents",
       "20261222200000-owedremovals",
+      "20261222210000-sessionreminders",
       "20261222220000-providerupdates"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));

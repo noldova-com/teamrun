@@ -75,6 +75,7 @@ import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
+import type { ReminderReport } from "../../models/reminder-report.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../../models/task-end.js";
@@ -158,6 +159,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
+  private readonly keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
@@ -210,8 +212,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
     releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
-    pool: string | null = null) {
+    pool: string | null = null,
+    keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null = null) {
     this.pool = pool;
+    this.keepReminders = keepReminders;
     this.message = message.withProvenance(provenance);
     this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
@@ -871,6 +875,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         unrecorded.push(name);
     }
     return new CommandMoveResult(moved, ended, failed, skipped, unrecorded, false);
+  }
+
+  public async onRemindersAsync(report: ReminderReport): Promise<void> {
+    await this.keepReminders?.(this.message, report);
+  }
+
+  public closeQuietly(): void {
+    this.finished = true;
   }
 
   public onWakeOwed(taskId: string | null): void {

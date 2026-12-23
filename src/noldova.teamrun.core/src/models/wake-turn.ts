@@ -15,6 +15,7 @@ import { Resources } from "../resources.js";
 import type { ApprovalAsk } from "./approval-ask.js";
 import type { MovableCommand } from "./movable-command.js";
 import type { QuestionAsk } from "./question-ask.js";
+import type { ReminderReport } from "./reminder-report.js";
 import type { SharedMcpFailure } from "./shared-mcp-failure.js";
 import { SharedMcpSelection } from "./shared-mcp-selection.js";
 import type { TaskEnd } from "./task-end.js";
@@ -227,6 +228,12 @@ export class WakeTurn implements ITurnListener {
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     return this.forwardAsync(t => t.onTaskEndedAsync(end));
+  }
+
+  public onRemindersAsync(report: ReminderReport): Promise<void> {
+    return this.forwardAsync(async t => {
+      await t.onRemindersAsync?.(report);
+    });
   }
 
   public onWakeOwed(taskId: string | null): void {

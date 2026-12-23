@@ -34,6 +34,7 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
+import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-wake-line",
@@ -47,6 +48,7 @@ export class WakeLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
 
   private readonly fallback: MessageControlState = new MessageControlState();
 
@@ -72,7 +74,7 @@ export class WakeLineComponent {
   });
   protected readonly replyReferences: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.replyFolder, this.replyFileReferences);
   protected readonly taskRows: Signal<readonly WakeTaskRow[]> = computed(() => this.received().tasks.map((t, index) => {
-    const label = Resources.formatTaskWakeLabel(t.kind, t.name, t.ending);
+    const label = Resources.formatTaskWakeLabel(t.kind, this.times.wakeTaskName(t, this.message().createdAt), t.ending);
     const call = t.kind !== ProtocolResources.wakeCommandTask || Object.isNull(t.text) ? null
       : new ToolCall(`${this.message().id}:${index}`, label, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { output: t.text });
     return new WakeTaskRow(t, label, call);
@@ -126,6 +128,8 @@ export class WakeLineComponent {
       return Object.isNull(end) ? Resources.wakeRepliesLabel : Resources.wakeNoReplyLabel;
     if (end === ProtocolResources.wakeLostEnd)
       return Resources.wakeTaskLostLabel;
+    if (task.kind === ProtocolResources.wakeReminderTask)
+      return Resources.wakeReminderLabel;
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandOutputLabel : Resources.wakeSubAgentResultLabel;
   });
   protected readonly expandable: Signal<boolean> = computed(() => {

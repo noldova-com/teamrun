@@ -98,6 +98,10 @@
   margin-inline-end: auto;
 }
 
+.nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-files {
+  margin-inline-end: 0;
+}
+
 .nol-teamrun-waiting-state[tabindex] {
   padding-inline: calc(var(--nol-border-width) * 2);
 }

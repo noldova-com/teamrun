@@ -283,6 +283,10 @@ export class ConversationMembersComponent {
       await this.store.addFolder(this.conversationId(), folder);
   }
 
+  protected openTeammates(): void {
+    this.context.openDocument(Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle);
+  }
+
   protected folderNameOf(folder: string): string {
     return ConversationActions.folderNameOf(folder);
   }

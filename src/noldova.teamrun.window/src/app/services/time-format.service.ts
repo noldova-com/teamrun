@@ -12,13 +12,16 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { DatePattern } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import type { WakeTask } from "../models/wake-task";
 
 @Injectable({ providedIn: "root" })
 export class TimeFormatService {
   private static readonly timePattern: WritableSignal<string> = signal(Resources.defaultTimeFormat);
   private static readonly dateTimePattern: WritableSignal<string> = signal(Resources.defaultDateTimeFormat);
+  public static readonly formats: Signal<string> = computed(() => TimeFormatService.timePattern() + TimeFormatService.dateTimePattern());
   private static readonly shortDateTimePattern: Signal<string> = computed(() => TimeFormatService.shorten(TimeFormatService.dateTimePattern(),
     Resources.yearAndWeekdayTokens));
   private static readonly shortDatePattern: Signal<string> = computed(() => TimeFormatService.shorten(TimeFormatService.dateTimePattern(),
@@ -67,6 +70,14 @@ export class TimeFormatService {
 
   public shortDateTime(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.shortDateTimePattern());
+  }
+
+  public timeOn(at: string | number, day: string | number): string {
+    return new Date(at).toDateString() === new Date(day).toDateString() ? this.time(at) : this.shortDateTime(at);
+  }
+
+  public wakeTaskName(task: WakeTask, sentAt: string): string | null {
+    return task.kind === ProtocolResources.wakeReminderTask && !Object.isNull(task.name) ? this.timeOn(task.name, sentAt) : task.name;
   }
 
   public weekdayTime(at: string | number): string {
