@@ -15,6 +15,7 @@ import type { OpenFilePart } from "./open-file-part";
 export class ReplyExpansion {
   public readonly activity: WritableSignal<ReadonlySet<number>>;
   public readonly activityClosed: WritableSignal<ReadonlySet<number>>;
+  public readonly activityBare: WritableSignal<ReadonlySet<number>>;
   public readonly activityChildren: WritableSignal<ReadonlyMap<number, number>>;
   public readonly files: WritableSignal<ReadonlySet<string>>;
   public readonly wrappedFiles: WritableSignal<ReadonlySet<string>>;
@@ -29,6 +30,7 @@ export class ReplyExpansion {
   public constructor(opened: readonly number[] = []) {
     this.activity = signal(new Set(opened));
     this.activityClosed = signal(new Set());
+    this.activityBare = signal(new Set());
     this.activityChildren = signal(new Map());
     this.files = signal(new Set());
     this.wrappedFiles = signal(new Set());

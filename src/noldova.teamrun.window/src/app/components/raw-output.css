@@ -44,12 +44,16 @@
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children > .nol-tool-call {
+  --nol-tool-call-first-line: var(--nol-row-height);
+
   width: 100%;
   margin-inline: 0;
   border: 0;
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-header {
+  --nol-line-panel: var(--nol-line-label);
+
   min-height: var(--nol-row-height);
   margin-block: 0;
   padding: 0;
@@ -59,7 +63,16 @@
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-toggle {
-  padding: 0;
+  min-height: var(--nol-row-height);
+  padding-inline: 0;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children > .nol-tool-call + .nol-tool-call > .nol-tool-call-header > button.nol-tool-call-toggle::after {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-kind {

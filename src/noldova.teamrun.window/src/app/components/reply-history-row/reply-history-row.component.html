@@ -30,6 +30,7 @@ LICENSE file in the root directory of this source tree.
   @if (panel() === activityPanel) {
     <nol-teamrun-activity-block [message]="message()" [entries]="entries()" [rootPath]="rootPath()" [teammates]="teammates()"
       [expansion]="expansion()" [changedFiles]="activityFiles()" [partial]="isPartial()"
+      [asking]="isAsking()" [askers]="askers()" [asked]="asked()" [catalog]="catalog()" [chatTitleOf]="chatTitleOf"
       [references]="references()" [beforeExpand]="ensureDetails" (linkOpen)="openLink($event)" (linkMenu)="fileMenu.open($event)" (fileActivate)="openFile($event)"
       (pageActivate)="showChatPage()" />
   } @else {

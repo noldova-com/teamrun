@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, type Message, MessageAuthor, MessageStatus, PermissionPayload } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -25,6 +25,10 @@ export class MessageHeaders {
   public askersOf(message: Message): ReadonlySet<string | null> | null {
     const pending = this.store.pendingApprovalsOf(message.id);
     return pending.length === 0 ? null : new Set(pending.map(t => ApprovalPermission.subAgentOf(t)));
+  }
+
+  public askedOf(message: Message): readonly PermissionPayload[] {
+    return this.store.pendingApprovalsOf(message.id).filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload));
   }
 
   public isAsking(message: Message): boolean {

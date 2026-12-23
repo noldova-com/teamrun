@@ -308,8 +308,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly isStopAsked: Signal<boolean> = computed(() => this.stoppable().some(t => this.store.isCancelling(t.id)));
   protected readonly isAsking: Signal<boolean> = computed(() => this.headers.isAsking(this.message()));
   protected readonly askers: Signal<ReadonlySet<string | null> | null> = computed(() => this.headers.askersOf(this.message()));
-  protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.store.pendingApprovalsOf(this.message().id)
-    .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
+  protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.headers.askedOf(this.message()));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? []
     : this.formatter.segments(this.message()).filter(t => t.key !== this.emptyText()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
