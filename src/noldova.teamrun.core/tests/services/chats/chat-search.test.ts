@@ -10,8 +10,9 @@ import { mock } from "node:test";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
-import { ChatFindParams, ChatSearchParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, ObservedSettings, Provenance, Request,
+import { ChatFindParams, ChatSearchParams, DetailKind, ErrorCode, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, ObservedSettings, Provenance, Request,
   RequestedSettings } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { SnippetCase } from "../../fixtures/snippet-case.fixture.js";
@@ -43,19 +44,30 @@ export class ChatSearchTests {
   }
 
   @TestMethod
-  public async answersAnOversizedPatternWithNoResultsAndStillFindsTheNextQuery(): Promise<void> {
+  public async refusesAPatternOverTheLimitInEverySearchAndStillFindsTheNextQuery(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(undefined, "Tools");
     await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["Tools"], "2026-01-01"));
-    const pasted = " AI".repeat(6_000);
-    for (const query of [pasted, "界".repeat(17_000), "x".repeat(50_001), " Tools "]) {
-      const expected = query === " Tools " ? 1 : 0;
-      const titles = await host.chats.findChatsAsync(new ChatFindParams(query, 10));
-      const messages = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 10));
+    for (const query of [" AI".repeat(6_000), "x".repeat(12_500), "界".repeat(16_667), "x".repeat(50_001)])
+      for (const search of ChatSearchTests.searches(host, query)) {
+        const refused = await Assert.throwsAsync(search, ServiceException);
+        Assert.areEqual(`${ErrorCode.TooLarge} ${Resources.searchTooLong}`, `${refused.info.name} ${refused.message}`);
+      }
 
-      Assert.areEqual(expected, (await host.chats.searchAsync(new ChatSearchParams(query, 10))).hits.length);
-      Assert.areEqual(expected, titles.total);
-      Assert.areEqual(expected, messages.total);
+    for (const search of ChatSearchTests.searches(host, " Tools "))
+      Assert.areEqual(1, await search());
+  }
+
+  @TestMethod
+  public async findsATextWhosePatternIsExactlyTheLimit(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    for (const query of [`${"x".repeat(12_499)}11`, "界".repeat(16_666)]) {
+      const chat = await host.createChatAsync(undefined, query);
+      await host.messages.insertAsync(ChatSearchTests.ended(`seed-${chat.id}`, chat.id, 0, [query], "2026-01-01"));
+
+      Assert.areEqual(Resources.maximumSearchPatternBytes, Buffer.byteLength(Resources.formatGlobPattern(query)));
+      for (const search of ChatSearchTests.searches(host, query))
+        Assert.areEqual(1, await search());
     }
   }
 
@@ -270,6 +282,14 @@ export class ChatSearchTests {
     const all = (await host.chats.searchAsync(new ChatSearchParams("tunnel", 2))).hits;
 
     Assert.areEqual([ids[2], ids[1], ids[2]].join(), [...one, ...all].map(t => t.chatId).join());
+  }
+
+  private static searches(host: CoreHost, query: string): readonly (() => Promise<number>)[] {
+    return [
+      async () => (await host.chats.searchAsync(new ChatSearchParams(query, 10))).hits.length,
+      async () => (await host.chats.findChatsAsync(new ChatFindParams(query, 10))).total,
+      async () => (await host.chats.searchMessagesAsync(new ChatSearchParams(query, 10))).total
+    ];
   }
 
   private static async findAsync(host: CoreHost, query: string): Promise<readonly string[]> {

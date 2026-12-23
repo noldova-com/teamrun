@@ -98,6 +98,7 @@ import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyChange } from "../../models/reply-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
 import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -175,7 +176,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
   private unconfirmedNote: string = String.empty;
   private unconfirmed: string | null = null;
-  private allOut: string | null = null;
+  private allOut: TimedText | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
@@ -268,7 +269,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.failedTurn?.action === ReplyAction.SignIn;
   }
 
-  public async noteAllOutAsync(entries: string): Promise<void> {
+  public async noteAllOutAsync(entries: TimedText): Promise<void> {
     this.allOut = entries;
     await this.restateFailureAsync();
   }
@@ -1408,7 +1409,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (!Object.isNull(result.limit) && !Object.isNull(this.pool))
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
-      await this.failAsync(this.failureText(result), kind, this.failurePayload(result));
+      const failure = this.failureText(result);
+      await this.failAsync(failure.text, kind, this.failurePayload(result, failure));
       return;
     }
     const interrupted = this.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Interrupted;
@@ -1456,21 +1458,28 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.failedAgain && Object.isUndefined(this.usedUp());
   }
 
-  private failureText(result: TurnResult): string {
+  private failureText(result: TurnResult): TimedText {
     const account = this.account;
     if (this.offersNewSession())
-      return Resources.formatTurnFailedAgain(String(result.error));
+      return new TimedText(Resources.formatTurnFailedAgain(String(result.error)));
     if (result.action === ReplyAction.RaiseStepLimit || result.action === ReplyAction.SignIn)
-      return String(result.error);
+      return new TimedText(String(result.error));
     if (Object.isNull(result.limit) || Object.isNull(account))
-      return Resources.formatTurnFailed(String(result.error));
+      return new TimedText(Resources.formatTurnFailed(String(result.error)));
     const held = this.usedUp()?.usedUpUntil ?? null;
     const resetsAt = Object.isNull(this.pool) ? result.limit.resetsAt ?? held : held;
-    const reset = Object.isNull(resetsAt) ? null : Resources.formatUsageLimitResets(Resources.formatSustainResetTime(resetsAt, new Date()));
-    return Resources.formatUsageLimitStoppedSaying(Resources.formatUsageLimitStopped(account, this.allOut ?? reset), String(result.error));
+    const after = this.allOut ?? (Object.isNull(resetsAt) ? null : ReplyRun.resetOf(resetsAt));
+    const line = Resources.formatUsageLimitStopped(account, after?.text ?? null);
+    const stopped = Object.isNull(after) ? new TimedText(line) : after.within(line);
+    return stopped.followedBy(Resources.formatUsageLimitStoppedSaying(line, String(result.error)));
   }
 
-  private failurePayload(result: TurnResult): JsonObject | null {
+  private static resetOf(resetsAt: string): TimedText {
+    const time = Resources.formatSustainResetTime(resetsAt, new Date());
+    return TimedText.endingWith(Resources.formatUsageLimitResets(time), time, resetsAt);
+  }
+
+  private failurePayload(result: TurnResult, failure: TimedText): JsonObject | null {
     const usage = this.usedUp();
     const stopped = !Object.isNull(result.limit) && !Object.isNull(this.account);
     const fresh = this.offersNewSession();
@@ -1479,7 +1488,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       ...(Object.isNull(action) ? {} : { [ProtocolResources.actionField]: action }),
       ...(fresh ? { [ProtocolResources.nativeSessionIdField]: this.provenance.nativeSessionId } : {}),
       ...(Object.isUndefined(usage) ? {} : { [ProtocolResources.usedUpField]: true, [ProtocolResources.usedUpUntilField]: usage.usedUpUntil }),
-      ...(stopped ? { [Resources.sustainStoppedField]: true } : {})
+      ...(stopped ? { [Resources.sustainStoppedField]: true } : {}),
+      ...(failure.times.length === 0 ? {} : { [ProtocolResources.timesField]: failure.times.map(t => t.toJson()) })
     };
     return Object.keys(payload).length === 0 ? null : payload;
   }
@@ -1493,10 +1503,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const error = this.message.details.findLast(t => t.kind === DetailKind.Error);
     if (Object.isNull(this.failedTurn) || Object.isUndefined(error))
       return;
-    const [text, payload] = [this.failureText(this.failedTurn), this.failurePayload(this.failedTurn)];
-    if (text === error.text && JSON.stringify(payload) === JSON.stringify(error.payload))
+    const failure = this.failureText(this.failedTurn);
+    const payload = this.failurePayload(this.failedTurn, failure);
+    if (failure.text === error.text && JSON.stringify(payload) === JSON.stringify(error.payload))
       return;
-    await this.replaceDetailAsync(error, new TurnDetail(error.kind, text, payload, null));
+    await this.replaceDetailAsync(error, new TurnDetail(error.kind, failure.text, payload, null));
   }
 
   private async notePlanFromAnswerAsync(): Promise<void> {

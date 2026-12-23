@@ -59,6 +59,7 @@ export { GrantedAttachmentMethod } from "../services/granted-attachment-method.j
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
 export { IdleCompactionSetting } from "../services/idle-compaction-setting.js";
 export { ReplyStepLimitSetting } from "../services/reply-step-limit-setting.js";
+export { WrittenTimes } from "../services/written-times.js";
 export { ClaudeMemorySetting } from "../services/claude-memory-setting.js";
 export { TitleModelSetting } from "../services/title-model-setting.js";
 export { ToolUpdateChecks } from "../services/tool-update-checks.js";

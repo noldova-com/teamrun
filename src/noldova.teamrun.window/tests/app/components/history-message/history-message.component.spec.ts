@@ -97,6 +97,7 @@ import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
+import { Clock } from "../../../fixtures/clock.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
 import { CutReplyCase } from "../../../fixtures/cut-reply-case.fixture";
@@ -170,6 +171,7 @@ import { FormatterService } from "../../../../src/app/services/formatter.service
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
 import { MotionPreferenceService } from "../../../../src/app/services/motion-preference.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { ChatPages } from "../../../../src/app/services/pages/chat-pages";
@@ -335,6 +337,7 @@ describe("HistoryMessageComponent", () => {
     ChatPages.release(context);
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
+    TimeFormatService.release(context);
     AppearanceFixture.reset();
   });
 
@@ -2735,6 +2738,41 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-plan-card")).toBeNull();
     expect(element().textContent).toContain("Done.");
   });
+
+  it("writes the times of a limit's notes in the person's format, follows a change of it, and keeps the words of a note stored without them", async () => {
+    TimeFormatService.register(context);
+    const day = new Date(SampleData.timestamp);
+    const stopped = "Stopped: Claude · Work reached its usage limit. Every Sustain entry is out: Work resets at 18:05, Spare on Oct 12 at 09:00.";
+    const times = [{ start: stopped.indexOf("at 18:05"), text: "at 18:05", at: new Date(new Date(day).setHours(18, 5, 0, 0)).toISOString() },
+      { start: stopped.indexOf("on Oct 12"), text: "on Oct 12 at 09:00", at: new Date(day.getFullYear(), 9, 12, 9, 0).toISOString() }];
+    const old = "Stopped: Claude · Work reached its usage limit. It resets at 18:00.";
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Error, stopped, { stopped: true, times }), detail(1, DetailKind.Error, old, { stopped: true }),
+      detail(2, DetailKind.Error, "Back at 18:05.", { times: [{ start: 5, text: "at 18:05", at: times[0]?.at ?? null }] })]));
+    const shown = (): (string | undefined)[] => [...element().querySelectorAll(".reply-stopped, .reply-error-text")].map(t => t.textContent?.trim());
+    const line = (words: string): string => `Stopped: Claude · Work reached its usage limit. Every Sustain entry is out: ${words}`;
+
+    await Wait.until(() => expect(shown()).toEqual([line("Work resets at 6:05 PM, Spare on Oct 12, 9:00 AM."), old, "Back at 6:05 PM."]));
+    context.changeSetting("desktop.timeFormat", "HH:mm");
+    context.changeSetting("desktop.dateTimeFormat", "d MMM yyyy, HH:mm");
+
+    await Wait.until(() => expect(shown()).toEqual([line("Work resets at 18:05, Spare on 12 Oct, 09:00."), old, "Back at 18:05."]));
+  });
+
+  for (const clock of Clock.all)
+    it(`copies a limit's note with its time as the chat shows it, with ${clock.name}`, async () => {
+      TimeFormatService.register(context);
+      clock.choose(context);
+      const limit = "Stopped: Claude · Work reached its usage limit. It resets at 18:05.";
+      const at = new Date(new Date(SampleData.timestamp).setHours(18, 5, 0, 0)).toISOString();
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Read the client."),
+        detail(1, DetailKind.Error, limit, { stopped: true, times: [{ start: limit.indexOf("at 18:05"), text: "at 18:05", at }] })]));
+      await fixture.whenStable();
+      const writer = clipboard();
+
+      await click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-copy")));
+
+      await Wait.until(() => expect(writer.texts).toEqual([`Read the client.\n\nStopped: Claude · Work reached its usage limit. It resets at ${clock.pick("18:05", "6:05 PM")}.`]));
+    });
 
   it("shows a failed reply's error in its place in the error colour with no Failed chip above it and no retry it cannot offer, says Failed only with no error, and marks stopped replies", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Partial."), detail(1, DetailKind.Error, "The provider refused.")]));

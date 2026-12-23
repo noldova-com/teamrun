@@ -756,8 +756,6 @@ export class ChatsService implements IChatsService {
 
   public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
     const holding = ChatsService.searchPattern(params.query);
-    if (Object.isNull(holding))
-      return new ChatSearchResult([]);
     return this.table.readInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
       const word = params.query.trim();
@@ -795,8 +793,6 @@ export class ChatsService implements IChatsService {
 
   public async findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult> {
     const pattern = ChatsService.searchPattern(params.query);
-    if (Object.isNull(pattern))
-      return new ChatFindResult([], 0);
     const chats: Chat[] = [];
     let before = Number.MAX_SAFE_INTEGER;
     let total = 0;
@@ -840,8 +836,6 @@ export class ChatsService implements IChatsService {
   public async searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult> {
     const query = params.query;
     const pattern = ChatsService.searchPattern(query);
-    if (Object.isNull(pattern))
-      return new MessageSearchResult([], 0, false);
     const short = [...query].length < Resources.trigramLength;
     const edges = query.startsWith(Resources.space) || query.endsWith(Resources.space);
     const word = edges ? query.trim() : query;
@@ -889,11 +883,11 @@ export class ChatsService implements IChatsService {
     }
   }
 
-  private static searchPattern(query: string): string | null {
-    if (query.length > Resources.maximumSearchPatternBytes)
-      return null;
-    const pattern = Resources.formatGlobPattern(query);
-    return Buffer.byteLength(pattern, Resources.utf8Encoding) > Resources.maximumSearchPatternBytes ? null : pattern;
+  private static searchPattern(query: string): string {
+    const pattern = query.length > Resources.maximumSearchPatternBytes ? null : Resources.formatGlobPattern(query);
+    if (Object.isNull(pattern) || Buffer.byteLength(pattern, Resources.utf8Encoding) > Resources.maximumSearchPatternBytes)
+      throw new ServiceException(ErrorCode.TooLarge, Resources.searchTooLong, []);
+    return pattern;
   }
 
   private searchHits(records: readonly DataRecord[], query: string): MessageSearchHit[] {
