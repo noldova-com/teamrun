@@ -674,8 +674,8 @@ export class TeamRunApp {
     this.isRecordingPageViews = true;
   }
 
-  public run(args: readonly string[]): string {
-    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT);
+  public run(args: readonly string[], environment: NodeJS.ProcessEnv = process.env): string {
+    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT, environment);
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
@@ -801,8 +801,8 @@ export class TeamRunApp {
     }
   }
 
-  private runFor(args: readonly string[], limit: number): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, limit);
+  private runFor(args: readonly string[], limit: number, environment: NodeJS.ProcessEnv = process.env): string {
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment(environment) }, limit);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
   }
 
@@ -946,8 +946,8 @@ export class TeamRunApp {
     this.left = running.map(t => `${t.pid} ${t.name}`);
   }
 
-  private static cliEnvironment(): NodeJS.ProcessEnv {
-    return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+  private static cliEnvironment(environment: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+    return { ...environment, ELECTRON_RUN_AS_NODE: "1" };
   }
 
   private static async endRefusedNavigationAsync(application: ElectronApplication, address: string): Promise<void> {
