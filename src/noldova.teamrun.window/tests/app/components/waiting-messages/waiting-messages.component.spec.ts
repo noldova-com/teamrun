@@ -318,24 +318,47 @@ describe("WaitingMessagesComponent", () => {
           state.top >= clip.top - 0.5, state.bottom <= clip.bottom + 0.5]).toEqual([true, true, true, true]);
       });
 
-    it("starts a failure in Waiting's place at the row's left at 26rem, with the menu at the right, across the free width, and the last row's clear of the middle", async () => {
+    it("shows the menu of a message that couldn't be sent without the pointer or focus, and hides the menu of one that only waits", async () => {
       await list.renderAsync();
-      list.root.style.width = `${AppearanceFixture.toPixels(26)}px`;
-      const failure = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
-      await list.listAsync("c1", Waiting.waiting("w1", "look again", MessageDelivery.Steer, [], failure),
-        Waiting.waiting("w2", "then the docs", MessageDelivery.Queue, [], failure));
-      const box = Waiting.contentOf(list.section);
-      const [first, last] = list.states.map(t => Waiting.box(t));
-      const menus = list.rows.map(t => Waiting.box(t.querySelector(".nol-teamrun-waiting-menu")));
+      await list.listAsync("c1", Waiting.waiting("w1", "look again", MessageDelivery.Queue, [], "Not sent."), Waiting.waiting("w2", "then the docs"),
+        Waiting.waiting("w3", "and the map", MessageDelivery.Steer, [file], "Not sent."));
 
-      expect(list.states.map(t => [t.classList.contains("failed"), getComputedStyle(t).textAlign])).toEqual([[true, "start"], [true, "start"]]);
-      for (const [index, note] of [first, last].entries()) {
-        AppearanceFixture.expectPixels(Waiting.present(note).left, box.left);
-        AppearanceFixture.expectPixels(Waiting.present(menus[index]).right, box.right);
-        expect(Waiting.present(note).right).toBeLessThanOrEqual(Waiting.present(menus[index]).left - Waiting.space(1) + 0.5);
-      }
-      expect(Waiting.present(first).right).toBeGreaterThan(box.left + box.width / 2);
-      expect(Waiting.present(last).right).toBeLessThanOrEqual(box.left + box.width / 2 - AppearanceFixture.measureLook("button-height") / 2 + 0.5);
+      expect(list.rows.map(t => getComputedStyle(Waiting.present(t.querySelector(".nol-teamrun-waiting-menu"))).opacity)).toEqual(["1", "0", "1"]);
+    });
+
+    it.each([26, 70])("ends a failed row at %s rem with its menu at the right on the reason's first line, the reason before it, and the files left",
+      async width => {
+        await list.renderAsync();
+        list.root.style.width = `${AppearanceFixture.toPixels(width)}px`;
+        const failure = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it. ".repeat(2);
+        await list.listAsync("c1", Waiting.waiting("w1", "look again", MessageDelivery.Steer, [file], failure), Waiting.waiting("w2", "then the docs"),
+          Waiting.waiting("w3", "and the map", MessageDelivery.Queue, [file], failure));
+        const box = Waiting.contentOf(list.section);
+        for (const index of [0, 2]) {
+          const row = Waiting.present(list.rows[index]);
+          const note = Waiting.present(list.states[index]);
+          const files = Waiting.present(row.querySelector(".nol-teamrun-waiting-files"));
+          const menu = Waiting.box(row.querySelector(".nol-teamrun-waiting-menu"));
+          const words = document.createRange();
+          words.selectNodeContents(note);
+          const line = Waiting.present(words.getClientRects()[0]);
+
+          expect([TextCover.lineCountOf(note) > 1, getComputedStyle(note).textAlign, TextCover.lineCountOf(files)]).toEqual([true, "end", 1]);
+          AppearanceFixture.expectPixels(menu.right, box.right);
+          AppearanceFixture.expectPixels(Waiting.box(note).right, menu.left - Waiting.space(1));
+          expect(Math.abs(Waiting.middle(line) - Waiting.middle(menu))).toBeLessThan(1);
+          AppearanceFixture.expectPixels(Waiting.box(files).left, box.left);
+        }
+        const isClear = Waiting.box(list.states[2]).left >= box.left + box.width / 2 + AppearanceFixture.measureLook("button-height") / 2;
+        expect(isClear).toBe(width === 70);
+      });
+
+    it.each([26, Resources.columnWidth])("keeps a short failure of the last row on one line at %s rem", async width => {
+      await list.renderAsync();
+      list.root.style.width = `${AppearanceFixture.toPixels(width)}px`;
+      await list.listAsync("c1", Waiting.waiting("w1", "look again", MessageDelivery.Queue, [], "The message was stopped before it was sent."));
+
+      expect(TextCover.lineCountOf(Waiting.present(list.states[0]))).toBe(1);
     });
   });
 });
