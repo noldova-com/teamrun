@@ -1320,9 +1320,7 @@ export class ChatStoreService {
       return TeammateStopReason.ProviderTurnedOff;
     if (this.isRetiredKind(provider.kind))
       return TeammateStopReason.KindMissing;
-    if (provider.authStatus === AuthStatus.LoggedOut)
-      return TeammateStopReason.SignedOut;
-    return this.hasKind(provider.kind) ? null : TeammateStopReason.KindMissing;
+    return provider.authStatus === AuthStatus.LoggedOut ? TeammateStopReason.SignedOut : null;
   }
 
   public providerOf(teammate: Teammate): Provider {

@@ -296,6 +296,25 @@ describe("TeammateStatusStoreService", () => {
     expect([stop("alice"), stop("bob")]).toEqual([[TeammateStatus.Idle, null], [TeammateStatus.Idle, null]]);
   });
 
+  it("doesn't call a provider's kind missing until TeamRun's kinds have loaded", async () => {
+    await create(() => {
+      context.disconnect(MethodName.ProviderKindList, "offline");
+      void ChatStoreService.of(context).resync();
+    });
+    const chats = ChatStoreService.of(context);
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "retired").toJson());
+    const unknown = [chats.kindsLoaded(), store.stopReasonOf("alice")()];
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut, "retired").toJson());
+    const signedOut = store.stopReasonOf("alice")();
+
+    context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()]);
+    await chats.reload();
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut, "retired").toJson());
+    await Wait.until(() => expect(store.stopReasonOf("alice")()).toBe(TeammateStopReason.KindMissing));
+
+    expect([unknown, signedOut]).toEqual([[false, null], TeammateStopReason.SignedOut]);
+  });
+
   it("says no stop reason while a stopped teammate's reply still runs", async () => {
     await create();
 
