@@ -52,10 +52,19 @@ export class StoredValues {
   }
 
   public static hashesOf(json: string): readonly string[] {
-    const hashes = new Set<string>();
-    if (StoredValues.isStored(json))
-      StoredValues.collectHashes(StoredValues.detailsOf(StoredValues.messageOf(json)), hashes);
-    return [...hashes];
+    return [...StoredValues.kindsOf(json).keys()];
+  }
+
+  public static kindsOf(json: string): ReadonlyMap<string, string> {
+    const kinds = new Map<string, string>();
+    for (const detail of StoredValues.isStored(json) ? StoredValues.detailsOf(StoredValues.messageOf(json)) : [])
+      for (const entry of StoredValues.listOf(StoredValues.fieldOf(detail, Resources.storedValuesField))) {
+        const content = StoredValues.fieldOf(entry, Resources.contentField);
+        const [field] = StoredValues.listOf(StoredValues.fieldOf(entry, Resources.pathField));
+        if (Object.isString(content))
+          kinds.set(content, Resources.formatStoredValueKind(String(StoredValues.fieldOf(detail, ProtocolResources.kindField)), String(field)));
+      }
+    return kinds;
   }
 
   public static restored(hash: string, packed: string): PreparedContent | null {
@@ -377,7 +386,7 @@ export class StoredValues {
 
   private static collectHashes(details: readonly JsonValue[], hashes: Set<string>): void {
     for (const stored of details.map(t => StoredValues.fieldOf(t, Resources.storedValuesField)))
-      for (const content of (Array.isArray(stored) ? stored : []).map(t => StoredValues.fieldOf(t, Resources.contentField)))
+      for (const content of StoredValues.listOf(stored).map(t => StoredValues.fieldOf(t, Resources.contentField)))
         if (Object.isString(content))
           hashes.add(content);
   }
@@ -395,8 +404,11 @@ export class StoredValues {
   }
 
   private static detailsOf(value: JsonValue | undefined): readonly JsonValue[] {
-    const details = StoredValues.fieldOf(value, ProtocolResources.detailsField);
-    return Array.isArray(details) ? details : [];
+    return StoredValues.listOf(StoredValues.fieldOf(value, ProtocolResources.detailsField));
+  }
+
+  private static listOf(value: JsonValue | undefined): readonly JsonValue[] {
+    return Array.isArray(value) ? value : [];
   }
 
   private static isObject(value: JsonValue | undefined): value is JsonObject {

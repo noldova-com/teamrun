@@ -2789,14 +2789,25 @@ export class Resources {
       + `const count = database.prepare(${JSON.stringify(Resources.countMessageContent)}); `
       + "const values = []; "
       + `for (const { id, json } of database.prepare(${JSON.stringify(Resources.selectMessageJson)}).iterate()) `
-      + "for (const hash of StoredValues.hashesOf(json)) "
-      + `if (count.get(hash).count === 0) values.push({ ${Resources.messageIdColumn}: id, ${Resources.hashColumn}: hash }); `
+      + "for (const [hash, kind] of StoredValues.kindsOf(json)) "
+      + `if (count.get(hash).count === 0) `
+      + `values.push({ ${Resources.messageIdColumn}: id, ${Resources.hashColumn}: hash, ${ProtocolResources.kindField}: kind }); `
       + "database.close(); "
       + `if (values.length > 0) process.stdout.write(JSON.stringify({ ${Resources.valuesField}: values })); });`;
   }
 
-  public static formatMissingValues(backCount: number, lostCount: number): string {
-    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.`;
+  public static formatStoredValueKind(kind: string, field: string): string {
+    return `${kind} ${field}`;
+  }
+
+  public static formatLostValueKind(kind: string, isAbsent: boolean): string {
+    return `${kind} ${isAbsent ? "missing" : "damaged"} in the older backup`;
+  }
+
+  public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    const lostCount = [...lost.values()].reduce((sum, t) => sum + t.length, 0);
+    const kinds = [...lost].map(([kind, messageIds]) => ` ${kind}: ${messageIds.length}, first in message ${String(messageIds[0])}.`).join(String.empty);
+    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
   }
 
   public static formatMessageNotShortened(reason: string): string {

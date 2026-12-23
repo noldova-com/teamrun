@@ -123,7 +123,20 @@ export class MissingValuesRepairTests {
     Assert.areEqual(expected, isWhole);
     Assert.areEqual(other, [...(await readContentsAsync(host)).keys()].join());
     Assert.areEqual(1, (await host.messages.findAsync(reply.id))?.details.filter(t => t.text === Resources.storedStepIncomplete).length);
-    Assert.isTrue(host.log.lines.includes("The daily backup found 2 saved values missing: 1 brought back from an older backup, 1 not repairable."));
+    Assert.isTrue(host.log.lines.includes("The daily backup found 2 saved values missing: 1 brought back from an older backup, 1 not repairable."
+      + ` Command text ${expected ? "missing" : "damaged"} in the older backup: 1, first in message ${reply.id}.`));
+  }
+
+  @TestMethod
+  public async saysEachKindItCouldNotBringBackAndCountsASharedValueOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await addAsync(host, 2);
+    await runAsync(host, MissingValuesRepairTests.loseAll);
+
+    await host.context.bringBackValuesAsync(findMissing(host), { read: () => null }, MissingValuesRepairTests.signal);
+
+    Assert.isTrue(host.log.lines.includes("The daily backup found 3 saved values missing: 0 brought back from an older backup, 3 not repairable."
+      + " Command text missing in the older backup: 2, first in message reply-1. Command payload missing in the older backup: 1, first in message reply-1."));
   }
 
   @TestMethod

@@ -302,6 +302,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The script lists each value a message names and `messageContents` lacks, and `DailyBackupRepair` reads those from the older backup and writes them into the running database.
   Each value is written in a transaction of its own, which reads the message and the value again first, so a crash leaves it whole or missing, a value written meanwhile stays, and a deleted message stays deleted.
   Only bytes that unpack to the text of the value's SHA-256 are written, so a damaged value in the backup isn't used; the log says how many values were missing, brought back and not repairable.
+  For those not repairable it gives the kind, which is the step's kind and field, whether the older backup lacked or held it damaged, how many, and the id of the first message, never the content.
+  The repair finds only values whose row is gone: not one whose row is there but damaged, nor those of a message whose own JSON can't be read.
+  When the older backup lacks the value too, that backup isn't kept longer, since a later try would find nothing more in it.
   While the older backup holds a missing value only damaged, or the repair fails, Desktop keeps that backup and tries again after the next one, up to seven times.
   `DailyBackupRead` answers how it stands, `DailyBackupChanged` follows each try, and the window part's `DailyBackupNote` writes the line under the setting with `setSettingNote`.
 - After a restore, the part settles the database before anything of it can start: `ChatEngine.settleRestoredAsync` ends open replies, holds waiting messages and settles wakes and passed reminders in one transaction, whose last step is the database's `settleRestored`, so a stop midway leaves the mark and the next start does all of it again.

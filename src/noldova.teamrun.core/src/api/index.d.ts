@@ -9049,10 +9049,26 @@ export declare class Resources {
   /**
    * Says how a repair from an older backup went, without any content.
    * @param backCount How many values it brought back.
-   * @param lostCount How many are still missing.
+   * @param lost The ids of the messages of those still missing, by their kind.
    * @returns The line.
    */
-  public static formatMissingValues(backCount: number, lostCount: number): string;
+  public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
+
+  /**
+   * Names the kind of a stored value, without its content.
+   * @param kind The kind of its step.
+   * @param field The step's field that holds it.
+   * @returns The name.
+   */
+  public static formatStoredValueKind(kind: string, field: string): string;
+
+  /**
+   * Says of a kind of stored value why the older backup couldn't give it.
+   * @param kind The name of the kind.
+   * @param isAbsent Whether the backup lacks the value; otherwise it holds it damaged.
+   * @returns The words.
+   */
+  public static formatLostValueKind(kind: string, isAbsent: boolean): string;
   /**
    * Composes the log line for one message whose short form couldn't be made.
    * @param reason What went wrong.
@@ -11456,6 +11472,9 @@ export declare class StoredValues {
 
   /** Lists the hashes of the stored values a message's JSON names, each once. */
   public static hashesOf(json: string): readonly string[];
+
+  /** Gives the kind of each stored value a message's JSON names, its step's kind and the step's field, by the value's hash. */
+  public static kindsOf(json: string): ReadonlyMap<string, string>;
 
   /**
    * Reads whether stored bytes are the value of a hash.
