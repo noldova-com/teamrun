@@ -120,7 +120,11 @@ export class WaitingSendsTests {
     await answerAsync("**Both**,\n\n- yes");
     await answerAsync("Progress.");
     await steerAsync("Three", "First,One,Two,Three");
+    host.adapter.lastListener?.onThinking();
+    const thoughtBefore = host.listener.count(EventName.ReplyThinking);
     await answerAsync("Third.");
+    host.adapter.lastListener?.onThinking();
+    const thoughtAfter = host.listener.count(EventName.ReplyThinking);
     release();
     await host.engine.waitForIdle();
     await answerAsync("Too late.");
@@ -128,6 +132,7 @@ export class WaitingSendsTests {
     const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict, undefined, ErrorCode.Conflict, undefined, ErrorCode.Unauthorized]),
       JSON.stringify(refusals));
+    Assert.areEqual("1,2", [thoughtBefore, thoughtAfter].join(","));
     Assert.areEqual(JSON.stringify([["Text", "**Both**,\n\n- yes"], ["Text", "Third."]]), JSON.stringify(reply?.details
       .filter(t => JSON.stringify(t.payload) === JSON.stringify({ [ProtocolResources.answersPersonField]: true })).map(t => [t.kind, t.text])));
   }
