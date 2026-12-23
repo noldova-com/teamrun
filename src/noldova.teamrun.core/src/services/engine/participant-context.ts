@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, InstructionKey, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
   MessagePageParams, MessageStatus, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
@@ -351,9 +352,10 @@ export class ParticipantContext {
     return Object.isString(prompt) ? prompt : null;
   }
 
-  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence): Promise<boolean> {
-    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply);
-    return (await messages.listAsync(new MessageListParams(reply.chatId, opener.sequence, [DetailKind.Note])))
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence,
+    transaction?: SqlTransaction): Promise<boolean> {
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply, transaction);
+    return (await messages.listAsync(new MessageListParams(reply.chatId, opener.sequence, [DetailKind.Note]), transaction))
       .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
   }
 
@@ -362,10 +364,10 @@ export class ParticipantContext {
     return opener.id !== reply.id && await ParticipantContext.isResetSinceAsync(messages, opener);
   }
 
-  private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message): Promise<Message> {
+  private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message, transaction?: SqlTransaction): Promise<Message> {
     const isWake = reply.details.some(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
-    const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo) : null;
-    return Object.isNull(source) ? reply : ParticipantContext.sessionOpenerOfAsync(messages, source);
+    const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo, transaction) : null;
+    return Object.isNull(source) ? reply : ParticipantContext.sessionOpenerOfAsync(messages, source, transaction);
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {

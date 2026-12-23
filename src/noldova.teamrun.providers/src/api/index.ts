@@ -187,6 +187,7 @@ export { ClaudePolicyReader } from "../services/claude/claude-policy.reader.js";
 export { ClaudeInput } from "../services/claude/claude-input.js";
 export { ClaudePlan } from "../services/claude/claude-plan.js";
 export { ClaudePrompt } from "../services/claude/claude-prompt.js";
+export { ClaudeReminders } from "../services/claude/claude-reminders.js";
 export { ClaudeCompactionReader } from "../services/claude/claude-compaction.reader.js";
 export { ClaudeMemoryFolder } from "../services/claude/claude-memory-folder.js";
 export { ClaudeMemoryMerge } from "../services/claude/claude-memory-merge.js";

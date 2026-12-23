@@ -1124,6 +1124,7 @@ export class Resources {
   public static readonly wakeTasksLabel: string = "The background work that ended";
   public static readonly wakeCommandOutputLabel: string = "The command's last lines";
   public static readonly wakeSubAgentResultLabel: string = "The sub-agent's summary";
+  public static readonly wakeReminderLabel: string = "The reminder";
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";
   public static readonly thinkingLabel: string = "Thinking…";
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
@@ -3180,6 +3181,8 @@ export class Resources {
   }
 
   public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null): string {
+    if (kind === ProtocolResources.wakeReminderTask)
+      return `Reminder for ${name ?? "an earlier time"}${Object.isNull(ending) ? String.empty : `${Resources.workSeparator}Not started: ${ending}`}`;
     const command = kind === ProtocolResources.wakeCommandTask;
     const work = Object.isNull(name) ? `${command ? "A background command" : "A sub-agent"} of this chat` : `${command ? "Background command" : "Sub-agent"} "${name}"`;
     const words = Object.isNull(ending) && !command ? Resources.workDidNotComeBack : Resources.formatWorkEnding(ending);
@@ -4974,6 +4977,10 @@ export class Resources {
 
   public static formatWorkCommands(count: number): string {
     return `${count} ${count === 1 ? "command" : "commands"}`;
+  }
+
+  public static formatWorkReminders(count: number): string {
+    return `${count} ${count === 1 ? "reminder" : "reminders"}`;
   }
 
   public static formatWorkSubAgents(count: number): string {
