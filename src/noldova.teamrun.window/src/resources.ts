@@ -46,6 +46,7 @@ export class Resources {
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
+  public static readonly nameTextClass: string = "name-text";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";

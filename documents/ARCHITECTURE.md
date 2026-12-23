@@ -443,6 +443,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   One with a link always opens, since the row shows only its words: `RowBody` decides that for the live line, a single row, a list and a line.
   A note TeamRun wrote wraps instead.
   While a step has a row of its own, the live line only names it, so a step's input and output are on screen at most once.
+  In the name row, the running dot has 0.25rem on each side at the default text size, scaled with the text.
+  Each middle dot takes the same total width, so the words stay in place when work ends.
   One green dot marks what runs: with the steps shown, a running step has it in the gap before its row, `GroupActivityService.markStepDot` tells the replies under the same name, and the name row or the line's heading leaves it out; a step with a row of its own has the dot there and not on the live line that names it again; with the steps folded, or while no step runs, the name row has it.
   An amber dot, for a reply that waits for the person, always stays on the name row.
   The dot hangs outside its row's flow, so no words move when it changes its place, and a screen reader hears Running after the live line's title.

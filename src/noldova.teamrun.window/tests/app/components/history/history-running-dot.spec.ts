@@ -48,11 +48,16 @@ describe("HistoryComponent with the dot of running work", () => {
       await Wait.until(() => expect(dots()).toHaveLength(2), MarkdownWait.coldImport);
       const line = read(".work-dot", "nol-teamrun-line-work .work-words");
       const name = read(".name-work .activity-dot", ".name-work .name-text");
+      const mark = one(".name-work .activity-dot");
+      const time = PartReads.one(Required.of(mark.closest(".nol-message-header")), ".nol-message-time");
+      const before = DotGap.ofRem(time, mark.getBoundingClientRect().left);
       await feed.clickAsync(".work-open");
       const row = read(".work-mark .running-dot", ".work-entry:has(.running-dot) .work-text");
       await feed.clickAsync("button.work-row", feed.all("button.work-row").length - 1);
       const step = [DotGap.ofRem(one(".call-mark"), one(".call-row:has(.call-mark)").getBoundingClientRect().left), DotGap.lookOf(one(".call-mark"))];
 
+      expect(before).toBeCloseTo(DotGap.rems * size / 13, 2);
+      expect(name[0]).toBeCloseTo(before, 2);
       expect(line[0]).toBeCloseTo(DotGap.rems * size / 13, 1);
       for (const shown of [name, row, step]) {
         expect(shown[0]).toBeCloseTo(DotGap.rems * size / 13, 1);

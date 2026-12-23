@@ -80,6 +80,15 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       "The release is ready."];
     expect(shown()).toEqual(every);
     expect(named()).toEqual(["Worked for 6s · 2 messages from Ada, Bob · 2 background commands · 1 sub-agent"]);
+    const header = Required.of(feed.all(".name-work")[0]);
+    const time = Required.of(header.closest(".nol-message-header")?.querySelector(".nol-message-time"));
+    const first = Required.of(header.querySelector(".name-text")).getBoundingClientRect().left - time.getBoundingClientRect().right;
+    const separators = header.querySelectorAll(".name-text > span");
+    expect(separators).toHaveLength(3);
+    for (const separator of separators) {
+      expect(separator.textContent).toBe(Resources.workSeparator);
+      expect(separator.getBoundingClientRect().width).toBeCloseTo(first, 1);
+    }
     expect(feed.all("nol-teamrun-work-line .work-open").filter(t => t.getBoundingClientRect().height > 0)).toEqual([]);
 
     await openAsync();
