@@ -10,9 +10,17 @@ import { TextEdges } from "./text-edges.fixture";
 
 export class VisibleText {
   public static edgesOf(element: HTMLElement): TextEdges {
+    return VisibleText.measure(element, t => element.prepend(t));
+  }
+
+  public static lastEdgesOf(element: HTMLElement): TextEdges {
+    return VisibleText.measure(element, t => element.append(t));
+  }
+
+  private static measure(element: HTMLElement, place: (probe: HTMLElement) => void): TextEdges {
     const probe = element.ownerDocument.createElement("span");
     probe.style.cssText = "display: inline-block; width: 0; height: 1cap;";
-    element.prepend(probe);
+    place(probe);
     const { top, bottom } = probe.getBoundingClientRect();
     probe.remove();
 

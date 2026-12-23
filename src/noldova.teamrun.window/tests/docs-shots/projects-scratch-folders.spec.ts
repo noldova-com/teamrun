@@ -11,7 +11,7 @@ import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MethodName, Project, ScratchRules } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, DataFolder, MethodName, Project, ScratchRules } from "@noldova/teamrun.protocol";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -63,9 +63,10 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
     await page.viewport(width, height);
   });
 
-  it("shows the folder menu with the scratch folder's size and place, in light and dark", async () => {
+  it("shows the folder menu with the scratch folder's size, in light and dark", async () => {
     const project = new Project(SampleData.project.id, "trail-site", "/home/ada/work/trail-site", SampleData.timestamp);
-    await prepareAsync(() => context.answer(MethodName.ProjectList, () => [SampleData.listed(project)]));
+    await prepareAsync(() => context.answer(MethodName.ProjectList, () => [SampleData.listed(project)])
+      .answer(MethodName.DataFolderRead, () => new DataFolder("/home/ada/.noldova", "/home/ada/.noldova/teamrun.sqlite", "/home/ada").toJson()));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     const fixture = TestBed.createComponent(ConversationMembersComponent);
     fixture.componentRef.setInput("conversationId", SampleData.conversation.id);
@@ -73,7 +74,7 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
     await store.selectConversation(SampleData.conversation.id);
     await fixture.whenStable();
     PartReads.one(document, ".nol-teamrun-folders").click();
-    await Wait.until(() => expect(PartReads.text(document, ".nol-teamrun-scratch-folder .nol-teamrun-folder-name")).toBe("22.3 GB in 7 items"));
+    await Wait.until(() => expect(PartReads.text(document, ".nol-teamrun-scratch-folder .nol-menu-item-description")).toBe("22.3 GB in 7 items"));
 
     await DocsShot.takeAsync("projects-scratch-menu", PartReads.one(document, "nol-menu.nol-teamrun-folders-menu"));
   });

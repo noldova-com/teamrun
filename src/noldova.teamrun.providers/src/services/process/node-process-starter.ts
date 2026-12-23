@@ -40,6 +40,7 @@ export class NodeProcessStarter implements IProcessStarter {
     });
     child.once(Resources.spawnEvent, () => this.attach(started, child, command.secret, signal));
     child.on(Resources.errorEvent, (error: Error) => started.fail(error));
+    child.once(Resources.exitEvent, () => this.endOnceAnnounced(started, child));
     child.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => this.end(started, code, signal));
 
     return started;
@@ -97,10 +98,18 @@ export class NodeProcessStarter implements IProcessStarter {
   private announce(started: StartedProcess, child: ChildProcess): void {
     const { stdin } = child;
     if (!Object.isNull(stdin))
-      started.attachInput(Number(child.pid), stdin, () => this.terminator.terminate(child));
+      started.attachInput(Number(child.pid), stdin, () => this.terminator.stopAsync(child));
+    this.endOnceAnnounced(started, child);
+  }
+
+  private endOnceAnnounced(started: StartedProcess, child: ChildProcess): void {
+    if (!Object.isUndefined(started.pid) && !(Object.isNull(child.exitCode) && Object.isNull(child.signalCode)))
+      this.end(started, child.exitCode, child.signalCode);
   }
 
   private end(started: StartedProcess, code: number | null, signal: NodeJS.Signals | null): void {
+    if (started.hasExited)
+      return;
     const refusal = this.refusals.get(started);
     if (Object.isUndefined(refusal))
       started.end(code, signal);

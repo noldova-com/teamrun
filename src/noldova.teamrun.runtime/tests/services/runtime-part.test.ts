@@ -7,8 +7,10 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
+import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,14 +20,12 @@ import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import {
   AnswererRegisteredException,
   ClientClosure,
-  DataDirectory,
   type IPermissionAnswerer,
   type IPermissionRequest,
   type IMethodHandler,
   type IToolDescriptor,
   MethodFailureException,
   ModuleDeclaration,
-  OwnershipLock,
   ProcessSettings,
   ProcessSupervisor,
   PermissionDecision,
@@ -34,14 +34,13 @@ import {
   RegistrationException,
   RememberedPermissionStore,
   RequestContext,
-  ShellDatabase,
-  ShellMigrations,
   ToolContent,
   ToolDescriptor,
   ToolFailure,
   ToolFailureCode,
   ToolResult,
   ToolRisk,
+  UpdatePreparingException,
   type WorkItem
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -165,7 +164,7 @@ import {
   WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessTerminator } from "@noldova/teamrun.providers";
+import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessCommand, ProcessOrigin, ProcessTerminator } from "@noldova/teamrun.providers";
 import {
   HostedMigrations,
   type IProviderKindRegistryFactory,
@@ -189,6 +188,7 @@ import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
 import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture.js";
+import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
@@ -353,6 +353,7 @@ export class RuntimePartTests {
     Assert.areEqual(400, registries.readStepLimit?.());
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
+    Assert.areEqual(homedir(), folder.homeFolder);
     Assert.areEqual(part.migrations, HostedMigrations.all);
     Assert.areEqual(0, context.openWork.size);
     Assert.areEqual("false null null", `${outside.enabled} ${outside.token} ${outside.failure}`);
@@ -1613,13 +1614,11 @@ export class RuntimePartTests {
   @TestMethod
   public async listsTheAppsAndScreenTheCenterRemembersForItsChatsAndRevokesOneThroughItAsTheAppsPermissionsModule(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    const store = new RememberedPermissionStore(shell);
+    const store = new RememberedPermissionStore(shell.database);
     context.tools.center.open(store);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
 
@@ -1646,16 +1645,14 @@ export class RuntimePartTests {
   @TestMethod
   public async namesEachAllowedAppThroughComputerUsesAppsServiceWhenItFindsOne(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const apps = new FakeComputerUseApps();
     apps.descriptions.set("com.example.notes", { name: "Notes", icon: Uint8Array.of(0x89, 0x50, 0x4e, 0x47) });
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     context.publishService("computer-use.apps", apps);
-    const store = new RememberedPermissionStore(shell);
+    const store = new RememberedPermissionStore(shell.database);
     context.tools.center.open(store);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
 
@@ -1676,13 +1673,11 @@ export class RuntimePartTests {
   @TestMethod
   public async namesEachAllowedAppByItsIdentityWhenWhatItFindsAsTheAppsServiceHasAnotherShape(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, new Map([...checkpoints.services, ["computer-use.apps", { describe: "Notes" }]]));
-    const store = new RememberedPermissionStore(shell);
+    const store = new RememberedPermissionStore(shell.database);
     context.tools.center.open(store);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
 
@@ -2359,7 +2354,7 @@ export class RuntimePartTests {
     const params = new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
     const list = new MessageListParams(chat.id, null).toJson();
 
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
     const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
     const sessions = context.tools.sessions.length;
     const ended = context.whenRepliesEnd();
@@ -2404,6 +2399,148 @@ export class RuntimePartTests {
 
     Assert.areEqual(`${added.id} ${MessageDelivery.StopAndSend}`, outside.map(t => `${t.id} ${t.delivery}`).join());
     Assert.isFalse(replies.includes("Later"), replies);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async holdsAMessageWhileAnUpdateIsPreparedAndAnswersItOnceAfterTheRestartOnTheSameData(preparedAtStart: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const next = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const restarted = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", preparedAtStart);
+    await part.activateAsync(context);
+    if (!preparedAtStart) {
+      context.updates.answer("isPreparing", true);
+      context.updates.raiseChanged();
+    }
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    await part.deactivateAsync();
+    const before = adapter.turns;
+    const ended = next.whenRepliesEnd();
+    await restarted.activateAsync(next);
+    await ended;
+    const answered = JSON.stringify(await RuntimePartTests.callAsync(next, "teamrun.messageList", list));
+    await restarted.deactivateAsync();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, adapter.turns);
+    Assert.isFalse(answered.includes(`"status":"${MessageStatus.Pending}"`), answered);
+    Assert.isFalse(answered.includes(`"status":"${MessageStatus.Interrupted}"`), answered);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async answersAMessageOnceAfterTheRestartWhoseProgramDesktopRefusedForTheUpdate(isNamed: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const next = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.startProcess = () => Promise.reject(new UpdatePreparingException("noldova.teamrun", "tool"));
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const registries = new RecordingRegistries(registry);
+    const part = new RuntimePart(registries, "1.2.3");
+    const restarted = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const { starter } = registries;
+    Assert.isDefined(starter);
+    adapter.startProgram = async () => {
+      context.updates.answer("isPreparing", true);
+      context.updates.raiseChanged();
+      await once(starter.start(new ProcessCommand("tool", [], isNamed ? new ProcessOrigin(ChangingAdapter.id, providerId) : null), {}, null), "error");
+      throw new Error("The tool didn't start.");
+    };
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    await context.whenLogged("A reply of changing ended because an update was being prepared: Error.");
+    await part.deactivateAsync();
+    const before = adapter.turns;
+    adapter.startProgram = null;
+    const ended = next.whenRepliesEnd();
+    await restarted.activateAsync(next);
+    await ended;
+    const answered = JSON.stringify(await RuntimePartTests.callAsync(next, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
+    await restarted.deactivateAsync();
+
+    Assert.areEqual("1,2", `${before},${adapter.turns}`);
+    Assert.isFalse([MessageStatus.Pending, MessageStatus.Interrupted, MessageStatus.Failed].some(t => answered.includes(`"status":"${t}"`)), answered);
+  }
+
+  @TestMethod
+  public async answersAMessageThatWaitedAsSoonAsTheUpdateIsGivenUp(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "While it updates", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const before = adapter.turns;
+    const ended = context.whenRepliesEnd();
+    context.updates.answer("isPreparing", false);
+    context.updates.raiseChanged();
+    await ended;
+    const listening = context.updates.activeCallsOf("onChanged").length;
+    await part.deactivateAsync();
+
+    Assert.isTrue(held.includes(`"status":"${MessageStatus.Pending}"`), held);
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, adapter.turns);
+    Assert.areEqual(1, listening);
+    Assert.areEqual(0, context.updates.activeCallsOf("onChanged").length);
+  }
+
+  @TestMethod
+  public async logsAnUpdateGivenUpThatItCannotFollowRatherThanLeavingItUnhandled(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    database.run("ALTER TABLE chatWakes RENAME TO chatWakesAway");
+    const resumed = RuntimeResources.formatResumeFailed("Error ERR_SQLITE_ERROR");
+
+    context.updates.answer("isPreparing", false);
+    context.updates.raiseChanged();
+    await context.whenLogged(resumed);
+    database.run("ALTER TABLE chatWakesAway RENAME TO chatWakes");
+    await part.deactivateAsync();
+
+    Assert.areEqual(1, context.lines.filter(t => t === resumed).length, context.lines.join("\n"));
   }
 
   @TestMethod
@@ -2706,12 +2843,10 @@ export class RuntimePartTests {
   @TestMethod
   public async endsACommandsWholeProcessTreeOnItsTaskStopOnItsChatsDeleteAndAtShutdown(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
@@ -2763,12 +2898,10 @@ export class RuntimePartTests {
   @TestMethod
   public async holdsWorkForABackgroundCommandThatOutlivesItsReplyAndStopsItsWholeTreeWhenDesktopStopsThatWork(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
@@ -2817,12 +2950,10 @@ export class RuntimePartTests {
   @TestMethod
   public async listsAChatsBackgroundTasksAfterARestartWithOneThatEndedByItselfAndOneTheQuitStopped(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.startProcess = request => supervisor.startAsync("teamrun", request);
@@ -2921,12 +3052,10 @@ export class RuntimePartTests {
   @TestData("local", 3)
   public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.settings = new DeclaredSettings();
@@ -2989,12 +3118,10 @@ export class RuntimePartTests {
   @TestData("antigravity")
   public async endsTheTreeOfABackgroundCommandTheProviderStartedOnItsTaskStopItsRepliesStopAndAtShutdownWakingNoOneAndNotesTheRestart(kind: string): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.settings = new DeclaredSettings();
@@ -3298,11 +3425,12 @@ export class RuntimePartTests {
     const reply = await chat.sendAsync("Build", { "base.txt": "built\n", "kept.log": "new\n", "_build/out.json": "{}\n", "_build/deep/map.js": "x\n",
       "debug.log": "y\n" });
     const evidence = reply.details.find(t => t.kind === DetailKind.FileChange);
-    Assert.isDefined(evidence, "The reply had no file change.");
+    Assert.isDefined(evidence, `The reply had no file change.\n${chat.describe(reply)}`);
     const changes = JsonReader.fromValue(evidence.payload).readObjectArray("changes");
     const listed = changes.map(t => relative(chat.folder, t.readString("path")).split(sep).join("/")).sort();
 
-    Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","));
+    Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","),
+      `The reply listed ${listed.join(",")}.\n${chat.describe(reply)}`);
     Assert.isTrue(changes.every(t => !Object.isNull(t.readNullableString("diff"))));
     Assert.isFalse(reply.details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
   }
@@ -3560,13 +3688,15 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   public log: ILog | null | undefined = undefined;
   public apiKeys: IProviderApiKeys | null | undefined = undefined;
   public readStepLimit: (() => number | null) | undefined = undefined;
+  public starter: IProcessStarter | undefined = undefined;
 
   public constructor(registry: ProviderKindRegistry) {
     this.registry = registry;
   }
 
-  public create(productVersion: string, dataDirectory: string, _starter: IProcessStarter, log?: ILog | null,
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
     apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry {
+    this.starter = starter;
     this.readStepLimit = readStepLimit;
     this.productVersion = productVersion;
     this.dataDirectory = dataDirectory;
@@ -3746,6 +3876,8 @@ class ChangingAdapter implements IProviderAdapter {
   public calls: readonly [string, JsonObject][] = [];
   public steps: readonly ChangingStep[] = [];
   public holds: boolean = false;
+  public turns: number = 0;
+  public startProgram: (() => Promise<void>) | null = null;
   private readonly context: RecordingPartContext;
 
   public constructor(context: RecordingPartContext) {
@@ -3767,6 +3899,9 @@ class ChangingAdapter implements IProviderAdapter {
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const observed = new ObservedSettings(ChangingAdapter.id, "model", "high", "1.0.0");
+    this.turns++;
+    if (!Object.isNull(this.startProgram))
+      await this.startProgram();
     await listener.onStartedAsync(new TurnStart("session-1", false));
     await listener.onObservedAsync(observed);
     if (this.holds) {
@@ -4109,6 +4244,11 @@ class TeamRunChat implements AsyncDisposable {
     if (Object.isUndefined(reply))
       throw new Error("The chat has no reply.");
     return reply;
+  }
+
+  public describe(reply: Message): string {
+    return ["Details:", ...reply.details.map(t => `${t.kind} ${t.text}`), "TeamRun's log:", ...this.context.lines, "Checkpoints log:",
+      ...this.checkpoints.context.lines].join("\n");
   }
 
   public async rewindAsync(messageId: string | null, restoreFiles: boolean): Promise<ChatRewindResult> {

@@ -17,6 +17,7 @@ import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testin
 import { GitIgnores, type IgnoredPaths, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 
 @TestClass
 export class GitIgnoresTests {
@@ -205,6 +206,30 @@ export class GitIgnoresTests {
       () => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed));
 
     Assert.areEqual(JSON.stringify([0, 0, false, false]), JSON.stringify([missing.paths.size, broken.paths.size, missing.isChecked, broken.isChecked]));
+  }
+
+  @TestMethod
+  public async answersOnceGitHasEndedWhileAProgramGitLeftHoldsItsOutput(): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    using directory = new TemporaryDataDirectory();
+    const programs = join(directory.path, "programs");
+    const holder = join(directory.path, "holder");
+    mkdirSync(programs);
+    writeFileSync(join(programs, "git"), `#!/bin/sh\nsleep 90 &\necho $! > "${holder}"\necho 0123456789\n`, { mode: 0o755 });
+
+    let isBefore: boolean;
+    let isHeld: boolean;
+    try {
+      isBefore = await GitIgnoresTests.withVariableAsync("PATH", [programs, process.env["PATH"]].join(delimiter),
+        () => new GitIgnores().hasHistoryBeforeAsync(directory.path, Date.UTC(2100, 0), new AbortController().signal));
+      isHeld = TestProgram.readIds(holder).some(t => TestProgram.runs(t));
+    }
+    finally {
+      TestProgram.readIds(holder).forEach(t => TestProgram.end(t));
+    }
+
+    Assert.areEqual("true true", `${isBefore} ${isHeld}`);
   }
 
   @TestMethod

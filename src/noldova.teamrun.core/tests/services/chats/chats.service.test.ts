@@ -212,7 +212,7 @@ export class ChatsServiceTests {
       await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, join(site, "a.txt")).toJson()),
       await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(inProject.id, site).toJson()),
       await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams("missing", site).toJson()),
-      await refusal(MethodName.ChatFolderDetach, new ChatIdParams("missing").toJson())
+      await refusal(MethodName.ChatFolderDetach, new ChatFolderAttachParams("missing", site).toJson())
     ];
     await ChatsServiceTests.attachAsync(host, chat.id, site);
     host.adapter.holdUntilAbort = true;
@@ -220,7 +220,7 @@ export class ChatsServiceTests {
     await host.adapter.requested(1);
     try {
       refused.push(await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, join(host.directory.path, "chats")).toJson()),
-        await refusal(MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson()),
+        await refusal(MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, site).toJson()),
         await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(other.id, site).toJson()));
     }
     finally {
@@ -334,7 +334,7 @@ export class ChatsServiceTests {
     await host.engine.waitForIdle();
     mkdirSync(site);
     await ChatsServiceTests.attachAsync(host, other.id, site);
-    await ChatsServiceTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
+    await ChatsServiceTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(chat.id, site).toJson());
 
     Assert.areEqual(`${site} false|${site} true|${site} false`, [listedPresent, listedMissing, listedBack].join("|"));
     Assert.areEqual(`${site} true,${site} false,${site} true,${site} false`, ChatsServiceTests.attachedChanges(host).join(","));
@@ -455,7 +455,7 @@ export class ChatsServiceTests {
     const ofProject = await host.createChatAsync(to);
 
     const turns = [site, from.rootPath, to.rootPath].map(t => activity.enterTurn(t));
-    const detached = await host.chats.detachFolderAsync(new ChatIdParams(detaching.id));
+    const detached = await host.chats.detachFolderAsync(new ChatFolderAttachParams(detaching.id, site));
     const moved = await host.chats.moveAsync(new ChatMoveParams(moving.id, to.id));
     await host.chats.deleteAsync(new ChatIdParams(deleting.id));
     await host.chats.deleteAsync(new ChatIdParams(ofProject.id));
@@ -504,7 +504,7 @@ export class ChatsServiceTests {
 
     const attached = await ChatsServiceTests.afterRewindAsync(host, site,
       () => host.chats.attachFolderAsync(new ChatFolderAttachParams(attaching.id, site), t => host.projects.checkFolderAsync(t, null)));
-    const detached = await ChatsServiceTests.afterRewindAsync(host, site, () => host.chats.detachFolderAsync(new ChatIdParams(attaching.id)));
+    const detached = await ChatsServiceTests.afterRewindAsync(host, site, () => host.chats.detachFolderAsync(new ChatFolderAttachParams(attaching.id, site)));
     const moved = await ChatsServiceTests.afterRewindAsync(host, to.rootPath, () => host.chats.moveAsync(new ChatMoveParams(moving.id, to.id)));
     await ChatsServiceTests.afterRewindAsync(host, site, () => host.chats.deleteAsync(new ChatIdParams(deleting.id), undefined, 0));
     await ChatsServiceTests.afterRewindAsync(host, to.rootPath, () => host.chats.deleteAsync(new ChatIdParams(ofProject.id)));
@@ -532,7 +532,7 @@ export class ChatsServiceTests {
     try {
       for (const lease of late)
         activity.holdForRestore(lease);
-      refused = await Promise.all([attach(), host.chats.detachFolderAsync(new ChatIdParams(attached.id)),
+      refused = await Promise.all([attach(), host.chats.detachFolderAsync(new ChatFolderAttachParams(attached.id, site)),
         host.chats.deleteAsync(new ChatIdParams(attached.id), undefined, 0), host.chats.moveAsync(new ChatMoveParams(moving.id, to.id))]
         .map(t => t.then(() => "done", (error: unknown) => error instanceof ServiceException ? `${error.info.name} ${error.message}` : "other")));
     }
@@ -1784,7 +1784,7 @@ export class ChatsServiceTests {
 
     const attached = await ChatsServiceTests.attachAsync(host, created.id, site);
     const listedAttached = await host.chats.findAsync(created.id);
-    const detached = await host.chats.detachFolderAsync(new ChatIdParams(created.id));
+    const detached = await host.chats.detachFolderAsync(new ChatFolderAttachParams(created.id, site));
     const [listed] = await host.chats.listAsync(new ChatListParams(null));
     const moved = await host.chats.moveAsync(new ChatMoveParams(created.id, project.id));
 

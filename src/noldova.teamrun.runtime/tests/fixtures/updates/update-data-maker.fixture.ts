@@ -46,6 +46,7 @@ export class UpdateDataMaker {
     "teamrun.replyStepLimit": 900,
     "teamrun.runOpensIn": "Panel",
     "teamrun.sendKey": "ModEnter",
+    "teamrun.showFinishedTasks": false,
     "teamrun.showLastTextOnly": true,
     "teamrun.showLiveStep": false,
     "teamrun.showTokenCounts": true,

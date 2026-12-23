@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Signal, Type } from "@angular/core";
+import { computed, type Signal, signal, type Type, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -77,7 +77,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
     Resources.showTokenCountsSetting,
-    Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting,
+    Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.showFinishedTasksSetting, Resources.otherChatMessagesSetting,
     Resources.emptyRepliesSetting, Resources.groupMinutesSetting, Resources.otherChatFlagsSetting,
     Resources.messageFooterSetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];
@@ -103,6 +103,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly settingsRows: Map<string, readonly SettingsRow[]> = new Map();
   public readonly inAppBrowsers: IInAppBrowser[] = [];
   public readonly updates: UpdatedDocument[] = [];
+  public readonly openConversationIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly workingMarks: WorkingMark[] = [];
   public readonly waitingMarks: WorkingMark[] = [];
   public readonly notedTabs: NotedTab[] = [];
@@ -250,8 +251,8 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture draws no accent edges.");
   }
 
-  public documentGroupOf(_name: string, _instance: string): Signal<string | null> {
-    throw new Error("The fixture has no tab groups.");
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    return computed(() => name === Resources.conversationDocumentName && this.openConversationIds().has(instance) ? "documents" : null);
   }
 
   public showDocumentAccentEdge(_name: string, _instance: string, _sides: readonly AccentEdgeSide[], _reach?: AccentEdgeReach): () => void {

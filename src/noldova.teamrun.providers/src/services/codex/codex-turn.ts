@@ -51,6 +51,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private streamFailure: string | null = null;
   private full: boolean = false;
   private limited: boolean = false;
+  private providerRefused: boolean = false;
   private approvalCounter: number = 0;
   private stopping: boolean = false;
   private interrupting: boolean = false;
@@ -111,6 +112,10 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return this.stopping;
   }
 
+  public get isModelProviderRefused(): boolean {
+    return this.providerRefused;
+  }
+
   public begin(turnId: string): void {
     ArgumentException.throwIfNullOrWhitespace(turnId, Resources.turnIdParameterName);
 
@@ -149,6 +154,11 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   public fail(error: string): void {
     this.settle(TurnOutcome.Failed, error);
+  }
+
+  public offerSignIn(): void {
+    this.currentError = Resources.codexSignInRefused;
+    this.currentAction = ReplyAction.SignIn;
   }
 
   public interrupt(): void {
@@ -381,12 +391,16 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   }
 
   private refuse(error: JsonReader): void {
+    if (this.isComplete)
+      return;
     if (!Object.isNull(this.keyLabel))
       this.settle(TurnOutcome.Failed, Resources.formatCodexKeyRefused(this.keyLabel));
     else if (!Object.isNull(this.serverAddress))
       this.settle(TurnOutcome.Failed, Resources.formatCodexServerRefused(this.serverAddress));
-    else if (!Object.isNull(this.modelProvider))
+    else if (!Object.isNull(this.modelProvider) && this.modelProvider !== Resources.codexOpenAiProviderId) {
+      this.providerRefused = true;
       this.settle(TurnOutcome.Failed, Resources.formatCodexModelProviderRefused(this.modelProvider, error.readString(Resources.messageField)));
+    }
     else
       this.settle(TurnOutcome.Failed, Resources.codexSignInRefused, ReplyAction.SignIn);
   }

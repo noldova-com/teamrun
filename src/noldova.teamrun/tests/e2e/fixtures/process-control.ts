@@ -28,17 +28,27 @@ export class ProcessControl {
   }
 
   public static stop(pid: number): void {
+    ProcessControl.end(ProcessControl.checked(pid));
+  }
+
+  public static stopGroup(pid: number): void {
+    ProcessControl.end(-ProcessControl.checked(pid));
+    ProcessControl.end(pid);
+  }
+
+  private static end(target: number): void {
     try {
-      process.kill(pid, "SIGKILL");
+      process.kill(target, "SIGKILL");
     }
     catch (error) {
-      if (ProcessControl.isRunning(pid))
+      if (ProcessControl.isRunning(target))
         throw error;
     }
   }
 
-  public static stopGroup(pid: number): void {
-    ProcessControl.stop(-pid);
-    ProcessControl.stop(pid);
+  private static checked(pid: number): number {
+    if (!Number.isSafeInteger(pid) || pid <= 1)
+      throw new RangeError(`${pid} isn't the id of a program that a test started.`);
+    return pid;
   }
 }

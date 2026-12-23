@@ -81,7 +81,7 @@ describe("ProviderDialogComponent", () => {
   const codes = (): string[] => [...element().querySelectorAll("#nol-teamrun-profile-hint code[nol-inline-code]")].map(t => t.textContent ?? "");
   const shown = (selector: string): boolean => field(selector).checkVisibility({ checkVisibilityCSS: true });
   const dataFolder = (target: FakeWindowPartContext, path: string): FakeWindowPartContext =>
-    target.answer(MethodName.DataFolderRead, () => new DataFolder(path, `${path}/teamrun.sqlite`).toJson());
+    target.answer(MethodName.DataFolderRead, () => new DataFolder(path, `${path}/teamrun.sqlite`, "/home/ada").toJson());
   const choice = (name: string): HTMLInputElement => field<HTMLInputElement>(`.nol-teamrun-${name}-folder input[type=radio]`);
   const isDisabled = (input: HTMLInputElement): boolean => input.getAttribute("aria-disabled") === "true";
   const pick = async (name: string): Promise<void> => {

@@ -128,6 +128,8 @@ The asking teammate hears of such a reply at once, whether or not it asked to be
 ![An opened line of messages from Alice and Bob: Alice · Failed: Out of disk, and Bob · 3 replies stopped by you, opened to the three messages they were for, two of them not read](/screenshots/messages-reply-unfinished.png)
 
 Select a chat named in the opened reply to go there.
+A chat's name in any of these lines, and a link to a chat in a text, opens that chat in a [preview tab](window.md#chats-and-projects).
+Double-click it to keep that chat's tab open, or press Ctrl+Enter on it, or Cmd+Enter on macOS.
 If the work never came back, its row says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
@@ -426,7 +428,7 @@ The line shows above the message box:
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 
 A flag that a teammate of this chat raised in another chat shows there too, under the chat's own, with that chat's name in front.
-Click it to open that chat at the message it came with, where you can answer it or choose **Done**.
+Click it to open that chat at the message it came with, where you can answer it or choose **Done**; a double-click, or Ctrl+Enter (Cmd+Enter on macOS), also keeps that chat's tab open.
 The newest three show, and **Show 2 more** opens the rest in place; [Questions from other chats](settings.md#chat-details) sets how many.
 
 ![A teammate's question above the message box, and under it three from other chats, each with its chat's name, then Show 2 more](/screenshots/messages-flags-other-chats.png)

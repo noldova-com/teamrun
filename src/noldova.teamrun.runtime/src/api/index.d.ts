@@ -110,6 +110,7 @@ import type {
   McpToolCallParams,
   McpToolListParams,
   MessageAttachment,
+  MessageDetail,
   MessageSendParams,
   MethodName,
   OutsideConnection,
@@ -735,6 +736,8 @@ export declare class Resources {
   public static readonly browserAgentBinding: string;
   /** The Browser module's code for a call whose page isn't open, `browser.viewClosed`, on which TeamRun opens the chat's page and calls again. */
   public static readonly browserViewClosedCode: string;
+  /** The Browser's module code for a call bound to another workspace than its page's: `browser.unbound`. */
+  public static readonly browserUnboundCode: string;
   /** How long, 250 ms, a Browser call waits before it is called again while the chat's page it opened isn't showing yet. */
   public static readonly pageShowStep: number;
   /** The panel of a chat's own Browser page, `Page`, which a panel tool's answer names as the chat's page. */
@@ -3107,9 +3110,19 @@ export declare class RuntimeToolSession implements ITurnToolSession {
    * @param calls The served calls in flight, shared with the permission answerer: each call is opened in it under the `callId` it
    * passes to the registry, and closed when the call ends; a set of its own by default.
    * @param opened Takes the result of each `git_github_pr_create` call that opened a pull request; none by default.
+   * @param former The sessions bound to the workspaces the chat had before it moved. A Browser tool's call that finds the page in another workspace
+   * runs in them, one after another, and later Browser calls start with the one that found it; none by default.
    */
   public constructor(session: ToolSession, openPage?: ((signal: AbortSignal) => Promise<void>) | null, timer?: ITimer,
-    record?: (call: ToolCallRecord) => void, calls?: ServedCalls, opened?: ((result: ToolResult) => void) | null);
+    record?: (call: ToolCallRecord) => void, calls?: ServedCalls, opened?: ((result: ToolResult) => void) | null,
+    former?: readonly ToolSession[]);
+
+  /**
+   * Whether an id is the registry's session's or one of the former ones'.
+   * @param id The id a permission request names.
+   * @returns Whether it is.
+   */
+  public isSession(id: string): boolean;
 
   /**
    * Lists TeamRun's own tools, those named `teamrun_`, as MCP tools: name, title when there is one, description, input schema,
@@ -3136,7 +3149,7 @@ export declare class RuntimeToolSession implements ITurnToolSession {
   public callToolAsync(name: string, input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 
   /**
-   * Ends the registry's session, which aborts its calls in flight.
+   * Ends the registry's session and the former ones, which aborts their calls in flight.
    */
   public end(): void;
 }
@@ -3430,10 +3443,11 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
+   * @param formerPageWorkspaces The workspaces the chat had before it moved, each of which gets a session of its own for the Browser's tools; none by default.
    * @returns The session.
    */
   public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession;
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces?: readonly string[]): ITurnToolSession;
 }
 
 /**
@@ -4254,6 +4268,25 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
 }
 
 /**
+ * Writes the times that stand in a detail's text in the person's own formats, `desktop.timeFormat` and `desktop.dateTimeFormat`, for a text the
+ * runtime itself shows.
+ */
+export declare class WrittenTimes {
+  /**
+   * Initializes the writer.
+   * @param settings The module's settings, read each time, so a change applies to the next text.
+   */
+  public constructor(settings: IModuleSettings);
+  /**
+   * Writes a detail's text.
+   * @param detail The detail.
+   * @returns Its text, with each time its payload holds in the person's format, and with the date, short as the window writes it, when it is on another
+   * day than the detail; a detail without times keeps its words.
+   */
+  public textOf(detail: MessageDetail): string;
+}
+
+/**
  * Posts `teamrun.replyFailed` for a reply that failed while no window showed its chat, keyed by the chat, titled by the
  * teammate, with the reply's last error as its text and Open chat; it goes once any window shows the chat or the chat is
  * deleted. The runtime part owns it, so every window sees one notice, and Core's windows say which chats are on screen.
@@ -4263,8 +4296,9 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
    * Initializes the notices and starts following the shown chats.
    * @param context The part's context, which posts the notices and logs one it refuses.
    * @param windows Core's windows, which tell whether a window shows a chat and when one does.
+   * @param times Writes the times of the failure's text in the person's format.
    */
-  public constructor(context: INotificationContext, windows: IShownChats);
+  public constructor(context: INotificationContext, windows: IShownChats, times: WrittenTimes);
 
   /**
    * Posts a provider's reply that `MessageUpdated` reports failed, unless a window shows its chat, and dismisses a deleted
@@ -4554,8 +4588,9 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param context The part's context.
    * @param workFolder The working folder of a program that names none.
    * @param platform The platform the programs run on, as `process.platform`.
+   * @param onRefused Told whose program it was when Noldova Desktop refuses a start because it prepares an update; no one by default.
    */
-  public constructor(context: IRuntimePartContext, workFolder: string, platform: string);
+  public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused?: ((origin: ProcessOrigin | null) => void) | null);
 
   /**
    * Starts the program with the environment's variables as the request's own.

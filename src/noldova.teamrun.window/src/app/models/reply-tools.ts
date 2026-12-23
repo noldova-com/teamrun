@@ -16,6 +16,7 @@ import { ChatDetails } from "../services/chat-details";
 import { ChatStoreService } from "../services/chat-store.service";
 import { ClippedContentService } from "../services/clipped-content.service";
 import { FormatterService } from "../services/formatter.service";
+import { TimeFormatService } from "../services/time-format.service";
 import { UsageFormatterService } from "../services/usage-formatter.service";
 import type { ReplyPart } from "./reply-part";
 import type { ReplyStats } from "./reply-stats";
@@ -25,6 +26,7 @@ import { TimeSpan } from "./time-span";
 export class ReplyTools {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
@@ -71,7 +73,7 @@ export class ReplyTools {
   }
 
   public textOf(message: Message): string {
-    return ReplyTools.joined(this.answersOf(message).map(t => t.text));
+    return ReplyTools.joined(this.answersOf(message).map(t => this.times.writtenText(t.text, t.payload, t.createdAt)));
   }
 
   public unshownTextOf(message: Message): number | null {

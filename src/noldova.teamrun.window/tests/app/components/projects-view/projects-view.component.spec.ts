@@ -79,6 +79,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { TeamRunCommands } from "../../../../src/app/teamrun-commands";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -186,6 +187,7 @@ describe("ProjectsViewComponent", () => {
   const organizationRow = (name: string): HTMLElement => find<HTMLElement>(".nol-teamrun-organization-row", name);
   const teammateRow = (name: string): HTMLElement => find<HTMLElement>(".nol-teamrun-teammate-row", name);
   const opened = (): string[] => context.openedDocuments.map(t => `${t.name} ${t.instance}`);
+  const previews = (): readonly unknown[][] => context.openedDocuments.map(t => [t.instance, t.options?.preview]);
 
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ProjectsViewComponent>;
@@ -419,10 +421,30 @@ describe("ProjectsViewComponent", () => {
 
     expect(context.openedDocuments).toEqual([
       { name: "teamrun.conversation", instance: "c2", title: second.title, options: { preview: true, breadcrumb: [SampleData.project.name] } },
-      { name: "teamrun.conversation", instance: "c3", title: other.title, options: { preview: true, breadcrumb: [SampleData.otherProject.name] } }
+      { name: "teamrun.conversation", instance: "c3", title: other.title, options: { preview: true, breadcrumb: [SampleData.otherProject.name] } },
+      { name: "teamrun.conversation", instance: "c3", title: other.title, options: { preview: false, breadcrumb: [SampleData.otherProject.name] } }
     ]);
     expect(store.selectedConversationId()).toBeNull();
-    expect(context.keptDocuments).toEqual([{ name: "teamrun.conversation", instance: "c3" }]);
+  });
+
+  it.each(["Control", "Meta"])("previews a chat from its row with Enter and keeps its tab with %s and Enter", async modifier => {
+    await create();
+    conversationRow(other.title).focus();
+
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+
+    expect(previews()).toEqual([["c3", true], ["c3", false]]);
+  });
+
+  it("keeps a flagged chat's tab on a double-click on its blue dot", async () => {
+    await create();
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
+    await settle();
+
+    await userEvent.dblClick(part(conversationRow(SampleData.conversation.title), ".nol-teamrun-flag"));
+
+    expect(previews()).toEqual([["c1", true], ["c1", true], ["c1", false]]);
   });
 
   it("marks the chat whose tab is open, also while another document covers it, and none once its last tab closes", async () => {
@@ -898,6 +920,12 @@ describe("ProjectsViewComponent", () => {
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-confirm");
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBe("E:/other"));
     await choose(conversationRow(scratch.title), Resources.detachFolderLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const kept = context.count(MethodName.ChatFolderDetach);
+    await choose(conversationRow(scratch.title), Resources.detachFolderLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
@@ -911,7 +939,7 @@ describe("ProjectsViewComponent", () => {
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);
-    expect(ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId).toBe("c5");
+    expect([kept, ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId]).toEqual([0, "c5"]);
     expect(await rowMenu(scratch.title)).toEqual(own);
   });
 
@@ -1907,10 +1935,10 @@ describe("ProjectsViewComponent", () => {
     });
 
     it.each([
-      { platform: "MacIntel", shortcuts: "Meta+Shift+ArrowUp Meta+Shift+ArrowDown" },
-      { platform: "Win32", shortcuts: "Control+Shift+ArrowUp Control+Shift+ArrowDown" },
-      { platform: "Linux x86_64", shortcuts: "Control+Shift+ArrowUp Control+Shift+ArrowDown" }
-    ])("names the move keys on $platform as $shortcuts on the rows that move, and F2 on the chats a person can rename", async ({ platform, shortcuts }) => {
+      { platform: "MacIntel", shortcuts: "Meta+Shift+ArrowUp Meta+Shift+ArrowDown", keep: "Meta+Enter" },
+      { platform: "Win32", shortcuts: "Control+Shift+ArrowUp Control+Shift+ArrowDown", keep: "Control+Enter" },
+      { platform: "Linux x86_64", shortcuts: "Control+Shift+ArrowUp Control+Shift+ArrowDown", keep: "Control+Enter" }
+    ])("names the move keys on $platform as $shortcuts on the rows that move, the key that keeps a chat's tab, and F2 on the chats a person can rename", async ({ platform, shortcuts, keep }) => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
       conversations = [SampleData.conversation, second, other, scratch];
       await create();
@@ -1918,7 +1946,7 @@ describe("ProjectsViewComponent", () => {
       await settle();
 
       expect([projectRow(SampleData.project.name), conversationRow(second.title), conversationRow(other.title), conversationRow(scratch.title)]
-        .map(t => t.getAttribute("aria-keyshortcuts"))).toEqual([shortcuts, `${shortcuts} F2`, `${shortcuts} F2`, `${shortcuts} F2`]);
+        .map(t => t.getAttribute("aria-keyshortcuts"))).toEqual([shortcuts, `${shortcuts} ${keep} F2`, `${shortcuts} ${keep} F2`, `${shortcuts} ${keep} F2`]);
       expect([Resources.moveRowUpKey, Resources.moveRowDownKey]).toEqual(["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"]);
     });
 
@@ -3323,6 +3351,48 @@ describe("ProjectsViewComponent", () => {
       expect([opened()[1], asked.organizationId, asked.teammateId]).toEqual([`${Resources.conversationDocumentName} o2`, labs.id, nova.id]);
     });
 
+    it("previews a teammate's chat on a click and keeps its tab on a double-click or with Ctrl+Enter", async () => {
+      conversations = [SampleData.conversation, grokChat];
+      await createOrganization();
+      const name = part(teammateRow("Grok"), ".nol-teamrun-teammate-name");
+
+      await userEvent.click(name);
+      const clicked = previews();
+      await userEvent.dblClick(name);
+      const doubled = previews().slice(1);
+      teammateRow("Grok").focus();
+      await userEvent.keyboard("{Control>}{Enter}{/Control}");
+
+      expect([clicked, doubled, previews().slice(4)]).toEqual([[["o1", true]], [["o1", true], ["o1", true], ["o1", false]], [["o1", false]]]);
+    });
+
+    it("keeps the tab of a teammate without a chat yet once the double-click's chat comes, not the tab of a chat opened meanwhile", async () => {
+      conversations = [SampleData.conversation];
+      const delayed = new DeferredResponse();
+      await createOrganization(t => t.answer(MethodName.OrganizationChatOpen, () => delayed.promise));
+
+      await userEvent.dblClick(part(teammateRow("Nova"), ".nol-teamrun-teammate-name"));
+      await userEvent.click(part(conversationRow(SampleData.conversation.title), ".nol-teamrun-conversation-title"));
+      const waiting = previews();
+      delayed.resolve(organizationChatOf("o2", nova, labs.id).toJson());
+      await Wait.until(() => expect(previews()).toHaveLength(4));
+
+      expect([waiting, previews().slice(1).filter(t => t[0] !== "o2"), previews().at(-1)]).toEqual([[["c1", true]], [], ["o2", false]]);
+    });
+
+    it("keeps the flag's own chat on a double-click on a teammate's blue dot, and opens nothing from another dot", async () => {
+      conversations = [SampleData.conversation, grokChat];
+      await createOrganization();
+      SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "grok", "c1", 7));
+      await settle();
+
+      await userEvent.dblClick(part(teammateRow("Opus 1"), ".nol-teamrun-twistie"));
+      const other = previews();
+      await userEvent.dblClick(part(teammateRow("Grok"), ".nol-teamrun-twistie"));
+
+      expect([other, previews()]).toEqual([[], [["c1", true], ["c1", true], ["c1", false]]]);
+    });
+
     it("opens nothing when the engine refuses a teammate's Organization chat", async () => {
       await createOrganization(t => t.fail(MethodName.OrganizationChatOpen, "No chat."));
 
@@ -3698,6 +3768,12 @@ describe("ProjectsViewComponent", () => {
       await pick(Resources.moveToFolderLabel);
       const unchosen = context.folderChoices;
       await choose(teammateRow("Grok"), Resources.detachFolderLabel);
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(false);
+      const kept = context.count(MethodName.ChatFolderDetach);
+      await choose(teammateRow("Grok"), Resources.detachFolderLabel);
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
       await Wait.until(() => expect(context.count(MethodName.ChatFolderDetach)).toBe(1));
       context.chosenFolder = "D:/agy";
       await choose(teammateRow("Agy"), Resources.attachFolderLabel);
@@ -3708,6 +3784,7 @@ describe("ProjectsViewComponent", () => {
         [Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel], [Resources.moveToAnotherProjectLabel]]);
       expect(moves).toEqual([[SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel],
         [SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel]]);
+      expect(kept).toBe(0);
       expect(opusMoves).toEqual([SampleData.otherProject.name, Resources.moveToFolderLabel]);
       expect([ChatMoveParams.fromJson(requestOf(MethodName.ChatMove)).projectId, unchosen]).toEqual([SampleData.otherProject.id, 1]);
       expect([ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId, context.count(MethodName.OrganizationChatOpen)])

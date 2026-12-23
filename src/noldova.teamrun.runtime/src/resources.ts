@@ -45,6 +45,10 @@ export class Resources {
   public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
   public static readonly replyStepLimitSetting: string = "teamrun.replyStepLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
+  public static readonly timeFormatSetting: string = "desktop.timeFormat";
+  public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
+  public static readonly defaultTimeFormat: string = "h:mm a";
+  public static readonly defaultDateTimeFormat: string = "MMM d, yyyy, h:mm a";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
@@ -289,6 +293,7 @@ export class Resources {
   public static readonly browserProfileBinding: string = "profileKey";
   public static readonly browserAgentBinding: string = "agentName";
   public static readonly browserViewClosedCode: string = "browser.viewClosed";
+  public static readonly browserUnboundCode: string = "browser.unbound";
   public static readonly pageShowStep: number = 250;
   public static readonly pagePanel: string = "Page";
   public static readonly toolOriginPrefix: string = "teamrun:";
@@ -359,8 +364,9 @@ export class Resources {
     + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
     + "a teammate without such a line uses its own there. "
     + "`last ran` gives the model and effort its last or running reply really used when they differ.";
-  public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
-    + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
+  public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status, time and text. "
+    + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat. "
+    + "A message sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
     + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";
@@ -396,7 +402,8 @@ export class Resources {
     + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
-    + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
+    + "the person focused last. Page closes a chat's Browser page: close your own chat's once you no longer need it, never one the person is using; "
+    + "your next browser call opens it again. For a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
   public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Work, "
     + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Work the Work view of open pull requests and the chat's "

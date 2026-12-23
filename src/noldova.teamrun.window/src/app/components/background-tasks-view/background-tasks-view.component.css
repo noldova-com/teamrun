@@ -12,28 +12,29 @@
   height: 100%;
   min-height: 0;
   overflow: auto;
+  overflow-anchor: none;
   scrollbar-gutter: stable;
   padding: var(--nol-view-padding-block) var(--nol-content-padding-inline);
+  padding-block-end: calc(var(--nol-view-padding-block) + var(--nol-teamrun-tasks-room, 0px));
 }
 
 .tasks-group {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-space-1);
   min-width: 0;
 }
 
 .tasks-group + .tasks-group {
-  margin-block-start: var(--nol-space-3);
+  margin-block-start: var(--nol-space-4);
 }
 
 .tasks-header {
   display: flex;
   align-items: center;
-  gap: var(--nol-space-2);
+  gap: var(--nol-space-1);
   box-sizing: border-box;
-  min-height: var(--nol-section-header-height);
-  padding-inline: calc(var(--nol-border-width) + var(--nol-space-1)) calc(var(--nol-border-width) + var(--nol-space-3) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
+  min-height: calc(var(--nol-space-4) * 2);
+  padding-inline: var(--nol-space-1);
   color: var(--nol-text-strong);
   font-size: var(--nol-text-label);
   font-weight: var(--nol-weight-emphasis);
@@ -44,6 +45,7 @@
   display: flex;
   flex: 1;
   align-items: center;
+  gap: var(--nol-space-1);
   min-width: 0;
 }
 
@@ -54,23 +56,18 @@
 
 .tasks-toggle {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: var(--nol-space-1);
   min-width: 0;
-  min-height: var(--nol-pointer-target);
+  min-height: var(--nol-section-header-height);
   margin: 0;
   border: 0;
-  border-radius: var(--nol-radius-hover);
+  border-radius: var(--nol-radius-small);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
-}
-
-.tasks-toggle:is(:hover, [data-nol-state="Hover"]) {
-  background-color: var(--nol-hover);
 }
 
 .tasks-toggle:is(:focus-visible, [data-nol-state="Focus"]) {
@@ -87,8 +84,14 @@
 .tasks-twistie {
   flex: none;
   width: var(--nol-icon);
+  color: var(--nol-text-muted);
   font-size: var(--nol-icon);
+  font-weight: normal;
   line-height: 1;
+}
+
+.tasks-toggle:is(:hover, [data-nol-state="Hover"]) .tasks-twistie {
+  color: var(--nol-text-strong);
 }
 
 .tasks-title {
@@ -100,19 +103,22 @@
 
 .tasks-count {
   flex: none;
-  margin-inline-start: var(--nol-space-1);
-  color: var(--nol-text-muted);
   font-weight: normal;
+  font-variant-numeric: tabular-nums;
 }
 
-.tasks-clear {
+.tasks-delete {
   flex: none;
+  color: var(--nol-text-muted);
+}
+
+.tasks-delete:hover {
+  color: var(--nol-text-strong);
 }
 
 .tasks-list {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-space-1);
   min-width: 0;
 }
 
@@ -127,7 +133,6 @@
 }
 
 .task-marked {
-  border-radius: var(--nol-radius-small);
   animation-name: task-mark;
   animation-timing-function: ease-out;
 
@@ -136,19 +141,19 @@
   }
 
   @media (forced-colors: active) {
-    outline: calc(var(--nol-border-width) * 2) solid Highlight;
-    outline-offset: calc(var(--nol-border-width) * -2);
+    --nol-tool-call-outline: calc(var(--nol-border-width) * 2) solid Highlight;
   }
 }
 
 @keyframes task-mark {
   from {
-    background-color: color-mix(in srgb, var(--nol-accent) 18%, transparent);
+    --nol-tool-call-tint: color-mix(in srgb, var(--nol-accent) 18%, transparent);
   }
 }
 
 .tasks-more {
   align-self: flex-start;
+  margin-block-start: var(--nol-space-2);
 }
 
 .tasks-empty {
@@ -165,7 +170,7 @@
 }
 
 .task-error,
-.tasks-clear-error {
+.tasks-delete-error {
   padding-inline: var(--nol-space-2);
 }
 

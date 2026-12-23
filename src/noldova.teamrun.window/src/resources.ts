@@ -50,12 +50,13 @@ export class Resources {
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly timeWrappedAttribute: string = "data-time-wrapped";
   public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly workBelowAttribute: string = "data-work-below";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
-  public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
+  public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, .nol-markdown-item, td, th";
   public static readonly markdownCellSelector: string = "td, th";
   public static readonly markdownImageSelector: string = ".nol-markdown-image";
   public static readonly flashedEntrySelector: string = ".work-entry-flashed";
@@ -184,7 +185,6 @@ export class Resources {
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
-  public static readonly noteLineTimeFormat: string = "shortTime";
   public static readonly sessionCompactedSummaryLabel: string = "TeamRun's summary";
   public static readonly closingFullStopPattern: RegExp = /\.$/u;
   public static readonly resetSessionLabel: string = "Reset session";
@@ -281,6 +281,7 @@ export class Resources {
   public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
   public static readonly showLastTextOnlySetting: string = "teamrun.showLastTextOnly";
   public static readonly openFailedStepsSetting: string = "teamrun.openFailedSteps";
+  public static readonly showFinishedTasksSetting: string = "teamrun.showFinishedTasks";
   public static readonly defaultShowLiveStep: boolean = true;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
@@ -301,14 +302,11 @@ export class Resources {
   public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly defaultShowLastTextOnly: boolean = true;
   public static readonly defaultOpenFailedSteps: boolean = false;
+  public static readonly defaultShowFinishedTasks: boolean = true;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly defaultTimeFormat: string = "h:mm a";
   public static readonly defaultDateTimeFormat: string = "MMM d, yyyy, h:mm a";
-  public static readonly defaultShortDateFormat: string = "d MMM";
-  public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
-  public static readonly datePatternQuote: string = "'";
-  public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly dayPeriodToken: string = "a";
   public static readonly timeRangeMark: string = "–";
   public static readonly timeTokens: readonly string[] = ["HH", "H", "hh", "h", "mm", "ss", "a"];
@@ -325,8 +323,9 @@ export class Resources {
   public static readonly runStepSitePrefix: string = "step:";
   public static readonly terminalNewCommand: string = "terminal.new";
   public static readonly browserOpenPageCommand: string = "browser.openPage";
-  public static readonly browserPageDocumentName: string = "browser.page";
+  public static readonly browserClosePageCommand: string = "browser.closePage";
   public static readonly browserProfileKeyField: string = "profileKey";
+  public static readonly browserOtherWorkspaceError: string = "PageOnOtherWorkspaceException";
   public static readonly browserInstanceField: string = "instance";
   public static readonly browserModuleId: string = "browser";
   public static readonly computerUseModuleId: string = "computer-use";
@@ -355,7 +354,7 @@ export class Resources {
   public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
   public static readonly sentTextSelector: string = ".sent-text";
-  public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > :is(.work-head, .work-live)";
+  public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > .work-heading";
   public static readonly lineField: string = "line";
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
@@ -696,6 +695,8 @@ export class Resources {
   public static readonly treeMoveShortcuts: string = "Control+Shift+ArrowUp Control+Shift+ArrowDown";
   public static readonly macTreeMoveShortcuts: string = "Meta+Shift+ArrowUp Meta+Shift+ArrowDown";
   public static readonly treeMoveGroup: string = "teamrun-tree-move";
+  public static readonly treeKeepShortcut: string = "Control+Enter";
+  public static readonly macTreeKeepShortcut: string = "Meta+Enter";
   public static readonly renameKey: string = "F2";
   public static readonly showMoreKeyPrefix: string = "more:";
   public static readonly noConversationsKeyPrefix: string = "none:";
@@ -715,14 +716,21 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly replaceFolderIcon: IconName = "sync_alt";
+  public static readonly showFolderIcon: IconName = "open_in_new";
+  public static readonly folderContentsIcon: IconName = "format_list_bulleted";
   public static readonly addFolderLabel: string = "Add a folder…";
-  public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly mainFolderNote: string = "Main";
   public static readonly ownFolderLabel: string = "TeamRun's own folder for this chat";
-  public static readonly extraFoldersLabel: string = "Extra folders";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
+  public static readonly menuItemPathSelector: string = ".nol-menu-item-description";
+  public static readonly detachFolderTitle: string = "Detach the folder from this chat?";
+  public static readonly detachFolderConfirmLabel: string = "Detach";
+  public static readonly removeFolderTitle: string = "Remove the folder from this chat?";
+  public static readonly removeFolderConfirmLabel: string = "Remove";
   public static readonly forgetTitle: string = "Forget project";
   public static readonly forgetConfirmLabel: string = "Forget";
   public static readonly rewindLabel: string = "Rewind to here";
@@ -1590,6 +1598,10 @@ export class Resources {
   public static readonly scratchTodayLabel: string = "Today";
   public static readonly scratchShowContentsLabel: string = "Show contents…";
   public static readonly scratchChatLimit: number = 10;
+  public static readonly checkboxSelector: string = "nol-checkbox";
+  public static readonly scratchBoxSelector: string = "input[type=checkbox]";
+  public static readonly clickMoveLimit: number = 4;
+  public static readonly rangeSelectionType: string = "Range";
   public static readonly scratchRowLimit: number = 200;
   public static readonly scratchFolderTitle: string = "Scratch folder";
   public static readonly scratchExplanation: string = "Teammates keep the scripts, notes and other files they make for themselves in this chat here. "
@@ -1721,6 +1733,7 @@ export class Resources {
   public static readonly backgroundTasksTitle: string = "Background tasks";
   public static readonly backgroundTasksViewIcon: IconName = "pending_actions";
   public static readonly noBackgroundTasksText: string = "No background tasks in this chat.";
+  public static readonly noRunningTasksText: string = "No background tasks are running.";
   public static readonly noChatOpenText: string = "No chat open.";
   public static readonly backgroundTasksIdPrefix: string = "nol-teamrun-tasks-";
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
@@ -1732,11 +1745,22 @@ export class Resources {
   public static readonly listFollowDistance: number = 120;
   public static readonly backgroundTaskPageSize: number = 100;
   public static readonly showMoreTasksLabel: string = "Show more";
-  public static readonly clearFinishedTasksLabel: string = "Clear finished tasks";
-  public static readonly clearFinishedTasksIcon: IconName = "clear_all";
+  public static readonly deleteFinishedTasksLabel: string = "Delete finished tasks";
+  public static readonly deleteFinishedTasksIcon: IconName = "delete";
+  public static readonly deleteFinishedTaskTitle: string = "Delete this finished task?";
+  public static readonly deleteFinishedTaskText: string =
+    "This task and its output will be permanently deleted from this chat. Running tasks and chat messages will stay.";
+  public static readonly deleteFinishedTasksText: string =
+    "These tasks and their output will be permanently deleted from this chat. Running tasks and chat messages will stay.";
+  public static readonly taskCommandLines: number = 8;
+  public static readonly taskOutputLines: number = 16;
+  public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
+  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
+  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] .nol-tool-call-quiet-toggle, .tasks-empty";
+  public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
   public static readonly plansHeadingLevel: number = 3;
-  public static readonly taskToggleSelector: string = ".nol-tool-call-toggle";
+  public static readonly taskToggleSelector: string = ".nol-tool-call-quiet-toggle";
   public static readonly subAgentsViewName: string = "teamrun.subAgents";
   public static readonly subAgentsTitle: string = "Sub-agents";
   public static readonly subAgentsViewIcon: IconName = "device_hub";
@@ -1762,7 +1786,8 @@ export class Resources {
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
-  public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
+  public static readonly taskHeaderSelector: string = ".nol-tool-call-quiet-header";
+  public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
@@ -1815,6 +1840,10 @@ export class Resources {
   public static readonly showOutsideSessionsTitle: string = "Connect outside agents";
   public static readonly showDataFolderCommand: string = "teamrun.showDataFolder";
   public static readonly showDataFolderTitle: string = "Show data folder";
+  public static readonly openDocumentationCommand: string = "teamrun.openDocumentation";
+  public static readonly openDocumentationTitle: string = "TeamRun documentation";
+  public static readonly openDocumentationIcon: IconName = "open_in_new";
+  public static readonly documentationLink: string = "https://teamrun.noldova.dev/";
   public static readonly dataFolderIcon: IconName = "folder_open";
   public static readonly newChatTerminalCommand: string = "teamrun.newChatTerminal";
   public static readonly newChatTerminalTitle: string = "New chat terminal";
@@ -3956,6 +3985,14 @@ export class Resources {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
   }
 
+  public static formatDetachFolderText(attached: string): string {
+    return `From the next turn, this chat's teammates work in the chat's default folder instead of "${attached}". Nothing in "${attached}" is deleted.`;
+  }
+
+  public static formatRemoveFolderText(folder: string): string {
+    return `From the next turn, "${folder}" is no longer one of the folders this chat's teammates work in. Nothing in it is deleted.`;
+  }
+
   public static formatExtraFoldersLabel(count: number, missing: number): string {
     const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
     return missing === 0 ? folders : `${folders}, ${missing} missing`;
@@ -3973,8 +4010,15 @@ export class Resources {
     return missing ? `${folder} (missing)` : folder;
   }
 
+  public static formatHomePath(path: string, home: string | null): string {
+    if (Object.isNull(home) || !path.startsWith(home))
+      return path;
+    const rest = path.slice(home.length);
+    return rest.length === 0 || Resources.folderSeparator.test(rest.charAt(0)) ? `${ProtocolResources.mentionTilde}${rest}` : path;
+  }
+
   public static formatRemoveFolderLabel(folder: string): string {
-    return `Remove ${folder} from chat`;
+    return `Remove ${folder}`;
   }
 
   public static formatExtraFoldersRefused(provider: string, reason: string): string {
@@ -4680,6 +4724,14 @@ export class Resources {
 
   public static formatDeleteTeammate(name: string): string {
     return `Delete @${name}? Their memberships will be removed. Existing messages will keep their name.`;
+  }
+
+  public static formatDeleteFinishedTitle(count: number): string {
+    return count === 1 ? Resources.deleteFinishedTaskTitle : `Delete all ${count} finished tasks?`;
+  }
+
+  public static formatDeleteFinishedText(count: number): string {
+    return count === 1 ? Resources.deleteFinishedTaskText : Resources.deleteFinishedTasksText;
   }
 
   public static formatExitCode(code: number): string {

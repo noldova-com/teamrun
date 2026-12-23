@@ -16,10 +16,14 @@ import { userEvent } from "vitest/browser";
 
 import { WaitingLineComponent } from "../../../../src/app/components/waiting-line/waiting-line.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { Clock } from "../../../fixtures/clock.fixture";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -70,6 +74,14 @@ describe("WaitingLineComponent", () => {
   };
 
   afterEach(() => part.release());
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", SampleData.timestamp));
+    const name = PartReads.one(part.root, ".nol-teamrun-waiting-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["org-bob"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
+  });
 
   it("names who waits for the person's answer, then the time a space-1 after the name and the chat, and opens that chat", async () => {
     part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", SampleData.timestamp));
@@ -1154,4 +1166,19 @@ describe("WaitingLineComponent", () => {
     expect([part.context.count(MethodName.ApprovalList), part.context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title])
       .toEqual([4, Resources.chatActionTitles[ChatAction.ShowRequests]]);
   });
+
+  for (const clock of Clock.all)
+    it(`writes when in the person's format, with ${clock.name}`, async () => {
+      part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", new Date(2026, 9, 12, 14, 5).toISOString()));
+      TimeFormatService.register(part.context);
+      try {
+        clock.choose(part.context);
+        await part.fixture.whenStable();
+
+        expect(PartReads.text(part.root, ".nol-teamrun-waiting-time")).toBe(clock.pick("14:05", "2:05 PM"));
+      }
+      finally {
+        TimeFormatService.release(part.context);
+      }
+    });
 });

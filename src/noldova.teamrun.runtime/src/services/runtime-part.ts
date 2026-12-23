@@ -7,6 +7,7 @@
  */
 
 import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
@@ -148,6 +149,7 @@ import { Pages } from "./pages/pages.js";
 import { PersonFlagTool } from "./person-flag-tool.js";
 import { TeamRunTools } from "./teamrun-tools.js";
 import { WorkingMethod } from "./working-method.js";
+import { WrittenTimes } from "./written-times.js";
 
 export class RuntimePart implements IRuntimePart {
   private static readonly WORK: ReadonlyMap<string, string> = new Map([
@@ -197,6 +199,7 @@ export class RuntimePart implements IRuntimePart {
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
   private agentStops: Registration[] = [];
+  private updateStop: (() => void) | null = null;
   private subscriptions: EventSubscription[] = [];
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
@@ -236,6 +239,8 @@ export class RuntimePart implements IRuntimePart {
     for (const registration of this.agentStops)
       registration[Symbol.dispose]();
     this.agentStops = [];
+    this.updateStop?.();
+    this.updateStop = null;
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -293,8 +298,17 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
+  private static followUpdate(context: IRuntimePartContext, engine: ChatEngine): void {
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
+    else
+      void engine.giveUpUpdateAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error))));
+  }
+
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
-    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
+    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform,
+      origin => this.engine?.noteProgramRefused(origin?.kind ?? null, origin?.providerId ?? null));
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
@@ -354,6 +368,9 @@ export class RuntimePart implements IRuntimePart {
       context.tools.onResumed(() => void engine.resumeAgentsAsync()
         .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
     ];
+    this.updateStop = context.updates.onChanged(() => RuntimePart.followUpdate(context, engine));
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
     if (context.tools.isStopped)
       await engine.stopAgentsAsync();
     await drafts.sweepAsync();
@@ -387,7 +404,7 @@ export class RuntimePart implements IRuntimePart {
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
     this.recorder = recorder;
-    const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)));
+    const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)), homedir());
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));
     const grants = Object.isNull(this.answerer) ? null
       : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
@@ -421,7 +438,7 @@ export class RuntimePart implements IRuntimePart {
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
-    const failures = new ReplyFailureNotices(context, windows);
+    const failures = new ReplyFailureNotices(context, windows, new WrittenTimes(context.settings));
     this.failures = failures;
     const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
       new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));

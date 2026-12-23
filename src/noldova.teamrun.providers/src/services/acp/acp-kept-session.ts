@@ -28,8 +28,8 @@ export class AcpKeptSession {
   public readonly sender: string | null;
   public readonly token: string | null;
   public readonly revoke: () => void;
+  public readonly channel: AcpChannel;
   public readonly commands: AcpCommands;
-  private readonly channel: AcpChannel;
   private readonly idle: Deadline;
   private readonly silence: Deadline;
   private readonly close: (kept: AcpKeptSession) => void;
