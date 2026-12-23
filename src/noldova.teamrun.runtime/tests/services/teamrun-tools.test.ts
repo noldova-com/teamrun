@@ -36,7 +36,8 @@ export class TeamRunToolsTests {
 
     Assert.areEqual(JSON.stringify(Array(2).fill(["Teammates", "Providers", "Chat", "Projects", "Activity", "Changes", "Work", "EditedFiles", "Plan",
       "SubAgents", "BackgroundTasks", "Page"])), JSON.stringify(panels));
-    Assert.isTrue(TeamRunTools.closePanel.description.includes("for a view, it hides the dock that holds it, with the dock's other tabs"));
+    Assert.isTrue(TeamRunTools.closePanel.description.includes("For a view, it hides the dock that holds it, with the dock's other tabs"));
+    Assert.isTrue(TeamRunTools.closePanel.description.includes("Page closes a chat's Browser page: close your own chat's once you no longer need it, never one the person is using"));
     Assert.isTrue(TeamRunTools.openPanel.description.includes("A view shows where the person keeps it, and its dock shows too"));
   }
 

@@ -51,6 +51,10 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PanelAnsweredParams,
+  PanelName,
+  PanelOutcome,
+  PanelRequestedPayload,
   PersonFlagIdParams,
   PlanUsage,
   PlanUsageParams,
@@ -105,6 +109,7 @@ import { ComposerDefaultService } from "../../../../src/app/services/composer-de
 import { ComposerDraftService } from "../../../../src/app/services/composer-draft.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
+import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
@@ -195,6 +200,15 @@ describe("ComposerComponent", () => {
   const summary = (): string | null => picker().getAttribute("aria-label");
   const reason = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
   const holds = (): string | null => Required.of(root().querySelector(".nol-teamrun-composer-card")).getAttribute("data-send-holds");
+  const askPanel = (requestId: string): void =>
+    context.emit(EventName.PanelRequested, new PanelRequestedPayload(requestId, ChatStoreService.of(context).windowId, PanelName.Activity, null, true).toJson());
+  const panelAnswers = (): (readonly [string, PanelOutcome])[] => context.allParametersOf(MethodName.PanelAnswered).map(t => PanelAnsweredParams.fromJson(t))
+    .map(t => [t.requestId, t.outcome] as const);
+  const answerPanels = (): void => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    context.answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null).answer(MethodName.PanelAnswered, () => null);
+    PanelRequests.register(context, ChatStoreService.of(context));
+  };
   const sendButton = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send");
   const rows = (): NodeListOf<HTMLElement> => root().querySelectorAll<HTMLElement>(".nol-teamrun-composer-attachment");
   const previews = (): HTMLImageElement[] => [...root().querySelectorAll<HTMLImageElement>(".nol-teamrun-composer-preview")];
@@ -386,6 +400,7 @@ describe("ComposerComponent", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    PanelRequests.release(context);
     ImageViewerService.release(context);
     PlanUsageStatus.release(context);
     ChatStoreService.release(context);
@@ -5896,6 +5911,27 @@ describe("ComposerComponent", () => {
         .toEqual([[], 0, null, []]);
     });
 
+    it.each(["Enter", "Save"])("still holds a panel back after a waiting message's edit is saved by %s, since nothing was sent", async way => {
+      await running();
+      await listed(waiting("w1", "first"));
+      let now = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      answerPanels();
+
+      await key("ArrowUp");
+      await type("first, changed");
+      if (way === "Enter")
+        await key("Enter");
+      else
+        await click(present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-save-edit")));
+      await Wait.until(() => expect([edited(), box().value]).toEqual([["w1:first, changed:0"], ""]));
+      askPanel("saved");
+      now += Resources.typingSettleTime;
+      askPanel("settled");
+
+      expect(panelAnswers()).toEqual([["saved", PanelOutcome.Refused], ["settled", PanelOutcome.Done]]);
+    });
+
     it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {
       const flag = SampleFlags.of("f1", "Which branch?");
       const quote = `> ${flag.line}`;
@@ -6590,6 +6626,35 @@ describe("ComposerComponent", () => {
     states.push(targets.isTypingInAnyChat());
 
     expect(states).toEqual([false, false, true, false, false]);
+  });
+
+  it("lets a panel open at once after a message is sent, and holds it back for a key pressed after that or text in its box", async () => {
+    let now = 1_000_000;
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    answerPanels();
+    const press = (key: string): boolean => box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    box().focus();
+    press("o");
+    await type("Open the page");
+    askPanel("written");
+
+    press("Enter");
+    await Wait.until(() => expect([sent().map(t => t.text), box().value]).toEqual([["Open the page"], ""]));
+    askPanel("sent");
+    press("a");
+    now += Resources.typingSettleTime - 1;
+    askPanel("pressed after");
+    now += 1;
+    askPanel("settled");
+    await type("And");
+    askPanel("written again");
+
+    expect(panelAnswers()).toEqual([
+      ["written", PanelOutcome.Refused], ["sent", PanelOutcome.Done], ["pressed after", PanelOutcome.Refused], ["settled", PanelOutcome.Done],
+      ["written again", PanelOutcome.Refused]]);
   });
 
   it("opens no picker when a failed reply asks to choose a model while it has no provider", async () => {

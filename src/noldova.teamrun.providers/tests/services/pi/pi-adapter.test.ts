@@ -1516,7 +1516,7 @@ export class PiAdapterTests {
   public async forgetsAKeptPiWhoseCloseFailsOnceItsIdleLimitPassesAndResumesTheSessionInANewPi(): Promise<void> {
     await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const adapter = host.createAdapter(undefined, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 50, 500, 200, 1, 20), undefined, undefined, new NodeProcessStarter(terminator));
     const stayed: number[] = [];
     try {

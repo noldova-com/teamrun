@@ -18,7 +18,7 @@ export class LaunchRecorder {
     this.starts.push(new LaunchStart(command, args, options));
     const child = (this.makers[this.starts.length - 1] ?? this.fallback)();
     this.children.push(child);
-    this.open.add(child);
+    this.open.add(child, command, args);
     return child;
   };
   private readonly open: OpenPrograms = new OpenPrograms();

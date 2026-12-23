@@ -2023,6 +2023,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `WorkLineComponent` draws a `WorkRun` as its closed line and, opened, one row for each `WorkEntry` that `WorkLines` builds: a message, a reply's steps, a sent message, a note or a command.
   An empty reply's entry counts for the line's check and gets no row while the line has any other entry (`WorkRun.listed`); a jump to such a reply marks the row above it.
   Behind the arrow, `LineWorkComponent` shows the newest working reply's state, such as stopping or trying again, else the text it writes while Show the live step is on, else its step, or that it thinks before its first one, with the status dot and the line's one Stop, which stops as a reply group's Stop does, or the running tasks no name row counts, without a dot; a line with one message has the same part, and grows in place as more join it.
+  On a joined line, the gap from the arrow to the running dot matches the gap after the dot.
+  Copy and Show stats stay hidden while any reply they copy and count below the line runs.
+  Work on the line itself may still be running.
+  With work still on the line, the buttons go at the right end before Stop when available.
+  Otherwise they sit beside the arrow.
+  The same buttons move when work starts or ends, so keyboard focus stays on the button or returns to it when the stats panel closes.
+  Showing them on hover or focus leaves the rest of the line in place.
   A step or status label takes at most half of the chat's width, as the accepted look has them, while the text the reply writes fills the rest of the row up to Stop; while a reply works in a chat narrower than 38rem, or 46.75em at a larger Message text size, the group's time is left out and its label is cut with an ellipsis, so the label beside it never runs under it.
   A reply in the line whose steps or lines the person opened keeps the group open.
   With Show only a reply's last text on, an ended reply's result is its last text that isn't listed, also before its last step, and never folds into the steps.
@@ -3079,6 +3086,7 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   The runtime opens each turn's session with Terminal's bindings: the chat's working folder, its project's root or its own folder, as `terminal.folder`, no shared terminals as `terminal.shared`, and the chat's owner `teamrun.chat/<id>` as `terminal.owner`, so the terminals an agent opens are the chat's, in every window that shows the chat.
   It binds Git's `git.folder` to the same working folder, and the Browser's `page` to the chat's own page instance, the chat's id, `profileKey` to the chat's project's id, or `teamrun-chats` for a chat without one, and `agentName` to the teammate's name, so each chat drives its own page, made on first use.
   The Browser's `browser.openPage` takes only a UUID as the instance and a profile key of lowercase letters, digits and dashes, which chat and project ids are; a window spec runs the Browser's own check of the command's arguments on what TeamRun sends.
+  `teamrun_close_panel` with `Page` closes that page with the Browser's `browser.closePage` and the same arguments, since Noldova Desktop lets a module close only its own documents; a page that isn't open stays as it is and the call succeeds.
   The person opens the shown chat's page themself from the top bar's Browser button, `teamrun.chatPage`, the only action at the row's end since New chat left it, or with the command `teamrun.openChatPage`, "Open the chat's Browser page", which the command search finds and a key can be bound to.
   Both run `browser.openPage` for that chat, as a Browser step's page does, which opens the page or brings it forward, and a failure shows as the chat's "Couldn't open the page" notice; with no chat shown both are disabled, and the button's name and tooltip say "Open a chat to open its Browser page".
   A Browser call that fails because the chat's page is closed, `browser.viewClosed`, opens the page through the windows, as `teamrun_open_panel` with `Page` does, and is called again.

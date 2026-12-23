@@ -29,7 +29,7 @@ export class ProcessTerminator {
     if (Object.isUndefined(child.pid) || !ProcessTerminator.isRunning(child))
       return Promise.resolve();
     if (this.platform === Resources.windowsPlatform)
-      return ProcessTerminator.killTree(child.pid);
+      return this.killTree(child.pid);
 
     child.kill(Resources.terminateSignal);
     return Promise.resolve();
@@ -74,8 +74,8 @@ export class ProcessTerminator {
     }
   }
 
-  private static killTree(processId: number): Promise<void> {
+  private killTree(processId: number): Promise<void> {
     const args = [Resources.taskkillProcessIdArgument, String(processId), Resources.taskkillTreeArgument, Resources.taskkillForceArgument];
-    return new Promise(resolve => execFile(Resources.taskkillExecutable, args, { windowsHide: true }, () => resolve()));
+    return new Promise(resolve => execFile(Resources.taskkillExecutable, args, { windowsHide: true, timeout: this.stopGrace }, () => resolve()));
   }
 }

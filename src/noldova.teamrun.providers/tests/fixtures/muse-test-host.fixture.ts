@@ -15,6 +15,7 @@ import {
   AppServerClientInfo, CommandSource, type IProcessStarter, MuseAdapter, NodeProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings
 } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
@@ -56,8 +57,7 @@ export class MuseTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await Promise.all(this.adapters.map(t => t.shutdown()));
-    await this.programs.closedAsync();
-    this.directory[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(CleanUp.stops(this.adapters.map(t => t.shutdown()))),
+      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }
