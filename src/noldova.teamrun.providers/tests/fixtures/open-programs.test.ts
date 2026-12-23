@@ -69,9 +69,9 @@ export class OpenProgramsTests {
     program.attach(14, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
     program.stdout.on("data", () => program.stdout.pause());
     open.add(program, "codex", []);
+    program.end(1, null);
     output.write("read ");
     output.write("left");
-    program.end(1, null);
 
     const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
 
