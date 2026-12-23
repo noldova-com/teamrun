@@ -4029,6 +4029,10 @@ export class Resources {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
   }
 
+  public static formatFolderNotDetached(named: string, attached: string): string {
+    return `This chat no longer works in the folder "${named}" but in "${attached}", so no folder was detached.`;
+  }
+
   public static formatFolderNotAbsolute(path: string): string {
     return `The folder "${path}" is not an absolute path.`;
   }

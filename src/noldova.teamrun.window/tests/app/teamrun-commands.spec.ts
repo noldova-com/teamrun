@@ -587,7 +587,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("shows TeamRun's database file, selected, in the system's file manager, at the path TeamRun's runtime gives", async () => {
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     await load(t => t.answer(MethodName.DataFolderRead, () => folder.toJson()));
     const show = command(Resources.showDataFolderCommand);
     expect(show.isEnabled(null)).toBe(true);
@@ -599,7 +599,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("fails with the runtime's reason and shows nothing when the folder can't be read, and with the file manager's when it can't show the file", async () => {
-    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite", "/home/ada");
     await load(t => t.fail(MethodName.DataFolderRead, "The runtime is gone."));
     const show = command(Resources.showDataFolderCommand);
 

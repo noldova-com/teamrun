@@ -3651,15 +3651,17 @@ describe("ChatStoreService", () => {
 
   it("gives a chat's extra folders, and its scratch folder too once it has read the data folder, for a chat it doesn't know as well", async () => {
     context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/srv/api"], SampleData.timestamp).toJson())
-      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite").toJson());
+      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite", "/home/ada").toJson());
     await store.initialize();
     await store.addFolder("c1", "/srv/api");
 
     const before = ["c1", "missing"].map(t => store.otherFoldersOf(t));
+    const unread = store.homeFolder();
     await store.learnDataFolder();
 
     expect(before).toEqual([["/srv/api"], []]);
     expect(["c1", "missing"].map(t => store.otherFoldersOf(t))).toEqual([["/srv/api", "/data/scratch/c1"], ["/data/scratch/missing"]]);
+    expect([unread, store.homeFolder()]).toEqual([null, "/home/ada"]);
   });
 
   it("counts a project's checkpoints, and gives no count for an answer that isn't a number or a failed request", async () => {
@@ -6987,7 +6989,7 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.ChatMove, async t => expect(await t.moveConversation("c1", "p2")).toBe(false), t => expect(t.conversation("c1")?.projectId).toBe("p1")),
       new FailureCase(MethodName.ChatFolderAttach, async t => expect(await t.attachFolder("c1", "D:/site")).toBe(false),
         t => expect(t.conversation("c1")?.attachedFolder).toBeNull()),
-      new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
+      new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1", "D:/site")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
       new FailureCase(MethodName.ChatFolderAdd, async t => expect(await t.addFolder("c1", "D:/api")).toBe(false), t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
       new FailureCase(MethodName.ChatFolderRemove, async t => expect(await t.removeFolder("c1", "D:/api")).toBe(false),
         t => expect(t.conversation("c1")?.extraFolders).toEqual([])),

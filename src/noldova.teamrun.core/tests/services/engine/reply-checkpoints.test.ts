@@ -18,7 +18,6 @@ import {
   ChatFolderAttachParams,
   Chat,
   ChatCreateParams,
-  ChatIdParams,
   ChatRewindParams,
   type ChatRewindResult,
   MessageAuthor,
@@ -204,7 +203,7 @@ export class ReplyCheckpointsTests {
       firsts.push(await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, chat.id, "First")));
       await host.engine.waitForIdle();
     }
-    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(returned.id).toJson());
+    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(returned.id, notes).toJson());
     await ReplyCheckpointsTests.attachAsync(host, returned.id, notes);
     await ReplyCheckpointsTests.attachAsync(host, replaced.id, docs);
     await ReplyCheckpointsTests.attachAsync(host, replaced.id, site);
@@ -235,7 +234,7 @@ export class ReplyCheckpointsTests {
     const other = await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, detached.id, "Other"));
     await host.engine.waitForIdle();
     await ReplyCheckpointsTests.attachAsync(host, replaced.id, docs);
-    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(detached.id).toJson());
+    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(detached.id, notes).toJson());
 
     const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(replaced.id, first.sent.id, true));
     const afterReplace = await host.engine.rewindAsync(new ChatRewindParams(replaced.id, first.sent.id, true));

@@ -84,7 +84,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
   removeFolderAsync(params: ChatFolderAttachParams): Promise<Chat>;
   checkFoldersAsync(params: ChatIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
-  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  detachFolderAsync(params: ChatFolderAttachParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
   removeFromAsync(chatId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listRunOutputsAsync(params: ChatIdParams): Promise<readonly RunOutput[]>;
   saveRunOutputAsync(output: RunOutput, transaction?: SqlTransaction): Promise<void>;
