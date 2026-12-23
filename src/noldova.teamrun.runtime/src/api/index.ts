@@ -58,6 +58,8 @@ export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
 export { DailyBackupMethod } from "../services/daily-backup-method.js";
+export { DailyBackupLetGoMethod } from "../services/daily-backup-let-go-method.js";
+export { StoppedBackupNotice } from "../services/stopped-backup-notice.js";
 export { DailyBackupRepair } from "../services/daily-backup-repair.js";
 export { DailyBackupSetting } from "../services/daily-backup-setting.js";
 export { IdleCompactionSetting } from "../services/idle-compaction-setting.js";

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { EventName, DailyBackup, MethodName } from "@noldova/teamrun.protocol";
+import { DailyBackup, EventName, KeptBackup, MethodName } from "@noldova/teamrun.protocol";
 
 import { DailyBackupNote } from "../../../src/app/services/daily-backup-note";
 import { TimeFormatService } from "../../../src/app/services/time-format.service";
@@ -49,6 +49,27 @@ describe("DailyBackupNote", () => {
     await start(new DailyBackup(made.file, made.madeAt, made.size, "The backup couldn't be made."));
 
     expect(note()).toBe("The backup couldn't be made. Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.");
+  });
+
+  it("says how many older backups are kept and how large they are together, with a button that lets go those that can be", async () => {
+    const one = new KeptBackup("a", madeAt, 1_288_490_189, "/data/backups/a.sqlite");
+    const unread = new KeptBackup(null, madeAt, 1_288_490_189, "/data/backups/c.sqlite");
+    const seen: (string | boolean | null | undefined)[][] = [];
+    for (const kept of [[one], [one, one, unread], [unread], []]) {
+      await start(new DailyBackup(made.file, made.madeAt, made.size, kept.length === 0 ? null : "Some data is missing.", kept));
+      const action = context.settingNoteActions.get(Resources.dailyBackupSetting);
+      seen.push([note(), action?.title, action?.command, DailyBackupNote.canLetGo(context), DailyBackupNote.hasKept(context)]);
+      DailyBackupNote.release(context);
+      seen.push([DailyBackupNote.canLetGo(context), DailyBackupNote.hasKept(context)]);
+    }
+
+    const last = "Last backup: Dec 22, 2026, 5:20 PM, 1.2 GB.";
+    expect(seen).toEqual([
+      [`Some data is missing. 1 older backup is kept, 1.2 GB. ${last}`, "Let it go", "teamrun.letBackupsGo", true, true], [false, false],
+      [`Some data is missing. 3 older backups are kept, 3.6 GB together. ${last}`, "Let them go", "teamrun.letBackupsGo", true, true], [false, false],
+      [`Some data is missing. 1 older backup is kept, 1.2 GB. ${last}`, "Show in folder", "teamrun.showKeptBackup", false, true], [false, false],
+      [last, undefined, undefined, false, false], [false, false]
+    ]);
   });
 
   it("reads it again after each try and when the runtime starts again, and keeps the line when a read fails", async () => {

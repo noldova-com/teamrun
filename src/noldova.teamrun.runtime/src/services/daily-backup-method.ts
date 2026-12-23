@@ -8,7 +8,7 @@
 
 import type { IMethodHandler, IModuleDailyBackup } from "@noldova/desktop.runtime";
 import type { JsonValue } from "@noldova/context.json";
-import { DailyBackup } from "@noldova/teamrun.protocol";
+import { DailyBackup, KeptBackup } from "@noldova/teamrun.protocol";
 
 export class DailyBackupMethod implements IMethodHandler {
   private readonly backup: IModuleDailyBackup;
@@ -19,6 +19,7 @@ export class DailyBackupMethod implements IMethodHandler {
 
   public async handleAsync(): Promise<JsonValue> {
     const status = await this.backup.readStatusAsync();
-    return new DailyBackup(status.file, status.madeAt, status.size, status.problem).toJson();
+    return new DailyBackup(status.file, status.madeAt, status.size, status.problem,
+      status.held.map(t => new KeptBackup(t.id, t.madeAt, t.size, t.file)), status.stoppedSince).toJson();
   }
 }

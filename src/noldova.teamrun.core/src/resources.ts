@@ -265,6 +265,7 @@ export class Resources {
   public static readonly projectsLayoutPreference: string = "projectsLayout";
   public static readonly composerDefaultPreference: string = "composerDefault";
   public static readonly firstLaunchPreference: string = "firstLaunch";
+  public static readonly stoppedBackupPreference: string = "stoppedBackup";
   public static readonly outsideChatsPreference: string = "outsideChats";
   public static readonly outsideMessagesPreference: string = "outsideMessages";
   public static readonly outsideMessageIdBytes: number = 16;
@@ -978,7 +979,7 @@ export class Resources {
   public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
   public static readonly selectOneMessageJson: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ?";
-  public static readonly selectMessageContent: string = "SELECT id FROM messageContents WHERE hash = ?";
+  public static readonly selectStoredContentId: string = "SELECT id FROM messageContents WHERE hash = ?";
   public static readonly selectTableNames: string = "SELECT name FROM sqlite_master WHERE type = 'table'";
   public static readonly messageContentsTable: string = "messageContents";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";

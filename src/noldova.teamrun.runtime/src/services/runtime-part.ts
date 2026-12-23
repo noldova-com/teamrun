@@ -67,6 +67,7 @@ import {
   ComputerUseGrantsService,
   ComputerUseGrantTimings,
   NodeTimer,
+  StoppedBackupStore,
   TeammatesService,
   OrganizationService,
   WindowsService
@@ -92,6 +93,7 @@ import { CreatedPullRequests } from "./created-pull-requests.js";
 import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
+import { DailyBackupLetGoMethod } from "./daily-backup-let-go-method.js";
 import { DailyBackupMethod } from "./daily-backup-method.js";
 import { DailyBackupRepair } from "./daily-backup-repair.js";
 import { DailyBackupSetting } from "./daily-backup-setting.js";
@@ -145,6 +147,7 @@ import { ServedCalls } from "./served-calls.js";
 import { ToolUpdateChecks } from "./tool-update-checks.js";
 import { SharedMcpAccounts } from "./shared-mcp-accounts.js";
 import { SharedMcpOauth } from "./shared-mcp-oauth.js";
+import { StoppedBackupNotice } from "./stopped-backup-notice.js";
 import { SubAgentTool } from "./sub-agent-tool.js";
 import { SubAgentTools } from "./sub-agent-tools.js";
 import { TeammateCommandFolder } from "./teammate-command-folder.js";
@@ -169,7 +172,7 @@ export class RuntimePart implements IRuntimePart {
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun]);
   private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
-    MethodName.DailyBackupRead]);
+    MethodName.DailyBackupRead, MethodName.DailyBackupLetGo]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
     MethodName.MessageCommandMove, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
@@ -210,6 +213,7 @@ export class RuntimePart implements IRuntimePart {
   private updateStop: (() => void) | null = null;
   private subscriptions: EventSubscription[] = [];
   private backupRelease: (() => void) | null = null;
+  private stoppedBackup: StoppedBackupNotice | null = null;
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
   public readonly settlesRestore: boolean = true;
@@ -253,6 +257,8 @@ export class RuntimePart implements IRuntimePart {
     this.agentStops = [];
     this.backupRelease?.();
     this.backupRelease = null;
+    this.stoppedBackup?.[Symbol.dispose]();
+    this.stoppedBackup = null;
     this.updateStop?.();
     this.updateStop = null;
     for (const subscription of this.subscriptions)
@@ -448,6 +454,8 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupLetGo),
+      new MainProcessMethod(new DailyBackupLetGoMethod(context.dailyBackup)));
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
       const name = Resources.formatQualifiedName(context.moduleId, method);
       const handler = this.handlerOf(context, engine, providers, database, method,
@@ -478,6 +486,7 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = waiting;
     this.subscriptions.push(events.subscribe(waiting));
     context.dailyBackup.repairWith(new DailyBackupRepair(database));
+    this.stoppedBackup = new StoppedBackupNotice(context, context.dailyBackup, new StoppedBackupStore(database), new WrittenTimes(context.settings));
     this.backupRelease = DailyBackupSetting.follow(context.settings, context.dailyBackup, events);
     void lasting.refresh();
     void waiting.refresh();

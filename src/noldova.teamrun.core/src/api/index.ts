@@ -336,6 +336,7 @@ export { SessionTokens } from "../services/engine/session-tokens.js";
 export { StoppedCommands } from "../services/engine/stopped-commands.js";
 export { EventHub } from "../services/events/event-hub.js";
 export { MessagesService } from "../services/messages/messages.service.js";
+export { StoppedBackupStore } from "../services/stopped-backup-store.js";
 export { BackupContents } from "../services/messages/backup-contents.js";
 export { MissingValues } from "../services/messages/missing-values.js";
 export { MissingValuesRepair } from "../services/messages/missing-values-repair.js";

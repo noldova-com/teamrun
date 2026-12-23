@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import { type IWindowPartContext, SettingNoteAction } from "@noldova/desktop.window";
 import { DailyBackup, EventName, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -44,6 +44,14 @@ export class DailyBackupNote {
     DailyBackupNote.notes.delete(context);
   }
 
+  public static hasKept(context: IWindowPartContext): boolean {
+    return (DailyBackupNote.notes.get(context)?.backup?.kept.length ?? 0) > 0;
+  }
+
+  public static canLetGo(context: IWindowPartContext): boolean {
+    return DailyBackupNote.notes.get(context)?.backup?.kept.some(t => !Object.isNull(t.id)) === true;
+  }
+
   private stop(): void {
     this.reading++;
     for (const release of this.releases)
@@ -62,12 +70,21 @@ export class DailyBackupNote {
 
   private show(): void {
     if (!Object.isNull(this.backup))
-      this.context.setSettingNote(Resources.dailyBackupSetting, this.textOf(this.backup));
+      this.context.setSettingNote(Resources.dailyBackupSetting, this.textOf(this.backup), DailyBackupNote.actionOf(this.backup));
   }
 
   private textOf(backup: DailyBackup): string {
     const last = Object.isNull(backup.madeAt) || Object.isNull(backup.size) ? Resources.noDailyBackup
       : Resources.formatDailyBackup(this.times.dateTime(backup.madeAt), Resources.formatFileSize(backup.size));
-    return Object.isNull(backup.problem) ? last : `${backup.problem} ${last}`;
+    const kept = backup.kept.length === 0 ? null
+      : Resources.formatKeptBackups(backup.kept.length, Resources.formatFileSize(backup.kept.reduce((sum, t) => sum + t.size, 0)));
+    return [backup.problem, kept, last].filter(t => !Object.isNull(t)).join(Resources.backupNoteSeparator);
+  }
+
+  private static actionOf(backup: DailyBackup): SettingNoteAction | null {
+    const count = backup.kept.filter(t => !Object.isNull(t.id)).length;
+    if (count > 0)
+      return new SettingNoteAction(count === 1 ? Resources.letBackupGoLabel : Resources.letBackupsGoLabel, Resources.letBackupsGoCommand);
+    return backup.kept.length === 0 ? null : new SettingNoteAction(Resources.showInFolderLabel, Resources.showKeptBackupCommand);
   }
 }

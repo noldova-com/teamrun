@@ -1692,6 +1692,18 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of daily backups that stopped, without the module's id: `backupsStopped`. */
+  public static readonly backupsStoppedNotice: string;
+  /** The title of that notice. */
+  public static readonly backupsStoppedTitle: string;
+  /** The window's command that asks to delete the kept backups, without the module's id. */
+  public static readonly letBackupsGoCommand: string;
+  /** The notice's action for it. */
+  public static readonly letBackupsGoAction: string;
+  /** The window's command that shows a kept backup in its folder, without the module's id. */
+  public static readonly showKeptBackupCommand: string;
+  /** The notice's action for it. */
+  public static readonly showKeptBackupAction: string;
   /** The notice kind of saves that wait for the disk, without the module's id: `diskWaiting`. */
   public static readonly diskWaitNotice: string;
   /** The title of the notice that saves wait for the disk. */
@@ -3752,6 +3764,40 @@ export declare class DailyBackupMethod implements IMethodHandler {
 }
 
 /**
+ * Answers `DailyBackupLetGo` with whether every kept backup it was asked to delete is gone.
+ */
+export declare class DailyBackupLetGoMethod implements IMethodHandler {
+  /** @param backup The daily backup Noldova Desktop makes of the module's database. */
+  public constructor(backup: IModuleDailyBackup);
+  /** @inheritdoc */
+  public handleAsync(request: RequestContext): Promise<JsonValue>;
+}
+
+/**
+ * Posts one `teamrun.backupsStopped` notice when the kept backups leave no place for a new one, and dismisses it once new ones are made again. What
+ * it told of is kept in the database, so the notice doesn't come back each day or with each start.
+ */
+export declare class StoppedBackupNotice implements Disposable {
+  /**
+   * Initializes the notice and follows the daily backup.
+   * @param context Posts the notice and logs one that couldn't be posted.
+   * @param backup The daily backup Noldova Desktop makes of the module's database.
+   * @param store Where what it told of is kept.
+   * @param times Writes the time in the person's format.
+   */
+  public constructor(context: INotificationContext, backup: IModuleDailyBackup, store: StoppedBackupStore, times: WrittenTimes);
+
+  /**
+   * Reads how the daily backup stands and posts or dismisses the notice, one read after the other.
+   * @returns A promise that resolves when it is done; a failure is logged.
+   */
+  public refreshAsync(): Promise<void>;
+
+  /** Stops following the daily backup. */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * Has Noldova Desktop compare each new daily backup with the older one and brings the values TeamRun's database lost back from it.
  */
 export declare class DailyBackupRepair implements IDailyBackupRepair {
@@ -4520,6 +4566,12 @@ export declare class WrittenTimes {
    * day than the detail; a detail without times keeps its words.
    */
   public textOf(detail: MessageDetail): string;
+  /**
+   * Writes a time with its date.
+   * @param at The time, as an ISO 8601 time.
+   * @returns It in `desktop.dateTimeFormat`.
+   */
+  public dateTimeOf(at: string): string;
 }
 
 /**

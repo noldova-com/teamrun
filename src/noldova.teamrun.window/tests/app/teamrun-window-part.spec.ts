@@ -307,6 +307,8 @@ describe("TeamRun's window part", () => {
       ["teamrun.chooseDefaultTeammate", "Choose default teammate", "group", undefined],
       ["teamrun.showDataFolder", "Show data folder", "folder_open", undefined],
       ["teamrun.showBackupsFolder", "Show backups folder", "folder_open", undefined],
+      ["teamrun.letBackupsGo", "Let kept backups go", "delete", undefined],
+      ["teamrun.showKeptBackup", "Show kept backup", "folder_open", undefined],
       ["teamrun.openDocumentation", "TeamRun documentation", "open_in_new", undefined],
       ["teamrun.openChat", "Open chat", "chat", undefined],
       ["teamrun.enableProvider", "Enable provider", "check_circle", undefined],
@@ -314,7 +316,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(15, 19), ...context.commands.slice(26)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(15, 19), ...context.commands.slice(28)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });

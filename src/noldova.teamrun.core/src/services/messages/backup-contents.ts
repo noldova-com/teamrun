@@ -29,7 +29,7 @@ export class BackupContents implements IStoredContentSource {
 
   public hasStored(hash: string): boolean {
     return this.tables.has(Resources.messageContentsTable)
-      && !Object.isUndefined(this.database.prepare(Resources.selectMessageContent).get(hash));
+      && !Object.isUndefined(this.database.prepare(Resources.selectStoredContentId).get(hash));
   }
 
   public holds(messageId: string, hash: string): boolean {

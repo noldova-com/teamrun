@@ -164,6 +164,12 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly backupsStoppedNotice: string = "backupsStopped";
+  public static readonly backupsStoppedTitle: string = "No new backups are made";
+  public static readonly letBackupsGoCommand: string = "letBackupsGo";
+  public static readonly letBackupsGoAction: string = "Let them go";
+  public static readonly showKeptBackupCommand: string = "showKeptBackup";
+  public static readonly showKeptBackupAction: string = "Show in folder";
   public static readonly diskWaitNotice: string = "diskWaiting";
   public static readonly diskWaitTitle: string = "Waiting for the disk";
   public static readonly diskWaitText: string = "TeamRun can't save right now. It goes on by itself once the disk works again.";
@@ -1112,6 +1118,12 @@ export class Resources {
 
   public static formatProviderNotUpdatedReason(reason: string): string {
     return `The version you had stays in use, and TeamRun tries again later.\n${reason}`;
+  }
+
+  public static formatBackupsStopped(time: string, count: number, canLetGo: boolean): string {
+    return canLetGo
+      ? `The last backup is from ${time}. ${count} older backups are kept, since they have saved data that is missing now. New backups are made again once you let them go.`
+      : `The last backup is from ${time}. ${count} older backups are kept, since they couldn't be compared with it.`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

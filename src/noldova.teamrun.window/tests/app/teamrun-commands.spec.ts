@@ -24,6 +24,7 @@ import {
   ErrorCode,
   EventName,
   Harness,
+  KeptBackup,
   MessagePageParams,
   MessageStatus,
   MethodName,
@@ -42,6 +43,7 @@ import { BrowserAvailability } from "../../src/app/services/browser-availability
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ConversationActions } from "../../src/app/services/conversation-actions";
 import { CommandTargetsService } from "../../src/app/services/command-targets.service";
+import { DailyBackupNote } from "../../src/app/services/daily-backup-note";
 import { TeamRunCommands } from "../../src/app/teamrun-commands";
 import { Resources } from "../../src/resources";
 import { BrowserPartContext } from "../fixtures/browser-part-context.fixture";
@@ -636,6 +638,23 @@ describe("TeamRun's commands", () => {
     await expect(show.runAsync(null)).resolves.toBeNull();
 
     expect(context.shownInFolder).toEqual(["/data/backups/b.sqlite", "/data/modules/teamrun/teamrun.sqlite"]);
+  });
+
+  it("lets the kept backups go and shows one in its folder, once the setting's line knows of them", async () => {
+    const kept = [new KeptBackup("a", "2026-12-20T17:20:00.000Z", 1, "/data/backups/a.sqlite")];
+    await load(t => t.answer(MethodName.DailyBackupRead, () => new DailyBackup(null, null, null, null, kept).toJson())
+      .answer(MethodName.DailyBackupLetGo, () => true));
+    const commands = [command(Resources.letBackupsGoCommand), command(Resources.showKeptBackupCommand)];
+    const before = commands.map(t => t.isEnabled(null));
+    DailyBackupNote.register(context);
+    await Wait.until(() => expect(commands.map(t => t.isEnabled(null))).toEqual([true, true]));
+
+    for (const each of commands)
+      await expect(each.runAsync(null)).resolves.toBeNull();
+    DailyBackupNote.release(context);
+
+    expect([before, context.questions.length, context.count(MethodName.DailyBackupLetGo), context.shownInFolder])
+      .toEqual([[false, false], 1, 1, ["/data/backups/a.sqlite"]]);
   });
 
   it("fails with the runtime's reason and shows nothing when the folder can't be read, and with the file manager's when it can't show the file", async () => {

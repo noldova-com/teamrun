@@ -347,6 +347,26 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async letsOnlyTheWindowDeleteKeptBackups(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.dailyBackup.answer("letGoAsync", () => Promise.resolve(true));
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+
+    const refused = await Assert.throwsAsync(() => RuntimePartTests.callAsync(context, "teamrun.dailyBackupLetGo", { backupIds: ["a"] }), MethodFailureException);
+    const before = context.dailyBackup.callsOf("letGoAsync").length;
+    const answer = await RuntimePartTests.callAsync(context, "teamrun.dailyBackupLetGo", { backupIds: ["a"] }, ShellClients.mainProcess);
+    await part.deactivateAsync();
+
+    Assert.areEqual(FailureCode.Unauthorized, refused.failure.code);
+    Assert.areEqual("0,1", [before, context.dailyBackup.callsOf("letGoAsync").length].join());
+    Assert.areEqual(true, answer);
+  }
+
+  @TestMethod
   public async servesTheChatEnginesMethodsAndEventsOverTheModulesDatabase(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

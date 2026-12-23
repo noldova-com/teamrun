@@ -1858,6 +1858,16 @@ export class Resources {
   public static readonly showBackupsFolderTitle: string = "Show backups folder";
   public static readonly dailyBackupSetting: string = "teamrun.dailyBackup";
   public static readonly noDailyBackup: string = "No backup yet.";
+  public static readonly backupNoteSeparator: string = " ";
+  public static readonly letBackupsGoCommand: string = "teamrun.letBackupsGo";
+  public static readonly letBackupsGoTitle: string = "Let kept backups go";
+  public static readonly letBackupsGoIcon: IconName = "delete";
+  public static readonly letBackupGoLabel: string = "Let it go";
+  public static readonly letBackupsGoLabel: string = "Let them go";
+  public static readonly showKeptBackupCommand: string = "teamrun.showKeptBackup";
+  public static readonly showKeptBackupTitle: string = "Show kept backup";
+  public static readonly showInFolderLabel: string = "Show in folder";
+  public static readonly backupStillKept: string = "Not every backup was deleted, since one changed or couldn't be deleted. Settings shows which ones are kept now.";
   public static readonly newChatTerminalCommand: string = "teamrun.newChatTerminal";
   public static readonly newChatTerminalTitle: string = "New chat terminal";
   public static readonly newChatTerminalIcon: IconName = "terminal";
@@ -3748,6 +3758,25 @@ export class Resources {
 
   public static formatDailyBackup(time: string, size: string): string {
     return `Last backup: ${time}, ${size}.`;
+  }
+
+  public static formatKeptBackups(count: number, size: string): string {
+    return count === 1 ? `1 older backup is kept, ${size}.` : `${count} older backups are kept, ${size} together.`;
+  }
+
+  public static formatLetBackupsGoTitle(count: number): string {
+    return count === 1 ? "Let this backup go?" : `Let these ${count} backups go?`;
+  }
+
+  public static formatLetBackupsGoText(times: readonly string[]): string {
+    if (times.length === 1)
+      return `The backup from ${times.join(String.empty)} has saved data that is missing now. Deleting the backup deletes that data for good.`;
+    const named = `${times.slice(0, -1).join("; ")} and ${times.slice(-1).join(String.empty)}`;
+    return `The backups from ${named} have saved data that is missing now. Deleting the backups deletes that data for good.`;
+  }
+
+  public static formatLetBackupsGoLabel(count: number): string {
+    return count === 1 ? "Delete the backup" : `Delete ${count} backups`;
   }
 
   public static formatFileSize(bytes: number): string {

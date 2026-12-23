@@ -223,6 +223,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.EventName);
     Assert.isDefined(api.Hello);
     Assert.isDefined(api.DailyBackup);
+    Assert.isDefined(api.KeptBackup);
+    Assert.isDefined(api.DailyBackupLetGoParams);
     Assert.isDefined(api.DataFolder);
     Assert.isDefined(api.FirstLaunch);
     Assert.isDefined(api.Message);

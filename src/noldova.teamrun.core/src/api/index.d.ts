@@ -4660,6 +4660,8 @@ export declare class Resources {
    * The name of the first launch preference, which records when the first launch was finished or skipped.
    */
   public static readonly firstLaunchPreference: string;
+  /** The preference with when the daily backups stopped, as the person was last told of it. */
+  public static readonly stoppedBackupPreference: string;
   /**
    * The name of the preference that maps each teammate's id to its outside chat's id.
    */
@@ -5424,7 +5426,7 @@ export declare class Resources {
   /** Reads the steps of an open reply, by its message's id: `json`. */
   public static readonly selectStepJson: string;
   /** Finds the row that holds the value of a hash: `id`. */
-  public static readonly selectMessageContent: string;
+  public static readonly selectStoredContentId: string;
   /** Lists the tables a database has: `name`. */
   public static readonly selectTableNames: string;
   /** The table of the stored values. */
@@ -11598,6 +11600,16 @@ export declare class BackupContents implements IStoredContentSource {
 
   /** @inheritdoc */
   public read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/** Keeps when the daily backups stopped, as the person was last told of it, so that they are told once. */
+export declare class StoppedBackupStore {
+  /** @param context The database, whose preferences hold it. */
+  public constructor(context: DatabaseContext);
+  /** Reads the time as it was saved, or `null` when none was. */
+  public readAsync(): Promise<string | null>;
+  /** @param stoppedSince The time the person was told of. */
+  public saveAsync(stoppedSince: string): Promise<void>;
 }
 
 /** Lists the stored values a newer backup lacks and an older one holds. */
