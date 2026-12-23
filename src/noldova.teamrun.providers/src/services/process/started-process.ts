@@ -19,6 +19,7 @@ export class StartedProcess extends EventEmitter {
   private pendingStop: PromiseWithResolvers<void> | null = null;
   private readonly stops: Promise<void>[] = [];
   private readonly sources: Map<PassThrough, Readable> = new Map();
+  private readonly finishing: Set<PassThrough> = new Set();
   private processId: number | undefined = undefined;
   private code: number | null = null;
   private signal: NodeJS.Signals | null = null;
@@ -65,10 +66,8 @@ export class StartedProcess extends EventEmitter {
   }
 
   public listen(output: Readable, errors: Readable): void {
-    this.sources.set(this.stdout, output);
-    this.sources.set(this.stderr, errors);
-    output.pipe(this.stdout);
-    errors.pipe(this.stderr);
+    this.forward(output, this.stdout);
+    this.forward(errors, this.stderr);
   }
 
   public attachInput(processId: number, input: Writable, stop: () => Promise<void>): void {
@@ -123,6 +122,20 @@ export class StartedProcess extends EventEmitter {
     return this.pendingStop.promise;
   }
 
+  private forward(source: Readable, stream: PassThrough): void {
+    this.sources.set(stream, source);
+    source.on(Resources.dataEvent, (chunk: Buffer) => {
+      if (stream.writable)
+        stream.write(chunk);
+    });
+    source.once(Resources.endEvent, () => stream.end());
+    ProgramOutput.pace(source, () => this.takesMoreAsync(stream));
+  }
+
+  private takesMoreAsync(stream: PassThrough): Promise<void> {
+    return stream.writableNeedDrain && !this.finishing.has(stream) ? new Promise(resolve => stream.once(Resources.drainEvent, resolve)) : Promise.resolve();
+  }
+
   private async drainAsync(stream: PassThrough): Promise<void> {
     if (stream.readableEnded || stream.readableFlowing !== true)
       return;
@@ -135,16 +148,9 @@ export class StartedProcess extends EventEmitter {
   }
 
   private async finishAsync(source: Readable, stream: PassThrough): Promise<void> {
-    const pass = (chunk: Buffer): void => {
-      stream.write(chunk);
-    };
-    source.unpipe(stream);
-    source.on(Resources.dataEvent, pass);
-    source.resume();
+    this.finishing.add(stream);
     await ProgramOutput.readRestAsync(source);
     this.holdsOutput ||= !source.readableEnded && !source.destroyed;
-    source.off(Resources.dataEvent, pass);
-    source.resume();
     stream.end();
   }
 }

@@ -15494,14 +15494,27 @@ export declare class ReplyCheckpoints {
 }
 
 /**
- * Reads the end of an ended program's output without waiting for the output to close, which a program it left behind can keep open.
+ * Reads a program's output without holding up what else runs in the process, and the end of an ended program's output without waiting for the
+ * output to close, which a program it left behind can keep open.
  */
 export declare class ProgramOutput {
+  /**
+   * Gives the event loop its turn after each piece of the output: it pauses the stream and lets it go on in the next pass. Call it once for each
+   * pipe a program writes to, after its `data` listener, since the stream flows from then on.
+   * On Windows, Node.js reads a pipe on and on within one pass for as long as each read fills its 64 KB. A program that writes faster than its
+   * output is read would so hold up every timer, reply and stop in the process until it ends. Nothing is lost or reordered: what isn't read
+   * yet waits in the stream and the pipe, and the program with it. There is no fixed wait.
+   * @param stream The pipe of the program's output or error output.
+   * @param readyAsync Resolves once the reader takes more, asked after each piece; at once by default.
+   */
+  public static pace(stream: Readable, readyAsync?: () => Promise<void>): void;
+
   /**
    * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
    * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
    * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
-   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since.
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since. Each pass also takes all
+   * that waits in the stream, however small its pieces, so a paced stream has none left.
    * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
    * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
    * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.

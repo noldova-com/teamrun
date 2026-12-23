@@ -5294,6 +5294,7 @@ export declare class Resources {
   public static readonly closeEvent: string;
   public static readonly exitEvent: string;
   public static readonly endEvent: string;
+  public static readonly drainEvent: string;
   public static readonly abortEvent: string;
   public static readonly pathVariable: string;
   public static readonly parentDirectory: string;

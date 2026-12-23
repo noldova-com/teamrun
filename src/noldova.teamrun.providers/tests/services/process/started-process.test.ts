@@ -12,6 +12,7 @@ import { PassThrough, Writable } from "node:stream";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
+import { FloodedOutput } from "../../fixtures/flooded-output.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -111,6 +112,31 @@ export class StartedProcessTests {
     await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
 
     Assert.isTrue(read.startsWith("END") && started.isOutputHeld);
+  }
+
+  @TestMethod
+  public async keepsAFloodInOrderAndTakesNoMoreOfItThanItsReaderDoes(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new FloodedOutput();
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    const turns = started.stdout.writableHighWaterMark + started.stdout.readableHighWaterMark;
+    for (let turn = 0; turn < turns; turn++)
+      await new Promise(resolve => setImmediate(resolve));
+    const untaken = output.pieces;
+    let read = "";
+    started.stdout.on("data", (chunk: Buffer) => read += chunk.toString());
+    await Wait.until(() => output.pieces > untaken, "The output was not read on.");
+    output.end();
+    errors.end();
+    await once(output, "end");
+
+    const closed = once(started, "close");
+    started.end(0, null);
+    await closed;
+
+    Assert.isTrue(untaken < turns / 2, `${untaken} pieces were taken without a reader.`);
+    Assert.areEqual(Array.from({ length: output.pieces }, (_, index) => `${index} `).join(""), read);
   }
 
   @TestMethod
