@@ -434,10 +434,12 @@ describe("HistoryComponent with messages from other chats", () => {
     const lines = feed.all("nol-teamrun-work-line");
 
     expect(lines.map(t => [lefts(t, ".work-stamp").length, lefts(t, ".work-said").length])).toEqual([[1, 1], [2, 2]]);
-    for (const line of lines)
+    for (const line of lines) {
       for (const selector of [".work-stamp", ".work-said"])
         for (const left of lefts(line, selector))
           AppearanceFixture.expectPixels(left, Required.of(lefts(line, selector)[0]));
+      AppearanceFixture.expectPixels(Required.of(lefts(line, ".work-stamp")[0]) - Required.of(lefts(line, ".work-entries")[0]), AppearanceFixture.measureLook("space-3"));
+    }
   });
 
   it.each(["13.75rem", "24rem", "60rem"])("cuts long sender names before their line's time and wraps them beside each message's time, with none covered or cut, in a chat %s wide",
